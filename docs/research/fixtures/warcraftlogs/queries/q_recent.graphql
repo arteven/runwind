@@ -1,0 +1,11 @@
+query {
+  rateLimitData { pointsSpentThisHour databasePointsSpentThisHour databaseLimitPerHour }
+  characterData {
+    a1: character(name:"Shadarek", serverSlug:"bleeding-hollow", serverRegion:"US") { ...R }
+    a2: character(name:"Pookiexo", serverSlug:"illidan", serverRegion:"US") { ...R }
+    a3: character(name:"Charrend", serverSlug:"malganis", serverRegion:"US") { ...R }
+    a4: character(name:"Cheeklord", serverSlug:"area-52", serverRegion:"US") { ...R }
+    a5: character(name:"Vaesarir", serverSlug:"bleeding-hollow", serverRegion:"US") { ...R }
+  }
+}
+fragment R on Character { name recentReports(limit: 25) { total data { code visibility startTime owner { name } zone { id } } } }

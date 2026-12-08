@@ -1,0 +1,16 @@
+query($code:String!,$fight:Int!){
+  reportData { report(code:$code) {
+    code title visibility startTime endTime
+    archiveStatus { isArchived isAccessible archiveDate }
+    zone { id name }
+    owner { name }
+    fights(fightIDs:[$fight]) {
+      id name encounterID difficulty kill startTime endTime keystoneLevel keystoneTime keystoneAffixes keystoneBonus
+      completeRaid countReached countRequired rating friendlyPlayers
+      dungeonPulls { id name startTime endTime encounterID kill boundingBox { minX maxX minY maxY } maps { id } x y
+        enemyNPCs { id gameID minimumInstanceID maximumInstanceID } }
+    }
+    masterData { actors { id gameID name type subType server petOwner } }
+  } }
+  rateLimitData { currentRequest pointsSpentThisHour }
+}

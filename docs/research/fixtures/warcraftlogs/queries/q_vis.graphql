@@ -1,0 +1,1 @@
+query($code:String!,$u:Boolean){ reportData { report(code:$code, allowUnlisted:$u) { code visibility } } }

@@ -1,0 +1,6 @@
+query($code:String!,$fids:[Int],$st:Float,$et:Float,$dt:EventDataType,$ht:HostilityType,$src:Int,$tgt:Int,$vo:Int,$res:Boolean,$lim:Int,$filter:String){
+  reportData { report(code:$code) {
+    events(fightIDs:$fids,startTime:$st,endTime:$et,dataType:$dt,hostilityType:$ht,sourceID:$src,targetID:$tgt,viewOptions:$vo,includeResources:$res,limit:$lim,filterExpression:$filter) { data nextPageTimestamp }
+  } }
+  rateLimitData { currentRequest }
+}

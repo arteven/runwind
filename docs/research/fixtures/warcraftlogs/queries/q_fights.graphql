@@ -1,0 +1,1 @@
+query($code:String!){ reportData { report(code:$code) { fights { id name difficulty keystoneLevel startTime endTime } } } rateLimitData { currentRequest } }
