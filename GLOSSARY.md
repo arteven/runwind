@@ -39,5 +39,5 @@ The mapping between **Footage** time and **Log** time for one piece of **Footage
 _Avoid_: Offset, alignment
 
 **Replay**:
-Playing a **Run**'s **Footage** and **Log** together, held in **Sync**. Not Raider.IO's "Mythic+ Replays" (an in-game race against a past run) nor Warcraft Logs' map replay (positions on a dungeon map).
+Playing a **Run** back along its **Log**, with **Footage** held in **Sync** when the **Run** has any. Not Raider.IO's "Mythic+ Replays" (an in-game race against a past run) nor Warcraft Logs' map replay (positions on a dungeon map).
 _Avoid_: Playback, review session
