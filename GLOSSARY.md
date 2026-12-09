@@ -10,6 +10,10 @@ Runwind is a personal tool for reviewing World of Warcraft Mythic+ runs, healer-
 One Mythic+ keystone attempt, as identified by Raider.IO.
 _Avoid_: Key, dungeon, attempt
 
+**Library**:
+The **Runs** you've opened, kept on this machine.
+_Avoid_: History, collection, saved runs
+
 **Pull**:
 One combat segment within a **Run**, either a boss or trash.
 _Avoid_: Fight, encounter, pack
