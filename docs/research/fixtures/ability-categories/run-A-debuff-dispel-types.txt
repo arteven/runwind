@@ -1,0 +1,26 @@
+25 distinct enemy debuffs applied to the party
+ 1297701 x156  Rotten Ground            DB2=-                            LW=-       MDT=-
+ 1238247 x81   Shredding Claws          DB2=no row                       LW=-       MDT=-
+ 1246957 x40   Primal Echo              DB2=-                            LW=-       MDT=-
+ 1241464 x33   Glacial Tomb             DB2=-/rooted                     LW=-       MDT=-
+ 1242869 x24   Echoing Maul             DB2=no row                       LW=-       MDT=-
+ 1234846 x20   Toxic Spores             DB2=Poison                       LW=poison  MDT=poison
+ 1235125 x19   Hearty Bellow            DB2=-                            LW=-       MDT=-
+ 1311695 x19   Shred Armor              DB2=no row                       LW=-       MDT=-
+ 1238439 x18   Razor Dive               DB2=Bleed/bleeding               LW=bleed   MDT=bleed
+ 1235405 x15   Bonespiked               DB2=-                            LW=-       MDT=-
+ 1238687 x14   Feast of Misery          DB2=-                            LW=-       MDT=-
+ 1235549 x12   Glacial Torment          DB2=Magic                        LW=magic   MDT=-
+ 1234681 x10   Ravenous Bellow          DB2=-                            LW=-       MDT=-
+ 1239860 x9    Cryo Surge               DB2=Magic                        LW=magic   MDT=magic
+ 1297792 x7    Overwhelming Onslaught   DB2=no row                       LW=-       MDT=-
+ 1297796 x7    Stunned                  DB2=no row                       LW=-       MDT=-
+ 1309964 x6    Harsh Winter             DB2=-                            LW=-       MDT=-
+ 1238801 x5    Insatiable Hunger        DB2=Curse                        LW=curse   MDT=curse
+ 1247367 x4    Earthquake               DB2=-                            LW=-       MDT=-
+ 1243273 x3    Fury of the War God      DB2=no row                       LW=-       MDT=-
+ 1243018 x3    Concussive Shock         DB2=no row                       LW=-       MDT=-
+ 1236289 x2    Blizzard's Wrath         DB2=-                            LW=-       MDT=-
+ 1309919 x1    Frigid Roar              DB2=-/snared                     LW=-       MDT=-
+ 1297749 x1    Frozen Tempest           DB2=-                            LW=-       MDT=-
+ 1243078 x1    Burden of War            DB2=no row                       LW=-       MDT=-

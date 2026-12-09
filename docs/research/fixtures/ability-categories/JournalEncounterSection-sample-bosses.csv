@@ -1,0 +1,182 @@
+ID,Title_lang,BodyText_lang,JournalEncounterID,OrderIndex,ParentSectionID,FirstChildSectionID,NextSiblingSectionID,Type,IconCreatureDisplayInfoID,UiModelSceneID,SpellID,IconFileDataID,Flags,IconFlags,DifficultyMask
+32314,Overview,The trio of Lightbloom rutaani work in tandem to sow and nurture a Lightblossom garden. Meittik creates |cFF2959D3|Hspell:1234782|h[Fertile Loam]|h|r that is then planted by Lekshi's |cFF2959D3|Hspell:1234850|h[Lightsower Dash]|h|r. Kezkitt rapidly germinates the flora with |cFF2959D3|Hspell:1235564|h[Lightblossom Beam]|h|r until they burst in a |cFF2959D3|Hspell:1235751|h[Lightbloom Overgrowth]|h|r.,2769,1,0,34343,33927,3,0,0,0,0,0,0,-1
+32315,Overview,"Ikuzz entangles players in |cFF2959D3|Hspell:1236658|h[Bloodthorn Roots]|h|r to immobilize his prey. At 100 energy, he fixates on a player with a |cFF2959D3|Hspell:1237090|h[Bloodthirsty Gaze]|h|r and attempts to |cFF2959D3|Hspell:1237166|h[Incise]|h|r them.",2770,1,0,33031,32727,3,0,0,0,0,0,0,-1
+32316,Overview,"Lightwaden Ruia unleashes his druidic power, shapeshifting between Moonkin and Bear forms. At 40% remaining health, he returns to Haranir form and channels |cFF2959D3|Hspell:1241067|h[Spirits of the Vale]|h|r, casting all his abilities in a rapid flurry.",2771,1,0,33028,33012,3,0,0,0,0,0,0,-1
+32317,Overview,"Ziekket will periodically |cFF2959D3|Hspell:1246372|h[Awaken the Lightbloom]|h|r, sprouting Lightspawn Lashers from the earth and awakening any |cFF2959D3|Hspell:1246379|h[Dormant]|h|r ones.
+
+Surging with the Light's power, Ziekket projects a |cFF2959D3|Hspell:1246607|h[Concentrated Lightbeam]|h|r at players that annihilates flora and fauna alike.",2772,1,0,33193,33186,3,0,0,0,0,0,0,-1
+32514,Meittik,,2769,7,0,34903,32517,1,127946,0,0,0,1,0,-1
+32515,Bedrock Slam,"$[!8,23,
+
+On Mythic difficulty, Bedrock Slam causes a Bedrock Surge.$]",2769,10,32514,32516,0,2,0,0,1234753,0,2,4097,0
+32516,Fertile Loam,,2769,11,32515,0,34905,2,0,0,1234782,0,0,0,-1
+32517,Lekshi,,2769,13,0,32518,32520,1,127942,0,0,0,1,0,-1
+32518,Lightsower Dash,,2769,14,32517,32683,32519,2,0,0,1234850,0,0,0,-1
+32519,Thornblade,,2769,19,32517,0,34221,2,0,0,1235640,0,2,8192,3
+32520,Kezkitt,,2769,22,0,32521,0,1,127945,0,0,0,1,0,-1
+32521,Lightblossom Beam,,2769,23,32520,32684,32524,2,0,0,1235564,0,0,32,-1
+32522,Lightblossom Overgrowth,,2769,26,32684,32523,0,2,0,0,1235751,0,1,0,-1
+32523,Light-Charred Earth,,2769,27,32522,0,0,2,0,0,1235814,0,0,0,-1
+32524,Light Bolt,,2769,28,32520,0,0,2,0,0,1235616,0,0,64,-1
+32652,Section 1,"$[!23,8
+
+In Mythic difficulty, newly acquired abilities are permanent.$]",2776,10,0,32658,32659,2,0,0,1235072,0,2,4128,0
+32654,Section 6,,2776,14,32652,0,0,2,0,0,1235125,0,0,4,-1
+32656,Section 5,,2776,12,32652,32657,32654,2,0,0,1235129,0,0,0,-1
+32657,Section 13,,2776,13,32656,0,0,2,0,0,1235405,0,0,0,-1
+32658,Section 2,,2776,11,32652,0,32656,2,0,0,1235105,0,0,0,-1
+32659,Section 7,,2776,15,0,32665,32663,2,0,0,1234233,0,1,0,-1
+32661,Section 9,,2776,17,32665,0,32662,2,0,0,1234846,0,0,512,-1
+32662,Section 10,,2776,18,32665,0,0,2,0,0,1245593,0,0,0,-1
+32663,Section 11,,2776,19,0,0,32664,2,0,0,1234021,0,0,0,-1
+32664,Section 12,,2776,20,0,0,0,2,0,0,1234681,0,0,4,-1
+32665,Rotten Mushroom,"This fungi grows for 12 seconds then detonates in a Putrid Burst, covering all players in Toxic Spores.
+
+Upon contact, the spores transfer, applying Toxic Spores and destroying the fungi.",2776,16,32659,32661,0,1,129345,0,0,0,1,0,-1
+32669,Overview,"The Hoardmonger prevents his reserves from being pilfered at all costs, casting |cFF2959D3|Hspell:1235072|h[Resourceful Measures]|h|r upon reaching $1309912s1%, $1309912s2%, and $1309912s3% health, empowering one of his abilities.
+
+Upon reaching 100 energy, he tosses |cFF2959D3|Hspell:1234233|h[Spoiled Supplies]|h|r throughout the arena, growing Rotten Mushrooms for 12 seconds. Upon contact, these apply |cFF2959D3|Hspell:1234846|h[Toxic Spores]|h|r destroying the fungi, preventing |cFF2959D3|Hspell:1245593|h[Putrid Burst]|h|r.",2776,1,0,32670,32673,3,0,0,0,0,0,0,-1
+32670,Damage Dealers,"$bullet; Rotten Mushrooms apply |cFF2959D3|Hspell:1234846|h[Toxic Spores]|h|r upon contact, preventing them from detonating in a |cFF2959D3|Hspell:1245593|h[Putrid Burst]|h|r.
+$bullet; |cFF2959D3|Hspell:1234021|h[Earthshatter Slam]|h|r and |cFF2959D3|Hspell:1235129|h[Bonespike Slam]|h|r inflict massive damage in a frontal cone.
+$bullet; |cFF2959D3|Hspell:1234681|h[Ravenous Bellow]|h|r and |cFF2959D3|Hspell:1235125|h[Hearty Bellow]|h|r inflicts high damage to all players.",2776,2,32669,0,32671,3,0,0,0,0,0,2,-1
+32671,Healers,"$bullet; |cFF2959D3|Hspell:1234681|h[Ravenous Bellow]|h|r and |cFF2959D3|Hspell:1235125|h[Hearty Bellow]|h|r inflict high damage to all players.
+$bullet; Rotten Mushrooms' |cFF2959D3|Hspell:1234846|h[Toxic Spores]|h|r can be removed by Poison-cleansing effects.
+$bullet; |cFF2959D3|Hspell:1234021|h[Earthshatter Slam]|h|r and |cFF2959D3|Hspell:1235129|h[Bonespike Slam]|h|r inflict massive damage in a frontal cone.",2776,3,32669,0,32672,3,0,0,0,0,0,4,-1
+32672,Tanks,"$bullet; The Hoardmonger gathers from the nearest resource pile during |cFF2959D3|Hspell:1235072|h[Resourceful Measures]|h|r.
+$bullet; Rotten Mushrooms apply |cFF2959D3|Hspell:1234846|h[Toxic Spores]|h|r upon contact, preventing them from detonating in a |cFF2959D3|Hspell:1245593|h[Putrid Burst]|h|r.
+$bullet; |cFF2959D3|Hspell:1234681|h[Ravenous Bellow]|h|r and |cFF2959D3|Hspell:1235125|h[Hearty Bellow]|h|r inflict high damage to all players.",2776,4,32669,0,0,3,0,0,0,0,0,1,-1
+32673,Section 1,,2776,5,0,32679,32652,2,0,0,1235072,0,2,32,3
+32674,Section 6,,2776,9,32673,0,0,2,0,0,1235125,0,0,4,-1
+32677,Section 5,,2776,7,32673,32678,32674,2,0,0,1235129,0,0,0,-1
+32678,Section 13,,2776,8,32677,0,0,2,0,0,1235405,0,0,0,-1
+32679,Section 2,,2776,6,32673,0,32677,2,0,0,1235105,0,0,0,-1
+32683,Lightblossom,,2769,15,32518,35034,0,1,129261,0,0,0,0,32,-1
+32684,Lightblossom,,2769,24,32521,32685,0,1,129261,0,0,0,0,0,-1
+32685,Section 15,,2769,25,32684,0,32522,2,0,0,1235729,0,0,0,-1
+32690,Overview,"The Sentinel of Winter harnesses the power of the surrounding blizzard. This forms |cFF2959D3|Hspell:1235623|h[Raging Squalls]|h|r which wander the landscape, and Fractured Shivercores which cast |cFF2959D3|Hspell:1235829|h[Winter's Shroud]|h|r until defeated.
+
+|cFF2959D3|Hspell:1235656|h[Frozen Tempest]|h|r creates a massive storm that pulses Frost damage to all players and continously pushes them back.",2777,1,0,32691,32698,3,0,0,0,0,0,0,-1
+32691,Damage Dealers,"$[23$bullet; Fractured Shivercores create |cFF2959D3|Hspell:1234314|h[Snowdrifts]|h|r and trigger |cFF2959D3|Hspell:1263590|h[Rimeshatter]|h|r when defeated.$]
+$[1,2$bullet; Fractured Shivercores create |cFF2959D3|Hspell:1234314|h[Snowdrifts]|h|r when defeated.$]
+$bullet;|cFF2959D3|Hspell:1235656|h[Frozen Tempest]|h|r inflicts heavy damage and pushes players back.
+$bullet;|cFF2959D3|Hspell:1235623|h[Raging Squalls]|h|r wander the landscape and inflict moderate damage.",2777,2,32690,0,32692,3,0,0,0,0,0,2,-1
+32692,Healers,"$bullet;|cFF2959D3|Hspell:1235656|h[Frozen Tempest]|h|r inflicts heavy damage and pushes players back.
+$bullet;|cFF2959D3|Hspell:1235548|h[Glacial Torment]|h|r inflicts a large amount of damage, but can be removed by Magic-cleansing effects.
+$[23$bullet; Fractured Shivercores create |cFF2959D3|Hspell:1234314|h[Snowdrifts]|h|r and trigger |cFF2959D3|Hspell:1263590|h[Rimeshatter]|h|r when defeated.$]
+$[1,2$bullet; Fractured Shivercores create |cFF2959D3|Hspell:1234314|h[Snowdrifts]|h|r when defeated.$]",2777,3,32690,0,32693,3,0,0,0,0,0,4,-1
+32693,Tanks,"$[23$bullet; Fractured Shivercores create |cFF2959D3|Hspell:1234314|h[Snowdrifts]|h|r and trigger |cFF2959D3|Hspell:1263590|h[Rimeshatter]|h|r when defeated.$]
+$[1,2$bullet; Fractured Shivercores create |cFF2959D3|Hspell:1234314|h[Snowdrifts]|h|r when defeated.$]
+$bullet;|cFF2959D3|Hspell:1235656|h[Frozen Tempest]|h|r inflicts heavy damage and pushes players back.
+$bullet;|cFF2959D3|Hspell:1235623|h[Raging Squalls]|h|r wander the landscape and inflict moderate damage.",2777,4,32690,0,0,3,0,0,0,0,0,1,-1
+32694,Section 5,,2777,10,0,32695,32699,2,0,0,1235783,0,2,4128,0
+32695,Fractured Shivercore,,2777,11,32694,34308,0,0,103231,0,0,0,1,0,-1
+32696,Section 10,,2777,14,32695,0,32697,2,0,0,1235829,0,0,64,-1
+32697,Section 11,,2777,15,32695,0,0,2,0,0,1234314,0,0,0,-1
+32698,Section 6,,2777,5,0,0,34304,2,0,0,1235656,0,0,32,-1
+32699,Section 7,,2777,16,0,0,32700,2,0,0,1235623,0,0,0,-1
+32700,Section 8,,2777,17,0,0,0,2,0,0,1235548,0,0,132,-1
+32727,Section 2,,2770,5,0,0,32731,2,0,0,1236658,0,1,32,-1
+32728,Section 3,"$[!8,23,
+
+On Mythic difficulty, Bloodthorn Roots emerge at players' locations after Verdant Stomp.$]",2770,11,0,0,32730,2,0,0,1236746,0,2,4096,0
+32730,Section 4,,2770,12,0,0,32734,2,0,0,1236709,0,0,0,-1
+32731,Section 5,,2770,6,0,32732,34513,2,0,0,1237090,0,1,0,-1
+32732,Section 6,,2770,7,32731,0,32733,2,0,0,1237093,0,0,0,-1
+32733,Section 7,,2770,8,32731,34739,0,2,0,0,1237166,0,0,8192,-1
+32734,Section 8,,2770,13,0,0,0,2,0,0,1237073,0,0,0,-1
+33012,Moonkin Form,,2771,5,0,33013,33015,0,0,0,0,0,1,0,-1
+33013,Section 2,,2771,6,33012,33014,33017,2,0,0,1239824,0,0,4,-1
+33014,Section 3,,2771,7,33013,0,0,2,0,0,1239830,0,0,0,-1
+33015,Bear Form,,2771,10,0,33022,33016,0,0,0,0,0,1,0,-1
+33016,Haranir Form,,2771,15,0,33026,0,0,0,0,0,0,3,4096,0
+33017,Section 7,,2771,8,33012,0,33021,2,0,0,1240098,0,0,0,-1
+33021,Section 8,,2771,9,33012,0,0,2,0,0,1239821,0,0,64,-1
+33022,Section 9,,2771,11,33015,34045,33023,2,0,0,1240210,0,0,0,-1
+33023,Section 10,,2771,13,33015,0,34738,2,0,0,1241058,0,0,8192,-1
+33026,Section 11,,2771,16,33016,0,0,2,0,0,1241067,0,1,32,-1
+33028,Damage Dealers,"$bullet; |cFF2959D3|Hspell:1240210|h[Pulverizing Strikes]|h|r launches a cone of Physical damage at each target.
+$bullet; |cFF2959D3|Hspell:1240098|h[Lightfall]|h|r inflicts high damage to players within each impact.",2771,2,32316,0,33029,3,0,0,0,0,0,2,-1
+33029,Healers,"$bullet; |cFF2959D3|Hspell:1241058|h[Grievous Thrash]|h|r is only removed when the afflicted target reaches full health.
+$bullet; |cFF2959D3|Hspell:1240210|h[Pulverizing Strikes]|h|r launches a cone of Physical damage at each target.",2771,3,32316,0,33030,3,0,0,0,0,0,4,-1
+33030,Tank,"$bullet; In Moonkin form, Ruia's melee attacks are replaced with |cFF2959D3|Hspell:1239821|h[Warden's Wrath]|h|r.
+$bullet; |cFF2959D3|Hspell:1240210|h[Pulverizing Strikes]|h|r launches a cone of Physical damage at each target.
+$bullet; |cFF2959D3|Hspell:1240098|h[Lightfall]|h|r inflicts high damage to players within each impact.",2771,4,32316,0,0,3,0,0,0,0,0,1,-1
+33031,Damage Dealers,"$bullet; |cFF2959D3|Hspell:1236658|h[Bloodthorn Roots]|h|r immobilize players until the roots are destroyed.
+$bullet; Players targeted by |cFF2959D3|Hspell:1237090|h[Bloodthirsty Gaze]|h|r will be |cFF2959D3|Hspell:1237166|h[Incised]|h|r if Ikuzz reaches their location.",2770,2,32315,0,33032,3,0,0,0,0,0,2,-1
+33032,Healers,"$bullet; |cFF2959D3|Hspell:1236658|h[Bloodthorn Roots]|h|r immobilize players until the roots are destroyed.
+$bullet; |cFF2959D3|Hspell:1236709|h[Thorncaller Roar]|h|r channels Nature damage on all players.
+$bullet; Players take a high amount of damage when |cFF2959D3|Hspell:1237166|h[Incised]|h|r.",2770,3,32315,0,33033,3,0,0,0,0,0,4,-1
+33033,Tank,"$bullet; |cFF2959D3|Hspell:1236658|h[Bloodthorn Roots]|h|r immobilize players until the roots are destroyed.
+$bullet; Players targeted by |cFF2959D3|Hspell:1237090|h[Bloodthirsty Gaze]|h|r will be |cFF2959D3|Hspell:1237166|h[Incised]|h|r if Ikuzz reaches their location.",2770,4,32315,0,0,3,0,0,0,0,0,1,-1
+33165,Overview,"The Loa of War spares no mortal as the final trial, assailing players with |cFF2959D3|Hspell:1242860|h[Echoing Maul]|h|r and pushing them with |cFF2959D3|Hspell:1255385|h[Forceful Roar]|h|r.
+
+At 100 energy, Nalorakk casts |cFF2959D3|Hspell:1243002|h[Fury of the War God]|h|r, slamming Zul'jarra across the arena and incapacitating her with |cFF2959D3|Hspell:1243063|h[Concussive Shock]|h|r. Nalorakk commands Echoes of Nalorakk to charge the defenseless Zul'jarra, casting |cFF2959D3|Hspell:1243408|h[Echoing Fury]|h|r when colliding with the first target they encounter.",2778,1,0,33166,35137,3,0,0,0,0,0,0,-1
+33166,Damage Dealers,"$bullet; |cFF2959D3|Hspell:1243002|h[Fury of the War God]|h|r sends Echoes of Nalorakk to attack Zul'jarra, stopping only to cast |cFF2959D3|Hspell:1243408|h[Echoing Fury]|h|r on the first target they encounter.
+$bullet; Each Echo of Nalorakk casts |cFF2959D3|Hspell:1242860|h[Echoing Maul]|h|r when Nalorakk casts |cFF2959D3|Hspell:1242860|h[Echoing Maul]|h|r.
+$bullet; Nalorakk's |cFF2959D3|Hspell:1255385|h[Forceful Roar]|h|r pushes all players away.",2778,2,33165,0,33167,3,0,0,0,0,0,2,-1
+33167,Healers,"$bullet; |cFF2959D3|Hspell:1243585|h[Overwhelming Onslaught]|h|r inflicts significant damage even while protected from Zul'jarra's |cFF2959D3|Hspell:1261776|h[Defensive Stance]|h|r.
+$bullet; Each Echo of Nalorakk casts |cFF2959D3|Hspell:1242860|h[Echoing Maul]|h|r when Nalorakk casts |cFF2959D3|Hspell:1242860|h[Echoing Maul]|h|r.
+$bullet; Nalorakk's |cFF2959D3|Hspell:1255385|h[Forceful Roar]|h|r pushes all players away.",2778,3,33165,0,33168,3,0,0,0,0,0,4,-1
+33168,Tanks,"$bullet; Zul'jarra's |cFF2959D3|Hspell:1261776|h[Defensive Stance]|h|r greatly reduces Nalorakk's |cFF2959D3|Hspell:1243585|h[Overwhelming Onslaught]|h|r.
+$bullet; |cFF2959D3|Hspell:1243002|h[Fury of the War God]|h|r sends Echoes of Nalorakk to attack Zul'jarra, stopping only to cast |cFF2959D3|Hspell:1243408|h[Echoing Fury]|h|r on the first target they encounter.
+$bullet; Each Echo of Nalorakk casts |cFF2959D3|Hspell:1242860|h[Echoing Maul]|h|r when Nalorakk casts |cFF2959D3|Hspell:1242860|h[Echoing Maul]|h|r.",2778,4,33165,0,0,3,0,0,0,0,0,1,-1
+33173,Section 10,,2778,13,0,0,34024,2,0,0,1242860,0,0,0,-1
+33175,Section 10,,2778,9,0,34237,33173,2,0,0,1297792,0,3,4100,0
+33186,Awaken the Lightbloom,,2772,5,0,33187,33190,2,0,0,1246372,0,1,32,-1
+33187,Lightspawn Lasher,,2772,6,33186,33188,0,1,131589,0,0,0,1,0,-1
+33188,Light Shot,,2772,7,33187,0,33189,2,0,0,1247669,0,0,0,-1
+33189,Dormant,,2772,8,33187,0,33936,2,0,0,1246379,0,0,0,-1
+33190,Concentrated Lightbeam,,2772,10,0,33191,33192,2,0,0,1246607,0,0,0,-1
+33191,Lightsap,,2772,11,33190,0,0,2,0,0,1246660,0,0,0,-1
+33192,Lighbloom's Essence,,2772,12,0,33196,33198,2,0,0,1246858,0,2,4096,0
+33193,Damage Dealers,"$bullet; |cFF2959D3|Hspell:1246607|h[Concentrated Lightbeam]|h|r vaporizes |cFF2959D3|Hspell:1246379|h[Dormant]|h|r Lightspawn Lashers into |cFF2959D3|Hspell:1246660|h[Lightsap]|h|r.
+$bullet; Touching globules of |cFF2959D3|Hspell:1246858|h[Lightbloom's Essence]|h|r inflicts Holy damage while increasing damage and healing done.",2772,2,32317,0,33194,3,0,0,0,0,0,2,-1
+33194,Healers,"$bullet; |cFF2959D3|Hspell:1246858|h[Lightbloom's Essence]|h|r inflicts Holy damage to players, but increases damage and healing done.
+$bullet; |cFF2959D3|Hspell:1247377|h[Oozing Xylem]|h|r continually inflicts Holy damage to all players.",2772,3,32317,0,33195,3,0,0,0,0,0,4,-1
+33195,Tank,"$bullet; |cFF2959D3|Hspell:1247685|h[Thornspike]|h|r impales Ziekket's current target.
+$bullet; |cFF2959D3|Hspell:1246372|h[Awaken the Lightbloom]|h|r summons a thicket of vicious Lightspawn Lashers.",2772,4,32317,0,0,3,0,0,0,0,0,1,-1
+33196,Florescent Outburst,,2772,13,33192,33523,33197,2,0,0,1247039,0,0,0,-1
+33197,Lightbloom's Might,,2772,15,33192,0,0,2,0,0,1247052,0,0,0,-1
+33198,Thornspike,,2772,16,0,0,33199,2,0,0,1247685,0,0,1,-1
+33199,Oozing Xylem,,2772,17,0,0,0,2,0,0,1247377,0,0,4,-1
+33523,Section 16,,2772,14,33196,0,0,2,0,0,1247050,0,0,0,-1
+33927,Section 16,,2769,6,0,0,32514,2,0,0,1253028,0,1,0,-1
+33936,Section 17,,2772,9,33187,0,0,2,0,0,1253320,0,0,0,-1
+34024,Echo of Nalorakk,,2778,14,0,34025,0,1,129989,0,0,0,0,0,-1
+34025,Section 17,,2778,15,34024,0,0,2,0,0,1255577,0,1,0,-1
+34045,Section 15,,2771,12,33022,0,0,2,0,0,1257094,0,0,0,-1
+34221,Section 17,"$[!8,23,
+
+On Mythic difficulty, Lekshi casts Fan Of Thorns immediately after impaling their target.$]",2769,20,32517,34222,0,2,0,0,1235640,0,2,12288,0
+34222,Section 18,,2769,21,34221,0,0,2,0,0,1261011,0,2,4096,0
+34237,Section 19,,2778,10,33175,0,36146,2,0,0,1261776,0,0,0,-1
+34304,Section 5,,2777,6,0,34305,32694,2,0,0,1235783,0,2,2,3
+34305,Fractured Shivercore,,2777,7,34304,34306,0,0,103231,0,0,0,1,0,-1
+34306,Section 10,,2777,8,34305,0,34307,2,0,0,1235829,0,0,64,-1
+34307,Section 11,,2777,9,34305,0,0,2,0,0,1234314,0,0,0,-1
+34308,Section 16,,2777,12,32695,34309,32696,2,0,0,1263590,0,0,4096,-1
+34309,Section 17,,2777,13,34308,0,0,2,0,0,1263597,0,0,4096,-1
+34343,Damage Dealers,"$bullet; Lightblossoms gain an increasing amount of |cFF2959D3|Hspell:1235729|h[Light-Gorged]|h|r unless the rays of |cFF2959D3|Hspell:1235564|h[Lightblossom Beam]|h|r are blocked.
+$bullet; Damage taken is shared between the trio with |cFF2959D3|Hspell:1253028|h[Thicket's Trinity]|h|r.",2769,2,32314,0,34906,3,0,0,0,0,0,2,-1
+34344,Healers,"$bullet; |cFF2959D3|Hspell:1235751|h[Lightbloom Overgrowth]|h|r inflicts higher damage based on applications of |cFF2959D3|Hspell:1235729|h[Light-Gorged]|h|r.
+$bullet; |cFF2959D3|Hspell:1235640|h[Thornblade]|h|r causes random players to bleed for high damage.
+$bullet; |cFF2959D3|Hspell:1276586|h[Bedrock Surge]|h|r inflicts periodic damage to all players.",2769,4,32314,0,34345,3,0,0,0,0,2,4,0
+34345,Tank,"$bullet; |cFF2959D3|Hspell:1234753|h[Bedrock Slam]|h|r creates patches of |cFF2959D3|Hspell:1234782|h[Fertile Loam]|h|r near the location of the target.
+$bullet; Lightblossoms gain an increasing amount of |cFF2959D3|Hspell:1235729|h[Light-Gorged]|h|r unless the rays of |cFF2959D3|Hspell:1235564|h[Lightblossom Beam]|h|r are blocked.",2769,5,32314,0,0,3,0,0,0,0,0,1,-1
+34513,Section 15,,2770,10,0,0,32728,2,0,0,1236746,0,2,0,3
+34738,Section 16,,2771,14,33015,0,0,2,0,0,1272265,0,0,1,-1
+34739,Section 13,,2770,9,32733,0,0,2,0,0,1272290,0,0,0,-1
+34903,Bedrock Slam,,2769,8,32514,34904,32515,2,0,0,1234753,0,2,1,3
+34904,Fertile Loam,,2769,9,34903,0,0,2,0,0,1234782,0,0,0,-1
+34905,Section 24,,2769,12,32515,0,0,2,0,0,1276586,0,0,4100,-1
+34906,Healers,"$bullet; |cFF2959D3|Hspell:1235751|h[Lightbloom Overgrowth]|h|r inflicts higher damage based on applications of |cFF2959D3|Hspell:1235729|h[Light-Gorged]|h|r.
+$bullet; |cFF2959D3|Hspell:1235640|h[Thornblade]|h|r causes random players to bleed for high damage.",2769,3,32314,0,34344,3,0,0,0,0,2,4,3
+35034,Section 26,,2769,16,32683,0,35035,2,0,0,1235729,0,0,0,-1
+35035,Section 27,,2769,17,32683,35526,0,2,0,0,1235751,0,1,16,-1
+35137,Section 10,,2778,5,0,35138,33175,2,0,0,1243002,0,1,32,-1
+35138,Section 9,,2778,6,35137,0,35139,2,0,0,1243063,0,0,0,-1
+35139,Section 7,,2778,7,35137,0,35140,2,0,0,1262253,0,0,0,-1
+35140,Section 13,,2778,8,35137,0,0,2,0,0,1243408,0,0,4,-1
+35526,Section 28,,2769,18,35035,0,0,2,0,0,1235814,0,1,0,-1
+36146,Section 18,,2778,11,33175,0,36147,2,0,0,1297797,0,0,1,-1
+36147,Section 19,,2778,12,33175,0,0,2,0,0,1262253,0,0,0,-1

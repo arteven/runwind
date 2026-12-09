@@ -19,12 +19,23 @@ It also answers a side check: do `DamageTaken` events carry the victim's `hitPoi
 | [DeadlyBossMods/DBM-Dungeons](https://github.com/DeadlyBossMods/DBM-Dungeons) | `7924e5b795` | `LICENSE`: "All Rights Reserved, Copyright (c) 2021 Deadly Boss Mods" |
 | [Nnoggie/MythicDungeonTools](https://github.com/Nnoggie/MythicDungeonTools) (MDT) | `b558e037b6` | GPL-2.0 |
 | [Tercioo/Open-Raid-Library](https://github.com/Tercioo/Open-Raid-Library) (LibOpenRaid, used by Details!) | `48151b8806` | LGPL-2.1 |
-| OmniCD 2.8.35.1, from the [curseforge-mirror/omnicd](https://github.com/curseforge-mirror/omnicd/releases) release zip of 2026-12-08 | n/a | `LICENSE`: "Copyright 2018-2025 Treebonker, All rights reserved." |
+| OmniCD v2.8.35 (CurseForge file 8757010, 2026-08-28), read from the [curseforge-mirror/omnicd](https://github.com/curseforge-mirror/omnicd/releases) release zip. The mirror's tag says "2.8.35.1"; the `.toc` says `v2.8.35`. | n/a | `LICENSE`: "Copyright 2018-2025 Treebonker, All rights reserved." |
 | [jordonwow/bigdebuffs](https://github.com/jordonwow/bigdebuffs) | `38690ed9d7` | No licence file, so all rights reserved by default |
 | [Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) (Blizzard's UI code, branch `live`) | `440c243e01` | Blizzard's |
 | [wowdev/WoWDBDefs](https://github.com/wowdev/WoWDBDefs) (DB2 column definitions) | `f0cd4d4e72` | Community definitions; the data they describe is Blizzard's |
 
-**Blocked:** `wago.tools` (and `db2.wago.tools`) answered **HTTP 403 "Approval required for wago.tools:443"**, as did `wow.tools` and `nether.wowhead.com`. So I couldn't read DB2 rows. The DB2 section below rests on the table definitions in WoWDBDefs and on Blizzard's UI code, not on rows. Everything marked **[Unverified]** needs a look at real rows once `wago.tools` is allowed.
+**DB2 rows (update after firewall approval).** The first pass couldn't reach `wago.tools`. Once the user allowed it, I read real rows for the **live retail build `12.1.7.71368`** (product `wow`, from `https://wago.tools/api/builds`) with `https://wago.tools/db2/{table}/csv?build=12.1.7.71368`. That works without a key.
+
+Tables read: `SpellCategories`, `SpellDispelType`, `SpellMechanic`, `SpellCooldowns`, `SpellCategory`, `JournalInstance`, `JournalEncounter`, `JournalEncounterSection`, `EncounterEvent`, `CommentatorTrackedCooldown`, `SpellName`.
+
+The checks that used to be marked **[Unverified]** now carry a **[Verified in DB2]** note, or a correction. Their scripts and output are in the fixtures folder:
+- `dispel.py` → `run-A-debuff-dispel-types.txt`
+- `ej.py` → `journal-sample-bosses.txt`
+- `cddrift.py` → `cooldowns-vs-db2.txt`
+
+**Still blocked:**
+- `api.curseforge.com`, `edge.forgecdn.net` and `mediafilez.forgecdn.net` ("Approval required"). See OmniCD below.
+- `www.curseforge.com` pages sit behind a Cloudflare challenge (HTTP 403 "Just a moment...").
 
 ## The season and the sample dungeons
 
@@ -52,9 +63,14 @@ Runwind reads the **Log**, not the live game, so the restriction doesn't matter 
 
 ## 1. Player abilities: defensive, external, healing cooldown, cooldown length
 
-### OmniCD (best coverage, all rights reserved)
+### OmniCD (best coverage, all rights reserved, retail data frozen at 11.2.7)
 
-- **Where:** `OmniCD/Modules/Spells/Spells_Mainline.lua` in the release zip. There is no first-party public repo. [curseforge-mirror/omnicd](https://github.com/curseforge-mirror/omnicd) republishes each CurseForge release as a GitHub release asset, so it can be fetched from GitHub.
+- **Where:** `OmniCD/Modules/Spells/Spells_Mainline.lua` in the release zip. There is no first-party public repo.
+  - [curseforge-mirror/omnicd](https://github.com/curseforge-mirror/omnicd) republishes each CurseForge release as a GitHub release asset, so it can be fetched from GitHub.
+  - **Directly from CurseForge (checked after the firewall approval):** the site's own JSON endpoint works without a key. `https://www.curseforge.com/api/v1/mods/306489/files?pageIndex=0&pageSize=20&sort=dateCreated&sortDescending=true` lists the files. The newest is id 8757010, `v2.8.35`, 2026-08-28.
+  - The download URL `…/api/v1/mods/306489/files/8757010/download` answers **307 → `https://edge.forgecdn.net/files/8757/10/omnicd-v2.8.35%20(1).zip`**, and `edge.forgecdn.net` is **still blocked** by the sandbox firewall.
+  - The official API `api.curseforge.com` needs a key and is blocked too. The HTML pages sit behind a Cloudflare challenge.
+  - So **a direct CurseForge download needs `edge.forgecdn.net` allowed.** From a normal home connection the two-step listing + redirect should just work **[Inferred]**. The GitHub mirror stays the simplest path.
 - **Shape:** `E.spell_db[CLASS]` is a list of records. Each record has `type`, `spec` (`true` = talent-gated, or a spec id, or a list of spec ids), `duration` (**the cooldown in seconds**, sometimes per spec), `charges`, `talent`, `buff` (the aura it applies) and `spellID`. Excerpt (lines 116 and 431):
 
   ```lua
@@ -85,7 +101,11 @@ Runwind reads the **Log**, not the live game, so the restriction doesn't matter 
 - **Cooldown modifiers:** `Modules/Spells/Modifiers_Mainline.lua` holds talent cooldown reductions (`E.spell_cdmod_talents`), charge talents, haste-scaled cooldowns and resets. The talents themselves aren't in WCL `Casts` events. They are in `playerDetails` / `combatantInfo`, so the modifiers could be applied later.
 - **Coverage, measured on Run A:** OmniCD categorises 12–17 distinct cast ids per party member, out of 33–42 cast ids each. That covers every defensive, external and healing cooldown actually cast. Examples: Astral Shift, Spirit Link and Healing Tide for Resto Shaman; Barkskin, Survival Instincts and Frenzied Regeneration for Guardian; Feint, Cloak and Evasion for Subtlety; Die by the Sword and Rallying Cry for Arms; Blur and Darkness for Havoc. Uncategorised casts are rotational. Full table: [`run-A-player-cooldown-coverage.txt`](fixtures/ability-categories/run-A-player-cooldown-coverage.txt).
 - **Pull:** fetch the latest release zip from GitHub (the API's `releases/latest` endpoint, asset `omnicd-v*.zip` with no flavour suffix), unzip, and parse the Lua table literal. The table is a flat literal of `{ ["k"]=v, … }`, so a 50-line tokenizer or MoonSharp is enough.
-- **Change rate:** OmniCD is maintained actively for each patch (version 2.8.35.1 is from Dec 2026). The mirror publishes a release whenever CurseForge does.
+- **Change rate (corrected after the firewall approval):** **OmniCD's retail data is not maintained for Midnight.**
+  - The newest CurseForge file (v2.8.35, 2026-08-28) lists game versions up to **11.2.7** only, and `OmniCD_Mainline.toc` says `## Interface: 110207`. Its changelog covers only MoP and Classic.
+  - The mirror's daily "2.8.35.1" releases re-publish that same file; they aren't new versions.
+  - My first pass said OmniCD was "maintained actively for each patch". That was wrong for retail.
+  - Even so, on Run A (a Midnight Run) it still covered every defensive, external and healing cooldown cast, and **124 of 140** of its defensive/external/heal/raid cooldowns equal the live DB2 base cooldown (`cooldowns-vs-db2.txt`). The category list is still sound; take cooldown **lengths** from DB2.
 - **Licence:** **All rights reserved.**
   - Reading a copy the user downloads, at runtime, for personal use is fine in practice.
   - **Shipping the table inside Runwind, or committing a converted copy, needs Treebonker's permission.** The author has asked a fork to come down before (see the description of [muleyo/OmniCD](https://github.com/muleyo/OmniCD)).
@@ -106,7 +126,8 @@ Runwind reads the **Log**, not the live game, so the restriction doesn't matter 
   - The file was last touched with real Midnight data in Oct 2025, plus small updates on 2026-03-27 and 2026-12-06.
   - It still carries `-- TODO: Update for war within` and **last season's dungeon list**.
   - Its cooldowns disagree with OmniCD's: Ironbark is 60 s here and 90 s in OmniCD, Astral Shift 90 vs 120, Die by the Sword 180 vs 120, Darkness 180 vs 300.
-  - There's no ground truth without DB2 (see below), but where they differ, OmniCD is the actively maintained one.
+  - **[Verified in DB2]** Live `SpellCooldowns` settles all four in **OmniCD's favour**: Ironbark 90 000 ms, Astral Shift 120 000, Die by the Sword 120 000, Darkness 300 000.
+  - Overall, only **90 of 118** of LibOpenRaid's personal/external/raid cooldowns match DB2, against OmniCD's 124 of 140. For example, Shield Wall is listed at 8 s here and is 180 s in DB2.
 - **Pull:** raw GitHub file, then a Lua-literal parse.
 - **Licence:** **LGPL-2.1.** Shipping the data or a derived table is allowed if the LGPL notice and source are kept. That makes it the only shippable curated player-cooldown list.
 
@@ -114,13 +135,17 @@ Runwind reads the **Log**, not the live game, so the restriction doesn't matter 
 
 - **`SpellCooldowns`** ([dbd](https://github.com/wowdev/WoWDBDefs/blob/master/definitions/SpellCooldowns.dbd)): `SpellID`, `DifficultyID`, `RecoveryTime`, `CategoryRecoveryTime`, `StartRecoveryTime` (the GCD), all in ms. These are the **base** cooldowns, before talents.
 - **`SpellCategories`** gives `ChargeCategory`, and **`SpellCategory`** gives `MaxCharges` and `ChargeRecoveryTime`. Together they cover charge spells.
-- **No DB2 table says "external" or "personal defensive."** Two tables come close, both **[Unverified]** because their rows weren't readable:
-  - **`CommentatorTrackedCooldown`** ([dbd](https://github.com/wowdev/WoWDBDefs/blob/master/definitions/CommentatorTrackedCooldown.dbd)): `ChrSpecID`, `SpellID`, `Flags`, `Priority`. Blizzard's spectator mode uses it. The matching UI enum `TrackedSpellCategory` (`CommentatorSharedDocumentation.lua` in wow-ui-source) has only `Offensive`, `Defensive`, `Debuff` and `RacialAbility`, so it can't tell personal from external.
+- **[Verified in DB2]** Charge spells keep their real cooldown on the **charge category**, not in `SpellCooldowns`. Pain Suppression's `RecoveryTime` is 1 500 ms, but its `ChargeCategory` gives 1 charge / 180 000 ms. Survival Instincts: 6 000 ms vs 1 charge / 180 000 ms. So the lookup is: the charge category's `ChargeRecoveryTime` if there is one, else `max(RecoveryTime, CategoryRecoveryTime)` for `DifficultyID` 0.
+- **No DB2 table says "external" or "personal defensive."** Two tables come close:
+  - **`CommentatorTrackedCooldown`** ([dbd](https://github.com/wowdev/WoWDBDefs/blob/master/definitions/CommentatorTrackedCooldown.dbd)): `ChrSpecID`, `SpellID`, `Flags`, `Priority`. Blizzard's spectator mode uses it. The matching UI enum `TrackedSpellCategory` (`CommentatorSharedDocumentation.lua` in wow-ui-source) has only `Offensive`, `Defensive`, `Debuff` and `RacialAbility`.
+  - **[Verified in DB2]** It has 474 rows, and **it can't tell personal from external.** Astral Shift (personal), Barkskin (personal) and Ironbark (external) all carry `Flags` 11. Healing Tide and Spirit Link carry 7, the same as Ascendance.
   - **`CooldownSetSpell`**, the Midnight Cooldown Manager. Its categories are Essential, Utility, TrackedBuff and TrackedBar: UI groupings, not roles.
-- **SimulationCraft** ([simc](https://github.com/simulationcraft/simc), GPL-3.0, `engine/dbc/generated/`) ships DB2-derived class spell data with `_cooldown`, `_charges` and `_charge_cooldown`. Its `spell_data.hpp` has no dispel or role fields. It's a GitHub-reachable way to get base cooldowns if `wago.tools` stays blocked.
-- **Pull:** `https://wago.tools/db2/{table}/csv?build={build}`. That URL pattern comes from third-party tools ([VoxCore84/wago-db2](https://github.com/VoxCore84/wago-db2)) and is **[Unverified]** because the host is blocked. The fully local alternative reads the client's DB2 files from Blizzard's CDN with [wowdev/TACTSharp](https://github.com/wowdev/TACTSharp) plus [wowdev/DBCD](https://github.com/wowdev/DBCD). Both are C# and MIT, and DBCD uses WoWDBDefs.
+- **SimulationCraft** ([simc](https://github.com/simulationcraft/simc), GPL-3.0, `engine/dbc/generated/`) ships DB2-derived class spell data with `_cooldown`, `_charges` and `_charge_cooldown`. Its `spell_data.hpp` has no dispel or role fields.
+- **Pull:**
+  - **[Verified]** `https://wago.tools/api/builds` lists the builds per product; live retail is `wow`, `12.1.7.71368` today.
+  - `https://wago.tools/db2/{table}/csv?build={build}` returns a plain CSV with a header row and no key. `SpellCategories` is 94 322 rows; `SpellCooldowns` is 36 808. The fully local alternative reads the client's DB2 files from Blizzard's CDN with [wowdev/TACTSharp](https://github.com/wowdev/TACTSharp) plus [wowdev/DBCD](https://github.com/wowdev/DBCD). Both are C# and MIT, and DBCD uses WoWDBDefs.
 - **Change rate:** every client build. Columns are versioned per build in WoWDBDefs.
-- **Licence:** the rows are Blizzard's game data. Reading them for a personal tool is what every WoW site does. Shipping a bulk dump is a gray area under Blizzard's terms. `wago.tools`' own terms couldn't be read (blocked).
+- **Licence:** the rows are Blizzard's game data. Reading them for a personal tool is what every WoW site does. Shipping a bulk dump is a gray area under Blizzard's terms. I didn't review `wago.tools`' own terms of use; check them before scripting bulk downloads.
 
 ---
 
@@ -136,8 +161,40 @@ Runwind reads the **Log**, not the live game, so the restriction doesn't matter 
   int DispelType // 0: none, 1: magic, 2: curse, 3: disease, 4: poison, 5: stealth, 6: invisibility, 7: all, 8: spe npc only, 9: enrage, 10: zg ticket, 11: unused
   int<SpellMechanic::ID> Mechanic
   ```
-- **Coverage:** every spell in the client, including every enemy debuff in every dungeon. That makes it the only complete source. Rows are per difficulty, so an M+ debuff may need `DifficultyID` 8 (Mythic Keystone), falling back to 0.
-- **Bleed is a problem.** Blizzard's UI now treats Bleed as a dispel type alongside the others (`AuraUtil.DispellableDebuffTypes = { Magic, Curse, Disease, Poison, Bleed }` and a Bleed border atlas, in wow-ui-source `Blizzard_FrameXMLUtil/Mainline/AuraUtil.lua`). The DispelType comment in WoWDBDefs has no Bleed value, though. Bleed is probably the bleed **`Mechanic`** (`SpellMechanic`), or a new `SpellDispelType` row (that table exists and is versioned through 12.2). **[Unverified]**: check `SpellDispelType` rows and a known bleed, such as 1238076 *Thornblade*, once `wago.tools` is allowed.
+- **[Verified in DB2]** The enum is the `SpellDispelType` table. The WoWDBDefs comment "11: unused" is **out of date**. Live build 12.1.7.71368:
+
+  ```
+  ID,Name_lang,InternalName,ImmunityPossible,Mask
+  1,Magic,Magic,1,2
+  2,Curse,Curse,1,4
+  3,Disease,Disease,1,8
+  4,Poison,Poison,1,16
+  9,Enrage,Enrage,1,512
+  11,Bleed,Bleed,1,2048
+  ```
+  (also 0 none, 5 Stealth, 6 Invisibility, 7 All, 8 "Special - npc only", 10 "ZG Trinkets")
+- **Bleed is `DispelType` 11, a real dispel type.**
+  - 887 spells carry it, usually alongside `Mechanic` 15 "bleeding". For example, Thornblade 1238076: `DispelType` 11, `Mechanic` 15.
+  - The two don't always go together: 35 bleeds have `DispelType` 11 without the mechanic, and 19 spells have the mechanic without the dispel type. **Use `DispelType`.**
+  - That matches Blizzard's UI, which lists Bleed among `AuraUtil.DispellableDebuffTypes` (wow-ui-source `Blizzard_FrameXMLUtil/Mainline/AuraUtil.lua`).
+- **Enrage is `DispelType` 9** (724 spells). It sits on enemy **buffs** that Soothe or Tranquilizing Shot remove, not on party debuffs.
+- **Coverage:**
+  - Every spell that *has* a dispel type has a row: 94 322 rows in all, 14 573 with a non-zero type.
+  - A spell with no row, or `DispelType` 0, isn't dispellable.
+  - **Difficulty barely matters:** 94 214 rows are `DifficultyID` 0, and only 6 are 8 (Mythic Keystone). Look up difficulty 8 first, then fall back to 0.
+- **[Verified in DB2] Run A** (all 25 distinct enemy debuffs applied to the party; `run-A-debuff-dispel-types.txt`). Five are dispellable:
+
+  | Debuff | DB2 | LittleWigs | MDT |
+  |---|---|---|---|
+  | Toxic Spores 1234846 | Poison | poison | poison |
+  | Razor Dive 1238439 | Bleed (mechanic bleeding) | bleed | bleed |
+  | Glacial Torment 1235549 | Magic | magic | flag on the cast id 1235548 instead |
+  | Cryo Surge 1239860 | Magic | magic | magic |
+  | Insatiable Hunger 1238801 | Curse | curse | curse |
+
+  The other 20 have no dispel type: DB2 has no row, or `DispelType` 0 with mechanics like rooted or snared. The probe branch's pull-1 fixture (`A-pull1-stream-party-debuffs.ndjson`) holds a 5-debuff subset; none of those is dispellable.
+- **[Verified in DB2] LittleWigs agrees 100%.** For all 59 `SetAuraData` entries of Den of Nalorakk (32) and Blinding Vale (27), the `dispel` key, or its absence, equals the DB2 `DispelType`.
+- **MDT is near-exact, with one quirk.** Its flags agree with DB2 on 160 of 167 spell entries across both dungeons. MDT sometimes puts the flag on the **cast** id rather than the aura id (Glacial Torment, Thornblade 1235640, Thornspike 1247685), and it misses one bleed (Grievous Gash 1242135).
 - **Pull, change rate and licence:** as in section 1. A spell's dispel type rarely changes, but every new dungeon adds spells, so refresh per season or per patch.
 
 ### LittleWigs and BigWigs `SetAuraData` (curated, exact for the season's dungeons)
@@ -258,8 +315,33 @@ The most complete *enemy → spell* map. It covers 47 of 56 casts on Run A, miss
   Tank 1, Dps 2, Healer 4, Heroic 8, Deadly 16, Important 32, Interruptible 64,
   Magic 128, Curse 256, Poison 512, Disease 1024, Enrage 2048, Mythic 4096, Bleed 8192
   ```
-- That gives **Deadly, Important, Healer, Interruptible** and the dispel types for every boss ability in every dungeon, by Blizzard, refreshed each patch. Coverage for the two sample dungeons is **[Unverified]** (rows not readable). Trash isn't in the Journal.
-- **Midnight's `EncounterEvent`** ([dbd](https://github.com/wowdev/WoWDBDefs/blob/master/definitions/EncounterEvent.dbd), new in 12.0) adds `SpellID`, `Severity` and `DungeonEncounterID`. It drives the built-in boss timeline and warnings, documented as "Severity level of this event" in `EncounterEventsSharedDocumentation.lua`. That's a Blizzard-graded importance per boss spell. **[Unverified]**: whether it also covers trash. LittleWigs reacts to `ENCOUNTER_WARNING` outside encounters for *Harsh Winds*, which hints yes.
+- That gives **Deadly, Important, Healer, Interruptible** and the dispel types for boss abilities, by Blizzard, refreshed each patch. Trash isn't in the Journal.
+- **[Verified in DB2] How it's exposed.**
+  - **Lookup chain:** `JournalInstance.MapID` (2825 Den of Nalorakk → instance 1311; 2859 Blinding Vale → 1309) → `JournalEncounter` (by `JournalInstanceID`) → `JournalEncounterSection` (by `JournalEncounterID`).
+  - **`IconFlags` is a plain bitmask** with exactly the enum values above. The role-header sections ("Tanks", "Healers", "Damage Dealers", `Type` 3, no spell) carry 1, 4 and 2. A section with `IconFlags` 4100 is Healer + Mythic.
+  - **`JournalEncounter.DungeonEncounterID` equals WCL's boss `encounterID`** (Hoardmonger 3207, Sentinel 3208, Nalorakk 3209), so a boss Pull maps straight onto its Journal entry.
+  - **Some sections appear twice**, split by `DifficultyMask`: one row for `-1` (all difficulties), and per-difficulty variants marked 0 or 3. Most Mythic-only variants also carry the Mythic flag.
+  - Many section titles in the CSV read "Section N". The **`SpellID`** is the reliable key.
+- **[Verified in DB2] Coverage of the sample dungeons.** Every boss has a Journal entry: 3 bosses in Den of Nalorakk, 4 in Blinding Vale, 126 sections in all. Flagged boss spells (role headers left out):
+
+  | Boss | Important | Healer | Interruptible | Deadly | Dispel / other |
+  |---|---|---|---|---|---|
+  | The Hoardmonger | 1235072 | Ravenous Bellow 1234681, Hearty Bellow 1235125 | | | Toxic Spores 1234846 Poison |
+  | Sentinel of Winter | Frozen Tempest 1235656, Shattering Frostspike 1235783 (Mythic) | Glacial Torment 1235548 | Winter's Shroud 1235829 | | 1235548 Magic |
+  | Nalorakk | Fury of the War God 1243002 | Overwhelming Onslaught 1297792 (Mythic), 1243408 | | | Tank: Forceful Slam 1297797 |
+  | Lightblossom Trinity | Lightblossom Beam 1235564 | 1276586 (Mythic) | Light Bolt 1235616 | 1235751 | Thornblade 1235640 Bleed; Tank: Bedrock Slam |
+  | Ikuzz the Light Hunter | 1236658 | | | | 1237166 Bleed |
+  | Lightwarden Ruia | 1241067 | 1239824 | 1239821 | | 1241058 Bleed; Tank: 1272265 |
+  | Ziekket | Awaken the Lightbloom 1246372 | Oozing Xylem 1247377 | | | Tank: Thornspike 1247685 |
+
+  Across the 7 bosses: **10 Important, 4 Interruptible, 1 Deadly**. Healer appears 17 times including the role headers, 9 times on spells. Deadly is rare; **Important + Healer is the useful signal.** Full dump: `journal-sample-bosses.txt` and `JournalEncounterSection-sample-bosses.csv`.
+- **Gaps:** about half the spell sections carry no flag at all, for example Nalorakk's Echoing Maul 1242860, which LittleWigs lists as a headline ability. So the Journal adds to the boss-mod lists; it doesn't replace them.
+- **Midnight's `EncounterEvent`** ([dbd](https://github.com/wowdev/WoWDBDefs/blob/master/definitions/EncounterEvent.dbd), new in 12.0) has `SpellID`, `Severity` and `DungeonEncounterID`. It drives the built-in boss timeline and warnings.
+  - **[Verified]** `Enum.EncounterEventSeverity` is **Low 0, Medium 1, High 2** (wow-ui-source `DungeonEncounterConstantsDocumentation.lua`).
+  - **[Verified in DB2]** It has 893 rows: 164 Low, 491 Medium, 238 High.
+  - **The 7 sample bosses have 37 rows.** High-severity examples: Lightblossom Beam, Hoardmonger's Spoiled Supplies 1234233, Sentinel's Frozen Tempest, Ruia's 1241067, Ziekket's Concentrated Lightbeam 1246607. Echoing Maul is Medium.
+  - **It also covers some trash.** 62 rows have `DungeonEncounterID` 0, and several are Den of Nalorakk trash: **Harsh Winds 1283107 (High)**, **Volatile Totem 1247376 (High)**, **Scavenge 1239352 (High)**, Blizzard's Wrath 1236289 (Medium), "Max Offerings Acquired" (Medium).
+  - **But** those rows carry no zone or dungeon id, so attributing one to a dungeon needs the spell to be seen in that dungeon's Log or in MDT. Only a handful of trash spells per dungeon are covered.
 
 ### The Log itself
 
@@ -289,31 +371,37 @@ Runwind already has every enemy cast and every hit, so importance can be compute
 
 ## Recommendation per category
 
+(Revised after the firewall approval: DB2 rows checked, OmniCD's retail status corrected.)
+
 1. **Personal / external / healing cooldown, plus cooldown length:**
-   - **Use OmniCD's `spell_db`**, read at runtime from the latest GitHub-mirrored release zip and cached locally. It has the best coverage and is current. Its types map 1:1 onto the lanes, and its `duration` is the base cooldown.
+   - **Categories from OmniCD's `spell_db`**, read at runtime from the GitHub-mirrored release zip and cached locally. It still has the best coverage and its types map 1:1 onto the lanes.
+   - Its **retail data is frozen at 11.2.7** (Aug 2026), so expect drift as Midnight patches add or rework spells. Watch for a Midnight-era update; there's no sign of one on CurseForge.
    - It's all rights reserved, so Runwind **must not ship or commit the table**. It downloads the table on the user's machine.
-   - If shipping ever matters, fall back to **LibOpenRaid** (LGPL-2.1, shippable, but stale and thinner) and correct its cooldowns from DB2 `SpellCooldowns`.
+   - **Take cooldown lengths from DB2**, not from any addon:
+     - the charge category's `SpellCategory.ChargeRecoveryTime` if there is one;
+     - else `max(SpellCooldowns.RecoveryTime, CategoryRecoveryTime)` for `DifficultyID` 0.
+     - DB2 confirmed OmniCD on 124/140 and LibOpenRaid on only 90/118.
+   - If shipping ever matters, the categories can fall back to **LibOpenRaid** (LGPL-2.1, shippable, thinner) plus DB2 cooldowns.
    - Talent modifiers can come later. OmniCD's `Modifiers_Mainline.lua` plus WCL `combatantInfo` talents cover them.
 2. **Dispel type:**
-   - **Use DB2 `SpellCategories.DispelType`**, keyed by debuff spell id. It's the only complete source, it covers every dungeon automatically, and the facts are Blizzard's. Fetch it via `wago.tools` CSV, or locally with TACTSharp + DBCD (C#, MIT).
-   - **Bleed** needs a check against `SpellDispelType` and `Mechanic` rows first.
-   - Until `wago.tools` is allowed, **MDT's** flags (GPL-2.0) and **LittleWigs' `dispel`** keys cover the season's dangerous debuffs. Both are per dungeon and curated.
+   - **Use DB2 `SpellCategories.DispelType`**, keyed by debuff spell id. It's the only complete source, it covers every dungeon automatically, and the facts are Blizzard's.
+   - Map the type through `SpellDispelType`: 1 Magic, 2 Curse, 3 Disease, 4 Poison, **9 Enrage**, **11 Bleed**.
+   - Fetch it via `https://wago.tools/db2/SpellCategories/csv?build=<live>` (no key), or locally with TACTSharp + DBCD (C#, MIT).
+   - It matched LittleWigs on all 59 sample-dungeon auras and on every dispellable debuff in Run A.
+   - MDT and LittleWigs are now only cross-checks.
 3. **Dangerous / key enemy abilities:**
    - **Use a union.** An ability is key if any of these holds:
      - it's in the zone's LittleWigs/BigWigs module (boss `GetOptions` or trash `SetAuraData`);
-     - its boss journal entry has the Deadly, Important or Healer flag (Encounter Journal `IconFlags`);
+     - its Journal section has the **Important**, **Healer** or Deadly flag (`JournalEncounterSection.IconFlags`, joined by WCL `encounterID` = `JournalEncounter.DungeonEncounterID`);
+     - it has a **High**-severity `EncounterEvent` row (bosses, and a few trash spells);
      - MDT marks it `interruptible`.
    - **Rank and filter with the Log's own damage and death data**, plus the per-ability hide-list.
-   - **Use MDT as the enemy → spell catalogue.** The two sample dungeons are covered by all three addons. LittleWigs and MDT both have full Den of Nalorakk and Blinding Vale files, and DBM has modules for both.
-   - Read LittleWigs and DBM at runtime only (all rights reserved). MDT is GPL-2.0.
+   - **Use MDT as the enemy → spell catalogue.** Both sample dungeons are covered by LittleWigs, DBM, MDT and the Journal.
+   - Read LittleWigs and DBM at runtime only (all rights reserved). MDT is GPL-2.0. DB2 is Blizzard's data, read at runtime.
 
 ## Open questions
 
-- **DB2 rows:** needs `wago.tools` allowed, or a TACTSharp read from Blizzard's CDN.
-  - Bleed's representation (`SpellDispelType` rows or `Mechanic`).
-  - `DifficultyID` handling for M+ rows.
-  - The Encounter Journal `IconFlags` for the two sample dungeons.
-  - Whether `EncounterEvent` covers trash.
-  - `CommentatorTrackedCooldown` contents.
-- **Ground truth for cooldowns:** OmniCD and LibOpenRaid disagree on several spells (above). DB2 `SpellCooldowns` settles the base values.
-- **Blinding Vale on a real Log:** there's no sample Log of it. Its coverage above is static (files exist and list spells), not measured against events.
+- **Blinding Vale on a real Log:** there's no sample Log of it. Its coverage above is static (files and DB2 rows exist and list spells), not measured against events.
+- **OmniCD for Midnight:** whether Treebonker will publish Midnight retail data at all. If not, the category list slowly goes stale, and LibOpenRaid plus a small hand-kept override list may become the better base.
+- **Direct CurseForge download:** needs `edge.forgecdn.net` allowed in the sandbox. The GitHub mirror works today.
+- **`EncounterEvent` trash rows** have no zone link. They need the Log or MDT to attribute them to a dungeon.
