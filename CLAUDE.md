@@ -14,6 +14,14 @@ Delegate to a subagent whenever a piece of work can run on its own: independent 
 
 Never push to `master`. Every change, docs included, lands through a pull request from its own branch and is squash-merged by the owner once CI is green. `mise run ci` runs the same checks locally.
 
+## Committed data
+
+The repo is public, so every commit on every branch, including `research/*`, `prototype/*` and `spike/*`, carries only **pseudonymised** or synthetic player data:
+- Before committing, replace character names, Battle.net tags, guild names and Twitch/YouTube channel and video ids with stable fake values (`Healer1`, `Tank1`, …).
+- Keep raw Raider.IO and Warcraft Logs responses, stream frames and credentials in a scratch folder outside the repo, and link to findings rather than to raw dumps.
+
+Test fixtures follow the stricter rules in `CODING_STANDARDS.md` (Tests → Fixtures).
+
 ## Agent skills
 
 ### Issue tracker
