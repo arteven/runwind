@@ -19,8 +19,16 @@ An ability cast by an enemy during a **Pull**, placed on the timeline so you can
 _Avoid_: Boss spell, mechanic
 
 **Near-death**:
-A moment in a **Run** when a player's health fell to a sliver (around 5%) and they didn't die. It marks a death that almost happened.
+A moment in a **Run** when a player's health fell to a sliver (10% by default) and they didn't die. It marks a death that almost happened.
 _Avoid_: Close call, low health
+
+**Spike**:
+A short stretch of a **Run** when the whole party takes heavy damage at once. Spikes that overlap or nearly touch count as one.
+_Avoid_: Burst, damage window, big pull
+
+**Lust window**:
+The stretch of a **Run** while the party's Bloodlust (or Heroism, Time Warp and the like) is active. It belongs to the party, not to whoever cast it.
+_Avoid_: Bloodlust, hero, BL
 
 **Tracked player**:
 A player from the **Run** you chose to show as a lane on the timeline.
