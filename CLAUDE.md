@@ -16,11 +16,13 @@ Never push to `master`. Every change, docs included, lands through a pull reques
 
 ## Committed data
 
-The repo is public, so every commit on every branch, including `research/*`, `prototype/*` and `spike/*`, carries only **pseudonymised** or synthetic player data:
-- Before committing, replace character names, Battle.net tags, guild names and Twitch/YouTube channel and video ids with stable fake values (`Healer1`, `Tank1`, …).
-- Keep raw Raider.IO and Warcraft Logs responses, stream frames and credentials in a scratch folder outside the repo, and link to findings rather than to raw dumps.
+The repo is public. Anything anyone can see without an API key may be committed on any branch: character and guild names, Raider.IO responses, Log codes, Twitch/YouTube links and stream frames.
 
-Test fixtures follow the stricter rules in `CODING_STANDARDS.md` (Tests → Fixtures).
+Data behind an **API key** stays out of every commit on every branch, including `research/*`, `prototype/*` and `spike/*`:
+- Warcraft Logs API responses, and files built from them in bulk (event dumps, prototype data). Keep them in a gitignored folder or a scratch folder outside the repo; they re-download in the sandbox with `$WCL_TOKEN`.
+- Credentials and tokens.
+
+Test fixtures are the one exception: pseudonymised sample Runs, under the rules in `CODING_STANDARDS.md` (Tests → Fixtures).
 
 ## Agent skills
 
