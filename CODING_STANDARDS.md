@@ -1,0 +1,117 @@
+# Coding standards
+
+How Runwind code is written. Code review checks changes against this file. Domain vocabulary is in [`GLOSSARY.md`](GLOSSARY.md) and storage decisions are in [`docs/adr/`](docs/adr/). The reasoning behind these rules is in the [Core library modules and seams](https://github.com/arteven/runwind/issues/14) decision.
+
+## Ground rules
+
+- **Build for extension from the start.** Each extension point listed below is an interface from day one, even while it has only one production adapter. This overrides the usual "Speculative Generality" smell for those points only. Generality anywhere else still needs a real need.
+- **Logging and unit tests ship with the code.** A change that adds behaviour without logging at the I/O points, or without tests, is incomplete.
+
+## Projects and dependencies
+
+| Project | May reference | Must not contain |
+|---|---|---|
+| `src/Core` | BCL, System.Text.Json, `Microsoft.Extensions.Logging.Abstractions` | HTTP, filesystem, processes, native code, Avalonia, a DI container |
+| `src/Sources` | Core | Raider.IO/WCL JSON deserialization (Core owns those shapes) |
+| `src/Playback` | Core | domain logic |
+| `src/ViewModels` | Core, CommunityToolkit.Mvvm | Avalonia, I/O |
+| `src/App` | everything | domain logic, orchestration |
+| `tests/Testing` | Core | production code paths |
+
+- Project folders and `.csproj` files use short names (`Core`, `App`). `AssemblyName` and `RootNamespace` come only from the root `Directory.Build.props` (`Runwind.$(MSBuildProjectName)`). Don't set them in a `.csproj`.
+- New capabilities like the recorder or AI analysis arrive as new projects that reference Core, never as edits that make Core impure.
+- Each project registers its services through one `AddRunwind<Project>()` extension method. Only `App` builds the container (the Generic Host). Other code takes dependencies through constructors and never resolves from a container.
+
+## Extension points
+
+Every extension point follows one pattern:
+- an interface in Core;
+- a closed type for what it handles (a Footage locator, a Log locator, a Run origin);
+- adapters registered in DI as `IEnumerable<T>`;
+- a registry that picks the adapter by type and fails with a clear "no adapter for X" error.
+
+The current extension points:
+- Run origin and its parser into Run facts;
+- Log parser into the normalized combat event model;
+- `ILogFinder`;
+- `IFootageResolver`;
+- Footage player;
+- playhead clock;
+- timeline providers;
+- danger rules;
+- `IGameDataSource`;
+- Library store;
+- Run attachments.
+
+Rules:
+- Adding a source or consumer means adding a new case to the closed type plus a new adapter. Callers don't change.
+- Only the registry switches on a locator, origin or source type. Switching on one anywhere else is a violation.
+- A new extension point gets added to the list above in the same change.
+
+## Core
+
+- **Raw bytes in.** Sources return raw response bytes. Only Core parses Raider.IO and WCL JSON, and those DTOs stay inside the parser that reads them.
+- **`Build` is pure.** It takes Run facts, the normalized combat events and the optional game data catalog, and returns an immutable `RunModel` (records with `ImmutableArray`/`IReadOnlyList` members). It has no I/O, no logging side effects other than warnings, and no view settings as inputs. Hide lists, "Show all casts", Tracked players and row hiding are filters applied afterwards.
+- **Derived data is never stored** (ADR 0001). Only raw responses and user decisions are persisted, and only through the Library store.
+- **Time is typed.** A position in a Run is a `LogTime` (ms from `dungeonstart`). A position in Footage is a `FootageTime`. Public signatures never use a raw `long`, `double` or `TimeSpan` for either. They convert only through a Sync. Key-start-relative time is display formatting, done only in the presentation layer.
+- **The wall clock comes through `TimeProvider`.** Never call `DateTime.Now`, `DateTime.UtcNow`, `DateTimeOffset.Now` or `Stopwatch` directly.
+- **Async I/O.** Every I/O method is `async`, takes a `CancellationToken` as its last parameter and passes it on. Never call `.Result`, `.Wait()` or `async void` (except in event handlers).
+- **Errors:**
+  - Expected outcomes return typed results: Log mismatch with reasons, Footage gone, Rio run not found, WCL rate-limited or private, game-data source unavailable, yt-dlp missing.
+  - Exceptions are only for bugs and unexpected failures.
+  - Catch broadly only at the edge of a Run workflow and in the global handler, and always log what you catch. Never swallow an exception silently.
+- **Threading:** `Build` runs off the UI thread, and its result is swapped in whole on the UI thread. Clock notifications arrive on the UI thread.
+
+## Domain language
+
+- Domain types and members use the `GLOSSARY.md` terms (Run, Pull, Enemy ability, Footage, Log, Sync, Anchor, Key start, Replay, …) and never its _Avoid_ words (`Vod`, `Offset`, `Fight`, `Report`, …).
+- Third-party vocabulary (WCL's `fight`/`report`, Raider.IO's field names) appears only inside that source's parser or adapter.
+
+## ViewModels
+
+- Use the CommunityToolkit.Mvvm source generators (`[ObservableProperty]`, `[RelayCommand]`). Don't hand-write `INotifyPropertyChanged` boilerplate.
+- One user action calls one Run workflow. ViewModels don't orchestrate I/O.
+- ViewModels bind to the playhead clock, never to the Footage player.
+
+## Logging
+
+- Inject `ILogger<T>` through the constructor. Serilog is configured only in `App`.
+- Use message templates with named properties (`"Fetched {Endpoint} in {ElapsedMs} ms"`), never string interpolation.
+- **Must be logged:**
+  - every outbound request: source, endpoint, status, duration, cache hit or miss, and WCL points where known;
+  - each yt-dlp run and its exit code;
+  - mpv's warnings and errors;
+  - game-data updates and failed sanity checks;
+  - `Build` warnings, with counts;
+  - every caught exception.
+- **Never logged:** credentials, tokens, `Authorization` headers or full stream URLs (they're signed). Log a stream as its host plus the Footage id.
+- **Levels:**
+  - `Information`: actions and outcomes;
+  - `Debug`: per-request and per-step detail;
+  - `Warning`: degraded but working (a source unavailable, a fallback taken);
+  - `Error`: a failed user action.
+
+## Tests
+
+- A behaviour change ships with its tests in the same change.
+- Test through the module's interface, not its internals. A test that has to change when the implementation is refactored is testing too deep.
+- **Tooling:**
+  - xUnit v3, one `tests/<Project>.Tests` per production project;
+  - **Shouldly** for assertions (FluentAssertions isn't allowed: v8+ needs a paid licence);
+  - no mocking library: use the hand-written in-memory adapters in `tests/Testing`. A new seam brings its in-memory adapter in the same change;
+  - `FakeTimeProvider` for time and `FakeLogger` (`Microsoft.Extensions.Diagnostics.Testing`) for log assertions.
+- **Fixtures:** parsers, `Build` and the folder Library store are tested against the committed sample Runs in `tests/fixtures/runs/`, which use the real Library folder format.
+- **No network in unit tests.** Tests that hit Raider.IO, WCL or yt-dlp are in the `Live` category and skipped by default (`mise run test:live`).
+- **UI checks:** golden-image tests use the project's own image comparer, not Verify.
+
+## Build and environment
+
+- .NET 10, `Nullable` enabled, `TreatWarningsAsErrors`, and the root `.editorconfig`.
+- Package versions live only in `Directory.Packages.props` (Central Package Management). A `.csproj` never sets a `Version` on a `PackageReference`.
+- Dev tools are pinned in `mise.toml`. A new dev tool or recurring command gets added there in the same change. libmpv is the one system dependency.
+
+## Assets and third-party data
+
+- Don't commit final artwork. Use a placeholder and add the need to the "Assets the user will supply later" list in the Wayfinder map's Notes.
+- UI icons come from Fluent System Icons. No Twitch or YouTube logos.
+- Blizzard icons, DB2 data and addon data (OmniCD, LittleWigs/BigWigs, MDT) are downloaded at runtime into the game-data cache. They're never shipped in the app, though small excerpts may be committed as test fixtures.
