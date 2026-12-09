@@ -4,6 +4,8 @@ Throwaway. Answers ticket [Tracked player lanes: what a healer needs to see](htt
 
 `data/run-a.js` is a plain script that sets `window.RUN_DATA = {...}`. It's a script, not JSON, so `index.html` works from `file://` with no server and no fetch.
 
+`data/run-a.js` is built from Warcraft Logs API responses, which need an API key, so it is not committed. Build it in the sandbox: `WCL_TOKEN=… python3 data/build/wcl.py` (fills `data/raw/`), then `python3 data/build/build.py`.
+
 ## Time
 
 Every time `t` is **integer ms from Key start**. Key start = `fight.startTime` (= `dungeonstart`) + 9000 ms (see [Sync anchor](https://github.com/arteven/runwind/issues/9)). Events before Key start have negative `t`. Durations (`dur`) are in ms.
