@@ -127,7 +127,11 @@
   .${P} .${P}-legend i{display:inline-block;width:12px;height:8px;border-radius:2px;margin-right:4px;vertical-align:middle}
   .${P} .${P}-legend b{color:#d8dce3;font-weight:600;margin-right:2px}
   .${P} .${P}-legend .${P}-note{color:#c9ab6a}
-  .${P} .${P}-tip{position:absolute;z-index:50;pointer-events:none;background:#0b0c0f;border:1px solid #3a414d;border-radius:6px;padding:7px 9px;max-width:340px;box-shadow:0 6px 20px #000a;font-size:12px;display:none}
+  .${P} .${P}-tip{position:absolute;z-index:50;pointer-events:none;background:#0b0c0f;border:1px solid #3a414d;border-radius:6px;padding:7px 9px;max-width:320px;box-shadow:0 6px 20px #000a;font-size:12px;display:none;white-space:normal}
+  .${P} .${P}-desc{color:#c9ced6;margin-top:4px;font-size:11.5px;line-height:1.35}
+  .${P} .${P}-meta{color:#8d95a1;margin-top:2px;font-size:11px}
+  .${P} .${P}-q{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px #4b525d;font-size:9px;color:#8d95a1;margin-left:4px;cursor:help;flex:none}
+  .${P} .${P}-q:hover{color:#111;background:#aab2bf}
   .${P} .${P}-th{display:flex;align-items:center;gap:7px;font-weight:600;color:#fff;margin-bottom:3px}
   .${P} .${P}-tl{color:#aab2bf}
   .${P} .${P}-tl b{color:#e6e9ee;font-weight:500}
@@ -202,7 +206,7 @@
         dmg: L.damagePerSec || [],
       };
       // "everything pressed": categorised cooldowns + all other casts, for the Casts row
-      d.pressed = [...d.cds.map(c => ({ ...c, dur: 0 })), ...d.casts].sort(byT);
+      d.pressed = [...d.cds, ...d.casts].sort(byT);
       // debuffs: dispellable or from a dangerous Enemy ability; packed into up to 3 tracks
       const deb = L.debuffs.filter(b => { const a = A(b.abilityId); return a.dispelType || isDangerous(a); }).sort(byT);
       const ends = [];
@@ -319,7 +323,7 @@
       sw('rgba(255,70,70,.35)', 'Spike'),
       sw(LUST, 'Lust (party-wide, cast + 40 s)', 'background:repeating-linear-gradient(135deg,#ffd24a 0 2px,transparent 2px 4px)'),
       `<span><i style="background:${BOSS}"></i>Boss Enemy ability (all) <i style="background:${TRASH}"></i>Trash (dangerous only)</span>`,
-      `<span class="${P}-note">Defaults: Casts row hides ${offNames}; cooldown rows drop personal/healing abilities with CD under 30 s (e.g. Feint 15 s, Impending Victory 25 s)</span>`,
+      `<span class="${P}-note">Casts row shows only what no other row of the lane already shows (a ⊘-hidden row's casts fall back to it if their chip is on). Defaults: Casts row hides ${offNames}; cooldown rows drop personal/healing abilities with CD under 30 s (e.g. Feint 15 s, Impending Victory 25 s)</span>`,
       `<span style="color:#6b7380">wheel: zoom · drag: pan · click: playhead · click a Pull: zoom · click a name: track · ⊘ on a row: hide it · right-click a spell: hide it · [ ]: Spikes</span>`,
     ].join('');
 
@@ -417,7 +421,8 @@
           el.className = `${P}-lab ${P}-hdr`; el.textContent = r.label;
         } else {
           el.className = `${P}-lab ${P}-row`;
-          el.innerHTML = `<span class="${P}-eye" title="Hide this row on every ${r.p.role} lane">⊘</span><span class="${P}-t">${esc(r.label)}</span><span class="${P}-v">${esc(r.value || '')}</span>`;
+          el.innerHTML = `<span class="${P}-eye" title="Hide this row on every ${r.p.role} lane">⊘</span><span class="${P}-t">${esc(r.label)}</span><span class="${P}-q">?</span><span class="${P}-v">${esc(r.value || '')}</span>`;
+          el.querySelector(`.${P}-q`)._help = () => rowHelp(r);
           el.querySelector(`.${P}-eye`).onclick = () => { (S.hiddenRows[r.p.role] = S.hiddenRows[r.p.role] || new Set()).add(r.key); relayout(); };
           if (r.type === 'def') el.title = `${A(r.df.abilityId).name}: ${A(r.df.abilityId).category}, cooldown ${fmtCd(A(r.df.abilityId).cooldownMs)}`;
           r.valEl = el.querySelector(`.${P}-v`);
@@ -446,9 +451,43 @@
       el.style.top = r.y + 'px'; el.style.height = r.h + 'px';
       el.innerHTML = esc(r.label) + (r.small ? `<small>${esc(r.small)}</small>` : '');
       if (r.type === 'lust') el.innerHTML = `<span style="color:${LUST}">Lust</span><small>party-wide</small>`;
+      { const q = document.createElement('span'); q.className = `${P}-q`; q.textContent = '?'; q._help = () => rowHelp(r);
+        if (r.small) { const line = document.createElement('span'); line.style.display = 'flex'; line.style.alignItems = 'center'; line.append(...[...el.childNodes].filter(n => n.nodeName !== 'SMALL'), q); el.prepend(line); }
+        else el.appendChild(q); }
       if (r.small) { el.style.flexDirection = 'column'; el.style.alignItems = 'flex-start'; el.style.justifyContent = 'center'; el.querySelector('small').style.marginLeft = '0'; }
       topLabels.appendChild(el);
     }
+
+    // ---------- row help ----------
+    function rowHelp(r) {
+      const cdRule = S.minCd ? `personal/healing abilities with a cooldown under ${S.minCd} s are dropped as rotational` : 'no cooldown-length filter (Def. CD ≥ 0 s)';
+      const tail = 'Lust excluded (party-wide band); spells hidden with right-click excluded.';
+      const chipsOn = CAST_CATS.filter(c => S.castCats.has(c[0])).map(c => c[1]).join(', ') || 'none';
+      const H = {
+        axis: 'Minutes from Key start. Red chips are Spikes (merged when they overlap or sit within 3 s). Click anywhere to move the playhead.',
+        lust: 'Lust windows for the whole party: cast time + 40 s. Who cast it is in the tooltip only.',
+        pulls: 'Boss and trash Pulls. Click a Pull to zoom to it.',
+        enemy: 'Enemy abilities: every cast on boss Pulls; on trash only dangerous ones (a key source other than MDT: LittleWigs, DBM, Encounter Journal). Dimmed with a slash = interrupted. Right-click to hide one everywhere.',
+        healraid: `Healing & raid CDs: casts in the healing/raid categories (icons) with their buff uptime behind; ${cdRule}. ${tail}`,
+        personal: `Personal defensives: casts in the personal category with their uptime; ${cdRule}. ${tail}`,
+        ext: `Externals: ↙ bars = external or raid cooldowns received from someone else (e.g. Rallying Cry); ↗ icons = externals this player gave. ${tail}`,
+        disp: `Dispels & interrupts: every dispel/interrupt cast. The tooltip names what was removed or interrupted. ${tail}`,
+        kicks: `Interrupts & dispels: every dispel/interrupt cast. The tooltip names what was removed or interrupted. ${tail}`,
+        debuffs: 'Debuffs: only dispellable ones (colour = dispel type) and those from dangerous Enemy abilities (grey). White tick = dispelled.',
+        casts: `Casts (filtered): everything pressed that is not already drawn in another row of this lane. Chips on: ${chipsOn}. A row hidden with ⊘ lets its casts fall back here if their chip is on. ${tail}`,
+        mana: 'Mana %, sampled once a second (mana users only). The value is mana at the playhead.',
+        dmg: 'Damage taken per second as % of max HP. Scale 0–60 %/s; faint line at 30 %/s.',
+      };
+      if (r.type === 'def') { const a = A(r.df.abilityId); return `<div class="${P}-th">${esc(a.name)}</div><div class="${P}-tl">Tank defensive (${esc(a.category)}, cooldown ${fmtCd(a.cooldownMs)}). Bar = buff uptime, white tick = cast; the value is uptime in the current view. Defensives shown: ${cdRule}.</div>`; }
+      const txt = H[r.key] || H[r.type] || r.label;
+      return `<div class="${P}-th">${esc(r.label)}</div><div class="${P}-tl">${txt}</div>`;
+    }
+    const onHelpOver = (e) => {
+      const q = e.target.closest && e.target.closest(`.${P}-q`); if (!q || !q._help) return;
+      e.stopPropagation(); showTipHtml(q._help(), e.clientX, e.clientY);
+    };
+    const onHelpOut = (e) => { if (e.target.closest && e.target.closest(`.${P}-q`)) tip.style.display = 'none'; };
+    [topLabels, laneLabels].forEach(el => { el.addEventListener('mouseover', onHelpOver); el.addEventListener('mouseout', onHelpOut); el.addEventListener('click', (e) => { if (e.target.closest && e.target.closest(`.${P}-q`)) e.stopPropagation(); }, true); });
 
     // ---------- canvas ----------
     const dpr = window.devicePixelRatio || 1;
@@ -521,9 +560,42 @@
     }
 
     // ---------- tooltips ----------
-    function tipBox(a, color, lines) {
+    // v2 data fields (description, auraDescription, castTimeMs, mdt, extraAbilityId, targetName) are optional:
+    // tooltips render without them and fill in once data/run-a.js carries them.
+    const clip = (t, n) => t && t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t;
+    function whatItDoes(a, aura) {
+      const out = [];
+      if (a.description) out.push(`<div class="${P}-desc">${esc(clip(a.description, 260))}</div>`);
+      if (aura && a.auraDescription && a.auraDescription !== a.description) out.push(`<div class="${P}-desc"><span style="color:#8d95a1">Aura:</span> ${esc(clip(a.auraDescription, 200))}</div>`);
+      const meta = [];
+      if (a.cooldownMs) meta.push('cooldown ' + fmtCd(a.cooldownMs));
+      if (a.castTimeMs != null) meta.push(a.castTimeMs ? 'cast time ' + fmtDur(a.castTimeMs) : 'instant');
+      if (meta.length) out.push(`<div class="${P}-meta">${meta.join(' · ')}</div>`);
+      return out.join('');
+    }
+    function tipBox(a, color, lines, opts = {}) {
+      const hint = lines.includes(hideHint);
       return `<div class="${P}-th">${iconHtml(a, color)}<span>${esc(a.name)}</span></div>` +
-        lines.filter(Boolean).map(l => `<div class="${P}-tl">${l}</div>`).join('');
+        lines.filter(l => l && l !== hideHint).map(l => `<div class="${P}-tl">${l}</div>`).join('') +
+        (opts.noDesc ? '' : whatItDoes(a, opts.aura)) + (hint ? `<div class="${P}-tl" style="margin-top:3px">${hideHint}</div>` : '');
+    }
+    const partyOr = (id, fallback) => id != null && pById[id] ? pById[id].name : fallback;
+    const castTarget = (c, p, a) => c.targetId != null ? partyOr(c.targetId, c.targetName || 'enemy') : (c.targetName || (a.category === 'personal' ? p.name : null));
+    function effectLine(c, a) {
+      if (c.extraAbilityId == null) return '';
+      const x = A(c.extraAbilityId);
+      if (a.category === 'interrupt') return `<span style="color:${CAT.interrupt}">→ interrupted</span> <b>${esc(x.name)}</b>${c.targetName ? ` (${esc(c.targetName)})` : ''}`;
+      if (a.category === 'dispel') return `<span style="color:${CAT.dispel}">→ removed</span> <b>${esc(x.name)}</b> from ${esc(partyOr(c.targetId, c.targetName || '—'))}`;
+      return '';
+    }
+    function mdtLine(a) {
+      const m = a.mdt; if (!m) return '';
+      const bits = [];
+      if (m.interruptible != null) bits.push(m.interruptible ? '<span style="color:#9be7a3">interruptible</span>' : 'not interruptible');
+      if (m.flags && m.flags.length) bits.push(m.flags.map(esc).join(', '));
+      let out = bits.length ? 'MDT: ' + bits.join(' · ') : '';
+      if (m.npcs && m.npcs.length) out += `${out ? '<br>' : ''}<span style="color:#8d95a1">cast by ${esc(clip(m.npcs.join(', '), 140))}</span>`;
+      return out;
     }
     const when = (t, d) => `<b>${fmt(t)}</b>${d ? ` – ${fmt(t + d)} · <b>${fmtDur(d)}</b>` : ''} <span style="color:#6b7380">from Key start</span>`;
     const st = (s, t) => `${esc(s || '—')} → ${esc(t || '—')}`;
@@ -609,10 +681,10 @@
       drawPoints(ctx, topMarks, enemyShown.filter(e => spellOK(e.abilityId)), en.y + 1, en.h - 1, 16,
         (e) => (pullById[e.pullId] && pullById[e.pullId].kind === 'boss') ? BOSS : TRASH,
         (e, a) => tipBox(a, (pullById[e.pullId] || {}).kind === 'boss' ? BOSS : TRASH, [
-          when(e.t, e.dur), st(e.sourceName, null) + (e.dur ? ` · cast ${fmtDur(e.dur)}` : ''),
+          when(e.t, e.dur), st(e.sourceName, partyOr(e.targetId, null)) + (e.dur ? ` · cast ${fmtDur(e.dur)}` : ''),
           e.interrupted ? '<span style="color:#ef8a5a">interrupted</span>' : '',
           `${(pullById[e.pullId] || {}).kind === 'boss' ? 'Boss' : 'Trash'} · ${esc((pullById[e.pullId] || {}).name || 'no Pull')}`,
-          isDangerous(a) ? `dangerous per ${esc((a.keySources || []).filter(s => s !== 'MDT').join(', '))}` : '<span style="color:#6b7380">listed by MDT only</span>', hideHint]),
+          isDangerous(a) ? `dangerous per ${esc((a.keySources || []).filter(s => s !== 'MDT').join(', '))}` : '<span style="color:#6b7380">listed by MDT only</span>', mdtLine(a), hideHint]),
         { tracks: 2, cross: e => e.interrupted, spell: true });
       // playhead with time label
       playhead(ctx, TOP_H);
@@ -645,11 +717,27 @@
       playhead(ctx, laneH);
     }
 
+    // Events of this lane already drawn in a row other than Casts (cooldown rows, Personal, Externals given,
+    // Dispels & interrupts, tank defensives). Matched by event identity, and by same spell name within 1.5 s
+    // because the Log lists some presses twice under two ids (e.g. Skull Bash, Lunar Beam).
+    // Rows hidden with ⊘ are not in the layout, so their events fall back to Casts if their chip is on.
+    function shownElsewhere(p) {
+      const set = new Set(), byName = new Map();
+      const add = (e) => { set.add(e); const n = A(e.abilityId).name; if (!byName.has(n)) byName.set(n, []); byName.get(n).push(e.t); };
+      for (const r of rows) {
+        if (r.p !== p) continue;
+        if (r.type === 'cds') F.cds(p, r.cats).forEach(add);
+        else if (r.type === 'external') F.extGiven(p).forEach(add);
+        else if (r.type === 'def') r.df.casts.filter(c => spellOK(c.abilityId)).forEach(add);
+      }
+      return { has: (e) => set.has(e) || (byName.get(A(e.abilityId).name) || []).some(t => Math.abs(t - e.t) <= 1500) };
+    }
     function drawRow(ctx, r) {
       const p = r.p, d = D[p.id], M = laneMarks, y = r.y, h = r.h;
-      const buffTip = (b) => { const a = A(b.abilityId); return tipBox(a, CAT[a.category] || '#999', [when(b.t, b.dur), st(pName(b.sourceId), p.name), catTxt(a) + (b.sourceId !== p.id ? ' · received' : '') + (a.cooldownMs ? ` · cooldown ${fmtCd(a.cooldownMs)}` : ''), hideHint]); };
-      const cdTip = (c, a) => tipBox(a, CAT[a.category] || CAT[castCat(c.abilityId)] || '#999', [when(c.t, c.dur || null), st(p.name, c.targetId != null ? pName(c.targetId) : (a.category === 'personal' ? p.name : null)) + (c.dur ? ` · cast ${fmtDur(c.dur)}` : ''),
-        (a.category ? catTxt(a) : `<span style="color:#6b7380">uncategorised · ${castCat(c.abilityId) === 'helpful' ? 'cast on party' : 'other'}</span>`) + (a.cooldownMs ? ` · cooldown ${fmtCd(a.cooldownMs)}` : ''), hideHint]);
+      const buffTip = (b) => { const a = A(b.abilityId); return tipBox(a, CAT[a.category] || '#999', [when(b.t, b.dur), st(pName(b.sourceId), p.name), catTxt(a) + (b.sourceId !== p.id ? ' · received' : ''), hideHint], { aura: true }); };
+      const cdTip = (c, a) => tipBox(a, CAT[a.category] || CAT[castCat(c.abilityId)] || '#999', [when(c.t, c.dur || null), st(p.name, castTarget(c, p, a)) + (c.dur ? ` · cast ${fmtDur(c.dur)}` : ''),
+        effectLine(c, a),
+        (a.category ? catTxt(a) : `<span style="color:#6b7380">uncategorised · ${castCat(c.abilityId) === 'helpful' ? 'cast on party' : 'other'}</span>`), hideHint]);
       if (r.type === 'compact') {
         drawBars(ctx, M, F.personalBuffs(p), y + Math.round(h * 0.3), Math.round(h * 0.4), () => CAT.personal, buffTip, { spell: true });
         drawBars(ctx, M, F.received(p), y + Math.round(h * 0.76), Math.max(4, Math.round(h * 0.17)), () => CAT.external, buffTip, { alpha: 0.9, spell: true });
@@ -713,14 +801,15 @@
         const colDeb = (b) => { const a = A(b.abilityId); return a.dispelType ? (DISPEL[a.dispelType] || '#999') : DANGER_DEBUFF; };
         const debTip = (b) => { const a = A(b.abilityId); return tipBox(a, colDeb(b), [when(b.t, b.dur), st(b.sourceName, p.name),
           (a.dispelType ? `<span style="color:${DISPEL[a.dispelType]}">${a.dispelType}</span> (dispellable)` : 'not dispellable') + (isDangerous(a) ? ` · dangerous per ${esc(a.keySources.filter(s => s !== 'MDT').join(', '))}` : ''),
-          b.stacks > 1 ? `${b.stacks} stacks` : '', b.dispelledBy != null ? `dispelled by <b>${esc(pName(b.dispelledBy))}</b>` : '', hideHint]); };
+          b.stacks > 1 ? `${b.stacks} stacks` : '', b.dispelledBy != null ? `dispelled by <b>${esc(pName(b.dispelledBy))}</b>` : '', mdtLine(a), hideHint], { aura: true }); };
         const vis = d.debuffs.filter(b => spellOK(b.abilityId));
         for (let k = 0; k < d.debuffTracks; k++) drawBars(ctx, M, vis.filter(b => b._track === k), y + 4 + k * th, th - 1, colDeb, debTip, { labelOf: b => A(b.abilityId).name, spell: true });
         for (const b of vis) if (b.dispelledBy != null) { const x = X(b.t + b.dur); if (x < 0 || x > W) continue; ctx.fillStyle = '#fff'; ctx.fillRect(x - 1, y + 4 + b._track * th - 1, 2, th + 1); }
         return;
       }
       if (r.type === 'casts') {
-        drawPoints(ctx, M, F.pressed(p), y, h, iconSize(h), (c, a) => CAT[castCat(c.abilityId)] || '#7c8592', cdTip, { spell: true });
+        const se = shownElsewhere(p);
+        drawPoints(ctx, M, F.pressed(p).filter(e => !se.has(e)), y, h, iconSize(h), (c, a) => CAT[castCat(c.abilityId)] || '#7c8592', cdTip, { spell: true });
         return;
       }
       if (r.type === 'mana') {
@@ -829,6 +918,9 @@
     }
     function showTip(m, clientX, clientY, mx) {
       const html = m ? (m.tipAt ? m.tipAt(mx) : m.tip()) : null;
+      showTipHtml(html, clientX, clientY);
+    }
+    function showTipHtml(html, clientX, clientY) {
       if (!html || ctxMenu.style.display === 'block') { tip.style.display = 'none'; return; }
       tip.innerHTML = html; tip.style.display = 'block';
       const rr = wrap.getBoundingClientRect();
@@ -915,6 +1007,17 @@
     if (zm && zm[1] === 'lust' && lusts[+zm[2] - 1]) { const l = lusts[+zm[2] - 1]; S.play = l.t; setView(l.t - 25000, l.t + l.dur + 25000); }
     draw();
     if (hashParams.menu === 'hidden') setTimeout(openHiddenMenu, 100);
+    if (hashParams.probe) setTimeout(() => {
+      draw();
+      const id = +hashParams.probe;
+      for (const [cv, marks] of [[laneCanvas, laneMarks], [topCanvas, topMarks]]) {
+        const m = marks.find(mm => mm.spell === id && !mm.weak && !mm.bar) || marks.find(mm => mm.spell === id);
+        if (!m) continue;
+        const r = cv.getBoundingClientRect();
+        cv.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + (m.x0 + m.x1) / 2, clientY: r.top + (m.y0 + m.y1) / 2, bubbles: true }));
+        break;
+      }
+    }, 300);
     if (hashParams.mx) setTimeout(() => {
       draw();
       const rr = wrap.getBoundingClientRect(), cx = rr.left + +hashParams.mx, cy = rr.top + +hashParams.my;

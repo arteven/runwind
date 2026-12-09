@@ -97,6 +97,25 @@ window.RUN_DATA = {
 };
 ```
 
+## v2 additions (tooltips: what an ability does, who it hit, what it interrupted)
+
+```js
+abilities["<id>"] += {
+  description: "Heals a friendly target for 12,345 ...",   // DB2 Spell.Description_lang, $tokens resolved where possible, plain text; null if none
+  auraDescription: "Damage taken reduced by 40%.",       // DB2 Spell.AuraDescription_lang, same treatment; null if none
+  castTimeMs: 1500 | null,                                // when known
+  mdt: {                                                  // enemy abilities only, from MythicDungeonTools data; null otherwise
+    interruptible: true,
+    flags: ["magic", "enrage", "bleed", ...],             // MDT's spell flags
+    npcs: ["Keen-Eyed Striker", ...]                      // NPCs that cast it per MDT
+  }
+}
+
+lanes[pid].cooldowns[] += { extraAbilityId, targetName }  // interrupts: the spell interrupted; dispels: the aura removed. targetName = enemy/party name hit
+lanes[pid].casts[]     += { targetName }                  // when the target is not a party member (enemy NPC name); else omit
+enemyCasts[]           += { targetId }                    // party member the cast targeted, if any; else omit
+```
+
 Notes:
 - Healing done / overheal is deliberately **absent** (interim notes on the ticket: no healing-done row in the MVP).
 - Keep the file under ~3 MB. Drop fields rather than ship raw events.

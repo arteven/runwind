@@ -127,8 +127,10 @@ for c in sorted(enemy_casts, key=lambda c: c["ts"]):
     sid, aid_ = c["k"][0], c["k"][2]
     interrupted = c["int"] and any(i.get("extraAbilityGameID") == aid_ and i["targetID"] == sid
                                    and 0 <= i["timestamp"] - c["ts"] <= 15000 for i in interrupts)
-    out_ecasts.append({"t": T(c["ts"]), "abilityId": use(aid), "sourceName": aname(c["k"][0]),
-                       "pullId": pull_of(T(c["ts"])), "dur": c["dur"], "interrupted": interrupted})
+    rec = {"t": T(c["ts"]), "abilityId": use(aid), "sourceName": aname(c["k"][0]),
+           "pullId": pull_of(T(c["ts"])), "dur": c["dur"], "interrupted": interrupted}
+    if c["e"].get("targetID") in pids: rec["targetId"] = c["e"]["targetID"]
+    out_ecasts.append(rec)
 n_interrupt_events = len(interrupts)
 
 # ---------------- damage taken ----------------
@@ -256,14 +258,23 @@ for role, p in players_raw:
             pend[aid] = t; continue
         if e["type"] != "cast": continue
         tgt = e.get("targetID")
+        raw_tgt = tgt
         tgt = tgt if (tgt in pids and tgt != pid) else None
+        tname = actors[raw_tgt]["name"] if (tgt is None and raw_tgt in actors and actors[raw_tgt]["type"] != "Player") else None
         cat = pcat(aid, pid)
         b = pend.pop(aid, None)
         dur = t - b if (b is not None and t - b <= 15000) else 0
         if cat in COOLDOWN_CATS:
-            cds.append({"t": t, "abilityId": use(aid), "targetId": tgt})
+            cd = {"t": t, "abilityId": use(aid), "targetId": tgt}
+            if cat in ("interrupt", "dispel"):
+                for ev in (interrupts if cat == "interrupt" else dispels):
+                    if ev["sourceID"] == pid and ev["abilityGameID"] == aid and abs(T(ev["timestamp"]) - t) <= 500:
+                        cd["extraAbilityId"] = use(ev["extraAbilityGameID"]); cd["targetName"] = aname(ev["targetID"]); break
+            cds.append(cd)
         else:
-            casts_out.append({"t": b if dur else t, "abilityId": use(aid), "dur": dur, "targetId": tgt})
+            cr_ = {"t": b if dur else t, "abilityId": use(aid), "dur": dur, "targetId": tgt}
+            if tname: cr_["targetName"] = tname
+            casts_out.append(cr_)
     uses_mana = cast_n > 0 and mana_n / cast_n > 0.5
     # buffs
     buffs, open_b = [], {}
@@ -371,6 +382,84 @@ for aid in sorted(used_ids):
         srcs = [s for s in SRC_ORDER if s in key_src.get(aid, ())]
         a["key"] = bool(srcs); a["keySources"] = srcs
     abilities[str(aid)] = a
+
+# ---------------- v2: descriptions, cast times, MDT ----------------
+import glob
+def mdt_parse():
+    f = glob.glob(os.path.join(RAW, "mdt", "*", "Midnight", "DenOfNalorakk.lua"))[0]
+    txt = open(f).read()
+    spells = {}
+    for m in re.finditer(r'\n  \[(\d+)\] = \{\n    \["name"\] = "([^"]*)".*?\["spells"\] = \{(.*?)\n    \},', txt[txt.index("MDT.dungeonEnemies"):], re.S):
+        for sm in re.finditer(r'\[(\d+)\] = \{(.*?)\}', m.group(3), re.S):
+            e = spells.setdefault(int(sm.group(1)), {"flags": set(), "npcs": []})
+            e["flags"].update(re.findall(r'\["(\w+)"\] = true', sm.group(2)))
+            if m.group(2) not in e["npcs"]: e["npcs"].append(m.group(2))
+    return spells
+mdt_spells = mdt_parse()
+need = set(used_ids)
+def rd(name): return csv.DictReader(open(os.path.join(RAW, "db2", name + ".csv"), encoding="utf-8"))
+spell_txt = {int(r["ID"]): (r["Description_lang"], r["AuraDescription_lang"]) for r in rd("Spell") if int(r["ID"]) in need}
+# resolve referenced spells too ($123s1)
+ref = set()
+for d, a in spell_txt.values():
+    for m in re.finditer(r"\$(\d{4,})[a-zA-Z]", (d or "") + (a or "")): ref.add(int(m.group(1)))
+eff, misc = {}, {}
+for r in rd("SpellEffect"):
+    sid = int(r["SpellID"])
+    if (sid in need or sid in ref) and r["DifficultyID"] == "0":
+        eff[(sid, int(r["EffectIndex"]) + 1)] = r
+for r in rd("SpellMisc"):
+    sid = int(r["SpellID"])
+    if (sid in need or sid in ref) and r["DifficultyID"] == "0": misc[sid] = r
+durs = {r["ID"]: int(r["Duration"]) for r in rd("SpellDuration")}
+cts = {r["ID"]: int(r["Base"]) for r in rd("SpellCastTimes")}
+rads = {r["ID"]: float(r["Radius"]) for r in rd("SpellRadius")}
+def fmt_num(x):
+    x = abs(x); return str(int(x)) if x == int(x) else f"{x:g}"
+def secs(ms):
+    v = ms / 1000; return fmt_num(v) + " sec"
+def tok(sid, kind, idx):
+    e = eff.get((sid, idx or 1))
+    try:
+        if kind in ("s", "m", "w") and e: return fmt_num(float(e["EffectBasePointsF"]))
+        if kind == "t" and e and float(e["EffectAuraPeriod"]): return fmt_num(int(e["EffectAuraPeriod"]) / 1000)
+        if kind == "a" and e: return fmt_num(rads[e["EffectRadiusIndex_0"]])
+        if kind == "d" and sid in misc: return secs(durs[misc[sid]["DurationIndex"]]).replace(" sec", " sec")
+    except (KeyError, ValueError): pass
+    return "X"
+def clean(txt, sid):
+    if not txt: return None
+    t = re.sub(r"\|c[0-9A-Fa-f]{8}|\|r", "", txt)
+    t = re.sub(r"\|[Hh][^|]*\|h|\|h", "", t)
+    t = re.sub(r"\$@spell(desc|aura)\d+", "\u2026", t)
+    for _ in range(4):   # ${...} expressions, nested
+        t2 = re.sub(r"\$\{[^${}]*\}", "\u2026", t)
+        t2 = re.sub(r"\$\{[^{}]*\}", "\u2026", t2)
+        if t2 == t: break
+        t = t2
+    for _ in range(4):   # $?s123[a][b] conditionals: keep the else-branch if non-empty, otherwise drop
+        t2 = re.sub(r"\$\?[a-z]?[\d]*(?:\[[^\]]*\])+?\[([^\]]*)\]", lambda m: m.group(1), t)
+        t2 = re.sub(r"\$\?[a-z]?\d*\[[^\]]*\]\[([^\]]*)\]", lambda m: m.group(1), t2)
+        t2 = re.sub(r"\$\?[^\[]*\[([^\]]*)\]", lambda m: m.group(1), t2)
+        if t2 == t: break
+        t = t2
+    t = re.sub(r"\$(\d{4,})([smtwadSMTWAD])(\d?)", lambda m: tok(int(m.group(1)), m.group(2).lower(), int(m.group(3) or 1)), t)
+    t = re.sub(r"\$([smtwadSMTWAD])(\d?)", lambda m: tok(sid, m.group(1).lower(), int(m.group(2) or 1)), t)
+    t = re.sub(r"\$[lL]([^:;]*):([^;]*);", lambda m: m.group(2) if True else m.group(1), t)   # plural: use plural form
+    t = re.sub(r"\$[a-zA-Z<][^\s.,;:)]*", "X", t)
+    t = re.sub(r"[$|]", "", t)
+    t = re.sub(r"\s+", " ", t.replace("\r", " ").replace("\n", " ")).strip()
+    return t or None
+for aid in list(abilities):
+    i = int(aid); a = abilities[aid]
+    d, au = spell_txt.get(i, (None, None))
+    a["description"] = clean(d, i); a["auraDescription"] = clean(au, i)
+    ct = None
+    if i in misc and misc[i]["CastingTimeIndex"] in cts: ct = cts[misc[i]["CastingTimeIndex"]] or None
+    a["castTimeMs"] = ct
+    m = mdt_spells.get(i) if i in enemy_ids or i in debuff_ids or i in mdt_spells else None
+    a["mdt"] = ({"interruptible": "interruptible" in m["flags"], "flags": sorted(f for f in m["flags"] if f != "interruptible"),
+                 "npcs": m["npcs"]} if m else None)
 
 players = []
 for role, p in players_raw:

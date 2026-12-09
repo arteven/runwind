@@ -67,4 +67,20 @@ for pid, L in d["lanes"].items():
                   dict(collections.Counter({k[0] + "/" + k[1]: v for k, v in c.items() if k[1] in ("external",)})))
 assert any(x["name"] == "Pookiexo" and x["spec"] == "Restoration" and x["role"] == "healer" for x in d["players"])
 assert ab["1309919"]["name"] == "Frigid Roar" and ab["1309919"]["key"]
+# v2 asserts
+for k, a in ab.items():
+    assert "description" in a and "auraDescription" in a and "castTimeMs" in a and "mdt" in a, k
+    for f in ("description", "auraDescription"): assert a[f] is None or "$" not in a[f], (k, a[f])
+    assert a["mdt"] is None or set(a["mdt"]) == {"interruptible", "flags", "npcs"}
+for c in ec: assert "targetId" not in c or c["targetId"] in pids
+for L in d["lanes"].values():
+    for c in L["cooldowns"]:
+        if "extraAbilityId" in c: assert str(c["extraAbilityId"]) in ab and c["targetName"]
+        cat = ab[str(c["abilityId"])]["category"]
+        if cat in ("interrupt", "dispel"): pass
+ex = [(ab[str(c["abilityId"])]["name"], ab[str(c["extraAbilityId"])]["name"], c["targetName"]) for L in d["lanes"].values() for c in L["cooldowns"] if "extraAbilityId" in c]
+en = {c["abilityId"] for c in ec}
+print("v2: described", sum(1 for a in ab.values() if a["description"]), "/", len(ab), "aura", sum(1 for a in ab.values() if a["auraDescription"]),
+      "| mdt on enemy ids", sum(1 for i in en if ab[str(i)]["mdt"]), "/", len(en), "| interrupt/dispel entries w/ extra", len(ex), ex[:2],
+      "| enemyCasts targetId", sum("targetId" in c for c in ec), "| casts targetName", sum("targetName" in c for L in d["lanes"].values() for c in L["casts"]))
 print("OK: schema asserts passed; Frigid Roar key sources", ab["1309919"]["keySources"])
