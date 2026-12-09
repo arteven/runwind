@@ -18,6 +18,10 @@ _Avoid_: Fight, encounter, pack
 An ability cast by an enemy during a **Pull**, placed on the timeline so you can see what was cast when.
 _Avoid_: Boss spell, mechanic
 
+**Near-death**:
+A moment in a **Run** when a player's health fell to a sliver (around 5%) and they didn't die. It marks a death that almost happened.
+_Avoid_: Close call, low health
+
 **Tracked player**:
 A player from the **Run** you chose to show as a lane on the timeline.
 _Avoid_: Selected player, focus
