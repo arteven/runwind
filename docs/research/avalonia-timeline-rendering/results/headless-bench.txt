@@ -1,0 +1,34 @@
+density 1: 3378 marks in the Run, timeline 312 px tall, 1280 px window (1110 px plot)
+scenario | window | marks drawn | Render() ms median/p95 | frame ms median/p95 (Render + compose + CPU raster)
+warm-up (discarded) | 3 min | 263 | 0.54/0.63 | 4.23/5.25
+idle frame (nothing changed) | 3 min | 368 | 0.00/0.00 | 0.00/0.00
+pan/zoom (static layer re-rendered) | 3 min | 265 | 0.23/0.55 | 3.93/4.98
+playhead, layered | 3 min | 368 | 0.00/0.00 | 2.19/2.96
+playhead, layered + BitmapCache | 3 min | 368 | 0.00/0.00 | 2.00/2.81
+playhead, single layer (naive) | 3 min | 368 | 0.14/0.15 | 4.35/5.38
+pan/zoom (static layer re-rendered) | 10 min | 931 | 0.17/0.23 | 5.80/7.19
+playhead, layered | 10 min | 960 | 0.00/0.00 | 2.37/3.17
+playhead, layered + BitmapCache | 10 min | 960 | 0.00/0.00 | 1.94/2.72
+playhead, single layer (naive) | 10 min | 960 | 0.19/0.22 | 5.92/6.95
+pan/zoom (static layer re-rendered) | 27.9 min | 1304 | 0.23/0.25 | 7.73/8.79
+playhead, layered | 27.9 min | 1426 | 0.00/0.00 | 2.54/3.34
+playhead, layered + BitmapCache | 27.9 min | 1426 | 0.00/0.00 | 2.04/2.93
+playhead, single layer (naive) | 27.9 min | 1426 | 0.23/0.25 | 7.20/8.31
+hit test: 0.17 µs per lookup (36% of random points hit a mark)
+density 5: 16826 marks in the Run, timeline 312 px tall, 1280 px window (1110 px plot)
+scenario | window | marks drawn | Render() ms median/p95 | frame ms median/p95 (Render + compose + CPU raster)
+warm-up (discarded) | 3 min | 1240 | 0.57/1.02 | 7.53/9.77
+idle frame (nothing changed) | 3 min | 1457 | 0.00/0.00 | 0.00/0.00
+pan/zoom (static layer re-rendered) | 3 min | 1238 | 0.18/0.21 | 6.55/7.63
+playhead, layered | 3 min | 1457 | 0.00/0.00 | 2.65/3.47
+playhead, layered + BitmapCache | 3 min | 1457 | 0.00/0.00 | 2.01/2.85
+playhead, single layer (naive) | 3 min | 1457 | 0.23/0.25 | 8.44/9.46
+pan/zoom (static layer re-rendered) | 10 min | 3277 | 0.35/0.43 | 13.31/14.93
+playhead, layered | 10 min | 3336 | 0.00/0.00 | 3.17/4.16
+playhead, layered + BitmapCache | 10 min | 3336 | 0.00/0.00 | 1.95/2.76
+playhead, single layer (naive) | 10 min | 3336 | 0.36/0.40 | 13.10/14.25
+pan/zoom (static layer re-rendered) | 27.9 min | 4375 | 0.45/0.54 | 15.88/17.84
+playhead, layered | 27.9 min | 4776 | 0.00/0.00 | 3.48/3.89
+playhead, layered + BitmapCache | 27.9 min | 4776 | 0.00/0.00 | 1.95/2.11
+playhead, single layer (naive) | 27.9 min | 4776 | 0.43/0.52 | 14.90/16.11
+hit test: 0.22 µs per lookup (65% of random points hit a mark)
