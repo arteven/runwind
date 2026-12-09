@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Replay timeline</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="position: relative; width: 100%; background: #14181b; color: #e4e9ec; font-family: Inter, system-ui, sans-serif; font-size: 12px; line-height: 1.2; font-variant-numeric: tabular-nums; user-select: none">
+
+<div style="display: flex; height: 22px; border-bottom: 1px solid #242b30">
+<div style="width: {{labelW}}px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; box-sizing: border-box; color: #93a0a8; font-size: 11px">
+<span>9:30 – 12:30</span><span style="margin-left: auto; color: #2dd4bf; font-weight: 600">3:00</span>
+</div>
+<div style="position: relative; flex: 1">
+<sc-for list="{{ticks}}" as="t" hint-placeholder-count="7">
+<div style="position: absolute; top: 0; bottom: 0; left: {{t.l}}%; border-left: 1px solid #2a3237"></div>
+<span style="position: absolute; top: 5px; left: {{t.l}}%; transform: translateX({{t.tx}}); padding: 0 4px; font-size: 11px; color: #93a0a8">{{t.label}}</span>
+</sc-for>
+<sc-for list="{{spikes}}" as="s" hint-placeholder-count="2">
+<div style="position: absolute; top: 0; height: 3px; left: {{s.l}}%; width: {{s.w}}%; min-width: 3px; background: #ff5c5c; border-radius: 0 0 2px 2px"></div>
+</sc-for>
+</div>
+</div>
+
+<div style="display: flex; height: 20px; border-bottom: 1px solid #242b30">
+<div style="width: {{labelW}}px; flex: none; display: flex; align-items: center; padding: 0 10px; box-sizing: border-box; color: #93a0a8">Pulls</div>
+<div style="position: relative; flex: 1">
+<sc-for list="{{pulls}}" as="p" hint-placeholder-count="2">
+<div style="position: absolute; top: 3px; bottom: 3px; left: {{p.l}}%; width: {{p.w}}%; background: {{p.bg}}; border-left: 2px solid {{p.edge}}; border-radius: 2px; box-sizing: border-box; padding: 0 6px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; font-size: 11px; color: #d7dee2">{{p.n}}</div>
+</sc-for>
+</div>
+</div>
+
+<div style="display: flex; height: 34px; border-bottom: 1px solid #242b30">
+<div style="width: {{labelW}}px; flex: none; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 10px; box-sizing: border-box">
+<span style="color: #e4e9ec; font-weight: 500">Enemy abilities</span>
+<span style="color: #93a0a8; font-size: 11px">Dangerous only</span>
+</div>
+<div style="position: relative; flex: 1">
+<sc-for list="{{enemy}}" as="e" hint-placeholder-count="12">
+<div style="position: absolute; top: {{e.top}}px; height: 12px; left: {{e.l}}%; width: {{e.w}}%; min-width: 12px; opacity: {{e.op}}; display: flex; align-items: center">
+<span style="width: 12px; height: 12px; flex: none; border-radius: 2px; background: {{e.col}}; box-shadow: inset 0 0 0 1px rgba(0,0,0,.35)"></span>
+<span style="flex: 1; height: 4px; background: {{e.col}}; opacity: .55"></span>
+<sc-if value="{{e.int}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: -1px; right: -1px; top: 5px; height: 1.5px; background: #e4e9ec; transform: rotate(-12deg)"></span></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+
+<sc-for list="{{lanes}}" as="ln" hint-placeholder-count="5">
+<div style="border-bottom: 1px solid #242b30; background: {{ln.bg}}">
+<div style="display: flex; height: {{laneH}}px">
+<div style="width: {{labelW}}px; flex: none; display: flex; align-items: center; gap: 7px; padding: 0 10px; box-sizing: border-box">
+<span style="width: 3px; height: 14px; border-radius: 2px; background: {{ln.clsCol}}"></span>
+<span style="font-weight: 600; color: #e4e9ec">{{ln.name}}</span>
+<span style="color: #93a0a8; font-size: 11px">{{ln.roleLabel}}</span>
+<sc-if value="{{ln.tracked}}" hint-placeholder-val="{{ false }}"><button aria-label="Choose rows for healers" title="Choose rows (applies to every healer)" style="margin-left: auto; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #93a0a8; display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M5 3.5h7M5 7h7M5 10.5h7"></path><path d="m1.5 3.5.7.7 1.3-1.4M1.5 7l.7.7 1.3-1.4"></path></svg></button><span title="Tracked player" style="width: 6px; height: 6px; border-radius: 50%; background: #2dd4bf"></span></sc-if>
+</div>
+<div style="position: relative; flex: 1">
+<sc-for list="{{ln.compactCds}}" as="c" hint-placeholder-count="3">
+<div style="position: absolute; top: 50%; margin-top: -6px; left: {{c.l}}%; width: {{c.w}}%; min-width: 12px; height: 12px">
+<span style="position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: {{c.col}}; opacity: .7; border-radius: 1px"></span>
+<span style="position: absolute; left: 0; top: 0; width: 9px; height: 9px; border-radius: 2px; background: #14181b; border: 1.5px solid {{c.col}}"></span>
+</div>
+</sc-for>
+<sc-for list="{{ln.near}}" as="n" hint-placeholder-count="0">
+<span style="position: absolute; top: 50%; margin-top: -5px; left: {{n.l}}%; margin-left: -6px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 10px solid #ff9f43"></span>
+</sc-for>
+<sc-for list="{{ln.deaths}}" as="d" hint-placeholder-count="0">
+<span style="position: absolute; top: 50%; margin-top: -8px; left: {{d.l}}%; margin-left: -8px; width: 16px; height: 16px; border-radius: 50%; background: #ff4d4d; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #14181b, 0 0 0 3.5px {{selRing}}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path fill="#fff" d="M6 1C3.5 1 1.6 2.8 1.6 5.1c0 1.4.7 2.5 1.7 3.2v1.3c0 .5.4.9.9.9h3.6c.5 0 .9-.4.9-.9V8.3c1-.7 1.7-1.8 1.7-3.2C10.4 2.8 8.5 1 6 1z"></path><circle cx="4.2" cy="5.4" r="1.15" fill="#ff4d4d"></circle><circle cx="7.8" cy="5.4" r="1.15" fill="#ff4d4d"></circle><path d="M5.2 10.5v-1.2M6.8 10.5v-1.2" stroke="#ff4d4d" stroke-width=".8"></path></svg></span>
+</sc-for>
+</div>
+</div>
+
+<sc-if value="{{ln.tracked}}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ln.rows}}" as="r" hint-placeholder-count="6">
+<div style="display: flex; height: {{rowH}}px">
+<div style="width: {{labelW}}px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 20px; box-sizing: border-box; color: #93a0a8; font-size: 11px; white-space: nowrap; overflow: hidden"><span style="overflow: hidden; text-overflow: ellipsis">{{r.label}}</span><span style="margin-left: auto; color: #c3ccd1">{{r.right}}</span><sc-if value="{{r.hover}}" hint-placeholder-val="{{ false }}"><span title="Hide this row for healers" style="width: 14px; height: 14px; border-radius: 3px; background: #2a3237; color: #e4e9ec; display: flex; align-items: center; justify-content: center"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="5" cy="5" r="3.8"></circle><path d="M2.3 7.7 7.7 2.3"></path></svg></span></sc-if></div>
+<div style="position: relative; flex: 1; border-top: 1px solid #1d2327">
+<sc-if value="{{r.empty}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 6px; top: 50%; transform: translateY(-50%); color: #5f6b72; font-size: 11px">None in view</span></sc-if>
+<sc-for list="{{r.bars}}" as="b" hint-placeholder-count="3">
+<div style="position: absolute; top: 3px; bottom: 3px; left: {{b.l}}%; width: {{b.w}}%; min-width: {{b.minW}}px; background: {{b.col}}; opacity: {{b.op}}; border-radius: 2px; overflow: hidden; white-space: nowrap; font-size: 10px; line-height: {{b.lh}}px; padding-left: 3px; box-sizing: border-box; color: #0e1113">{{b.text}}</div>
+</sc-for>
+<sc-for list="{{r.dmg}}" as="g" hint-placeholder-count="0">
+<div style="position: absolute; bottom: 1px; left: {{g.l}}%; width: 0.45%; height: {{g.h}}%; background: {{g.col}}"></div>
+</sc-for>
+<sc-if value="{{r.mana}}" hint-placeholder-val="{{ false }}">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 2px 0; width: 100%; height: calc(100% - 4px)"><line x1="0" y1="50" x2="100" y2="50" stroke="#2a3237" stroke-width="1" vector-effect="non-scaling-stroke"></line><polyline points="{{manaPts}}" fill="none" stroke="#5b9cf0" stroke-width="1.5" vector-effect="non-scaling-stroke"></polyline></svg>
+</sc-if>
+</div>
+</div>
+</sc-for>
+</sc-if>
+</div>
+</sc-for>
+
+<div style="position: absolute; top: 0; bottom: 0; left: {{labelW}}px; right: 0; pointer-events: none">
+<sc-for list="{{lust}}" as="u" hint-placeholder-count="1">
+<div style="position: absolute; top: 22px; bottom: 0; left: {{u.l}}%; width: {{u.w}}%; background: repeating-linear-gradient(135deg, rgba(255,210,74,.10) 0 4px, transparent 4px 9px); border-left: 1px dashed rgba(255,210,74,.6); border-right: 1px dashed rgba(255,210,74,.6)"></div>
+<span style="position: absolute; top: 25px; left: {{u.l}}%; margin-left: 4px; padding: 1px 5px; border-radius: 3px; background: #2b2612; color: #ffd24a; font-size: 10px; font-weight: 600">Lust 11:42</span>
+</sc-for>
+<sc-for list="{{spikes}}" as="s" hint-placeholder-count="2">
+<div style="position: absolute; top: 22px; bottom: 0; left: {{s.l}}%; width: {{s.w}}%; background: rgba(255,80,80,.07)"></div>
+</sc-for>
+<sc-for list="{{deathLines}}" as="d" hint-placeholder-count="1">
+<div style="position: absolute; top: 22px; bottom: 0; left: {{d.l}}%; border-left: 1px dashed rgba(255,77,77,.55)"></div>
+</sc-for>
+<div style="position: absolute; top: 0; bottom: 0; left: {{playhead}}%; width: 0; margin-left: -1px; border-left: 2px {{phStyle}} {{phCol}}"></div>
+<span style="position: absolute; top: 2px; left: {{playhead}}%; transform: translateX(-50%); padding: 2px 6px; border-radius: 3px; background: {{phCol}}; color: #04201c; font-size: 11px; font-weight: 700; white-space: nowrap">{{phLabel}}</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;mode&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;full&quot;,&quot;compact&quot;],&quot;default&quot;:&quot;full&quot;},&quot;labelW&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:148,&quot;min&quot;:100,&quot;max&quot;:240},&quot;rowH&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:16,&quot;min&quot;:12,&quot;max&quot;:28},&quot;laneH&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:24,&quot;min&quot;:18,&quot;max&quot;:36},&quot;selected&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true},&quot;tracked&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;3&quot;},&quot;unlinked&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false},&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:330}}">
+const RW = {"pulls":[{"n":"Territorial Matriarch","k":"trash","l":0.0,"w":39.02},{"n":"Avatar of Determination","k":"trash","l":40.88,"w":59.11}],"ov":[{"n":"Spirit of Hunger","k":"trash","l":0.68,"w":5.98},{"n":"Spirit of Hunger","k":"trash","l":7.16,"w":5.54},{"n":"Thornclaw Gatherer","k":"trash","l":13.75,"w":1.99},{"n":"The Hoardmonger","k":"boss","l":15.75,"w":14.54},{"n":"Territorial Matriarch","k":"trash","l":31.05,"w":7.14},{"n":"Avatar of Determination","k":"trash","l":38.39,"w":9.01},{"n":"Avatar of Determination","k":"trash","l":48.07,"w":9.17},{"n":"Sentinel of Winter","k":"boss","l":57.24,"w":12.28},{"n":"Loa Speaker Nanea","k":"trash","l":73.25,"w":11.3},{"n":"Bonded Beasttamer","k":"trash","l":84.87,"w":1.02},{"n":"Bonded Beasttamer","k":"trash","l":86.12,"w":0.17},{"n":"Nalorakk","k":"boss","l":86.32,"w":13.66}],"ovDeaths":[36.38,88.35],"lust":[{"l":73.61,"w":22.22}],"spikes":[{"l":87.22,"w":6.11}],"enemy":[{"l":5.95,"w":0.6,"tr":0,"i":"RG","int":false,"n":"Rotten Ground"},{"l":5.95,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":5.95,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":7.27,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":7.27,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":7.27,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":7.29,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":7.91,"w":0.6,"tr":0,"i":"RG","int":false,"n":"Rotten Ground"},{"l":7.97,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":8.44,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":8.52,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":10.66,"w":0.6,"tr":0,"i":"RG","int":false,"n":"Rotten Ground"},{"l":10.7,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":12.1,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":16.04,"w":0.6,"tr":0,"i":"RG","int":false,"n":"Rotten Ground"},{"l":16.06,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":16.06,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":16.09,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":17.4,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":17.41,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":17.41,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":17.9,"w":0.6,"tr":0,"i":"RG","int":false,"n":"Rotten Ground"},{"l":20.16,"w":0.6,"tr":0,"i":"RG","int":false,"n":"Rotten Ground"},{"l":20.76,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":26.15,"w":0.6,"tr":0,"i":"RG","int":false,"n":"Rotten Ground"},{"l":26.15,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":26.16,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":27.5,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":27.52,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":27.52,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":27.67,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":28.2,"w":0.6,"tr":0,"i":"RG","int":false,"n":"Rotten Ground"},{"l":29.32,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":30.88,"w":0.6,"tr":0,"i":"RG","int":false,"n":"Rotten Ground"},{"l":30.88,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":30.88,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":30.91,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":31.01,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":31.5,"w":0.6,"tr":1,"i":"RG","int":false,"n":"Rotten Ground"},{"l":63.88,"w":0.6,"tr":0,"i":"FR","int":true,"n":"Frigid Roar"},{"l":65.9,"w":0.6,"tr":0,"i":"FR","int":true,"n":"Frigid Roar"},{"l":67.91,"w":0.6,"tr":0,"i":"CS","int":false,"n":"Cryo Surge"},{"l":76.02,"w":0.6,"tr":0,"i":"FR","int":true,"n":"Frigid Roar"},{"l":77.15,"w":0.6,"tr":1,"i":"FR","int":true,"n":"Frigid Roar"},{"l":77.15,"w":0.6,"tr":1,"i":"FR","int":true,"n":"Frigid Roar"},{"l":78.5,"w":0.6,"tr":0,"i":"CS","int":false,"n":"Cryo Surge"},{"l":80.61,"w":0.6,"tr":0,"i":"FR","int":true,"n":"Frigid Roar"},{"l":89.27,"w":0.6,"tr":0,"i":"CS","int":false,"n":"Cryo Surge"},{"l":89.28,"w":0.6,"tr":1,"i":"FR","int":true,"n":"Frigid Roar"},{"l":91.97,"w":0.6,"tr":0,"i":"FR","int":true,"n":"Frigid Roar"},{"l":91.97,"w":0.6,"tr":1,"i":"FR","int":true,"n":"Frigid Roar"},{"l":94.67,"w":0.6,"tr":0,"i":"FR","int":true,"n":"Frigid Roar"}],"lanes":[{"id":"27","name":"Vaesarir","spec":"Guardian","cls":"Druid","role":"tank","cds":[{"l":0.4,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":5.26,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":8.94,"w":7.78,"i":"BA","c":"personal","n":"Barkskin"},{"l":13.36,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":16.28,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":21.64,"w":6.39,"i":"LB","c":"healing","n":"Lunar Beam"},{"l":28.9,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":43.38,"w":7.78,"i":"BA","c":"personal","n":"Barkskin"},{"l":47.23,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":51.88,"w":6.39,"i":"LB","c":"healing","n":"Lunar Beam"},{"l":53.13,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":64.19,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":67.35,"w":7.78,"i":"BA","c":"personal","n":"Barkskin"},{"l":71.59,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":73.38,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":75.34,"w":6.39,"i":"LB","c":"healing","n":"Lunar Beam"},{"l":77.3,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":81.67,"w":2.78,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":82.6,"w":0.0,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":85.43,"w":2.78,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":86.33,"w":0.0,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":89.1,"w":5.0,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":90.01,"w":0.0,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":91.8,"w":0.0,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":93.01,"w":6.99,"i":"BA","c":"personal","n":"Barkskin"},{"l":95.54,"w":1.67,"i":"FR","c":"healing","n":"Frenzied Regeneration"},{"l":97.97,"w":2.03,"i":"LB","c":"healing","n":"Lunar Beam"},{"l":98.6,"w":1.4,"i":"FR","c":"healing","n":"Frenzied Regeneration"}],"di":[{"l":7.14,"i":"SB","c":"interrupt","n":"Skull Bash"},{"l":15.89,"i":"SB","c":"interrupt","n":"Skull Bash"},{"l":29.23,"i":"SB","c":"interrupt","n":"Skull Bash"},{"l":74.42,"i":"SO","c":"dispel","n":"Soothe"},{"l":76.61,"i":"SB","c":"interrupt","n":"Skull Bash"},{"l":90.01,"i":"SB","c":"interrupt","n":"Skull Bash"}],"deaths":[],"near":[],"dmg":[{"l":0.0,"h":26},{"l":0.56,"h":13},{"l":1.11,"h":24},{"l":1.67,"h":14},{"l":2.22,"h":29},{"l":2.78,"h":19},{"l":3.33,"h":32},{"l":3.89,"h":34},{"l":4.44,"h":30},{"l":5.0,"h":29},{"l":5.56,"h":31},{"l":6.11,"h":19},{"l":6.67,"h":24},{"l":7.22,"h":14},{"l":7.78,"h":13},{"l":8.33,"h":15},{"l":8.89,"h":21},{"l":9.44,"h":15},{"l":10.0,"h":6},{"l":10.56,"h":11},{"l":11.11,"h":14},{"l":11.67,"h":15},{"l":12.22,"h":22},{"l":12.78,"h":11},{"l":13.33,"h":16},{"l":13.89,"h":9},{"l":14.44,"h":14},{"l":15.0,"h":17},{"l":15.56,"h":20},{"l":16.67,"h":25},{"l":17.22,"h":11},{"l":17.78,"h":16},{"l":19.44,"h":7},{"l":20.0,"h":6},{"l":20.56,"h":16},{"l":21.11,"h":22},{"l":21.67,"h":6},{"l":22.22,"h":46},{"l":22.78,"h":21},{"l":23.33,"h":41},{"l":23.89,"h":25},{"l":24.44,"h":14},{"l":25.0,"h":21},{"l":25.56,"h":35},{"l":26.11,"h":25},{"l":26.67,"h":32},{"l":27.22,"h":29},{"l":28.33,"h":16},{"l":28.89,"h":31},{"l":29.44,"h":13},{"l":30.0,"h":18},{"l":30.56,"h":5},{"l":31.11,"h":4},{"l":31.67,"h":26},{"l":32.22,"h":7},{"l":32.78,"h":13},{"l":33.33,"h":4},{"l":33.89,"h":9},{"l":34.44,"h":16},{"l":36.67,"h":10},{"l":37.78,"h":5},{"l":38.33,"h":7},{"l":42.22,"h":63},{"l":42.78,"h":20},{"l":43.33,"h":3},{"l":43.89,"h":5},{"l":44.44,"h":31},{"l":45.0,"h":7},{"l":45.56,"h":5},{"l":46.11,"h":8},{"l":46.67,"h":21},{"l":47.22,"h":4},{"l":47.78,"h":3},{"l":52.22,"h":8},{"l":52.78,"h":42},{"l":53.33,"h":21},{"l":53.89,"h":31},{"l":54.44,"h":8},{"l":55.0,"h":24},{"l":55.56,"h":6},{"l":56.11,"h":48},{"l":56.67,"h":2},{"l":60.0,"h":11},{"l":61.11,"h":11},{"l":62.78,"h":19},{"l":63.33,"h":12},{"l":64.44,"h":9},{"l":65.0,"h":10},{"l":66.11,"h":8},{"l":67.22,"h":10},{"l":67.78,"h":10},{"l":68.33,"h":23},{"l":68.89,"h":6},{"l":69.44,"h":50},{"l":70.0,"h":10},{"l":70.56,"h":10},{"l":71.11,"h":8},{"l":71.67,"h":34},{"l":72.22,"h":19},{"l":72.78,"h":14},{"l":73.33,"h":5},{"l":73.89,"h":26},{"l":74.44,"h":29},{"l":75.0,"h":34},{"l":75.56,"h":21},{"l":76.11,"h":51},{"l":76.67,"h":24},{"l":77.22,"h":34},{"l":77.78,"h":36},{"l":78.33,"h":54},{"l":78.89,"h":4},{"l":79.44,"h":9},{"l":80.0,"h":5},{"l":80.56,"h":100},{"l":81.11,"h":4},{"l":81.67,"h":23},{"l":82.22,"h":4},{"l":82.78,"h":81},{"l":83.33,"h":5},{"l":83.89,"h":53},{"l":85.0,"h":68},{"l":86.11,"h":59},{"l":86.67,"h":5},{"l":87.22,"h":41},{"l":88.33,"h":100},{"l":88.89,"h":11},{"l":89.44,"h":100},{"l":90.0,"h":16},{"l":90.56,"h":98},{"l":91.11,"h":14},{"l":91.67,"h":82},{"l":92.22,"h":16},{"l":92.78,"h":46},{"l":93.33,"h":4},{"l":93.89,"h":54},{"l":94.44,"h":4},{"l":95.0,"h":32},{"l":95.56,"h":4},{"l":96.11,"h":52},{"l":96.67,"h":7},{"l":97.22,"h":34},{"l":97.78,"h":8},{"l":98.33,"h":35},{"l":98.89,"h":4},{"l":99.44,"h":39}],"debuffs":[{"l":0.0,"w":0.54,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":0.54,"w":6.08,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":5.96,"w":0.5,"n":"Rotten Ground","col":"#7d838d","disp":false},{"l":7.21,"w":6.67,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":7.27,"w":0.5,"n":"Rotten Ground","col":"#7d838d","disp":false},{"l":14.2,"w":1.99,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":16.05,"w":0.5,"n":"Rotten Ground","col":"#7d838d","disp":false},{"l":16.71,"w":2.31,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":20.07,"w":2.18,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":22.26,"w":3.37,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":25.73,"w":2.2,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":27.53,"w":0.5,"n":"Rotten Ground","col":"#7d838d","disp":false},{"l":28.51,"w":2.28,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":29.33,"w":0.5,"n":"Rotten Ground","col":"#7d838d","disp":false},{"l":31.63,"w":1.53,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":33.88,"w":2.21,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":38.57,"w":1.12,"n":"Shredding Claws","col":"#7d838d","disp":false},{"l":77.36,"w":1.91,"n":"Glacial Tomb","col":"#7d838d","disp":false},{"l":87.48,"w":4.77,"n":"Glacial Tomb","col":"#7d838d","disp":false}],"defs":[{"n":"Frenzied Regeneration","cd":36,"up":32,"bars":[{"l":0.4,"w":1.67},{"l":5.26,"w":1.67},{"l":13.36,"w":1.67},{"l":16.28,"w":1.67},{"l":28.9,"w":1.67},{"l":47.23,"w":1.67},{"l":53.13,"w":1.67},{"l":64.19,"w":1.67},{"l":71.59,"w":1.67},{"l":73.38,"w":1.67},{"l":77.3,"w":1.67},{"l":81.67,"w":2.78},{"l":82.6,"w":0.0},{"l":85.43,"w":2.78},{"l":86.33,"w":0.0},{"l":89.1,"w":5.0},{"l":90.01,"w":0.0},{"l":91.8,"w":0.0},{"l":95.54,"w":1.67},{"l":98.6,"w":1.4}],"c":"healing"},{"n":"Barkskin","cd":45,"up":30,"bars":[{"l":8.94,"w":7.78},{"l":43.38,"w":7.78},{"l":67.35,"w":7.78},{"l":93.01,"w":6.99}],"c":"personal"},{"n":"Lunar Beam","cd":60,"up":21,"bars":[{"l":21.64,"w":6.39},{"l":51.88,"w":6.39},{"l":75.34,"w":6.39},{"l":97.97,"w":2.03}],"c":"healing"}]},{"id":"3","name":"Pookiexo","spec":"Restoration","cls":"Shaman","role":"healer","cds":[{"l":6.94,"w":0.0,"i":"HS","c":"healing","n":"Healing Stream Totem"},{"l":20.92,"w":0.0,"i":"HS","c":"healing","n":"Healing Stream Totem"},{"l":24.46,"w":0.0,"i":"HS","c":"healing","n":"Healing Stream Totem"},{"l":31.32,"w":0.0,"i":"HS","c":"healing","n":"Healing Stream Totem"},{"l":69.11,"w":0.0,"i":"HS","c":"healing","n":"Healing Stream Totem"},{"l":71.49,"w":0.0,"i":"HS","c":"healing","n":"Healing Stream Totem"},{"l":89.25,"w":0.0,"i":"HS","c":"healing","n":"Healing Stream Totem"},{"l":90.37,"w":0.0,"i":"HS","c":"healing","n":"Healing Stream Totem"}],"di":[{"l":68.38,"i":"PS","c":"dispel","n":"Purify Spirit"},{"l":79.05,"i":"PS","c":"dispel","n":"Purify Spirit"},{"l":89.81,"i":"PS","c":"dispel","n":"Purify Spirit"}],"deaths":[{"l":22.13,"t":"10:09"}],"near":[],"casts":[{"l":0.53,"i":"TP","n":"Totemic Projection"},{"l":1.24,"i":"RI","n":"Riptide"},{"l":1.99,"i":"HW","n":"Healing Wave"},{"l":5.5,"i":"RI","n":"Riptide"},{"l":6.22,"i":"UL","n":"Unleash Life"},{"l":6.94,"i":"CH","n":"Chain Heal"},{"l":7.31,"i":"NS","n":"Nature's Swiftness"},{"l":7.51,"i":"HW","n":"Healing Wave"},{"l":8.26,"i":"ST","n":"Stormstream Totem"},{"l":8.26,"i":"CH","n":"Chain Heal"},{"l":8.81,"i":"RI","n":"Riptide"},{"l":10.76,"i":"RI","n":"Riptide"},{"l":11.49,"i":"HW","n":"Healing Wave"},{"l":12.41,"i":"RI","n":"Riptide"},{"l":13.15,"i":"HW","n":"Healing Wave"},{"l":16.89,"i":"TP","n":"Totemic Projection"},{"l":17.25,"i":"RI","n":"Riptide"},{"l":18.88,"i":"UL","n":"Unleash Life"},{"l":19.62,"i":"RI","n":"Riptide"},{"l":20.37,"i":"ST","n":"Stormstream Totem"},{"l":20.37,"i":"CH","n":"Chain Heal"},{"l":20.92,"i":"CH","n":"Chain Heal"},{"l":23.71,"i":"RI","n":"Riptide"},{"l":24.46,"i":"CH","n":"Chain Heal"},{"l":25.57,"i":"HW","n":"Healing Wave"},{"l":27.06,"i":"RI","n":"Riptide"},{"l":27.81,"i":"CH","n":"Chain Heal"},{"l":29.34,"i":"HW","n":"Healing Wave"},{"l":30.31,"i":"TP","n":"Totemic Projection"},{"l":30.59,"i":"RI","n":"Riptide"},{"l":31.33,"i":"CH","n":"Chain Heal"},{"l":31.88,"i":"UL","n":"Unleash Life"},{"l":32.61,"i":"HW","n":"Healing Wave"},{"l":33.35,"i":"RI","n":"Riptide"},{"l":34.22,"i":"HW","n":"Healing Wave"},{"l":37.45,"i":"RI","n":"Riptide"},{"l":38.17,"i":"CH","n":"Chain Heal"},{"l":43.82,"i":"UL","n":"Unleash Life"},{"l":44.55,"i":"RI","n":"Riptide"},{"l":48.25,"i":"RI","n":"Riptide"},{"l":64.19,"i":"UL","n":"Unleash Life"},{"l":69.11,"i":"CH","n":"Chain Heal"},{"l":69.67,"i":"RI","n":"Riptide"},{"l":70.79,"i":"RI","n":"Riptide"},{"l":71.49,"i":"CH","n":"Chain Heal"},{"l":74.11,"i":"CH","n":"Chain Heal"},{"l":77.27,"i":"CH","n":"Chain Heal"},{"l":79.63,"i":"UL","n":"Unleash Life"},{"l":82.09,"i":"TP","n":"Totemic Projection"},{"l":82.54,"i":"RI","n":"Riptide"},{"l":89.26,"i":"CH","n":"Chain Heal"},{"l":90.37,"i":"CH","n":"Chain Heal"},{"l":90.92,"i":"RI","n":"Riptide"},{"l":91.49,"i":"UL","n":"Unleash Life"},{"l":92.06,"i":"CH","n":"Chain Heal"},{"l":92.63,"i":"CH","n":"Chain Heal"},{"l":93.4,"i":"SW","n":"Spirit Walk"},{"l":98.71,"i":"RI","n":"Riptide"},{"l":99.44,"i":"HW","n":"Healing Wave"}],"debuffs":[{"l":5.0,"w":5.56,"n":"Razor Dive","col":"#d84343","disp":false},{"l":7.98,"w":0.5,"n":"Rotten Ground","col":"#7d838d","disp":false},{"l":10.67,"w":0.5,"n":"Rotten Ground","col":"#7d838d","disp":false},{"l":16.08,"w":0.5,"n":"Rotten Ground","col":"#7d838d","disp":false},{"l":17.12,"w":5.01,"n":"Razor Dive","col":"#d84343","disp":false},{"l":20.77,"w":0.5,"n":"Rotten Ground","col":"#7d838d","disp":false},{"l":28.58,"w":5.56,"n":"Razor Dive","col":"#d84343","disp":false},{"l":30.92,"w":0.5,"n":"Rotten Ground","col":"#7d838d","disp":false},{"l":77.36,"w":1.7,"n":"Glacial Tomb","col":"#7d838d","disp":false},{"l":78.51,"w":0.54,"n":"Cryo Surge","col":"#3d8bfd","disp":true},{"l":87.48,"w":5.85,"n":"Glacial Tomb","col":"#7d838d","disp":false}],"mana":"0.0,21 0.0,18 0.5,21 1.2,20 2.8,19 3.8,19 4.7,17 5.5,16 6.2,17 6.9,18 7.5,16 8.3,17 8.8,16 9.6,16 10.8,21 12.0,20 12.4,21 13.9,20 15.3,20 16.3,20 16.9,19 17.3,18 18.9,17 19.6,17 20.4,19 20.9,20 23.7,15 24.5,17 25.0,16 26.1,21 26.3,22 27.1,22 28.6,20 30.3,24 30.6,23 31.3,25 31.9,24 33.2,23 33.4,24 35.0,22 36.2,21 37.4,19 39.0,18 43.8,14 44.6,13 46.0,12 46.8,11 48.2,9 49.4,8 53.0,2 53.9,1 55.4,0 56.8,4 57.8,3 58.3,3 59.1,2 59.9,1 64.2,0 65.3,0 67.1,0 68.0,0 68.4,0 69.1,2 69.7,1 70.8,0 71.5,2 72.8,0 73.0,6 73.6,5 74.5,4 75.8,6 76.5,5 77.9,3 79.1,6 79.6,6 80.3,6 81.7,4 82.1,4 82.5,3 83.9,2 84.6,1 85.4,0 86.1,0 86.9,0 88.0,5 88.8,4 89.3,5 89.8,4 90.4,6 90.9,5 91.5,6 92.3,5 93.4,12 94.3,10 95.0,9 95.8,8 96.5,7 97.5,6 98.7,5 100.0,4 100.0,3 100.0,3 100.0,11 100.0,10"},{"id":"8","name":"Charrend","spec":"Subtlety","cls":"Rogue","role":"dps","cds":[{"l":7.81,"w":5.56,"i":"EV","c":"personal","n":"Evasion"},{"l":87.87,"w":0.0,"i":"VA","c":"personal","n":"Vanish"}],"di":[{"l":2.52,"i":"KI","c":"interrupt","n":"Kick"},{"l":11.23,"i":"KI","c":"interrupt","n":"Kick"},{"l":20.63,"i":"KI","c":"interrupt","n":"Kick"},{"l":33.29,"i":"KI","c":"interrupt","n":"Kick"},{"l":77.84,"i":"KI","c":"interrupt","n":"Kick"},{"l":92.87,"i":"KI","c":"interrupt","n":"Kick"}],"deaths":[],"near":[]},{"id":"1","name":"Shadarek","spec":"Havoc","cls":"Demon Hunter","role":"dps","cds":[],"di":[{"l":6.52,"i":"DI","c":"interrupt","n":"Disrupt"},{"l":14.89,"i":"DI","c":"interrupt","n":"Disrupt"},{"l":25.44,"i":"DI","c":"interrupt","n":"Disrupt"},{"l":66.81,"i":"DI","c":"interrupt","n":"Disrupt"},{"l":81.11,"i":"DI","c":"interrupt","n":"Disrupt"},{"l":95.42,"i":"DI","c":"interrupt","n":"Disrupt"}],"deaths":[],"near":[]},{"id":"9","name":"Cheeklord","spec":"Arms","cls":"Warrior","role":"dps","cds":[],"di":[{"l":2.27,"i":"PU","c":"interrupt","n":"Pummel"},{"l":10.71,"i":"PU","c":"interrupt","n":"Pummel"},{"l":19.84,"i":"PU","c":"interrupt","n":"Pummel"},{"l":64.3,"i":"PU","c":"interrupt","n":"Pummel"},{"l":77.54,"i":"PU","c":"interrupt","n":"Pummel"},{"l":92.59,"i":"PU","c":"interrupt","n":"Pummel"}],"deaths":[],"near":[]}]};
+class Component extends DCLogic {
+renderVals() {
+const full = (this.props.mode ?? 'full') !== 'compact';
+const rowH = this.props.rowH ?? 16;
+const CAT = { personal: '#f2b84b', external: '#4fc3f7', healing: '#6fcf75', raid: '#9ad1ff', dispel: '#b39ddb', interrupt: '#ef8a5a' };
+const CLS = { Druid: '#ff7c0a', Shaman: '#0070dd', Rogue: '#fff468', 'Demon Hunter': '#a330c9', Warrior: '#c69b6d' };
+const ROLE = { tank: 'Tank', healer: 'Healer', dps: 'DPS' };
+const ticks = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ l: (i * 100 / 6).toFixed(2), label: ['9:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'][i], tx: i === 6 ? '-100%' : '0' }));
+const pulls = RW.pulls.map((p) => ({ ...p, bg: p.k === 'boss' ? '#3a2448' : '#223039', edge: p.k === 'boss' ? '#c77dff' : '#5c7a8c' }));
+const enemy = RW.enemy.map((e) => ({ ...e, top: 4 + e.tr * 14, op: e.int ? 0.4 : 1, col: e.n === 'Razor Dive' ? '#ff4d4d' : '#ff8a3d' }));
+const bar = (b, col, extra) => ({ l: b.l, w: b.w, col, op: 0.85, minW: 4, lh: rowH - 6, text: '', ...extra });
+const lanes = RW.lanes.map((l) => {
+const tracked = full && (this.props.tracked ?? '3').split(',').includes(l.id);
+const cds = l.cds.map((c) => ({ ...c, col: CAT[c.c] || '#6f7782' }));
+const rows = [];
+if (tracked && l.role === 'tank') {
+l.defs.forEach((d) => rows.push({ label: d.n, right: d.up + '%', bars: d.bars.map((b) => bar(b, CAT[d.c] || '#6f7782', { op: 0.75 })) }));
+rows.push({ label: 'Damage taken', bars: [], dmg: l.dmg.map((g) => ({ ...g, col: g.h >= 40 ? '#ff5c5c' : g.h >= 20 ? '#d0605a' : '#7a4444' })) });
+rows.push({ label: 'Externals ↙', bars: [] });
+rows.push({ label: 'Interrupts & dispels', bars: l.di.map((c) => bar(c, CAT[c.c], { w: 0.5, minW: 3 })) });
+rows.push({ label: 'Debuffs', bars: l.debuffs.map((d) => bar(d, d.col, { text: d.w > 6 ? d.n : '' })) });
+} else if (tracked) {
+const heal = cds.filter((c) => c.c === 'healing' || c.c === 'raid');
+const pers = cds.filter((c) => c.c === 'personal');
+rows.push({ label: 'Healing & raid CDs', bars: heal.map((c) => bar(c, c.col, { w: Math.max(c.w, 0.8), op: 0.8 })) });
+rows.push({ label: 'Defensives', bars: pers.map((c) => bar(c, c.col)) });
+rows.push({ label: 'Externals ↙ ↗', bars: [] });
+rows.push({ label: 'Dispels & interrupts', bars: l.di.map((c) => bar(c, CAT[c.c], { w: 0.5, minW: 3 })) });
+rows.push({ label: 'Debuffs', bars: l.debuffs.map((d) => bar(d, d.col, { text: d.w > 6 ? d.n : '' })) });
+rows.push({ label: 'Casts', hover: true, bars: l.casts.map((c) => bar(c, '#7fa7b3', { w: 0.25, minW: 2, op: 0.9 })) });
+rows.push({ label: 'Mana', bars: [], mana: true });
+}
+return {
+...l, tracked,
+clsCol: CLS[l.cls] || '#888',
+roleLabel: ROLE[l.role],
+headRight: tracked ? 'Tracked' : '',
+bg: tracked ? '#161c1f' : 'transparent',
+compactCds: (l.role === 'tank' ? cds : cds.filter((c) => c.c === 'personal')),
+rows: rows.map((r) => ({ right: '', dmg: [], hover: false, ...r, empty: !r.mana && !r.dmg && r.bars.length === 0, mana: !!r.mana })),
+};
+});
+return {
+labelW: this.props.labelW ?? 148,
+rowH, laneH: this.props.laneH ?? 24,
+ticks, pulls, enemy, lanes,
+spikes: RW.spikes, lust: RW.lust,
+deathLines: lanes.flatMap((l) => l.deaths),
+manaPts: RW.lanes.find((l) => l.id === '3').mana,
+playhead: 17.78,
+phCol: (this.props.unlinked ?? false) ? '#e4e9ec' : '#2dd4bf',
+phStyle: (this.props.unlinked ?? false) ? 'dashed' : 'solid',
+phLabel: (this.props.unlinked ?? false) ? '10:02.4 · unlinked' : '10:02.4',
+selRing: (this.props.selected ?? true) ? '#2dd4bf' : 'transparent',
+};
+}
+}
+</script>
+</body>
+</html>
