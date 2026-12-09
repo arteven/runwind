@@ -1,5 +1,7 @@
 # Ability categories from game data and addons
 
+> **Raw response removed.** `fixtures/ability-categories/A-damagetaken-sourceID3-includeResources.json` (a Warcraft Logs API response) was taken out of the branch history: it needs an API key to fetch, so it is not published. Re-fetch it in the sandbox with `$WCL_TOKEN`.
+
 Task ticket [#17](https://github.com/arteven/runwind/issues/17), part of the map [#1](https://github.com/arteven/runwind/issues/1). Researched on 2026-12-09.
 
 Warcraft Logs gives an ability only an id, name and icon. This file looks for **automatic** sources for three kinds of category:
