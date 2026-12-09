@@ -1,5 +1,7 @@
 # Sync anchor probe: where `dungeonstart` falls in the Footage
 
+> **Raw responses removed.** `fixtures/*.ndjson` (Warcraft Logs event streams) were taken out of the branch history: they need an API key to fetch, so they are not published. Re-fetch them in the sandbox with `$WCL_TOKEN`.
+
 Probed 2026-12-09. Question: where does the Warcraft Logs `dungeonstart` event (`CHALLENGE_MODE_START`, equal to
 `fight.startTime`) land in the Footage, relative to the visible key start: loading screen, 10 s countdown, barrier.
 The [Warcraft Logs probe](https://github.com/arteven/runwind/blob/research/warcraftlogs-probe/docs/research/warcraftlogs-probe.md#2-key-start-what-fightstarttime-marks)
