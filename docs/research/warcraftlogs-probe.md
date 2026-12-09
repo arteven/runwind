@@ -1,5 +1,7 @@
 # Warcraft Logs v2 API: live probe
 
+> **Raw responses removed.** The Warcraft Logs API responses this note quotes as fixtures were taken out of the branch history: they need an API key to fetch, so they are not published. Re-fetch them in the sandbox with `fixtures/warcraftlogs/queries/wcl.sh` and `$WCL_TOKEN`.
+
 Task ticket [#15](https://github.com/arteven/runwind/issues/15), part of the map [#1](https://github.com/arteven/runwind/issues/1). Probed on 2026-12-08 against `https://www.warcraftlogs.com/api/v2/client` with the user's client-credentials token, as the sandbox's `$WCL_TOKEN`. It answers the open questions in [the research file](https://github.com/arteven/runwind/blob/research/warcraftlogs-api/docs/research/warcraftlogs-api.md#open-questions-settle-with-introspection-or-a-live-probe-once-a-client-exists).
 
 The sample Runs come from [#6](https://github.com/arteven/runwind/issues/6):
