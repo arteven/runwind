@@ -3,7 +3,7 @@
 Delegate to a subagent whenever a piece of work can run on its own: independent tasks in parallel, broad searches, reading across many files, and research. Keep in the main session only what needs the conversation's context or a decision from the user. Pick the model to fit the work:
 
 - **`sonnet`**: the default workhorse. Use it for implementation, tests, refactors and most delegated tasks.
-- **`haiku`**: easy tasks and exploration. Use it for finding files or code, quick lookups, summarising, and mechanical edits.
+- **`haiku`**: easy tasks and exploration. Use it for finding files or code, quick lookups, summarising, mechanical edits, and running a series of commands (builds, test runs, `mise` tasks) that report back with a short summary of what passed and what failed.
 - **`opus`**: heavy reasoning. Use it for code review (both the Standards and Spec axes), architecture and seam design, hard debugging, and judging trade-offs.
 
 ## Coding standards
