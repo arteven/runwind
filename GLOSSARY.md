@@ -35,8 +35,16 @@ _Avoid_: Report, combat log, parse
 ### Watching
 
 **Sync**:
-The mapping between **Footage** time and **Log** time for one piece of **Footage**.
+The mapping between **Footage** time and **Log** time for one piece of **Footage**, fixed by an **Anchor**. Either estimated, or set by the user.
 _Avoid_: Offset, alignment
+
+**Anchor**:
+One moment matched between **Footage** and **Log**: a point in the video paired with a point in the **Log**. Usually **Key start**, but any moment visible in both will do.
+_Avoid_: Marker, sync point
+
+**Key start**:
+The moment the start countdown reaches zero. The **Replay** timeline counts from it, and the default **Anchor** sits one second before it, where the countdown first shows "1". It is neither when the **Log**'s clock starts nor when the official timer starts.
+_Avoid_: Dungeon start, key activation, barrier drop, pull timer
 
 **Replay**:
 Playing a **Run** back along its **Log**, with **Footage** held in **Sync** when the **Run** has any. Not Raider.IO's "Mythic+ Replays" (an in-game race against a past run) nor Warcraft Logs' map replay (positions on a dungeon map).
