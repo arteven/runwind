@@ -1,0 +1,84 @@
+LittleWigs ids 58 DBM ids 31 MDT spells 79 MDT flagged Counter({'interruptible': 9, 'magic': 3, 'enrage': 2, 'disease': 1, 'poison': 1, 'bleed': 1, 'curse': 1})
+enemy casts: distinct 56; in LW 20; in DBM 13; in MDT 47; in any 50
+    1246847  280 Shoot                          LW=- DBM=- MDT=interruptible
+    1297701  159 Rotten Ground                  LW=y DBM=y MDT=y
+    1241214   60 Earth Bolt                     LW=- DBM=- MDT=interruptible
+    1309919   37 Frigid Roar                    LW=y DBM=y MDT=interruptible
+    1246687   28 Lightning Bolt                 LW=- DBM=- MDT=interruptible
+    1235829   24 Winter's Shroud                LW=y DBM=- MDT=interruptible
+    1238440   20 Razor Dive                     LW=- DBM=- MDT=-
+    1297696   18 Healing Breeze                 LW=- DBM=- MDT=interruptible,magic
+    1238053   18 Mother's Wrath                 LW=- DBM=- MDT=enrage
+    1241226   18 Bloodrush                      LW=- DBM=- MDT=y
+    1246957   18 Primal Echo                    LW=y DBM=- MDT=y
+    1246860   17 Bestial Wrath                  LW=- DBM=- MDT=-
+    1296518   16 Rumbling Ward                  LW=- DBM=- MDT=y
+    1246986   16 Poison Spear Volley            LW=- DBM=- MDT=y
+    1235405   15 Bonespiked                     LW=y DBM=y MDT=y
+    1242860   15 Echoing Maul                   LW=y DBM=y MDT=y
+    1241463   14 Glacial Tomb                   LW=- DBM=- MDT=y
+    1297792   14 Overwhelming Onslaught         LW=- DBM=- MDT=y
+    1297797   14 Forceful Slam                  LW=- DBM=- MDT=y
+    1266207   12 Reposition                     LW=- DBM=- MDT=y
+    1297778   11 Arc Lightning                  LW=- DBM=- MDT=interruptible
+    1290205   11 Lightning Bolt                 LW=- DBM=- MDT=interruptible
+    1238760   10 Starvation Effigy              LW=- DBM=- MDT=y
+    1235129   10 Bonespike Slam                 LW=- DBM=- MDT=y
+    1246820   10 Magma Totem                    LW=- DBM=- MDT=y
+    1246821   10 Searing Magma                  LW=- DBM=- MDT=-
+    1296722   10 Earthquake                     LW=- DBM=- MDT=y
+    1239860    9 Cryo Surge                     LW=y DBM=- MDT=magic
+    1235125    8 Hearty Bellow                  LW=y DBM=- MDT=y
+    1240280    8 Pulverize                      LW=- DBM=- MDT=y
+    1235548    8 Glacial Torment                LW=y DBM=y MDT=magic
+    1235623    8 Raging Squall                  LW=y DBM=y MDT=y
+    1238801    7 Insatiable Hunger              LW=y DBM=y MDT=curse
+    1243569    7 Overwhelming Onslaught         LW=y DBM=y MDT=-
+    1238687    6 Feast of Misery                LW=y DBM=y MDT=y
+    1234233    6 Spoiled Supplies               LW=y DBM=y MDT=y
+    1235783    6 Shattering Frostspike          LW=y DBM=y MDT=y
+    1235656    6 Frozen Tempest                 LW=y DBM=y MDT=y
+    1234314    6 Snowdrift                      LW=- DBM=- MDT=y
+    1234681    4 Ravenous Bellow                LW=y DBM=- MDT=y
+    1309925    4 Volatile Totem                 LW=- DBM=- MDT=y
+    1243011    3 Fury of the War God            LW=y DBM=y MDT=-
+    1243273    3 Fury of the War God            LW=- DBM=- MDT=-
+    1243002    3 Fury of the War God            LW=- DBM=- MDT=y
+    1239394    2 Scavenge                       LW=- DBM=- MDT=interruptible
+    1234021    2 Earthshatter Slam              LW=- DBM=- MDT=y
+    1235075    2 Resourceful Measures           LW=- DBM=- MDT=-
+    1235072    2 Resourceful Measures           LW=- DBM=- MDT=y
+    1235076    2 Resourceful Measures           LW=- DBM=- MDT=-
+    1309947    2 Harsh Winter                   LW=- DBM=- MDT=y
+    1266178    2 Snowdrift                      LW=- DBM=- MDT=y
+    1236289    2 Blizzard's Wrath               LW=y DBM=- MDT=y
+    1297749    1 Frozen Tempest                 LW=y DBM=- MDT=-
+    1253083    1 Create Bonfire                 LW=- DBM=- MDT=y
+    1251027    1 Gravely Wounded                LW=- DBM=- MDT=y
+    1264753    1 Heal                           LW=- DBM=- MDT=y
+enemy debuffs on party: distinct 25; in LW 19; in DBM 10; in MDT 16; in any 23
+    1297701  156 Rotten Ground                  LW=y DBM=y MDT=y
+    1238247   81 Shredding Claws                LW=y DBM=- MDT=-
+    1246957   40 Primal Echo                    LW=y DBM=- MDT=y
+    1241464   33 Glacial Tomb                   LW=y DBM=y MDT=-
+    1242869   24 Echoing Maul                   LW=y DBM=y MDT=-
+    1234846   20 Toxic Spores                   LW=y DBM=y MDT=poison
+    1235125   19 Hearty Bellow                  LW=y DBM=- MDT=y
+    1311695   19 Shred Armor                    LW=- DBM=- MDT=-
+    1238439   18 Razor Dive                     LW=y DBM=y MDT=bleed
+    1235405   15 Bonespiked                     LW=y DBM=y MDT=y
+    1238687   14 Feast of Misery                LW=y DBM=y MDT=y
+    1235549   12 Glacial Torment                LW=y DBM=- MDT=-
+    1234681   10 Ravenous Bellow                LW=y DBM=- MDT=y
+    1239860    9 Cryo Surge                     LW=y DBM=- MDT=magic
+    1297792    7 Overwhelming Onslaught         LW=- DBM=- MDT=y
+    1297796    7 Stunned                        LW=- DBM=- MDT=y
+    1309964    6 Harsh Winter                   LW=y DBM=- MDT=-
+    1238801    5 Insatiable Hunger              LW=y DBM=y MDT=curse
+    1247367    4 Earthquake                     LW=y DBM=y MDT=-
+    1243273    3 Fury of the War God            LW=- DBM=- MDT=-
+    1243018    3 Concussive Shock               LW=- DBM=- MDT=y
+    1236289    2 Blizzard's Wrath               LW=y DBM=- MDT=y
+    1309919    1 Frigid Roar                    LW=y DBM=y MDT=interruptible
+    1297749    1 Frozen Tempest                 LW=y DBM=- MDT=-
+    1243078    1 Burden of War                  LW=- DBM=- MDT=y

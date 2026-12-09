@@ -1,0 +1,80 @@
+omni entries 644 lor entries 387
+== Shaman-Resto: distinct cast ids 38, categorised by OmniCD 14, by LibOpenRaid 8
+       5394 x66  Healing Stream Totem       OmniCD=heal/30                      LOR=-
+     444995 x52  Surging Totem              OmniCD=offensive/30                 LOR=-
+      77130 x17  Purify Spirit              OmniCD=dispel/8                     LOR=dispel/8
+     378081 x16  Nature's Swiftness         OmniCD=other/60                     LOR=-
+      57994 x10  Wind Shear                 OmniCD=interrupt/12                 LOR=-
+     192058 x6   Capacitor Totem            OmniCD=aoeCC/60                     LOR=cc/60
+      58875 x5   Spirit Walk                OmniCD=freedom/60                   LOR=-
+      98008 x4   Spirit Link Totem          OmniCD=raidDefensive/180            LOR=raid/180/DR
+     108280 x4   Healing Tide Totem         OmniCD=raidDefensive/180            LOR=raid/180/HEAL
+       2825 x3   Bloodlust                  OmniCD=offensive/300                LOR=-
+      79206 x2   Spiritwalker's Grace       OmniCD=other/120                    LOR=utility/120
+     192077 x2   Wind Rush Totem            OmniCD=raidMovement/120             LOR=utility/120
+     108271 x2   Astral Shift               OmniCD=defensive/120                LOR=personal/90
+     383013 x1   Poison Cleansing Totem     OmniCD=dispel/120                   LOR=dispel/45
+== Druid-Guardian: distinct cast ids 42, categorised by OmniCD 14, by LibOpenRaid 10
+      22842 x126 Frenzied Regeneration      OmniCD=heal/36                      LOR=-
+     106839 x41  Skull Bash                 OmniCD=interrupt/15                 LOR=-
+     204066 x36  Lunar Beam                 OmniCD=heal/60                      LOR=-
+      22812 x29  Barkskin                   OmniCD=defensive/{[104]=45,["default"]=60} LOR=personal/60
+       6795 x19  Growl                      OmniCD=taunt/8                      LOR=-
+     102558 x13  Incarnation: Guardian of U OmniCD=offensive/180                LOR=personal/180
+      61336 x7   Survival Instincts         OmniCD=defensive/180                LOR=personal/120
+       2782 x6   Remove Corruption          OmniCD=dispel/8                     LOR=dispel/8
+       2908 x5   Soothe                     OmniCD=dispel/10                    LOR=-
+       1850 x3   Dash                       OmniCD=movement/120                 LOR=-
+       5215 x3   Prowl                      OmniCD=other/6                      LOR=-
+     102793 x3   Ursol's Vortex             OmniCD=disarm/60                    LOR=cc/60
+         99 x3   Incapacitating Roar        OmniCD=aoeCC/30                     LOR=cc/30
+      77764 x1   Stampeding Roar            OmniCD=-                            LOR=utility/120
+     106898 x1   Stampeding Roar            OmniCD=raidMovement/120             LOR=utility/120
+      58984 x1   Shadowmeld                 OmniCD=-                            LOR=racial/120
+      20484 x1   Rebirth                    OmniCD=-                            LOR=utility/600
+== Rogue-Sub: distinct cast ids 41, categorised by OmniCD 17, by LibOpenRaid 9
+     185313 x82  Shadow Dance               OmniCD=offensive/60                 LOR=-
+     280719 x69  Secret Technique           OmniCD=offensive/60                 LOR=-
+       1966 x56  Feint                      OmniCD=defensive/15                 LOR=personal/15
+       1766 x37  Kick                       OmniCD=interrupt/15                 LOR=-
+     426591 x29  Goremaw's Bite             OmniCD=offensive/45                 LOR=-
+      36554 x27  Shadowstep                 OmniCD=movement/30                  LOR=-
+       5938 x17  Shiv                       OmniCD=offensive/30                 LOR=-
+     121471 x16  Shadow Blades              OmniCD=offensive/90                 LOR=attack/180
+       2983 x10  Sprint                     OmniCD=movement/120                 LOR=-
+      31224 x6   Cloak of Shadows           OmniCD=defensive/120                LOR=personal/120
+       1725 x4   Distract                   OmniCD=other/30                     LOR=-
+        408 x4   Kidney Shot                OmniCD=cc/30                        LOR=cc/20
+       5277 x4   Evasion                    OmniCD=defensive/120                LOR=personal/120
+     185311 x3   Crimson Vial               OmniCD=heal/30                      LOR=personal/30
+       1856 x3   Vanish                     OmniCD=defensive/120                LOR=attack/120
+     114018 x2   Shroud of Concealment      OmniCD=other/360                    LOR=utility/360
+       2094 x2   Blind                      OmniCD=cc/120                       LOR=cc/120
+== Warrior-Arms: distinct cast ids 33, categorised by OmniCD 12, by LibOpenRaid 5
+     167105 x42  Colossus Smash             OmniCD=offensive/45                 LOR=-
+     260708 x37  Sweeping Strikes           OmniCD=offensive/30                 LOR=-
+       6552 x37  Pummel                     OmniCD=interrupt/15                 LOR=-
+        100 x29  Charge                     OmniCD=movement/20                  LOR=-
+      23920 x29  Spell Reflection           OmniCD=counterCC/{[73]=20,default=25} LOR=utility/25
+     107574 x22  Avatar                     OmniCD=offensive/90                 LOR=attack/90
+     118038 x7   Die by the Sword           OmniCD=defensive/120                LOR=personal/180
+     202168 x4   Impending Victory          OmniCD=heal/25                      LOR=-
+     107570 x4   Storm Bolt                 OmniCD=cc/30                        LOR=cc/30
+      97462 x3   Rallying Cry               OmniCD=raidDefensive/180            LOR=-
+      46968 x1   Shockwave                  OmniCD=aoeCC/40                     LOR=cc/40
+        355 x1   Taunt                      OmniCD=taunt/8                      LOR=-
+== DH-Havoc: distinct cast ids 37, categorised by OmniCD 13, by LibOpenRaid 7
+     232893 x97  Felblade                   OmniCD=movement/15                  LOR=-
+     198013 x72  Eye Beam                   OmniCD=offensive/40                 LOR=-
+     198793 x55  Vengeful Retreat           OmniCD=movement/25                  LOR=-
+     258920 x51  Immolation Aura            OmniCD=offensive/{[581]=15,["default"]=30} LOR=-
+     183752 x51  Disrupt                    OmniCD=interrupt/15                 LOR=-
+     258860 x46  Essence Break              OmniCD=offensive/40                 LOR=-
+     195072 x39  Fel Rush                   OmniCD=movement/10                  LOR=-
+     370965 x24  The Hunt                   OmniCD=offensive/90                 LOR=attack/90
+     198589 x13  Blur                       OmniCD=defensive/60                 LOR=personal/60
+     217832 x3   Imprison                   OmniCD=cc/45                        LOR=cc/45
+     196718 x3   Darkness                   OmniCD=raidDefensive/300            LOR=raid/180/DR
+     207684 x2   Sigil of Misery            OmniCD=aoeCC/120                    LOR=cc/90
+      58984 x1   Shadowmeld                 OmniCD=-                            LOR=racial/120
+     179057 x1   Chaos Nova                 OmniCD=aoeCC/45                     LOR=cc/60
