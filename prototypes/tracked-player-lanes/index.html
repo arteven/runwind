@@ -1,0 +1,92 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Ticket: "Tracked player lanes: what a healer needs to see"
+  https://github.com/arteven/runwind/issues/10
+  Plan: three radically different groupings of party-member lanes on Run A's real Log,
+  switchable via #variant=A|B|C (← / → keys, or the bar at the bottom).
+  Open this file directly in a browser (file:// works; no server).
+  HTML, not Avalonia, on purpose: the question is content and grouping, not rendering tech.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · Tracked player lanes</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14161a; color: #d8dce3;
+    font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif; }
+  #root { position: absolute; inset: 0 0 52px 0; overflow: hidden; }
+  /* Switcher: deliberately NOT part of the design under evaluation */
+  #proto-switcher { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px; padding: 6px 10px; z-index: 99999;
+    background: #ffeb3b; color: #111; border-radius: 999px; box-shadow: 0 4px 18px rgba(0,0,0,.6);
+    font: 600 13px/1 ui-monospace, monospace; user-select: none; }
+  #proto-switcher button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 999px; background: #111; color: #ffeb3b; }
+  #proto-switcher button:hover { background: #333; }
+  #proto-switcher .tag { opacity: .6; font-weight: 400; }
+  #proto-error { padding: 24px; color: #ff8a80; font-family: monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="proto-switcher">
+  <span class="tag">PROTOTYPE</span>
+  <button id="proto-prev" title="Previous variant (←)">◀</button>
+  <span id="proto-label">…</span>
+  <button id="proto-next" title="Next variant (→)">▶</button>
+</div>
+
+<script src="data/run-a.js"></script>
+<script>window.VARIANTS = {};</script>
+<script src="variants/a.js"></script>
+<script src="variants/b.js"></script>
+<script src="variants/c.js"></script>
+<script>
+(function () {
+  const keys = Object.keys(window.VARIANTS).sort();
+  const root = document.getElementById('root');
+  const label = document.getElementById('proto-label');
+
+  function current() {
+    const m = location.hash.match(/variant=([A-Z])/);
+    return m && keys.includes(m[1]) ? m[1] : keys[0];
+  }
+  function render() {
+    const k = current();
+    const v = window.VARIANTS[k];
+    label.textContent = `${k} (${v.name})`;
+    document.title = `PROTOTYPE · ${k} ${v.name}`;
+    root.replaceChildren();
+    root.removeAttribute('style');
+    root.className = '';
+    try {
+      if (!window.RUN_DATA) throw new Error('data/run-a.js did not load (window.RUN_DATA missing)');
+      v.render(root, window.RUN_DATA);
+    } catch (e) {
+      root.innerHTML = '';
+      const pre = document.createElement('div');
+      pre.id = 'proto-error';
+      pre.textContent = `Variant ${k} failed:\n${e.stack || e}`;
+      root.appendChild(pre);
+    }
+  }
+  function go(step) {
+    const i = keys.indexOf(current());
+    const next = keys[(i + step + keys.length) % keys.length];
+    history.replaceState(null, '', '#variant=' + next);
+    render();
+  }
+  document.getElementById('proto-prev').onclick = () => go(-1);
+  document.getElementById('proto-next').onclick = () => go(1);
+  window.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+  });
+  window.addEventListener('hashchange', render);
+  if (!keys.length) { root.textContent = 'No variants registered.'; return; }
+  render();
+})();
+</script>
+</body>
+</html>
