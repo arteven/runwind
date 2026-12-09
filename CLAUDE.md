@@ -10,6 +10,10 @@ Delegate to a subagent whenever a piece of work can run on its own: independent 
 
 [`CODING_STANDARDS.md`](CODING_STANDARDS.md) is binding for all code and is what `code-review` checks against.
 
+## Landing changes
+
+Never push to `master`. Every change, docs included, lands through a pull request from its own branch and is squash-merged by the owner once CI is green. `mise run ci` runs the same checks locally.
+
 ## Agent skills
 
 ### Issue tracker

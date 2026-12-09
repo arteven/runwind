@@ -101,7 +101,11 @@ Rules:
   - no mocking library: use the hand-written in-memory adapters in `tests/Testing`. A new seam brings its in-memory adapter in the same change;
   - `FakeTimeProvider` for time and `FakeLogger` (`Microsoft.Extensions.Diagnostics.Testing`) for log assertions.
 - **Fixtures:** parsers, `Build` and the folder Library store are tested against the committed sample Runs in `tests/fixtures/runs/`, which use the real Library folder format.
-- **No network in unit tests.** Tests that hit Raider.IO, WCL or yt-dlp are in the `Live` category and skipped by default (`mise run test:live`).
+  - The repo is public, so fixtures are **pseudonymised** by `mise run fixtures`. Character names become stable fake names (`Healer1`, `Tank1`, …), and Battle.net tags, guild names and Twitch channel and video ids are replaced. Structure, timings and spell ids stay untouched. Never commit a raw response by hand.
+  - Roster `recentReports` responses are never committed.
+  - A test fails if any fixture contains a name from the deny-list.
+  - Small game-data excerpts (DB2 rows, MDT or OmniCD snippets) may be committed, each with its source and download date noted beside it.
+- **No network in unit tests.** Tests that hit Raider.IO, WCL or yt-dlp are in the `Live` category, skipped by default and run only locally (`mise run test:live`), never in CI.
 - **UI checks:** golden-image tests use the project's own image comparer, not Verify.
 
 ## Build and environment
@@ -109,6 +113,15 @@ Rules:
 - .NET 10, `Nullable` enabled, `TreatWarningsAsErrors`, and the root `.editorconfig`.
 - Package versions live only in `Directory.Packages.props` (Central Package Management). A `.csproj` never sets a `Version` on a `PackageReference`.
 - Dev tools are pinned in `mise.toml`. A new dev tool or recurring command gets added there in the same change. libmpv is the one system dependency.
+- NuGet lock files are committed, and CI restores in locked mode.
+- NuGetAudit covers transitive packages. High and critical advisories (NU1903/NU1904) fail the build. Low and moderate ones (NU1901/NU1902) stay warnings.
+- `mise run ci` is the single CI entry point: locked restore, `dotnet format --verify-no-changes`, build, then tests without the `Live` category. CI runs exactly this task.
+- Tests that load libmpv carry the `Native` trait. Golden-image tests run on Linux only. CI never writes goldens: they're regenerated locally and reviewed in the PR diff.
+
+## Licence
+
+- Runwind is **GPL-3.0-or-later** (`LICENSE`, plus `PackageLicenseExpression` in `Directory.Build.props`). No per-file headers.
+- A new dependency, or any vendored third-party file, gets an entry in `THIRD_PARTY_NOTICES.md` in the same change. A dependency's licence must be compatible with GPL-3.0.
 
 ## Assets and third-party data
 
