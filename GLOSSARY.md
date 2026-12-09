@@ -18,6 +18,10 @@ _Avoid_: Fight, encounter, pack
 An ability cast by an enemy during a **Pull**, placed on the timeline so you can see what was cast when.
 _Avoid_: Boss spell, mechanic
 
+**Dangerous ability**:
+An **Enemy ability** worth watching: one that boss-mod addons or the game itself flag as dangerous, or one that caused a death or **Near-death** in the **Run**. On trash, only these show by default.
+_Avoid_: Key ability, important ability, mechanic
+
 **Near-death**:
 A moment in a **Run** when a player's health fell to a sliver (10% by default) and they didn't die. It marks a death that almost happened.
 _Avoid_: Close call, low health
