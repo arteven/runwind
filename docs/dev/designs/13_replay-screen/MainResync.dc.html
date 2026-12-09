@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Replay · Resync, video and timeline unlinked</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1280px; height: 720px; box-sizing: border-box; background: #0f1214; color: #e4e9ec; font-family: Inter, system-ui, sans-serif; font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; overflow: hidden">
+
+<header style="height: 44px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 12px; border-bottom: 1px solid #242b30; background: #14181b">
+<button aria-label="Back to Library" style="width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #93a0a8; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 3 5 8l5 5"></path></svg></button>
+<div style="display: flex; align-items: baseline; gap: 10px">
+<h1 style="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em">Den of Nalorakk +24</h1>
+<span style="color: #93a0a8">US · Dec 5 · Clear 28:27 incl. 2 deaths</span>
+<span style="padding: 2px 7px; border-radius: 10px; background: #12302b; color: #2dd4bf; font-size: 11px; font-weight: 600">Timed</span>
+</div>
+<button aria-label="View settings" style="margin-left: auto; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #93a0a8; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 4h8M13 4h1M2 12h3M8 12h6"></path><circle cx="11.5" cy="4" r="1.5"></circle><circle cx="6.5" cy="12" r="1.5"></circle></svg></button>
+</header>
+
+<div style="height: 298px; flex: none; display: flex; border-bottom: 1px solid #242b30">
+
+<section aria-label="Footage" style="flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; background: #08090a; box-shadow: {{vidRing}}">
+<div style="height: 32px; flex: none; align-self: stretch; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 4px; border-bottom: 1px solid #242b30; background: #121619">
+<button style="height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: #e4e9ec">
+<span style="width: 3px; height: 12px; border-radius: 2px; background: #0070dd"></span><span style="font-weight: 600">Pookiexo</span><span style="color: #93a0a8">Twitch</span>
+<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#93a0a8" stroke-width="1.5" aria-hidden="true"><path d="m3 4.5 3 3 3-3"></path></svg>
+</button>
+<button aria-label="Detach video" style="margin-left: auto; width: 26px; height: 24px; border: 0; border-radius: 5px; background: transparent; color: #93a0a8; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="4.5" width="8" height="8" rx="1"></rect><path d="M6 1.5h6.5V8M12.5 1.5 7.5 6.5"></path></svg></button>
+</div>
+<div style="width: 473px; height: 266px; flex: none; position: relative; background: radial-gradient(120% 90% at 30% 20%, #263a3f 0%, #141c1f 55%, #0b0e10 100%); overflow: hidden">
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: linear-gradient(180deg, transparent, rgba(0,0,0,.6))"></div>
+<span style="position: absolute; left: 12px; top: 10px; color: #c3ccd1; font-size: 11px">Video surface placeholder</span>
+</div>
+</section>
+
+
+</div>
+
+<div style="height: 44px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid #242b30; background: #14181b">
+<sc-if value="{{linked}}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px">
+<button aria-label="Step back one frame" style="width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #c3ccd1; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 2v10M11 2 5 7l6 5"></path></svg></button>
+<button aria-label="Play" style="width: 32px; height: 32px; border: 0; border-radius: 50%; background: #2dd4bf; color: #04201c; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3.5 2v10l8.5-5z"></path></svg></button>
+<button aria-label="Step forward one frame" style="width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #c3ccd1; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 2v10M3 2l6 5-6 5"></path></svg></button>
+<span style="font-size: 14px; font-weight: 600">10:02.4</span><span style="color: #93a0a8">/ 27:56</span>
+<div style="flex: 1; position: relative; height: 16px; margin: 0 6px; border-radius: 3px; background: #1b2124; overflow: hidden">
+<sc-for list="{{ov}}" as="p" hint-placeholder-count="12">
+<div style="position: absolute; top: 4px; bottom: 4px; left: {{p.l}}%; width: {{p.w}}%; background: {{p.bg}}; border-radius: 1px"></div>
+</sc-for>
+<div style="position: absolute; top: 2px; bottom: 2px; left: 36.38%; width: 2px; background: #ff4d4d"></div>
+<div style="position: absolute; top: 2px; bottom: 2px; left: 88.35%; width: 2px; background: #ff4d4d"></div>
+<div style="position: absolute; top: 0; bottom: 0; left: 34%; width: 10.7%; border: 1.5px solid #2dd4bf; border-radius: 3px; box-sizing: border-box; background: rgba(45,212,191,.10)"></div>
+</div>
+<button style="height: 26px; padding: 0 8px; border: 1px solid #2a3237; border-radius: 6px; background: #1a1f23; color: #e4e9ec">1×</button>
+<button aria-label="Zoom out" style="width: 26px; height: 26px; border: 1px solid #2a3237; border-radius: 6px; background: #1a1f23; color: #e4e9ec">−</button>
+<button aria-label="Zoom in" style="width: 26px; height: 26px; border: 1px solid #2a3237; border-radius: 6px; background: #1a1f23; color: #e4e9ec">+</button>
+</div>
+<div style="width: 1px; height: 24px; background: #2a3237"></div>
+<div style="position: relative; display: flex">
+<button aria-label="Sync estimated" title="Sync estimated from the Raider.IO offset − 1.7 s" style="height: 28px; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 7px; border: 1px solid #4a3c14; border-radius: 6px; background: #2b2410; color: #f2c25b"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"></circle><path d="M5 7.2c1-1 2-1 3 0s2 1 3 0M5 9.8c1-1 2-1 3 0s2 1 3 0"></path></svg><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 4.5 3 3 3-3"></path></svg></button>
+</div>
+</sc-if>
+<sc-if value="{{unlinked}}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px">
+<span style="color: #93a0a8; font-size: 11px; font-weight: 600">Video</span>
+<button aria-label="Step video back one frame" style="width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #c3ccd1; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 2v10M11 2 5 7l6 5"></path></svg></button>
+<button aria-label="Play video" style="width: 28px; height: 28px; border: 0; border-radius: 50%; background: #e4e9ec; color: #0f1214; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3.5 2v10l8.5-5z"></path></svg></button>
+<button aria-label="Step video forward one frame" style="width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #c3ccd1; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 2v10M3 2l6 5-6 5"></path></svg></button>
+<span style="font-weight: 600">3:26:31.7</span>
+<div style="flex: 1; height: 4px; border-radius: 2px; background: #2a3237; position: relative"><div style="position: absolute; left: 0; top: 0; bottom: 0; width: 46%; border-radius: 2px; background: #e4e9ec"></div></div>
+</div>
+<div style="position: relative; display: flex; padding: 4px; border-radius: 8px; background: #12302b; box-shadow: inset 0 0 0 1px #1f5a51">
+<button aria-label="Sync" title="Sync: this frame = the timeline playhead" style="width: 40px; height: 28px; border: 0; border-radius: 6px 0 0 6px; background: #2dd4bf; color: #04201c; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6.5 9.5 9.5 6.5"></path><path d="M7.2 4.3 8.6 2.9a2.8 2.8 0 0 1 4 4l-1.4 1.4"></path><path d="M8.8 11.7 7.4 13.1a2.8 2.8 0 0 1-4-4l1.4-1.4"></path></svg></button>
+<button aria-label="More Sync options" aria-expanded="true" style="width: 26px; height: 28px; border: 0; border-left: 1px solid #14796c; border-radius: 0 6px 6px 0; background: #2dd4bf; color: #04201c; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 4.5 3 3 3-3"></path></svg></button>
+<div role="menu" style="position: absolute; top: 40px; left: 50%; transform: translateX(-50%); z-index: 5; width: 200px; padding: 4px; border-radius: 8px; background: #1a1f23; box-shadow: 0 0 0 1px #2f383d, 0 8px 20px rgba(0,0,0,.45)">
+<button role="menuitem" style="width: 100%; padding: 7px 10px; border: 0; border-radius: 5px; background: #242c31; color: #e4e9ec; text-align: left">Sync here</button>
+<button role="menuitem" style="width: 100%; padding: 7px 10px; border: 0; border-radius: 5px; background: transparent; color: #e4e9ec; text-align: left">Key start is here</button>
+<div style="height: 1px; margin: 4px 6px; background: #2a3237"></div>
+<button role="menuitem" style="width: 100%; padding: 7px 10px; border: 0; border-radius: 5px; background: transparent; color: #e4e9ec; text-align: left">Restore previous Sync</button>
+</div>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px">
+<button aria-label="Play timeline" style="width: 28px; height: 28px; border: 0; border-radius: 50%; background: #2a3237; color: #e4e9ec; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3.5 2v10l8.5-5z"></path></svg></button>
+<span style="font-weight: 600">10:02.4</span>
+<div style="flex: 1; position: relative; height: 16px; border-radius: 3px; background: #1b2124; overflow: hidden">
+<sc-for list="{{ov}}" as="p" hint-placeholder-count="12">
+<div style="position: absolute; top: 4px; bottom: 4px; left: {{p.l}}%; width: {{p.w}}%; background: {{p.bg}}; border-radius: 1px"></div>
+</sc-for>
+<div style="position: absolute; top: 0; bottom: 0; left: 35.9%; width: 0; border-left: 2px dashed #e4e9ec"></div>
+</div>
+<span style="color: #93a0a8; font-size: 11px; font-weight: 600">Timeline</span>
+</div>
+</sc-if>
+</div>
+<div style="flex: 1; min-height: 0; overflow: hidden">
+<dc-import name="Timeline" mode="full" label-w="{{ 168 }}" unlinked="{{unlinked}}" hint-size="100%,330px"></dc-import>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"unlinked":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":720}}'>
+const OV = [[0.68,5.98,0],[7.16,5.54,0],[13.75,1.99,0],[15.75,14.54,1],[31.05,7.14,0],[38.39,9.01,0],[48.07,9.17,0],[57.24,12.28,1],[73.25,11.3,0],[84.87,1.02,0],[86.12,0.17,0],[86.32,13.66,1]];
+class Component extends DCLogic {
+renderVals() {
+const u = this.props.unlinked ?? true;
+return {
+linked: !u,
+ov: OV.map((p) => ({ l: p[0], w: p[1], bg: p[2] ? '#8a5bb0' : '#3b5361' })),
+unlinked: u,
+vidRing: u ? 'inset 0 0 0 2px #2dd4bf' : 'none',
+pillText: u ? 'Unlinked' : 'Estimated',
+pillBg: u ? '#12302b' : '#2b2410', pillInk: u ? '#5eead4' : '#f2c25b',
+syncLabel: u ? 'Sync' : 'Resync',
+syncBg: u ? '#2dd4bf' : '#1a1f23', syncInk: u ? '#04201c' : '#e4e9ec', syncEdge: u ? '#2dd4bf' : '#2a3237',
+};
+}
+}
+</script>
+</body>
+</html>

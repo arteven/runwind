@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sync status icons</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 720px; height: 260px; box-sizing: border-box; padding: 20px 24px; background: #0f1214; color: #e4e9ec; font-family: Inter, system-ui, sans-serif; font-size: 12px; line-height: 1.35; display: flex; flex-direction: column; gap: 16px">
+<h1 style="margin: 0; font-size: 15px; font-weight: 600">Sync control in the play bar: the icon shows status, click it for Resync and Key start is here</h1>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
+
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 8px; background: #14181b; box-shadow: inset 0 0 0 1px #242b30">
+<div style="display: flex; align-items: center; gap: 10px">
+<span role="img" aria-label="Sync estimated" style="width: 28px; height: 28px; border-radius: 6px; background: #2b2410; color: #f2c25b; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"></circle><path d="M5 7.2c1-1 2-1 3 0s2 1 3 0M5 9.8c1-1 2-1 3 0s2 1 3 0"></path></svg></span>
+<span style="font-weight: 600; color: #f2c25b">Estimated</span>
+</div>
+<span style="color: #93a0a8; font-size: 11px">Tooltip</span>
+<span style="color: #c3ccd1">From the Raider.IO offset − 1.7 s. Check that the video shows countdown “1” at −0:01, or Resync.</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 8px; background: #14181b; box-shadow: inset 0 0 0 1px #242b30">
+<div style="display: flex; align-items: center; gap: 10px">
+<span role="img" aria-label="Synced by you" style="width: 28px; height: 28px; border-radius: 6px; background: #12302b; color: #2dd4bf; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"></circle><path d="m5.2 8.2 2 2 3.8-4"></path></svg></span>
+<span style="font-weight: 600; color: #2dd4bf">Synced by you</span>
+</div>
+<span style="color: #93a0a8; font-size: 11px">Tooltip</span>
+<span style="color: #c3ccd1">Video 3:16:35.3 = timeline −0:01.0. Set with Key start is here, Dec 9.</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 8px; background: #14181b; box-shadow: inset 0 0 0 1px #242b30">
+<div style="display: flex; align-items: center; gap: 10px">
+<span role="img" aria-label="Unlinked" style="width: 28px; height: 28px; border-radius: 6px; background: #22292d; color: #c3ccd1; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7.2 4.3 8.6 2.9a2.8 2.8 0 0 1 4 4l-1.4 1.4"></path><path d="M8.8 11.7 7.4 13.1a2.8 2.8 0 0 1-4-4l1.4-1.4"></path><path d="M2 2l2 2M14 14l-2-2"></path></svg></span>
+<span style="font-weight: 600">Unlinked</span>
+</div>
+<span style="color: #93a0a8; font-size: 11px">Tooltip</span>
+<span style="color: #c3ccd1">Video and timeline move separately. Put both on the same moment, then Sync.</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":720,"height":260}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
