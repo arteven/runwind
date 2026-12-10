@@ -1,0 +1,48 @@
+# Dev tools and recurring commands. `mise install` gives the same toolchain as CI.
+# libmpv is the one system dependency and is not managed here.
+
+[tools]
+dotnet = "10.0.404"
+# yt-dlp's JavaScript runtime.
+deno = "2.9.8"
+"pipx:yt-dlp" = "2026.12.6"
+
+[env]
+# Trait filter for `mise run test`: `Live` tests (network) never run here. Where libmpv and
+# golden images can't work (Windows), `Native` and golden-image tests are excluded too.
+# Tests tag themselves with [Live], [Native] and [GoldenImage]. The trait strings are defined in
+# tests/Core.Tests/TestTraits.cs: change them in both places.
+RUNWIND_TEST_FILTER = "{% if os() == 'windows' %}--filter-not-trait Category=Live --filter-not-trait Category=Golden --filter-not-trait Native=true{% else %}--filter-not-trait Category=Live{% endif %}"
+
+[tasks.restore]
+description = "Restore NuGet packages in locked mode (fails if a lock file is out of date)"
+run = "dotnet restore Runwind.slnx --locked-mode"
+
+[tasks.format]
+description = "Check formatting (no changes made)"
+depends = ["restore"]
+run = "dotnet format Runwind.slnx --verify-no-changes --no-restore"
+
+[tasks.build]
+description = "Build the solution (warnings are errors)"
+depends = ["restore"]
+run = "dotnet build Runwind.slnx --no-restore"
+
+[tasks.test]
+description = "Run the tests, excluding Live"
+depends = ["build"]
+run = "dotnet test --solution Runwind.slnx --no-build {{env.RUNWIND_TEST_FILTER}}"
+
+[tasks."test:live"]
+description = "Run only the Live tests (network; local use only, never in CI)"
+depends = ["build"]
+run = "dotnet test --solution Runwind.slnx --no-build --filter-trait Category=Live"
+
+[tasks.ci]
+description = "Everything CI checks: locked restore, format check, build, tests excluding Live"
+run = [
+  { task = "restore" },
+  { task = "format" },
+  { task = "build" },
+  { task = "test" },
+]

@@ -1,0 +1,9 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+
+# Golden-image failures (expected, actual and diff PNGs) written by tests; CI uploads them.
+artifacts/
