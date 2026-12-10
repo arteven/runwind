@@ -14,6 +14,10 @@ deno = "2.9.8"
 # tests/Core.Tests/TestTraits.cs: change them in both places.
 RUNWIND_TEST_FILTER = "{% if os() == 'windows' %}--filter-not-trait Category=Live --filter-not-trait Category=Golden --filter-not-trait Native=true{% else %}--filter-not-trait Category=Live{% endif %}"
 
+[tasks.run]
+description = "Launch the app"
+run = "dotnet run --project src/App/App.csproj"
+
 [tasks.restore]
 description = "Restore NuGet packages in locked mode (fails if a lock file is out of date)"
 run = "dotnet restore Runwind.slnx --locked-mode"

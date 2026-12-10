@@ -18,7 +18,7 @@ How Runwind code is written. Code review checks changes against this file. Domai
 | `src/App` | everything | domain logic, orchestration |
 | `tests/Testing` | Core | production code paths |
 
-- Project folders and `.csproj` files use short names (`Core`, `App`). `AssemblyName` and `RootNamespace` come only from the root `Directory.Build.props` (`Runwind.$(MSBuildProjectName)`). Don't set them in a `.csproj`.
+- Project folders and `.csproj` files use short names (`Core`, `App`). `AssemblyName` and `RootNamespace` come only from the root `Directory.Build.props` (`Runwind.$(MSBuildProjectName)`). Don't set them in a `.csproj`. The one exception is `App`, whose assembly is `runwind` so the apphost is called `runwind`; the override lives in the root `Directory.Build.props` too.
 - New capabilities like the recorder or AI analysis arrive as new projects that reference Core, never as edits that make Core impure.
 - Each project registers its services through one `AddRunwind<Project>()` extension method. `AddRunwind<Project>()` extends `IServiceCollection`, so every project that has one may reference `Microsoft.Extensions.DependencyInjection.Abstractions`. Core has none: it registers nothing and may not reference the DI abstractions. Only `App` builds the container (the Generic Host). Other code takes dependencies through constructors and never resolves from a container.
 

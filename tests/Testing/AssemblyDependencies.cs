@@ -32,7 +32,16 @@ public static class AssemblyDependencies
     /// before any code uses it.
     /// </summary>
     /// <param name="testHost">The test assembly: its deps.json lists the direct dependencies of every project it uses.</param>
-    public static IReadOnlyList<string> ForbiddenDeclaredDependencies(Assembly testHost, string assemblyName, IReadOnlyCollection<string> allowed)
+    public static IReadOnlyList<string> ForbiddenDeclaredDependencies(Assembly testHost, string assemblyName, IReadOnlyCollection<string> allowed) =>
+        DeclaredDependencies(testHost, assemblyName).Where(name => !allowed.Contains(name)).ToArray();
+
+    /// <summary>
+    /// Every project and package the build declares for <paramref name="assemblyName"/>, in
+    /// ordinal order. Use it for a project that may reference everything: there is no allowed list
+    /// to check against, so the test asserts the dependencies it must have.
+    /// </summary>
+    /// <param name="testHost">The test assembly: its deps.json lists the direct dependencies of every project it uses.</param>
+    public static IReadOnlyList<string> DeclaredDependencies(Assembly testHost, string assemblyName)
     {
         var depsFile = Path.Combine(AppContext.BaseDirectory, $"{testHost.GetName().Name}.deps.json");
         using var deps = JsonDocument.Parse(File.ReadAllText(depsFile));
@@ -44,7 +53,6 @@ public static class AssemblyDependencies
         return entry.Value.TryGetProperty("dependencies", out var dependencies)
             ? dependencies.EnumerateObject()
                 .Select(dependency => dependency.Name)
-                .Where(name => !allowed.Contains(name))
                 .Order(StringComparer.Ordinal)
                 .ToArray()
             : [];
