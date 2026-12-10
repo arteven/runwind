@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway. Three structurally different shells for the screens around the Replay
+     (issue #23), switchable with ?variant=A|B|C and ?state=…  Open this file straight in a browser. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · screens around the Replay</title>
+<style>
+  html,body{margin:0;background:#050607;color:#ddd;font:13px system-ui,sans-serif}
+  .stage{display:flex;justify-content:center;padding:16px 0 90px}
+  iframe{width:1280px;height:720px;border:0;box-shadow:0 0 0 1px #333}
+  .bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;
+       background:#fff;color:#111;border-radius:14px;padding:8px 12px;box-shadow:0 6px 24px rgba(0,0,0,.6);z-index:9}
+  .row{display:flex;gap:6px;align-items:center}
+  .bar button{border:0;border-radius:8px;padding:4px 9px;background:#eee;color:#111;cursor:pointer;font:inherit}
+  .bar button.on{background:#111;color:#fff}
+  .label{min-width:300px;text-align:center;font-weight:600}
+  .hint{font-size:11px;color:#666}
+</style>
+</head>
+<body>
+<div class="stage"><iframe id="f" title="variant"></iframe></div>
+<div class="bar">
+  <div class="row"><button id="prev">◀</button><span class="label" id="lbl"></span><button id="next">▶</button></div>
+  <div class="row" id="states"></div>
+  <div class="hint">← → switch variant · 1–9 switch state · PROTOTYPE</div>
+</div>
+<script>
+const VARIANTS = [
+  ['A', 'Library is home'],
+  ['B', 'Library list + Run page'],
+  ['C', 'Replay first, Library as overlay'],
+];
+const STATES = [
+  ['first-run', 'First run'],
+  ['library', 'Library'],
+  ['open', 'Open a Run'],
+  ['open-error', 'Open: error'],
+  ['opening', 'Opening…'],
+  ['missing-log', 'Missing Log'],
+  ['log-mismatch', 'Log mismatch'],
+  ['settings', 'Settings'],
+  ['replay', 'Replay (nav)'],
+];
+const p = new URLSearchParams(location.search);
+let v = p.get('variant') || 'A', s = p.get('state') || 'library';
+const f = document.getElementById('f');
+function go(nv, ns, push = true) {
+  v = nv; s = ns;
+  const q = `?variant=${v}&state=${s}`;
+  if (push) history.replaceState(null, '', q);
+  f.src = `variant-${v.toLowerCase()}.html?state=${s}`;
+  const vi = VARIANTS.find(x => x[0] === v);
+  document.getElementById('lbl').textContent = `${v} (${vi ? vi[1] : '?'})`;
+  document.querySelectorAll('#states button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+}
+const box = document.getElementById('states');
+STATES.forEach(([k, n], i) => { const b = document.createElement('button'); b.textContent = `${i + 1} ${n}`; b.dataset.s = k; b.onclick = () => go(v, k); box.appendChild(b); });
+const step = d => { const i = VARIANTS.findIndex(x => x[0] === v); go(VARIANTS[(i + d + VARIANTS.length) % VARIANTS.length][0], s); };
+document.getElementById('prev').onclick = () => step(-1);
+document.getElementById('next').onclick = () => step(1);
+addEventListener('keydown', e => {
+  const t = e.target; if (t.closest && t.closest('input,textarea,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1);
+  else if (/^[1-9]$/.test(e.key) && STATES[+e.key - 1]) go(v, STATES[+e.key - 1][0]);
+});
+// Variants navigate internally by posting {state} up, so the tabs follow.
+addEventListener('message', e => { if (e.data && e.data.state) { s = e.data.state; history.replaceState(null, '', `?variant=${v}&state=${s}`); document.querySelectorAll('#states button').forEach(b => b.classList.toggle('on', b.dataset.s === s)); } });
+go(v, s, false);
+</script>
+</body>
+</html>

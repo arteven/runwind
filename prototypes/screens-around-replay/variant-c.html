@@ -1,0 +1,479 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway. Variant C: Replay first, Library as a quick-open overlay. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Variant C · Replay first</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<script src="./data.js"></script>
+<style>
+:root{--ground:#0f1214;--surface:#14181b;--surface2:#121619;--line:#242b30;--ink:#e4e9ec;--muted:#93a0a8;--accent:#2dd4bf;--onaccent:#04201c;--accentsoft:#12302b;--warn:#f2c25b;--warnsoft:#2b2410;--death:#ff4d4d;--deathsoft:#2e1416}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground)}
+body{width:1280px;height:720px;overflow:hidden;color:var(--ink);font:12px/1.3 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+svg{flex:none}
+#app{position:relative;width:1280px;height:720px;overflow:hidden;background:var(--ground)}
+.abs{position:absolute}
+.muted{color:var(--muted)}
+.sp{flex:1}
+/* header */
+.hdr{position:absolute;left:0;top:0;right:0;height:44px;z-index:2;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.ttl{display:flex;align-items:center;gap:6px;border:0;background:transparent;border-radius:6px;padding:5px 8px 5px 8px;margin-left:-8px}
+.ttl:hover{background:#1b2126}
+.ttl h1{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.ttl svg{color:var(--muted)}
+.ib{width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:var(--muted);display:flex;align-items:center;justify-content:center}
+.ib:hover{background:#1b2126;color:var(--ink)}
+.badge{padding:2px 7px;border-radius:10px;font-size:11px;font-weight:600;background:var(--accentsoft);color:var(--accent);white-space:nowrap}
+.badge.dep{background:var(--deathsoft);color:var(--death)}
+.badge.warn{background:var(--warnsoft);color:var(--warn)}
+/* layers */
+.dim{position:absolute;inset:0;background:rgba(5,7,8,.62);z-index:10}
+.panel{position:absolute;z-index:11;background:var(--surface);border:1px solid #2f383e;border-radius:10px;box-shadow:0 18px 60px rgba(0,0,0,.65);display:flex;flex-direction:column;overflow:hidden}
+.lib{left:280px;top:52px;width:720px;max-height:640px}
+.drawer{right:0;top:0;bottom:0;width:460px;border-radius:0;border-width:0 0 0 1px;max-height:none}
+/* inputs */
+.inp{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;background:var(--ground);border:1px solid #2f383e;border-radius:6px}
+.inp:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.inp input{flex:1;min-width:0;border:0;background:transparent;outline:0}
+.inp input::placeholder{color:#66737b}
+.inp.err{border-color:var(--death);box-shadow:none}
+.inp.dis{opacity:.45}
+.inp.mono input{font-family:ui-monospace,monospace;font-size:11.5px}
+.btn{height:28px;padding:0 12px;border-radius:6px;border:1px solid #2f383e;background:#1b2126;color:var(--ink);font-weight:500;white-space:nowrap}
+.btn:hover{background:#222a30}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--onaccent);font-weight:600}
+.btn.pri:disabled,.btn:disabled{opacity:.4;cursor:default}
+.btn.sm{height:24px;padding:0 9px;font-size:11px}
+.btn.danger{border-color:#5a2226;color:var(--death)}
+.lnk{color:var(--accent);background:none;border:0;padding:0;display:inline-flex;align-items:center;gap:4px}
+.lnk:hover{text-decoration:underline}
+kbd{font:600 10px/1 Inter,system-ui,sans-serif;padding:3px 5px;border-radius:4px;background:#1e252a;border:1px solid #2f383e;color:var(--muted)}
+.help{color:var(--muted);font-size:11px}
+.errtxt{color:var(--death);display:flex;gap:6px;align-items:flex-start;margin-top:6px}
+.lbl{font-size:11px;color:var(--muted);margin-bottom:4px;display:block}
+/* library */
+.libtop{padding:12px 12px 10px;border-bottom:1px solid var(--line)}
+.libtop .inp{height:36px;font-size:13px}
+.openrow{margin-top:8px;border:1px solid var(--accent);background:var(--accentsoft);border-radius:6px;padding:8px 10px;display:flex;align-items:center;gap:10px}
+.openrow b{font-weight:600}
+.libhead{padding:8px 14px 4px;font-size:11px;color:var(--muted);display:flex;gap:8px;font-weight:500}
+.list{overflow:auto;padding:2px 6px 6px;flex:1;min-height:0;scrollbar-width:thin;scrollbar-color:#2a3238 transparent}
+.row{position:relative;display:flex;align-items:center;gap:12px;padding:7px 8px 7px 10px;border-radius:6px;border-left:3px solid transparent;cursor:pointer}
+.row.sel{background:#1a2125;border-left-color:var(--accent)}
+.row.nolog{box-shadow:inset 0 0 0 1px #4a3d17;background:#17150e}
+.row.nolog.sel{background:#1f1b10}
+.row .l{flex:1;min-width:0}
+.row .l1{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.row .l1 b{font-size:13px;font-weight:600}
+.row .l2{display:flex;gap:12px;margin-top:4px;white-space:nowrap}
+.row .r{width:236px;flex:none;display:flex;flex-direction:column;gap:3px;font-size:11px}
+.st{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.st.ok{color:var(--muted)}
+.st.bad{color:var(--warn);font-weight:600}
+.pl{display:inline-flex;align-items:center;gap:5px;color:var(--muted)}
+.pl.h{color:var(--ink);font-weight:600;background:#222a30;border-radius:4px;padding:1px 6px 1px 0}
+.cb{width:3px;height:12px;border-radius:1px;display:inline-block}
+.more{position:relative}
+.menu{position:absolute;right:0;top:28px;z-index:20;min-width:190px;background:#1b2126;border:1px solid #2f383e;border-radius:6px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.menu button{width:100%;display:flex;gap:8px;align-items:center;border:0;background:transparent;text-align:left;padding:6px 8px;border-radius:4px}
+.menu button:hover{background:#242c32}
+.menu .d{color:var(--death)}
+.confirm{position:absolute;inset:0;background:#1f1416;border:1px solid #5a2226;border-radius:6px;display:flex;align-items:center;gap:10px;padding:0 10px 0 14px;z-index:3}
+.foot{border-top:1px solid var(--line);padding:7px 14px;display:flex;gap:16px;color:var(--muted);font-size:11px;align-items:center}
+.foot span{display:inline-flex;gap:5px;align-items:center}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+/* replay parts */
+.vid{background:#08090a;display:flex;flex-direction:column}
+.povbar{height:32px;display:flex;align-items:center;gap:6px;padding:0 10px 0 10px;border-bottom:1px solid #151a1d}
+.vsurf{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:0}
+.vbox{height:100%;aspect-ratio:16/9;background:linear-gradient(#1c2a31,#0b1013);color:#5d6c74;padding:10px 12px}
+.playbar{height:48px;display:flex;align-items:center;gap:12px;padding:0 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface2)}
+.pbtn{width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--onaccent);border:0;display:flex;align-items:center;justify-content:center}
+.pbtn.off{background:#232a2f;color:#5d6c74}
+.scrub{flex:1;height:14px;border-radius:3px;background:#1b2126;position:relative}
+.scrub.off{opacity:.5}
+.tl{position:absolute;left:0;right:0;bottom:0}
+.skel{background:linear-gradient(90deg,#1a2024,#222a30,#1a2024);background-size:200% 100%;animation:sh 1.6s linear infinite;border-radius:3px}
+@keyframes sh{to{background-position:-200% 0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{width:12px;height:12px;border:2px solid #2f383e;border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;display:inline-block;flex:none}
+.bar{height:5px;border-radius:3px;background:#222a30;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+/* note */
+.note{position:absolute;z-index:60;width:300px;padding:8px 10px;border:1px dashed #6b5a2a;border-radius:6px;background:rgba(30,25,10,.94);color:#d9c58a;font-size:11px;line-height:1.35}
+.note b{color:var(--warn);font-weight:700}
+.tip{position:absolute;z-index:40;background:#e4e9ec;color:#0f1214;padding:4px 8px;border-radius:4px;font-size:11px;font-weight:500;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+/* drawer */
+.dh{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;border-bottom:1px solid var(--line)}
+.dh h2{margin:0;font-size:15px;font-weight:600}
+.dbody{flex:1;overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#2a3238 transparent}
+.sec{padding:14px 16px 16px;border-bottom:1px solid var(--line)}
+.sec h3{margin:0 0 10px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.kv{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid #1b2126}
+.kv:first-of-type{border-top:0}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent);display:inline-block;flex:none}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 4px 0 9px;border-radius:12px;background:#1b2126;border:1px solid #2a3238}
+.chip button{border:0;background:transparent;color:var(--muted);width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0}
+.chip button:hover{background:#2a3238;color:var(--ink)}
+.warnbox{margin-top:8px;padding:8px 10px;border-radius:6px;background:var(--warnsoft);border:1px solid #5a4a1c;color:#ecd28c;display:flex;gap:8px}
+.warnbox b{color:var(--warn)}
+/* first run */
+.fr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;width:1136px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;height:268px;display:flex;flex-direction:column;gap:8px}
+.card h3{margin:0;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.num{width:18px;height:18px;border-radius:9px;background:#222a30;color:var(--muted);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.num.done{background:var(--accentsoft);color:var(--accent)}
+.trow{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #1b2126}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const RW = window.RW, C = RW.colours;
+const params = new URLSearchParams(location.search);
+let state = params.get('state') || 'replay';
+let cur = RW.runs[0];                 // the Run shown in the Replay
+let runs = RW.runs.slice();
+let q = '', sel = 0, menu = null, confirmId = null, wclOpen = false, err = null, wclVal = '', connected = false;
+const MAIN = '../../docs/dev/designs/13_replay-screen/Main.png';
+
+const I = {
+  chev: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 6l4 4 4-4"/></svg>',
+  slid: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h8M13 4h1M2 12h3M8 12h6"/><circle cx="11.5" cy="4" r="1.5"/><circle cx="6.5" cy="12" r="1.5"/></svg>',
+  gear: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>',
+  search: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>',
+  link: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6.5 9.5a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.7.7M9.5 6.5a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.7-.7"/></svg>',
+  ext: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 3h4v4M13 3 7.5 8.5M12 9v3.5a.5.5 0 0 1-.5.5h-8a.5.5 0 0 1-.5-.5v-8a.5.5 0 0 1 .5-.5H7"/></svg>',
+  check: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8.5l3 3 7-7"/></svg>',
+  x: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+  dots: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>',
+  warn: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2 1.5 13h13z"/><path d="M8 6.5v3M8 11.2v.1"/></svg>',
+  file: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.5h5.5L13 5v9.5H4z"/><path d="M6.5 8.5h4M6.5 11h4"/></svg>',
+  film: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M7 6.2v3.6L10 8z"/></svg>',
+  trash: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5"/></svg>',
+  play: '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M5 3l8 5-8 5z"/></svg>',
+  prev: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 3v10M13 3 6 8l7 5z"/></svg>',
+  next: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v10M3 3l7 5-7 5z"/></svg>',
+  wind: '<svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="#2dd4bf" stroke-width="2.4" stroke-linecap="round"><path d="M3 11h16a4 4 0 1 0-4-4"/><path d="M3 17h23a4 4 0 1 1-4 4"/><path d="M3 23h10"/></svg>',
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cc = cls => RW.classColour[cls];
+const goto = s => { state = s; try { parent.postMessage({state: s}, '*'); } catch (e) {} render(); };
+const rank = {Tank:0, Healer:1, DPS:2};
+const sorted = r => r.roster.slice().sort((a, b) => rank[a[1]] - rank[b[1]]);
+const player = (p, cls = '') => `<span class="pl ${cls}"><i class="cb" style="background:${cc(p[2])}"></i>${esc(p[0])}</span>`;
+
+/* ---------- Replay header ---------- */
+function hdr(run, o = {}) {
+  const dep = run.result === 'Depleted';
+  const clear = o.hideDeaths ? `Clear ${run.clear}` : `Clear ${run.clear} incl. ${run.deaths} death${run.deaths === 1 ? '' : 's'}`;
+  return `<header class="hdr">
+    <button class="ttl" data-go="library" title="Open another Run (Ctrl+O)" aria-label="Open another Run">
+      <h1>${esc(run.dungeon)} +${run.level}</h1>${I.chev}</button>
+    <span class="muted">${run.region} · ${run.date} · ${clear}</span>
+    <span class="badge ${dep ? 'dep' : ''}">${run.result}</span>
+    ${o.chip || ''}
+    <span class="sp"></span>
+    <button class="ib" aria-label="View settings" title="View settings (this Replay's lanes and cooldowns)">${I.slid}</button>
+    <button class="ib" data-go="settings" aria-label="Settings" title="Settings">${I.gear}</button>
+  </header>`;
+}
+function replayBase(run) {
+  return `<img src="${MAIN}" class="abs" style="left:0;top:0;width:1280px;height:720px" alt="">${hdr(run)}`;
+}
+
+/* ---------- Missing Log / mismatch ---------- */
+function logBase(run, mismatch) {
+  const h = run.roster.find(p => p[1] === 'Healer');
+  return `${hdr(run, {chip: `<span class="badge warn">No Log</span>`})}
+  <div class="abs vid" style="left:0;right:0;top:44px;height:250px">
+    <div class="povbar"><i class="cb" style="background:${cc(h[2])}"></i><b style="font-weight:600">${h[0]}</b><span class="muted">Twitch</span>${I.chev.replace('width="16" height="16"','width="12" height="12"')}</div>
+    <div class="vsurf"><div class="vbox">Video surface placeholder</div></div>
+  </div>
+  <div class="abs playbar" style="left:0;right:0;top:294px">
+    <span class="muted">${I.prev}</span>
+    <button class="pbtn" aria-label="Play">${I.play}</button>
+    <span class="muted">${I.next}</span>
+    <b style="font-size:14px;font-weight:600">0:00.0</b><span class="muted">/ ${run.clear}</span>
+    <div class="scrub"><div class="abs" style="left:0;top:5px;width:100%;height:4px;background:#2a3238;border-radius:2px"></div></div>
+    <span class="help" title="The Replay's play bar controls the Footage only until a Log is attached">Video only</span>
+    <span style="padding:5px 10px;border:1px solid #2a3238;border-radius:6px;color:#5d6c74">1x</span>
+  </div>
+  <div class="abs" style="left:0;right:0;top:342px;bottom:0;padding:14px 16px;display:flex;gap:14px;background:var(--ground)">
+    <section style="flex:1.15;background:var(--surface);border:1px solid ${mismatch ? '#5a2226' : '#4a3d17'};border-radius:10px;padding:16px 18px;display:flex;flex-direction:column">
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <span style="color:var(--warn);margin-top:1px">${I.file.replace(/14/g,'18')}</span>
+        <div><div style="font-size:15px;font-weight:600">No Log yet. The timeline needs it.</div>
+        <div class="muted" style="margin-top:3px">Pulls, abilities and cooldowns come from the Warcraft Logs Log. The Footage plays meanwhile.</div></div>
+      </div>
+      <label class="lbl" style="margin-top:18px">Warcraft Logs link</label>
+      <div style="display:flex;gap:8px">
+        <div class="inp mono ${mismatch ? 'err' : ''}" style="flex:1"><input id="wcl" placeholder="https://www.warcraftlogs.com/reports/…" value="${mismatch ? esc(RW.logMismatch.link) : ''}"></div>
+        <button class="btn pri" data-go="${mismatch ? 'log-mismatch' : 'log-mismatch'}" id="attach">Attach Log</button>
+      </div>
+      ${mismatch ? `<div class="errtxt">${I.warn}<span>${esc(RW.logMismatch.reason)}</span></div>
+        <div class="help" style="margin-top:4px;padding-left:20px">Nothing was attached. A Log must match the Run on dungeon, key level and clear time.</div>`
+        : `<div class="help" style="margin-top:6px">Paste the report link, with or without a fight. Matched on dungeon, key level and clear time.</div>`}
+      <div style="flex:1;margin-top:18px;border:1px dashed #2a3238;border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:9px;justify-content:center">
+        <div class="help" style="margin-bottom:2px">Timeline lanes appear here once the Log is attached</div>
+        ${sorted(run).slice(0,4).map((p,i)=>`<div style="display:flex;align-items:center;gap:10px"><span style="width:92px">${player(p)}</span><div class="skel" style="height:8px;width:${86-i*14}%;opacity:.6"></div></div>`).join('')}
+      </div>
+    </section>
+    <section style="flex:1;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px">
+      <div style="font-size:13px;font-weight:600">Find the Log in your browser</div>
+      <div class="help" style="margin:2px 0 10px">Each opens that character's Warcraft Logs page. No API calls.</div>
+      ${sorted(run).map(p => `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #1b2126">
+        ${player(p, p[1] === 'Healer' ? 'h' : '')}<span class="muted">${p[1]}</span><span class="sp"></span>
+        <button class="lnk" title="Opens warcraftlogs.com in your browser">${run.region} · Warcraft Logs ${I.ext}</button></div>`).join('')}
+    </section>
+  </div>`;
+}
+
+/* ---------- Opening ---------- */
+function openingView() {
+  const o = RW.opening;
+  const run = Object.assign({deaths: 0}, o);
+  const rows = sorted(o);
+  return `${hdr(run, {hideDeaths: true})}
+  <div class="abs" style="left:0;right:0;top:44px;height:78px;background:var(--surface2);border-bottom:1px solid var(--line);display:flex">
+    <div style="width:230px;padding:10px 14px;border-right:1px solid var(--line)"><div class="st" style="color:var(--accent)">${I.check}<b style="font-weight:600">Raider.IO</b></div><div class="help" style="margin-top:3px">Run details and roster loaded</div></div>
+    <div style="width:400px;padding:10px 14px;border-right:1px solid var(--line)">
+      <div class="st"><span class="spin"></span><b style="font-weight:600">Log</b><span class="muted">${esc(o.logProgress)}</span></div>
+      <div class="bar" style="margin:7px 0 0 17px"><i style="width:${3/7*100}%"></i></div></div>
+    <div style="flex:1;padding:10px 14px">
+      <div style="display:flex;flex-direction:column;gap:4px"><div class="st"><b style="font-weight:600">Footage</b></div>
+      ${o.footage.map(f => `<div class="st muted" ><span class="spin"></span>${f.pov} · ${f.platform}: checking availability with yt-dlp</div>`).join('')}</div>
+    </div>
+  </div>
+  <div class="abs vid" style="left:0;right:0;top:122px;height:176px">
+    <div class="vsurf" style="color:#5d6c74;gap:8px"><span class="spin"></span>Checking Footage…</div>
+  </div>
+  <div class="abs playbar" style="left:0;right:0;top:298px;opacity:.85">
+    <span style="color:#5d6c74">${I.prev}</span><button class="pbtn off" disabled>${I.play}</button><span style="color:#5d6c74">${I.next}</span>
+    <b style="font-size:14px;font-weight:600;color:#5d6c74">0:00.0</b><span class="muted">/ ${o.clear}</span>
+    <div class="scrub off"></div><span class="help">Play bar unlocks when the Log has loaded</span>
+  </div>
+  <div class="abs" style="left:0;right:0;top:346px;bottom:0">
+    <div style="height:24px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 10px;color:#5d6c74">Timeline</div>
+    <div style="height:26px;display:flex;align-items:center;border-bottom:1px solid var(--line)"><span style="width:168px;padding-left:10px;color:var(--muted)">Pulls</span><div class="skel" style="height:14px;width:70%"></div></div>
+    ${rows.map((p, i) => `<div style="height:${p[1]==='Healer'?64:50}px;display:flex;align-items:center;border-bottom:1px solid #1b2126">
+      <span style="width:168px;padding-left:10px;display:flex;align-items:center;gap:8px"><i class="cb" style="background:${cc(p[2])};height:14px"></i><b style="font-weight:600">${p[0]}</b><span class="muted">${p[1]}</span></span>
+      <div style="flex:1;display:flex;flex-direction:column;gap:6px;padding-right:10px"><div class="skel" style="height:10px;width:${88-i*9}%"></div>${p[1]==='Healer'?`<div class="skel" style="height:10px;width:64%"></div>`:''}</div></div>`).join('')}
+  </div>`;
+}
+
+/* ---------- Library overlay ---------- */
+const isLink = s => /raider\.io\/./i.test(s);
+function filtered() {
+  const t = q.trim().toLowerCase();
+  if (!t || isLink(t)) return runs;
+  return runs.filter(r => (r.dungeon + ' ' + r.region + ' ' + r.date + ' ' + r.roster.map(p => p[0]).join(' ')).toLowerCase().includes(t));
+}
+function footTxt(r) {
+  if (!r.footage.length) return `<span class="st ok">${I.film}<span>No Footage</span></span>`;
+  const f = r.footage, gone = f.filter(x => x.status === 'gone').length;
+  const c = k => f.filter(x => x.sync === k && x.status !== 'gone').length;
+  const bits = [];
+  if (c('synced')) bits.push(`${c('synced')} synced`);
+  if (c('estimated')) bits.push(`<span style="color:var(--warn)">${c('estimated')} estimated</span>`);
+  if (c('none')) bits.push(`${c('none')} unsynced`);
+  if (gone) bits.push(`<span style="color:var(--warn)">${gone} gone</span>`);
+  return `<span class="st ok">${I.film}<span><span style="color:var(--ink)">${f.length} Footage</span> · ${bits.join(', ')}</span></span>`;
+}
+function rowHtml(r, i) {
+  const noLog = r.log !== 'ok';
+  const dep = r.result === 'Depleted';
+  return `<div class="row ${i === sel ? 'sel' : ''} ${noLog ? 'nolog' : ''}" data-open="${r.id}" data-i="${i}">
+    <div class="l">
+      <div class="l1"><b>${esc(r.dungeon)} +${r.level}</b><span class="muted">${r.region} · ${r.date}</span>
+        <span style="color:${dep ? 'var(--death)' : 'var(--ink)'}">${r.clear}</span><span class="muted">/ ${r.timer}</span>
+        <span class="badge ${dep ? 'dep' : ''}">${r.result}${r.upgrade ? ' +' + r.upgrade : ''}</span></div>
+      <div class="l2">${sorted(r).map(p => player(p, p[1] === 'Healer' ? 'h' : '')).join('')}</div>
+    </div>
+    <div class="r">
+      ${noLog ? `<span class="st bad">${I.warn}Missing Log</span>` : `<span class="st ok">${I.file}Log attached</span>`}
+      ${footTxt(r)}
+    </div>
+    <div class="more"><button class="ib" data-more="${r.id}" aria-label="Run actions" title="Run actions">${I.dots}</button>
+      ${menu === r.id ? `<div class="menu"><button class="d" data-remove="${r.id}">${I.trash}Remove from Library</button></div>` : ''}</div>
+    ${confirmId === r.id ? `<div class="confirm"><span class="abs" style="left:0"></span><span style="color:var(--death)">${I.warn}</span>
+      <span class="sp"><b style="font-weight:600">Remove from Library?</b> <span class="muted">Deletes this Run and its Log. No undo.</span></span>
+      <button class="btn sm" data-cancel="1">Cancel</button><button class="btn sm danger" data-confirm="${r.id}">Remove</button></div>` : ''}
+  </div>`;
+}
+function libraryOverlay() {
+  const list = filtered();
+  if (sel >= list.length) sel = Math.max(0, list.length - 1);
+  const link = isLink(q);
+  const ph = 'Paste a Raider.IO run link, or search your Library';
+  return `<div class="dim" data-go="replay"></div>
+  <div class="panel lib" role="dialog" aria-label="Open a Run">
+    <div class="libtop">
+      <div class="inp ${err ? 'err' : ''}">${link ? I.link : I.search}<input id="q" value="${esc(q)}" placeholder="${ph}" autocomplete="off" spellcheck="false">
+        ${q ? `<button class="ib" id="clr" style="width:22px;height:22px" aria-label="Clear">${I.x}</button>` : '<kbd>Ctrl O</kbd>'}</div>
+      ${err ? `<div class="errtxt">${I.warn}<span>${esc(err)}</span></div>` : ''}
+      ${link && !err ? `<div class="openrow">${I.link}<div class="sp" style="min-width:0"><b>Open this Run</b><div class="help" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Opens the Replay now, then loads the Log and Footage</div></div>
+        <button class="btn pri" id="go">Open this Run <span style="opacity:.7;margin-left:4px">↵</span></button></div>
+        <div style="margin-top:8px">${wclOpen
+          ? `<label class="lbl">Warcraft Logs link (optional)</label><div class="inp mono">${I.file}<input placeholder="https://www.warcraftlogs.com/reports/…" value=""></div><div class="help" style="margin-top:4px">Leave empty to find the Log from the Raider.IO data.</div>`
+          : `<button class="lnk" id="wcltog">+ Add Warcraft Logs link (optional)</button>`}</div>` : ''}
+    </div>
+    <div class="libhead"><span>Library</span><span style="opacity:.7">${list.length === runs.length ? runs.length + ' Runs' : list.length + ' of ' + runs.length}</span></div>
+    <div class="list">${list.length ? list.map(rowHtml).join('') : `<div class="empty">No Run in the Library matches "${esc(q)}".<br><span class="help">Paste a Raider.IO run link to open a new one.</span></div>`}</div>
+    <div class="foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>Esc</kbd> back to Replay</span><span class="sp"></span><span>Only Raider.IO run links open a new Run</span></div>
+  </div>`;
+}
+
+/* ---------- Settings drawer ---------- */
+function settingsDrawer() {
+  const S = RW.settings;
+  const hid = k => S.hiddenSpells.filter(s => s[1] === k).map(s => `<span class="chip">${esc(s[0])}<button aria-label="Show ${esc(s[0])} again" title="Show again">${I.x}</button></span>`).join('');
+  return `<div class="dim" data-go="replay"></div>
+  <aside class="panel drawer" role="dialog" aria-label="Settings">
+    <div class="dh"><h2>Settings</h2><span class="sp"></span><button class="ib" data-go="replay" aria-label="Close" title="Close (Esc)">${I.x}</button></div>
+    <div class="dbody">
+      <section class="sec"><h3>Warcraft Logs</h3>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div><label class="lbl">Client id</label><div class="inp mono"><input value="${S.wcl.clientId}"></div></div>
+          <div><label class="lbl">Client secret</label><div class="inp mono"><input value="••••••••••••••••" type="text"></div></div></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:10px"><span class="dot"></span><span>${S.wcl.status}</span></div>
+        <div style="display:flex;align-items:center;gap:12px;margin-top:10px"><button class="btn">Test connection</button><span class="sp"></span>
+          <button class="lnk">Create a client at warcraftlogs.com/api/clients ${I.ext}</button></div></section>
+      <section class="sec"><h3>Game data <span class="sp"></span><span class="help" style="font-weight:400">Checked 2 days ago</span><button class="btn sm">Update game data</button></h3>
+        ${S.gameData.map(g => `<div class="kv"><span style="margin-top:2px;color:${g.ok ? 'var(--accent)' : 'var(--warn)'}">${g.ok ? I.check : I.warn}</span>
+          <div class="sp"><div style="display:flex;gap:8px"><b style="font-weight:600">${esc(g.source)}</b><span class="sp"></span><span class="muted">${g.version}</span></div>
+          <div class="help">${g.ok ? 'Checked ' + g.checked : 'Update failed · checked ' + g.checked}</div>
+          ${g.ok ? '' : `<div class="warnbox">${I.warn}<span><b>New copy failed its sanity check.</b> ${esc(g.problem.replace('New copy failed its check: ', 'It had '))}</span></div>`}</div></div>`).join('')}
+      </section>
+      <section class="sec"><h3>Tools</h3>
+        ${S.tools.map(t => `<div class="kv" style="display:block"><div style="display:flex;align-items:center;gap:8px"><span style="color:var(--accent)">${I.check}</span><b style="font-weight:600">${t.name}</b><span class="muted">${t.version}</span>${t.note ? `<span class="help">· ${t.note}</span>` : ''}</div>
+          <div style="display:flex;gap:8px;margin-top:6px;align-items:center"><div class="inp mono" style="flex:1;height:26px"><input value="" placeholder="Found at ${t.found}"></div><button class="btn sm">Browse</button></div></div>`).join('')}
+        <div class="help" style="margin-top:4px">Leave a path empty to use the tool found on PATH.</div></section>
+      <section class="sec"><h3>Hidden spells</h3>
+        <label class="lbl">Player spells</label><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${hid('player')}</div>
+        <label class="lbl">Enemy spells</label><div style="display:flex;flex-wrap:wrap;gap:6px">${hid('enemy')}</div></section>
+      <section class="sec" style="border-bottom:0"><h3>Storage</h3>
+        ${[['Library', S.paths.library], ['Settings', S.paths.settings], ['Game data cache', S.paths.cache]].map(p => `<div class="kv" style="align-items:center"><span class="muted" style="width:104px">${p[0]}</span><code style="flex:1;font:11.5px ui-monospace,monospace">${p[1]}</code><button class="btn sm">Show</button></div>`).join('')}
+        <div style="display:flex;align-items:center;gap:10px;margin-top:14px"><button class="btn">Reset view settings</button><span class="help">Lanes and cooldown layout. Keeps your credentials.</span></div></section>
+    </div>
+  </aside>`;
+}
+
+/* ---------- First run ---------- */
+function firstRun() {
+  const T = [['yt-dlp', 'Found at /usr/bin/yt-dlp · 2026.11.30', true], ['libmpv', 'Found as libmpv.so.2 · 0.40.0', true], ['Deno', 'Not found. Only needed for YouTube Footage.', false]];
+  return `<div class="fr">
+    <div style="display:flex;align-items:center;gap:10px">${I.wind}<span style="font-size:30px;font-weight:700;letter-spacing:-.03em">Runwind</span></div>
+    <div class="muted" style="font-size:13px;margin:6px 0 26px">Review your Mythic+ Runs with the Footage and the Warcraft Logs timeline side by side.</div>
+    <div class="cards">
+      <section class="card"><h3><span class="num ${connected ? 'done' : ''}">${connected ? '✓' : '1'}</span>Warcraft Logs</h3>
+        <div class="help">Create an API client once, then paste its id and secret.</div>
+        <div><label class="lbl">Client id</label><div class="inp mono"><input id="cid" value="${connected ? '9d1c…e44a' : ''}" placeholder="Client id"></div></div>
+        <div><label class="lbl">Client secret</label><div class="inp mono"><input id="csec" value="${connected ? '••••••••••••' : ''}" placeholder="Client secret"></div></div>
+        <div style="display:flex;align-items:center;gap:10px;margin-top:auto">
+          ${connected ? `<span class="st" style="color:var(--accent)"><span class="dot"></span>Connected · 250 of 250 points</span>` : `<button class="btn pri" id="connect">Connect</button><button class="lnk">Create a client ${I.ext}</button>`}</div></section>
+      <section class="card"><h3><span class="num">2</span>Game data</h3>
+        <div class="help">Downloaded once, then kept up to date.</div>
+        <div style="display:flex;justify-content:space-between;margin-top:6px"><span>Downloading…</span><span class="muted">38%</span></div>
+        <div class="bar"><i style="width:38%"></i></div>
+        ${[['Game data (wago.tools)', 'Downloading', 1], ['OmniCD', 'Waiting', 0], ['BigWigs + LittleWigs', 'Waiting', 0], ['Mythic Dungeon Tools', 'Waiting', 0]].map(s => `<div class="trow" style="padding:5px 0"><span class="sp">${s[0]}</span><span class="${s[2] ? '' : 'muted'}" style="${s[2] ? 'color:var(--accent)' : ''}">${s[1]}</span></div>`).join('')}
+      </section>
+      <section class="card"><h3><span class="num">3</span>Tools</h3>
+        <div class="help">Found on your PATH. You can change paths in Settings.</div>
+        ${T.map(t => `<div class="trow"><span style="color:${t[2] ? 'var(--accent)' : 'var(--warn)'}">${t[2] ? I.check : I.warn}</span><div class="sp"><b style="font-weight:600">${t[0]}</b><div class="help">${t[1]}</div></div></div>`).join('')}
+      </section>
+    </div>
+    <div style="width:1136px;margin-top:22px">
+      <label class="lbl" style="font-size:12px">${connected ? 'Paste a Raider.IO run link to open your first Run' : 'Open your first Run'}</label>
+      <div style="display:flex;gap:8px"><div class="inp ${connected ? '' : 'dis'}" style="flex:1;height:38px;font-size:13px">${I.link}<input id="q" ${connected ? '' : 'disabled'} placeholder="https://raider.io/mythic-plus-runs/…"></div>
+        <button class="btn pri" style="height:38px" id="go" ${connected ? '' : 'disabled'}>Open this Run</button></div>
+      <div class="help" style="margin-top:5px">${connected ? 'Game data keeps downloading in the background.' : 'Connect Warcraft Logs first. The Run\'s Log is downloaded from there.'}</div>
+    </div>
+  </div>`;
+}
+
+/* ---------- notes ---------- */
+const notes = {
+  replay: `<b>PROTOTYPE note.</b> The back arrow is gone. The Run title is now the way back: it gets a ▾ and opens the Library overlay (Ctrl+O). Settings is a new gear. The sliders icon stays as View settings, kept separate: it changes this Replay, the gear changes the app.`,
+  'missing-log': `<b>PROTOTYPE note.</b> Footage is there, so the play bar stays live and plays video only. The timeline is replaced by the banner, so there are no lanes to be out of sync with.`,
+  opening: `<b>PROTOTYPE note.</b> The overlay closes at once. The header fills from Raider.IO, the strip tracks Log and Footage, lanes are skeletons from the roster.`,
+  settings: `<b>PROTOTYPE note.</b> Section order is WCL, Game data, Tools so the failed check shows without scrolling.`,
+};
+function note(s, pos) { return notes[s] ? `<div class="note" style="${pos}">${notes[s]}</div>` : ''; }
+
+/* ---------- render ---------- */
+function render() {
+  const app = document.getElementById('app');
+  let h = '';
+  if (state === 'first-run') h = firstRun();
+  else if (state === 'replay') h = replayBase(cur) + `<span class="tip" style="left:4px;top:50px">Open another Run <kbd style="margin-left:6px">Ctrl O</kbd></span>
+      <span class="tip" style="right:8px;top:50px">Settings</span><span class="tip" style="right:40px;top:76px">View settings</span>` + note('replay', 'right:16px;bottom:16px;width:340px');
+  else if (state === 'library' || state === 'open' || state === 'open-error') h = replayBase(cur) + libraryOverlay();
+  else if (state === 'opening') h = openingView() + note('opening', 'right:16px;bottom:16px');
+  else if (state === 'missing-log') h = logBase(RW.runs[2], false) + note('missing-log', 'right:16px;top:84px;width:320px');
+  else if (state === 'log-mismatch') h = logBase(RW.runs[2], true) + note('missing-log', 'right:16px;top:84px;width:320px');
+  else if (state === 'settings') h = replayBase(cur) + settingsDrawer() + note('settings', 'left:16px;bottom:16px');
+  app.innerHTML = h;
+  bind();
+}
+function bind() {
+  const $ = s => document.querySelector(s);
+  document.querySelectorAll('[data-go]').forEach(e => e.onclick = ev => { ev.stopPropagation(); if (e.dataset.go === 'library') { q = ''; err = null; } goto(e.dataset.go); });
+  document.querySelectorAll('[data-open]').forEach(e => e.onclick = () => openRun(e.dataset.open));
+  document.querySelectorAll('[data-more]').forEach(e => e.onclick = ev => { ev.stopPropagation(); menu = menu === e.dataset.more ? null : e.dataset.more; rerenderLib(); });
+  document.querySelectorAll('[data-remove]').forEach(e => e.onclick = ev => { ev.stopPropagation(); confirmId = e.dataset.remove; menu = null; rerenderLib(); });
+  document.querySelectorAll('[data-cancel]').forEach(e => e.onclick = ev => { ev.stopPropagation(); confirmId = null; rerenderLib(); });
+  document.querySelectorAll('[data-confirm]').forEach(e => e.onclick = ev => { ev.stopPropagation(); runs = runs.filter(r => r.id !== e.dataset.confirm); confirmId = null; rerenderLib(); });
+  const qi = $('#q');
+  if (qi && state !== 'first-run') {
+    qi.oninput = () => { q = qi.value; err = null; sel = 0; if (state === 'open-error') state = 'library'; rerenderLib(true); };
+    qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length);
+  }
+  if (qi && state === 'first-run') qi.onkeydown = e => { if (e.key === 'Enter') submitLink(qi.value); };
+  const clr = $('#clr'); if (clr) clr.onclick = () => { q = ''; err = null; rerenderLib(true); };
+  const go = $('#go'); if (go) go.onclick = () => submitLink(state === 'first-run' ? ($('#q').value || RW.opening.rio) : q);
+  const wt = $('#wcltog'); if (wt) wt.onclick = () => { wclOpen = true; rerenderLib(); };
+  const cn = $('#connect'); if (cn) cn.onclick = () => { connected = true; render(); };
+  const at = $('#attach'); if (at) at.onclick = () => { goto('log-mismatch'); };
+}
+function rerenderLib(keepFocus) {
+  if (!['library', 'open', 'open-error'].includes(state)) { render(); return; }
+  render();
+}
+function openRun(id) {
+  const r = runs.find(x => x.id === id); if (!r) return;
+  cur = r; q = '';
+  goto(r.log === 'ok' ? 'replay' : 'missing-log');
+}
+function submitLink(v) {
+  err = null;
+  if (/^https?:\/\//i.test(v) && !isLink(v)) { err = RW.openErrors.notALink; render(); return; }
+  if (!isLink(v)) return;
+  if (/0000000|bad/.test(v)) { err = RW.openErrors.rio404; if (state !== 'open-error') { state = 'open-error'; try { parent.postMessage({state}, '*'); } catch (e) {} } render(); return; }
+  q = ''; goto('opening');
+}
+document.addEventListener('keydown', e => {
+  const lib = ['library', 'open', 'open-error'].includes(state);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); q = ''; err = null; goto('library'); return; }
+  if (e.key === 'Escape' && (lib || state === 'settings')) { goto('replay'); return; }
+  if (!lib) return;
+  const list = filtered();
+  if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(list.length - 1, sel + 1); render(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); render(); }
+  else if (e.key === 'Enter') { if (isLink(q) || /^https?:/i.test(q)) submitLink(q); else if (list[sel]) openRun(list[sel].id); }
+  const row = document.querySelector('.row.sel'); if (row) row.scrollIntoView({block: 'nearest'});
+});
+
+/* initial state seeding */
+if (state === 'open') { q = RW.opening.rio; wclOpen = true; }
+if (state === 'open-error') { q = 'https://raider.io/mythic-plus-runs/season-mn-1/0000000-20-den-of-nalorakk'; err = RW.openErrors.rio404; }
+if (state === 'settings' || state === 'replay' || state === 'library') cur = RW.runs[0];
+render();
+</script>
+</body>
+</html>
