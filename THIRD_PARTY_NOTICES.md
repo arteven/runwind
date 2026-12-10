@@ -71,10 +71,12 @@ SOFTWARE.
 
 ## Packages
 
-Each package the repo depends on gets an entry here when it is added: name, version, licence and source URL. All of them are compatible with GPL-3.0-or-later. The packages below are used only to build and test Runwind. The app ships with none yet.
+Each package the repo depends on gets an entry here when it is added: name, version, licence and source URL. All of them are compatible with GPL-3.0-or-later. `xunit.v3` and `Shouldly` are used only to build and test Runwind. The other packages are referenced by the production projects and ship with the app.
 
 | Package | Version | Licence | Source |
 |---|---|---|---|
+| CommunityToolkit.Mvvm | 8.4.2 | MIT | https://github.com/CommunityToolkit/dotnet |
+| Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | MIT | https://github.com/dotnet/runtime |
 | xunit.v3 | 4.0.4 | Apache-2.0 | https://github.com/xunit/xunit |
 | Shouldly | 4.3.0 | BSD-3-Clause | https://github.com/shouldly/shouldly |
 
