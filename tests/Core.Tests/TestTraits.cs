@@ -10,7 +10,8 @@ namespace Runwind.Core.Tests;
 //   [GoldenImage]  Category=Golden  Compares rendered images. Linux only. Failing tests write expected,
 //                                   actual and diff PNGs to `artifacts/golden-failures/`; CI uploads them.
 //
-// These move to `tests/Testing` when that project exists, so every test project can use them.
+// They stay here: `tests/Testing` may reference only Core, so it can't take the xUnit reference they need.
+// Another test project that needs them gets its own copy until the owner decides otherwise.
 
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public sealed class LiveAttribute : Attribute, ITraitAttribute

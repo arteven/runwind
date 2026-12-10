@@ -168,6 +168,12 @@
       },
       "Runwind.Core": {
         "type": "Project"
+      },
+      "Runwind.Testing": {
+        "type": "Project",
+        "dependencies": {
+          "Runwind.Core": "[1.0.0, )"
+        }
       }
     }
   }
