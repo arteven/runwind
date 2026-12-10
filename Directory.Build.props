@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>Runwind.$(MSBuildProjectName)</AssemblyName>
+    <!-- The executable is `runwind`: the apphost takes its name from the assembly name. -->
+    <AssemblyName Condition="'$(MSBuildProjectName)' == 'App'">runwind</AssemblyName>
     <RootNamespace>Runwind.$(MSBuildProjectName)</RootNamespace>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
