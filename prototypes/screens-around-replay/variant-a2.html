@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Runwind, variant A2: quieter A</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+:root{--ground:#0f1214;--surface:#14181b;--surface2:#121619;--line:#242b30;--hair:#1a2024;--hover:#151a1d;--ink:#e4e9ec;--muted:#93a0a8;--accent:#2dd4bf;--onAccent:#04201c;--warn:#f2c25b;--death:#ff4d4d}
+*{box-sizing:border-box}
+html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:var(--ground);color:var(--ink);font:12px/1.3 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#app{width:1280px;height:720px;display:flex;flex-direction:column;position:relative}
+.hdr{height:44px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--ground)}
+.lhs{width:160px;flex:none;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.title{font-weight:600;font-size:15px}
+.meta,.muted{color:var(--muted)}
+.sp{flex:1}
+.ib{width:28px;height:28px;border:0;background:none;border-radius:3px;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.ib:hover{background:#1c2226;color:var(--ink)}
+.ib[disabled]{opacity:.4;cursor:default;background:none}
+.btn{height:24px;padding:0 10px;border:1px solid #2e373e;background:var(--surface);border-radius:3px;cursor:pointer;display:inline-flex;align-items:center;white-space:nowrap}
+.btn:hover{border-color:#44525c;background:#192024}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--onAccent);font-weight:500}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn[disabled]{opacity:.4;cursor:default}
+.btn.danger{color:#ff8a8a}
+.tbtn{border:0;background:none;padding:0 6px;height:24px;cursor:pointer;color:var(--ink);border-radius:3px}
+.tbtn:hover{background:#1c2226}
+.input{height:28px;background:var(--surface2);border:1px solid #2a3238;border-radius:3px;padding:0 8px;width:100%;outline:none}
+.input::placeholder{color:#66737b}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.input[disabled]{opacity:.45}
+.input.err,.input.err:focus{border-color:var(--death);box-shadow:none}
+.warn{color:var(--warn)}
+.bad{color:var(--death)}
+.link{color:var(--accent);cursor:pointer;text-decoration:none;background:none;border:0;padding:0}
+.link:hover{text-decoration:underline}
+.mono{font-family:ui-monospace,"JetBrains Mono",Menlo,monospace;font-size:11px;color:var(--muted)}
+.bar3{display:inline-block;width:3px;height:12px;border-radius:1px;vertical-align:-2px;margin-right:6px}
+
+/* library bar */
+.pin{width:420px;flex:none}
+.flt{width:180px;flex:none}
+.strip{flex:none;height:32px;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--hair);background:var(--surface2)}
+.strip .lhs{color:var(--muted);font-size:11px}
+.strip .input{width:420px;height:24px}
+.errline{flex:none;height:24px;display:flex;align-items:center;padding:0 16px 0 188px;color:var(--death);font-size:11px}
+.twrap{flex:1;overflow:auto;padding:0 16px;min-height:0}
+table.lib{width:100%;border-collapse:collapse;table-layout:fixed}
+th{position:sticky;top:0;z-index:2;background:var(--ground);text-align:left;font-weight:400;color:var(--muted);font-size:11px;height:28px;padding:0 8px;border-bottom:1px solid var(--line);white-space:nowrap;user-select:none}
+th.s{cursor:pointer}th.s:hover{color:var(--ink)}
+th .arr{color:var(--ink);margin-left:4px}
+td{height:31px;padding:0 8px;border-bottom:1px solid var(--hair);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+tr.run{cursor:pointer}
+tr.run:hover td{background:var(--hover)}
+td.act{overflow:visible;text-align:right;padding-right:0}
+.acts{display:inline-flex;gap:2px;opacity:0;position:relative;vertical-align:middle}
+tr.run:hover .acts,.acts.open,.acts.on{opacity:1}
+.gone{text-decoration:line-through}
+.menu{position:absolute;top:26px;right:0;background:#1a2024;border:1px solid #34404a;border-radius:3px;padding:2px;z-index:30;min-width:160px;box-shadow:0 4px 14px #0009;text-align:left}
+.menu div{height:24px;display:flex;align-items:center;padding:0 8px;border-radius:2px;cursor:pointer}
+.menu div:hover{background:#242c31}
+.menu .d{color:#ff8a8a}
+tr.expand td{padding:0;height:auto;background:var(--surface2);border-bottom:1px solid var(--line);overflow:visible}
+.grid{display:grid;grid-template-columns:160px 1fr;row-gap:6px;padding:8px 8px 10px;align-items:center}
+.grid .k{color:var(--muted)}
+.grid .v{display:flex;align-items:center;gap:8px;min-height:16px}
+.prog{width:160px;height:2px;background:#222a2f;display:block}
+.prog i{display:block;height:100%;background:var(--accent)}
+.spin{width:10px;height:10px;border-radius:50%;border:1.5px solid #2b343a;border-top-color:var(--accent);animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.empty td{height:64px;color:var(--muted);border:0}
+
+/* status bar */
+.sbar{flex:none;height:24px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 16px;font-size:11px;color:var(--muted);background:var(--surface2);white-space:nowrap}
+.sbar .prog{width:80px}
+
+/* modal */
+.scrim{position:absolute;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;z-index:50}
+.dlg{width:340px;background:var(--surface);border:1px solid #34404a;border-radius:4px;padding:16px}
+.dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+
+/* corner note */
+.note{position:absolute;z-index:40;width:300px;border:1px dashed #5a4f24;border-radius:3px;padding:6px 8px;color:#bfb27a;font-size:11px;line-height:1.4;background:#15140c}
+.note b{color:var(--warn);font-weight:500}
+
+/* first run */
+.fr{flex:1;min-height:0;padding:40px 16px 0 16px}
+.fr h2{margin:0 0 4px;font-size:15px;font-weight:600}
+.fr .flds{display:flex;gap:8px;align-items:flex-end;margin-top:16px}
+.fr .flds label{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+.fr .flds .input{width:240px}
+
+/* settings */
+.set{flex:1;display:flex;min-height:0}
+.cats{width:176px;flex:none;border-right:1px solid var(--line);padding:12px 8px;background:var(--surface2)}
+.cats div{height:28px;display:flex;align-items:center;padding:0 10px;border-radius:3px;color:var(--muted);cursor:pointer}
+.cats div:hover{color:var(--ink)}
+.cats div.on{background:#1c2226;color:var(--ink)}
+.scroll{flex:1;overflow:auto;padding:16px 24px 24px;scroll-behavior:smooth}
+.sec{max-width:760px;margin-bottom:28px}
+.sec h2{margin:0 0 10px;font-size:13px;font-weight:600}
+.fr2{display:grid;grid-template-columns:150px 1fr;column-gap:12px;align-items:center;min-height:32px}
+.fr2>label{text-align:right;color:var(--muted)}
+.fr2 .val{display:flex;align-items:center;gap:12px;min-width:0}
+.fr2 .val .input{width:260px}
+.fr2.warnrow{min-height:0;padding-bottom:6px}
+.hl{width:100%;max-width:440px;border-collapse:collapse;margin-left:162px;width:calc(100% - 162px)}
+.hl td{height:28px;padding:0 8px 0 0;border-bottom:1px solid var(--hair)}
+.hl tr .x{opacity:0;text-align:right;padding-right:0}
+.hl tr:hover .x{opacity:1}
+
+/* replay */
+.fbar{height:28px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--line)}
+.vid{flex:1;min-height:0;background:#000;display:flex;justify-content:center}
+.vid div{width:473px;height:100%;background:linear-gradient(#1b252a,#0c1012);opacity:.8;color:#5d6a72;padding:12px 12px}
+.nl{flex:none;border-top:1px solid var(--line);padding:16px 16px 20px;height:152px}
+.nl .row{display:flex;gap:8px;margin-top:8px;width:520px}
+.nl .errl{color:var(--death);font-size:11px;margin-top:4px;width:520px}
+.nl .find{margin-top:10px;color:var(--muted);font-size:11px}
+.nl .find a{color:var(--ink);margin-left:12px;cursor:pointer;text-decoration:none;font-size:12px}
+.nl .find a:hover{text-decoration:underline}
+.nl .find a:hover::after{content:" \2197";color:var(--muted)}
+.rimg{position:relative;width:1280px;height:720px}
+.rimg img{width:1280px;height:720px;display:block}
+.hot{position:absolute;cursor:pointer;border-radius:4px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="./data.js"></script>
+<script>
+var RW = window.RW, app = document.getElementById('app');
+var I = {
+ back:'<svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>',
+ gear:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>',
+ sliders:'<svg viewBox="0 0 16 16"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg>',
+ dots:'<svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12.5" cy="8" r=".8"/></svg>'
+};
+var state = (new URLSearchParams(location.search).get('state')) || 'library';
+var runs = RW.runs.map(function(r,i){r=Object.assign({},r);r._i=i;return r});
+var sortKey = 'date', sortDir = 1, filter = '', menuFor = null, confirmFor = null;
+var wclConnected = false, openingReady = false, pasteVal = '', wclVal = '', wclDone = false, pasteErr = '';
+var mlRunId = '01JEW9K3', mlLink = '';
+
+function go(s){ state = s; menuFor = null; confirmFor = null; render(); try{parent.postMessage({state:s},'*')}catch(e){} }
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]}) }
+function cc(cls){ return RW.classColour[cls] || '#888' }
+function secs(t){ var p=t.split(':'); return +p[0]*60 + +p[1] }
+function hdr(left, right){ return '<div class="hdr">'+left+'<div class="sp"></div>'+(right||'')+'</div>' }
+function backBtn(){ return '<button class="ib" title="Back to Library" onclick="go(\'library\')">'+I.back+'</button>' }
+function sbar(inner){ return '<div class="sbar">'+inner+'</div>' }
+var STATUS = 'Warcraft Logs: 212/250 points this hour<span>·</span>Game data 11.2.7, checked 2 days ago';
+
+function healer(r){ return r.roster.filter(function(m){return m[1]==='Healer'})[0] }
+function healerHtml(r){ var h=healer(r); return '<i class="bar3" style="background:'+cc(h[2])+'"></i>'+esc(h[0]) }
+function partyHtml(r){ return '<span class="muted">'+r.roster.filter(function(m){return m[1]!=='Healer'}).map(function(m){return esc(m[0])}).join('  ')+'</span>' }
+function footHtml(r){
+  if(!r.footage.length) return '<span class="muted">—</span>';
+  return '<span class="muted">'+r.footage.map(function(f){
+    var gone=f.status==='gone';
+    return '<span'+(gone?' class="gone"':'')+' title="'+esc(f.pov+' · '+(gone?'no longer available':'available'))+'">'+f.platform+'</span>';
+  }).join(', ')+'</span>';
+}
+function resultHtml(r){ return r.result==='Timed' ? '+'+(r.upgrade||1) : '<span class="muted">Depleted</span>' }
+function openRun(r){ if(r.log==='ok') go('replay'); else { mlRunId=r.id; mlLink=''; pasteErr=''; go('missing-log'); } }
+
+function thead(){
+  function th(k,l,w){ var on=sortKey===k; return '<th class="s" style="width:'+w+'" onclick="setSort(\''+k+'\')">'+l+(on?'<span class="arr">'+(sortDir>0?'↓':'↑')+'</span>':'')+'</th>' }
+  return '<thead><tr>'+th('dungeon','Dungeon','200px')+'<th style="width:56px">Region</th>'+th('date','Date','64px')+th('clear','Clear','104px')+'<th style="width:72px">Result</th><th style="width:112px">Healer</th><th>Party</th><th style="width:176px">Footage</th><th style="width:60px">Log</th><th style="width:96px"></th></tr></thead>';
+}
+function setSort(k){ if(sortKey===k) sortDir=-sortDir; else {sortKey=k; sortDir=(k==='dungeon'?-1:1)} render(true) }
+function sorted(){
+  var a = runs.filter(function(r){ var q=filter.toLowerCase(); if(!q) return true; return (r.dungeon+' '+r.level+' '+r.region+' '+r.roster.map(function(m){return m[0]}).join(' ')).toLowerCase().indexOf(q)>=0 });
+  var f = {dungeon:function(r){return r.dungeon.toLowerCase()}, date:function(r){return r._i}, clear:function(r){return secs(r.clear)}}[sortKey];
+  a.sort(function(x,y){ var p=f(x), q=f(y); return (p<q?-1:p>q?1:0) * (sortKey==='dungeon'?-sortDir:sortDir) });
+  return a;
+}
+function runRow(r){
+  var m = menuFor===r.id;
+  return '<tr class="run" onclick="openById(\''+r.id+'\')">'
+   +'<td>'+esc(r.dungeon)+' +'+r.level+'</td><td class="muted">'+r.region+'</td><td class="muted">'+r.date+'</td>'
+   +'<td>'+r.clear+' <span class="muted">/ '+r.timer+'</span></td><td>'+resultHtml(r)+'</td>'
+   +'<td>'+healerHtml(r)+'</td><td>'+partyHtml(r)+'</td><td>'+footHtml(r)+'</td>'
+   +'<td>'+(r.log==='ok'?'':'<span class="warn" title="Replay is off until a Log is attached">No Log</span>')+'</td>'
+   +'<td class="act" onclick="event.stopPropagation()"><span class="acts'+(m?' open':'')+'"><button class="tbtn" onclick="openById(\''+r.id+'\')">Open</button><button class="ib" style="width:24px;height:24px" title="More" onclick="toggleMenu(\''+r.id+'\')">'+I.dots+'</button>'
+   +(m?'<div class="menu"><div class="d" onclick="askRemove(\''+r.id+'\')">Remove from Library</div></div>':'')+'</span></td></tr>';
+}
+function openById(id){ var r=runs.filter(function(x){return x.id===id})[0]; if(r) openRun(r) }
+function toggleMenu(id){ menuFor = menuFor===id?null:id; render(true) }
+function askRemove(id){ confirmFor=id; menuFor=null; render(true) }
+function doRemove(){ runs = runs.filter(function(r){return r.id!==confirmFor}); confirmFor=null; render(true) }
+
+function libBar(disabled){
+  var n = state==='first-run'?0:runs.length + (state==='opening'?1:0);
+  return '<div class="hdr"><div class="lhs"><span class="title">Library</span><span class="muted">'+n+'</span></div>'
+   +'<input id="rio" class="input pin'+(pasteErr?' err':'')+'" placeholder="'+(disabled?'Connect Warcraft Logs first':'Paste a Raider.IO run link')+'" value="'+esc(pasteVal)+'" '+(disabled?'disabled':'')+' oninput="onPaste(this.value)" onkeydown="if(event.key===\'Enter\')submitOpen()">'
+   +'<button class="btn" '+(disabled?'disabled':'')+' onclick="submitOpen()">Open</button><div class="sp"></div>'
+   +'<input class="input flt" placeholder="Filter" id="flt" value="'+esc(filter)+'" '+(disabled?'disabled':'')+' oninput="onFilter(this.value)">'
+   +'<button class="ib" title="Settings" onclick="go(\'settings\')">'+I.gear+'</button></div>'
+   +(pasteErr?'<div class="errline">'+esc(pasteErr)+'</div>':'')
+   +'<div class="strip" id="wcl" style="display:'+(pasteVal.trim()&&!wclDone?'flex':'none')+'"><div class="lhs">Warcraft Logs link</div><input class="input" placeholder="warcraftlogs.com report link (optional)" value="'+esc(wclVal)+'" oninput="wclVal=this.value"><button class="tbtn" onclick="wclDone=true;render(true)">Done</button></div>';
+}
+function onPaste(v){ pasteVal=v; var w=document.getElementById('wcl'); if(w) w.style.display=(v.trim()&&!wclDone)?'flex':'none'; }
+function submitOpen(){
+  var v=pasteVal.trim();
+  if(!v || v.indexOf('raider.io/')<0){ pasteErr=RW.openErrors.notALink; return go('open-error'); }
+  if(v.indexOf('0000000')>=0){ pasteErr=RW.openErrors.rio404; return go('open-error'); }
+  pasteErr=''; openingReady=false; pasteVal=''; go('opening');
+}
+
+function libraryPage(){
+  var op = state==='opening', o = RW.opening;
+  var rows = '';
+  if(op){
+    rows += '<tr class="run" style="cursor:default"><td>'+o.dungeon+' +'+o.level+'</td><td class="muted">'+o.region+'</td><td class="muted">'+o.date+'</td><td>'+o.clear+' <span class="muted">/ '+o.timer+'</span></td><td>+1</td>'
+     +'<td>'+healerHtml({roster:o.roster})+'</td><td>'+partyHtml({roster:o.roster})+'</td><td class="muted">Twitch, YouTube</td><td></td>'
+     +'<td class="act"><button class="tbtn" '+(openingReady?'style="color:var(--accent)" onclick="go(\'replay\')"':'disabled style="color:var(--muted);cursor:default"')+'>Open</button></td></tr>';
+    rows += '<tr class="expand"><td colspan="10"><div class="grid">'
+     +'<span class="k">Log</span><span class="v">'+(openingReady?'Attached':'<span class="spin"></span>Downloading 3 of 7…<span class="prog"><i style="width:43%"></i></span>')+'</span>'
+     + o.footage.map(function(f){
+        return '<span class="k">'+f.pov+' · '+f.platform+'</span><span class="v">'+(openingReady?'Available':'<span class="spin"></span>Checking…')+'</span>';
+       }).join('')
+     +'</div></td></tr>';
+  }
+  rows += sorted().map(runRow).join('');
+  if(!rows) rows='<tr class="empty"><td colspan="10">No Run matches “'+esc(filter)+'”.</td></tr>';
+  var note = op ? '<div class="note" style="right:16px;bottom:32px;width:auto"><b>PROTOTYPE</b> · <span class="link" onclick="openingReady=!openingReady;render(true)">'+(openingReady?'Reset opening':'Finish opening')+'</span></div>' : '';
+  return libBar(false)+'<div class="twrap"><table class="lib">'+thead()+'<tbody>'+rows+'</tbody></table></div>'+sbar(STATUS)+note;
+}
+function onFilter(v){ filter=v; render(true); var f=document.getElementById('flt'); f.focus(); f.setSelectionRange(v.length,v.length) }
+
+function firstRun(){
+  var d = wclConnected;
+  var blk = d
+   ? '<div class="muted">Connected · 212/250 points this hour</div><div class="muted" style="margin-top:8px">No Runs in the Library. Paste a Raider.IO run link in the bar.</div>'
+   : '<h2>Connect Warcraft Logs</h2><div class="muted">Runwind reads Logs with your own API client. <a class="link" href="javascript:void 0">Create one on warcraftlogs.com</a></div>'
+     +'<div class="flds"><div><label>Client id</label><input class="input" placeholder="9d1c0f2a-…"></div><div><label>Client secret</label><input class="input" type="password"></div><button class="btn pri" style="height:28px" onclick="wclConnected=true;render()">Connect</button></div>';
+  return libBar(!d)+'<div class="fr">'+blk+'</div>'
+   +sbar('Downloading game data… 62%<span class="prog"><i style="width:62%"></i></span><span>·</span><span class="warn">Deno not found: YouTube Footage won’t play</span>');
+}
+
+function settingsPage(){
+  var S = RW.settings;
+  var cats = ['Warcraft Logs','Tools','Game data','Hidden spells','Storage'];
+  var ids = ['s-wcl','s-tools','s-game','s-hide','s-store'];
+  var nav = cats.map(function(c,i){return '<div class="'+(i===0?'on':'')+'" onclick="jump(\''+ids[i]+'\',this)">'+c+'</div>'}).join('');
+  function fr(l,v){ return '<div class="fr2"><label>'+l+'</label><div class="val">'+v+'</div></div>' }
+  var wcl = '<div class="sec" id="s-wcl"><h2>Warcraft Logs</h2>'
+   +fr('Status','<span class="muted">Connected · 212/250 points this hour</span>')
+   +fr('Client id','<input class="input" value="'+esc(S.wcl.clientId)+'">')
+   +fr('Client secret','<input class="input" type="password" value="••••••••••••"><button class="btn">Test</button>')
+   +fr('','<a class="link">Create a client on warcraftlogs.com</a>')+'</div>';
+  var tools = '<div class="sec" id="s-tools"><h2>Tools</h2>'+S.tools.map(function(t){
+    return '<div class="fr2"><label style="color:var(--ink)">'+t.name+'</label><div class="val"><span class="mono" style="width:180px">'+t.found+'</span><span class="muted" style="width:64px">'+t.version+'</span><button class="btn">Change…</button>'+(t.note?'<span class="muted">Needed for YouTube</span>':'')+'</div></div>';
+  }).join('')+'</div>';
+  var game = '<div class="sec" id="s-game"><h2>Game data</h2>'+S.gameData.map(function(g){
+    return '<div class="fr2"><label style="color:var(--ink)" title="'+esc(g.source)+'">'+esc(g.source.replace(/ \(.*\)/,''))+'</label><div class="val"><span style="width:150px">'+g.version+'</span><span class="muted">checked '+g.checked+'</span></div></div>'
+     +(g.ok?'':'<div class="fr2 warnrow"><label></label><div class="val warn">New copy failed its check (no SetAuraData records). Using Nov 30 copy.</div></div>');
+  }).join('')+'<div class="fr2" style="margin-top:4px"><label></label><div class="val"><button class="btn">Update now</button></div></div></div>';
+  var hide = '<div class="sec" id="s-hide"><h2>Hidden spells</h2>'+(S.hiddenSpells.length?'<table class="hl"><tbody>'+S.hiddenSpells.map(function(h){
+    return '<tr><td>'+h[0]+'</td><td class="muted" style="width:80px">'+(h[1]==='enemy'?'Enemy':'Player')+'</td><td class="x" style="width:50px"><button class="tbtn">Show</button></td></tr>'}).join('')+'</tbody></table>':'<div class="fr2"><label></label><div class="val muted">Nothing hidden</div></div>')+'</div>';
+  var store = '<div class="sec" id="s-store"><h2>Storage</h2>'
+   +fr('Library','<span class="mono">'+S.paths.library+'</span><a class="link">Open folder</a>')
+   +fr('Settings','<span class="mono">'+S.paths.settings+'</span><a class="link">Open folder</a>')
+   +fr('Game data cache','<span class="mono">'+S.paths.cache+'</span><a class="link">Open folder</a>')
+   +'<div class="fr2" style="margin-top:12px"><label></label><div class="val"><button class="btn">Reset view settings…</button></div></div></div>';
+  return hdr(backBtn()+'<span class="title">Settings</span>')+'<div class="set"><div class="cats">'+nav+'</div><div class="scroll" id="scr">'+wcl+tools+game+hide+store+'</div></div>'+sbar(STATUS);
+}
+function jump(id,el){ var s=document.getElementById('scr'), t=document.getElementById(id); s.scrollTop = t.offsetTop-s.offsetTop-16; var c=document.querySelectorAll('.cats div'); for(var i=0;i<c.length;i++) c[i].className=''; el.className='on' }
+
+function needsLog(){
+  var r = runs.filter(function(x){return x.id===mlRunId})[0] || RW.runs[2];
+  var mm = state==='log-mismatch', h = healer(r);
+  var names = r.roster.map(function(m){ return '<a title="Opens warcraftlogs.com in your browser">'+esc(m[0])+'</a>' }).join('');
+  var val = mm ? RW.logMismatch.link : mlLink;
+  var err = mm ? RW.logMismatch.reason : (state==='missing-log'?pasteErr:'');
+  return hdr(backBtn()+'<span class="title">'+esc(r.dungeon)+' +'+r.level+'</span><span class="meta">'+r.region+' · '+r.date+' · Clear '+r.clear+' incl. '+r.deaths+' death'+(r.deaths==1?'':'s')+'</span><span style="color:var(--accent)">'+r.result+'</span><span class="warn">No Log</span>',
+    '<button class="ib" title="View settings" disabled>'+I.sliders+'</button>')
+   +'<div class="fbar"><i class="bar3" style="background:'+cc(h[2])+';margin-right:0"></i><b style="font-weight:600">'+esc(h[0])+'</b><span class="muted">Twitch</span></div>'
+   +'<div class="vid"><div>Video surface placeholder</div></div>'
+   +'<div class="nl"><div>No Log for this Run. Paste its Warcraft Logs link to build the timeline.</div>'
+   +'<div class="row"><input class="input'+(err?' err':'')+'" id="mlin" placeholder="https://www.warcraftlogs.com/reports/…" value="'+esc(val)+'" oninput="mlLink=this.value" onkeydown="if(event.key===\'Enter\')attachLog()"><button class="btn pri" onclick="attachLog()">Attach</button></div>'
+   +(err?'<div class="errl">'+esc(err)+'</div>':'')
+   +'<div class="find">Find it on Warcraft Logs:'+names+'</div></div>';
+}
+function attachLog(){
+  var v=(document.getElementById('mlin').value||'').trim(); mlLink=v; pasteErr='';
+  if(v.indexOf('warcraftlogs.com/reports/')<0){ pasteErr="That isn't a Warcraft Logs link. It should look like warcraftlogs.com/reports/…"; return go('missing-log') }
+  if(v.indexOf('ZyXwVu')>=0) return go('log-mismatch');
+  var r=runs.filter(function(x){return x.id===mlRunId})[0]; if(r) r.log='ok'; go('replay');
+}
+
+function replayPage(){
+  return '<div class="rimg"><img src="../../docs/dev/designs/13_replay-screen/Main.png" alt="Replay">'
+   +'<div class="hot" style="left:8px;top:6px;width:36px;height:32px" title="Back to Library" onclick="go(\'library\')"></div>'
+   +'<div class="note" style="right:16px;top:90px"><b>PROTOTYPE</b> · Header unchanged. Back arrow returns to the Library. Sliders icon is View settings. The app Settings gear is only on the Library.</div></div>';
+}
+
+function render(keep){
+  var html;
+  if(state==='settings') html=settingsPage();
+  else if(state==='missing-log'||state==='log-mismatch') html=needsLog();
+  else if(state==='replay') html=replayPage();
+  else if(state==='first-run') html=firstRun();
+  else html=libraryPage();
+  if(confirmFor){
+    var r=runs.filter(function(x){return x.id===confirmFor})[0];
+    html+='<div class="scrim"><div class="dlg"><div>Remove '+esc(r.dungeon)+' +'+r.level+' from the Library? Its downloaded Log is deleted.</div><div class="row"><button class="btn" onclick="confirmFor=null;render(true)">Cancel</button><button class="btn danger" onclick="doRemove()">Remove</button></div></div></div>';
+  }
+  var sc = document.querySelector('.twrap'), st = sc?sc.scrollTop:0;
+  app.innerHTML = html;
+  var sc2=document.querySelector('.twrap'); if(sc2&&keep) sc2.scrollTop=st;
+}
+document.addEventListener('click',function(e){ if(menuFor && !e.target.closest('.acts')){ menuFor=null; render(true) } });
+
+if(state==='open') pasteVal=RW.opening.rio;
+if(state==='open-error'){ pasteVal='https://raider.io/mythic-plus-runs/season-mn-1/0000000-21-den-of-nalorakk'; pasteErr=RW.openErrors.rio404; }
+if(state==='log-mismatch'){ mlLink=RW.logMismatch.link; }
+render();
+if(state==='open'||state==='open-error'){ var el=document.getElementById('rio'); if(el){ el.focus(); } }
+</script>
+</body>
+</html>
