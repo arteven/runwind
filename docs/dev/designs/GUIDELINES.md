@@ -11,6 +11,15 @@ Runwind is a **desktop app**, not a web page. Keep screens clean: show what the 
 - **Status is an icon.**
   - App status sits in one icon in the bar: Warcraft Logs points, game data and tools. It is muted when all is well and gets an amber dot when something needs attention. Hover shows the details.
   - Background work (a game data download) is a ring on that icon, not a progress banner.
+- **Per-source status uses one icon set.** Each source (Warcraft Logs, each game or addon data source, each tool) gets a 14 px icon after its name or version. The tooltip holds the state in words plus the detail.
+
+  | Icon | Colour | Means |
+  |---|---|---|
+  | ✓ in a circle | muted | Up to date / connected |
+  | clock in a circle | amber | Outdated / not connected |
+  | × in a circle | red | Missing, no copy at all |
+  | ! in a circle | red | Update failed / auth error |
+  | spinning ring | teal | Downloading / checking |
 - **Errors and warnings sit where they belong**, as an icon on the row they concern (red for errors, amber for warnings), with the explanation in its tooltip. No banners or boxed alerts for problems the user doesn't have to fix right now.
 - **Errors that block what the user just did** show inline, as one line of red text under the field. Examples: a bad Raider.IO link, a Log that doesn't match.
 
