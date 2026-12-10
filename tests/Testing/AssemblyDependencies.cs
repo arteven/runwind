@@ -37,8 +37,8 @@ public static class AssemblyDependencies
 
     /// <summary>
     /// Every project and package the build declares for <paramref name="assemblyName"/>, in
-    /// ordinal order. For a project that may reference everything, so there is no allowed list
-    /// to check against: the test asserts the dependencies it must have.
+    /// ordinal order. Use it for a project that may reference everything: there is no allowed list
+    /// to check against, so the test asserts the dependencies it must have.
     /// </summary>
     /// <param name="testHost">The test assembly: its deps.json lists the direct dependencies of every project it uses.</param>
     public static IReadOnlyList<string> DeclaredDependencies(Assembly testHost, string assemblyName)

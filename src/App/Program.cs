@@ -21,7 +21,8 @@ public static class Program
             .AddRunwindApp();
 
         // Avalonia owns the main thread, so the host is built for its container and configuration
-        // but not started: there are no hosted services yet.
+        // but not started: there are no hosted services yet. The first hosted service must start
+        // the host (and stop it on exit), or it will silently never run.
         using var host = builder.Build();
 
         return BuildAvaloniaApp(host.Services).StartWithClassicDesktopLifetime(args);

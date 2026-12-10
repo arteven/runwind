@@ -3,9 +3,4 @@
         x:Class="Runwind.App.MainWindow"
         Title="Runwind"
         Width="960"
-        Height="600">
-  <TextBlock Text="Runwind"
-             FontSize="32"
-             HorizontalAlignment="Center"
-             VerticalAlignment="Center" />
-</Window>
+        Height="600" />
