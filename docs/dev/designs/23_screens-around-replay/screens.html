@@ -73,16 +73,13 @@ tr.expand td{padding:0;height:auto;background:var(--surface2);border-bottom:1px 
 @keyframes sp{to{transform:rotate(360deg)}}
 .empty td{height:64px;color:var(--muted);border:0}
 
-/* status bar */
+/* tooltips */
 .tip{position:relative;display:inline-flex;align-items:center}
 .tip .tt{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:60;background:#1b2125;border:1px solid #34404a;border-radius:4px;padding:8px 10px;white-space:nowrap;color:var(--ink);font-size:11px;line-height:1.6;box-shadow:0 4px 16px #0009;text-align:left;font-weight:400}
 .tip .tt.l{right:auto;left:0}
 .tip:hover .tt,.tip.open .tt{display:block}
 .tt .k{color:var(--muted);display:inline-block;width:96px}
 .tt .w{color:var(--warn)}
-.stat{position:relative}
-.stat .dot{position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--ground)}
-.stat .ring{position:absolute;inset:3px;border-radius:50%;border:1.5px solid #2b343a;border-top-color:var(--accent);animation:sp 1s linear infinite}
 .erri{color:var(--death);cursor:default}
 .si{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center;cursor:default;position:relative}
 .si svg{width:14px;height:14px}
@@ -92,15 +89,31 @@ tr.expand td{padding:0;height:auto;background:var(--surface2);border-bottom:1px 
 .legend{display:grid;grid-template-columns:16px auto;gap:4px 8px;align-items:center;margin-top:6px}
 .erri svg{width:14px;height:14px}
 
+/* status bar */
+.sbar{height:24px;flex:none;position:relative;z-index:40;display:flex;align-items:center;gap:4px;padding:0 16px;background:var(--surface2);border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+.sbtn{border:0;background:none;padding:0;width:20px;height:20px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.sbtn:hover,.sbtn.on{background:#1c2226}
+.sbtn .si{cursor:pointer}
+.pop{position:absolute;left:8px;bottom:100%;margin-bottom:4px;width:360px;background:#1b2125;border:1px solid #34404a;border-radius:4px;padding:8px 10px;color:var(--ink);font-size:11px;line-height:1.4;box-shadow:0 4px 16px #0009}
+.pop .gh{color:var(--muted);margin:8px 0 2px}
+.pop .gh:first-child{margin-top:0}
+.pr{display:grid;grid-template-columns:16px 1fr auto;column-gap:8px;align-items:center;min-height:20px}
+.pr .m{color:var(--muted);text-align:right;white-space:nowrap}
+.pr .st{grid-column:2/4;padding-bottom:2px}
+.pf{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px solid #2a3238}
+.pf .tbtn{padding:0;font-size:11px;height:20px;color:var(--accent)}
+.pf .tbtn:hover{background:none;text-decoration:underline}
+.pf .tbtn[disabled]{color:var(--muted);opacity:.6;cursor:default;text-decoration:none}
+
 /* component board */
 html.comp,html.comp body,html.comp #app{width:1000px;height:430px}
 .cv{padding:20px 24px}
 .ctl{font-size:15px;font-weight:600;margin-bottom:14px}
 .g5{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
-.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .cd{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:12px}
 .ch{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-weight:600;font-size:13px}
-.cb{width:28px;height:28px;border-radius:5px;background:#1c2226;display:inline-flex;align-items:center;justify-content:center}
+.cb{min-width:28px;padding:0 6px;height:28px;border-radius:5px;background:#1c2226;display:inline-flex;align-items:center;justify-content:center}
 .cb .ib{width:28px;height:28px}
 .cl{color:var(--muted);margin-bottom:6px}
 .cx{font-size:12px;line-height:1.35}
@@ -147,7 +160,7 @@ html.comp,html.comp body,html.comp #app{width:1000px;height:430px}
 .nl .find a{color:var(--ink);margin-left:12px;cursor:pointer;text-decoration:none;font-size:12px}
 .nl .find a:hover{text-decoration:underline}
 .nl .find a:hover::after{content:" \2197";color:var(--muted)}
-.rimg{position:relative;width:1280px;height:720px}
+.rimg{position:relative;width:1280px;flex:1;min-height:0;overflow:hidden}
 .rimg img{width:1280px;height:720px;display:block}
 .hot{position:absolute;cursor:pointer;border-radius:4px}
 </style>
@@ -239,9 +252,9 @@ var state = (new URLSearchParams(location.search).get('state')) || 'library';
 var runs = RW.runs.map(function(r,i){r=Object.assign({},r);r._i=i;return r});
 var sortKey = 'date', sortDir = 1, filter = '', menuFor = null, confirmFor = null;
 var wclConnected = false, openingReady = false, pasteVal = '', wclVal = '', wclDone = false, pasteErr = '';
-var forceHov = null, mlRunId = '01JEW9K3', mlLink = '';
+var statusOpen = false, forceHov = null, mlRunId = '01JEW9K3', mlLink = '';
 
-function go(s){ state = s; menuFor = null; confirmFor = null; render(); try{parent.postMessage({state:s},'*')}catch(e){} }
+function go(s){ state = s; statusOpen = false; menuFor = null; confirmFor = null; render(); try{parent.postMessage({state:s},'*')}catch(e){} }
 function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]}) }
 function cc(cls){ return RW.classColour[cls] || '#888' }
 function secs(t){ var p=t.split(':'); return +p[0]*60 + +p[1] }
@@ -254,16 +267,36 @@ function si(kind, title, detail, open){
   return '<span class="tip'+(open?' open':'')+'"><span class="si '+k[0]+'" aria-label="'+esc(title)+'">'+(k[1]?I[k[1]]:'')+'</span>'
    +'<div class="tt l"><div>'+title+'</div>'+(detail?'<div class="muted">'+detail+'</div>':'')+'</div></span>';
 }
-function statusIcon(){
-  var fr = state==='first-run';
-  var lines = fr
-   ? '<div><span class="k">Warcraft Logs</span>Not connected</div>'
-    +'<div><span class="k">Game data</span>Downloading… 62%</div>'
-    +'<div><span class="k">Deno</span><span class="w">Not found. YouTube Footage won’t play.</span></div>'
-   : '<div><span class="k">Warcraft Logs</span>Connected · 212/250 points this hour</div>'
-    +'<div><span class="k">Game data</span>11.2.7 · checked 2 days ago</div>'
-    +'<div><span class="k">Sources</span><span class="w">BigWigs update failed · OmniCD outdated</span></div>';
-  return '<span class="tip'+(fr?' open':'')+'"><button class="ib stat" aria-label="Status">'+I.pulse+(fr?'<span class="ring"></span>':'')+'<span class="dot"></span></button><div class="tt">'+lines+'</div></span>';
+// Status bar: one overall icon, click opens the per-component list.
+function overall(){ return state==='first-run' ? 'busy' : 'attn'; }
+var OV = { ok:['ok','ok','All well'], attn:['warn','err','Needs attention'], bad:['bad','err','Error'], busy:['ok busy','','Downloading'] };
+function ovIcon(k){ var o=OV[k]; return '<span class="si '+o[0]+'">'+(o[1]?I[o[1]]:'')+'</span>'; }
+function sIcon(kind){ var k=SI[kind]; return '<span class="si '+k[0]+'">'+(k[1]?I[k[1]]:'')+'</span>'; }
+function prow(kind,name,meta,st,stCls){ return '<div class="pr">'+sIcon(kind)+'<span>'+name+'</span><span class="m">'+(meta||'')+'</span>'+(st?'<span class="st '+(stCls||'')+'">'+st+'</span>':'')+'</div>'; }
+function popover(){
+  var fr = state==='first-run', S = RW.settings, h = '';
+  h += '<div class="gh">Warcraft Logs</div>'
+    + (fr ? prow('outdated','Not connected') : prow('ok','Connected · 212/250 points this hour'));
+  h += '<div class="gh">Game data</div>';
+  var GSTATE = [ null, ['outdated','Outdated: offline','warn'], ['failed','Update failed: using the Nov 30 copy','bad'], null ];
+  var NAMES = ['DB2 (wago.tools)','OmniCD','BigWigs + LittleWigs','Mythic Dungeon Tools'];
+  S.gameData.forEach(function(g,i){
+    var v = g.version.replace(/^build /,'');
+    if(fr) h += prow('busy',NAMES[i], v.replace(/.*/,'') , i===0?'Downloading 62%':'Queued','muted');
+    else if(GSTATE[i]) h += prow(GSTATE[i][0],NAMES[i],v,GSTATE[i][1],GSTATE[i][2]);
+    else h += prow('ok',NAMES[i],v+' · checked '+g.checked);
+  });
+  h += '<div class="gh">Tools</div>';
+  S.tools.forEach(function(t){
+    if(fr && t.name==='Deno') h += prow('missing','Deno','','Not found: YouTube Footage won’t play','bad');
+    else h += prow('ok',t.name,t.version);
+  });
+  h += '<div class="pf"><button class="tbtn" '+(fr?'disabled':'')+'>Update game data</button><button class="tbtn" onclick="go(\'settings\')">Open Settings</button></div>';
+  return '<div class="pop" onclick="event.stopPropagation()">'+h+'</div>';
+}
+function statusBar(){
+  return '<div class="sbar"><span>Status</span><button class="sbtn'+(statusOpen?' on':'')+'" aria-label="Status" onclick="event.stopPropagation();statusOpen=!statusOpen;render(true)">'+ovIcon(overall())+'</button>'
+   +'<div class="sp"></div><span>Runwind 0.1.0</span>'+(statusOpen?popover():'')+'</div>';
 }
 
 function healer(r){ return r.roster.filter(function(m){return m[1]==='Healer'})[0] }
@@ -311,7 +344,7 @@ function libBar(disabled){
    +'<input id="rio" class="input pin'+(pasteErr?' err':'')+'" placeholder="'+(disabled?'Connect Warcraft Logs first':'Paste a Raider.IO run link')+'" value="'+esc(pasteVal)+'" '+(disabled?'disabled':'')+' oninput="onPaste(this.value)" onkeydown="if(event.key===\'Enter\')submitOpen()">'
    +'<button class="btn" '+(disabled?'disabled':'')+' onclick="submitOpen()">Open</button><div class="sp"></div>'
    +'<input class="input flt" placeholder="Filter" id="flt" value="'+esc(filter)+'" '+(disabled?'disabled':'')+' oninput="onFilter(this.value)">'
-   +statusIcon()+'<button class="ib" title="Settings" onclick="go(\'settings\')">'+I.gear+'</button></div>'
+   +'<button class="ib" title="Settings" onclick="go(\'settings\')">'+I.gear+'</button></div>'
    +(pasteErr?'<div class="errline">'+esc(pasteErr)+'</div>':'')
    +'<div class="strip" id="wcl" style="display:'+(pasteVal.trim()&&!wclDone&&!pasteErr?'flex':'none')+'"><div class="lhs">Warcraft Logs link</div><input class="input" placeholder="warcraftlogs.com report link (optional)" value="'+esc(wclVal)+'" oninput="wclVal=this.value"><button class="tbtn" onclick="wclDone=true;render(true)">Done</button></div>';
 }
@@ -410,7 +443,7 @@ function attachLog(){
 }
 
 function replayPage(){
-  return '<div class="rimg"><img src="../13_replay-screen/Main.png" alt="Replay">'
+  return '<div class="rimg"><img src="../13_replay-screen/Main.png" alt="Replay" style="position:absolute;left:0;top:0">'
    +'<div class="hot" style="left:8px;top:6px;width:36px;height:32px" title="Back to Library" onclick="go(\'library\')"></div>'
    +'</div>';
 }
@@ -422,15 +455,17 @@ function iconsBoard(){
    ['missing','Missing','No copy yet. Runwind needs it for cooldown icons.'],
    ['failed','Update failed','The new copy failed its check: no SetAuraData records. Using the Nov 30 copy.'],
    ['busy','Downloading','Game data 62%. This runs in the background.']];
-  var lib=[['','All well','Warcraft Logs connected, 212 of 250 points left this hour. Game data 11.2.7, checked 2 days ago.'],
-   ['dot','Needs attention','Sources: BigWigs update failed, OmniCD outdated.'],
-   ['ring','Downloading','Game data downloading, 62%.']];
+  var lib=[['ok','All well','Warcraft Logs connected, game data and tools up to date.'],
+   ['attn','Needs attention','Something is outdated or failed, e.g. BigWigs update failed, OmniCD outdated.'],
+   ['bad','Error','Something is broken, e.g. Warcraft Logs rejects the client id or secret.'],
+   ['busy','Downloading','Game data downloading, 62%. This runs in the background.']];
   function card(ic,t,col,tip){ return '<div class="cd"><div class="ch"><span class="cb">'+ic+'</span><span class="ct" style="color:'+col+'">'+t+'</span></div><div class="cl">Tooltip</div><div class="cx">'+tip+'</div></div>' }
   var cols={ok:'#93a0a8',outdated:'#f2c25b',missing:'#ff4d4d',failed:'#ff4d4d',busy:'#2dd4bf'};
   var h1=five.map(function(x){var k=SI[x[0]];return card('<span class="si '+k[0]+'">'+(k[1]?I[k[1]]:'')+'</span>',x[1],'var(--ink)',x[2])}).join('');
-  var h2=lib.map(function(x){return card('<button class="ib stat" style="pointer-events:none">'+I.pulse+(x[0]==='ring'?'<span class="ring"></span>':'')+(x[0]==='dot'?'<span class="dot"></span>':'')+'</button>',x[1],x[0]==='dot'?'var(--warn)':'var(--ink)',x[2])}).join('');
+  var h2=lib.map(function(x){return card('<span class="muted" style="font-size:11px;margin-right:2px">Status</span>'+ovIcon(x[0]),x[1],x[0]==='attn'?'var(--warn)':x[0]==='bad'?'var(--death)':x[0]==='busy'?'var(--accent)':'var(--ink)',x[2])}).join('');
   return '<div class="cv"><div class="ctl">Status icon: one per source, the colour says how it is, details are in the tooltip</div><div class="g5">'+h1+'</div>'
-   +'<div class="ctl" style="margin-top:20px">Library status icon: one icon for everything, shown only on the Library bar</div><div class="g3">'+h2+'</div></div>';
+   +'<div class="ctl" style="margin-top:20px">Status bar: overall icon</div><div class="g4">'+h2+'</div>'
+   +'<div class="cx muted" style="margin-top:10px">Click the icon to open the component list. Shown at the left of the bar on every screen.</div></div>';
 }
 function render(keep){
   var html;
@@ -440,6 +475,7 @@ function render(keep){
   else if(state==='replay') html=replayPage();
   else if(state==='first-run') html=firstRun();
   else html=libraryPage();
+  html+=statusBar();
   if(confirmFor){
     var r=runs.filter(function(x){return x.id===confirmFor})[0];
     html+='<div class="scrim"><div class="dlg"><div>Remove '+esc(r.dungeon)+' +'+r.level+' from the Library? The Run’s folder is deleted. This can’t be undone.</div><div class="row"><button class="btn" onclick="confirmFor=null;render(true)">Cancel</button><button class="btn danger" onclick="doRemove()">Remove</button></div></div></div>';
@@ -448,9 +484,10 @@ function render(keep){
   app.innerHTML = html;
   var sc2=document.querySelector('.twrap'); if(sc2&&keep) sc2.scrollTop=st;
 }
-document.addEventListener('click',function(e){ if(menuFor && !e.target.closest('.acts')){ menuFor=null; render(true) } });
+document.addEventListener('click',function(e){ if(statusOpen){ statusOpen=false; render(true) } if(menuFor && !e.target.closest('.acts')){ menuFor=null; render(true) } });
 
-if(state==='library'||state==='library-menu'||state==='library-remove') forceHov='01JEW9K3';
+if(state==='library'||state==='status-open'||state==='library-menu'||state==='library-remove') forceHov='01JEW9K3';
+if(state==='first-run'||state==='status-open') statusOpen=true;
 if(state==='library-menu') menuFor='01JEW9K3';
 if(state==='library-remove') confirmFor='01JEW9K3';
 if(state==='open') pasteVal=RW.opening.rio;

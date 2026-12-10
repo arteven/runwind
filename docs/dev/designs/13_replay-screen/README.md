@@ -83,6 +83,8 @@ These boards replace the Sync controls listed in [Sync anchor: what is 'key star
 - **Resync:** unlink, then match the video and the timeline by hand.
 - **Restore previous Sync:** cancel a Resync.
 
+The Replay window gains the app status bar (24 px) at the bottom from [Screens around the Replay](https://github.com/arteven/runwind/issues/23). The timeline gives up that height. These boards predate it.
+
 ## Not drawn yet
 
 - Replay with no Footage (timeline-only clock with speed)

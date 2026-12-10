@@ -9,7 +9,7 @@ Runwind is a **desktop app**, not a web page. Keep screens clean: show what the 
   - A Run with its Log shows nothing in the Log column. A Run without one shows amber "No Log".
   - Don't write "✓ Attached", "Available" or "Connected" next to everything.
 - **Status is an icon.**
-  - App status sits in one icon in the bar: Warcraft Logs points, game data and tools. It is muted when all is well and gets an amber dot when something needs attention. Hover shows the details.
+  - App status is one overall icon in the status bar at the bottom of every screen: Warcraft Logs points, game data and tools. It is muted when all is well, amber when something needs attention and red on an error. Click opens the per-component list. The app version sits at the bar's right.
   - Background work (a game data download) is a ring on that icon, not a progress banner.
 - **Per-source status uses one icon set.** Each source (Warcraft Logs, each game or addon data source, each tool) gets a 14 px icon after its name or version. The tooltip holds the state in words plus the detail.
 
