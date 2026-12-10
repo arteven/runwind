@@ -33,7 +33,7 @@ All boards are 1280×720 at 1×, dark, except the two component boards. The eigh
 - **Detach** moves the video into its own window: the Footage picker, the clock, **Dock to main window**, and the picture. Nothing else is in that window. The main window then gives the freed height to the timeline. A chip in the run header ("Pookiexo POV in its own window · Dock") brings it back.
 
 **Play bar and Sync.** The play bar sits between the video and the timeline. All Sync controls live there, in the main window, docked or detached.
-- **Synced:** one player: frame back, play, frame forward, clock (`10:02.4 / 27:56`), a Run overview (Pulls, deaths, the view window in teal), speed, zoom.
+- **Synced:** one player: frame back, play, frame forward, clock (`10:02.4 / 27:56`), a Run overview (Pulls, deaths, the view window in teal), then the **View settings** icon. Speed and zoom moved into its menu; see [Timeline zoom and follow](#timeline-zoom-and-follow-binding).
   - At its right end is the **Sync status icon** with a ▾. Its menu shows the status, then **Resync** and **Key start is here**.
 - **Resync** unlinks video and timeline, and the bar splits into two players:
   - **Video** (left): frame step, play, the stream time, its own scrubber.
@@ -112,7 +112,7 @@ From [Errors, loading and the Replay states](https://github.com/arteven/runwind/
   - A missing tool reads "yt-dlp not found" / "Set its path in Settings → Tools". No separate board.
 - **No Footage:**
   - No Footage bar, no video band, no frame step and no Sync icon (nothing to sync).
-  - The play bar is play, clock, Run overview, speed and zoom. The timeline runs on its own clock with speed and takes all the remaining height. Rows grow into spare height; leftover lane height stays empty ground.
+  - The play bar is play, clock, Run overview and the View settings icon (speed and zoom are in its menu). The timeline runs on its own clock with speed and takes all the remaining height. Rows grow into spare height; leftover lane height stays empty ground.
 - **YouTube first Sync:**
   - The Replay opens straight in the Resync split with the Sync icon Unlinked.
   - The Sync menu has only **Sync here** and **Key start is here**: no divider and no Restore previous Sync, since there is no previous Sync. No hint text.
@@ -126,6 +126,98 @@ From [Errors, loading and the Replay states](https://github.com/arteven/runwind/
   - When the download finishes the timeline rebuilds by itself. The status bar icon is the teal ring and shows progress.
 - **Build:** no indicator unless it runs over ~300 ms, then a ring where the timeline goes.
 - **Rate-limited and private Logs:** an amber line on the Log's status line ("Warcraft Logs points used up · resumes hh:mm") and a red inline line under the field for a private Log. Both are in the Library-side boards; the same lines appear under the attach field in the Replay.
+
+## Timeline zoom and follow (binding)
+
+From [Timeline zoom and follow: limits, the zoomed-out look, and how the view tracks the playhead](https://github.com/arteven/runwind/issues/25). It was decided on an interactive prototype on [`prototype/timeline-zoom`](https://github.com/arteven/runwind/tree/prototype/timeline-zoom/prototypes/timeline-zoom), which runs on Run A's real Log; screenshots are in its `shots/` folder. Where the boards differ, these rules win. The boards still draw speed and zoom in the play bar and a sliders icon in the run header.
+
+**Play bar and View settings**
+- The play bar is frame back, play, frame forward, the clock, the Run overview, then the **View settings** icon (sliders) at its right end.
+  - Speed and zoom `−` `+` leave the bar.
+  - The run header loses its sliders icon.
+- Two things appear only when needed:
+  - the speed as muted text ("2×") when it isn't 1×
+  - a **Jump to playhead** crosshair (teal outline, tooltip "Jump to playhead (F)") when the playhead is out of view
+- The View settings menu opens above the icon if there's room, otherwise below it, over the timeline. Its lines, with each key in muted text:
+  - **Speed** with `[ ]`: segments 0.5× · 1× · 2× · 4×
+  - **Zoom** with `− +`: segments − · span (`3:00`) · +
+  - **Whole Run** with `0`
+  - a hairline
+  - **Follow** with `⇧F`: Page, Scroll, Edge scroll, Stay put
+  - a hairline
+  - **Zoomed out** with `M`: Merge, Bin, Thin
+  - a hairline
+  - a quiet **Timeline settings…**, which opens Settings → Timeline
+- Speed and zoom clicks leave the menu open, so it can zoom several steps. Each line has a one-line tooltip.
+
+**Zoom**
+- **Limits:**
+  - Widest is the whole Run plus ~2%.
+  - Narrowest is a 5 s window. There, the axis draws faint 60 fps frame ticks once they're ≥ 3 px apart.
+- **Mouse:**
+  - The wheel zooms around the cursor. Shift+wheel or a horizontal wheel pans.
+  - Settings can swap this: the wheel pans and Ctrl+wheel zooms.
+  - Dragging pans. A click (under 4 px of movement) seeks.
+- **Run overview:** drag the teal window to pan, drag its edges to zoom, click elsewhere to seek.
+- **Keys:** `+` / `−` zoom ×1.5, anchored on the playhead when it's visible, else on the centre.
+- **Axis:** steps of 0.5 s, 1, 2, 5, 10, 15, 30 s, then 1, 2, 5 min. Labels carry tenths (`10:02.4`) for windows under 10 s.
+- **Saved:** the span is one global setting, the last one used. Every Run opens at Key start with it.
+
+**Follow** (a user setting, default **Page**)
+- **Page:** the playhead crosses a still view. At ~95% of the width the view jumps one window forward, landing the playhead at ~5%.
+- **Scroll:** the playhead is pinned at 30% and the content scrolls under it.
+  - A pan turns follow off.
+  - `F`, a seek, or the moving playhead reaching the 30% line turns it back on.
+  - Wheel zoom keeps follow on, anchored on the playhead.
+- **Edge scroll:** the playhead moves freely until 80% of the width, then the view scrolls to hold it there.
+- **Stay put:** the view never moves on its own.
+- **In every mode:**
+  - In Page and Edge scroll nothing moves while the playhead is out of view.
+  - A seek that lands outside the view always brings the view to it.
+  - `F` (Jump to playhead) recentres the playhead: at 10% in Page and Stay put, 30% in Scroll, 50% in Edge scroll.
+
+**Zoomed-out look** (a user setting, default **Merge**)
+- **Merge:** in each row, point marks that would overlap join into one rounded bar. The bar takes the dominant category's colour and shows its count inside when it fits.
+  - Merge applies at every zoom.
+  - So the default 3-minute window shows count bars where the boards draw stacked squares.
+- **Bin:** each row is cut into 4 px columns. Each column's height scales with its count (log), coloured by the highest-priority category in it.
+- **Thin:** marks are placed by priority (deaths > Near-deaths > key Enemy abilities > cooldowns > casts), then by time.
+  - A mark that would collide is dropped.
+  - The row shows a muted "+n hidden" at its right end.
+- **Icons or ticks:** point marks are icons while the window is at most the icon threshold, and 2 px ticks beyond it.
+  - The threshold is a user setting: 30 s, 1 min, 90 s, 3 min or 5 min.
+  - The default is 3 min, so the boards' window keeps its icons.
+- **Never merged or dropped:**
+  - Duration marks (buffs, debuffs, Lust, cast bars) stay bars, unioned where they overlap.
+  - Deaths and Near-deaths are never merged or dropped.
+- **Tooltips:**
+  - a mark shows its ability name and time
+  - a merged bar or a column shows "N casts · m:ss–m:ss", then up to five ability names with counts
+
+**Keys** (fixed in the MVP, not rebindable)
+
+| Key | Action |
+|---|---|
+| Space | Play / pause |
+| `,` `.` | Frame back / forward |
+| ← → | Seek 5 s |
+| `+` `−` | Zoom |
+| `0` | Whole Run |
+| `F` | Jump to playhead |
+| `⇧F` | Next follow mode |
+| `M` | Next zoomed-out look |
+| `[` `]` | Speed down / up |
+| Backspace | Speed 1× |
+
+The speed keys are mpv's. A key that changes something the screen doesn't otherwise show (follow mode, zoomed-out look) puts a muted note beside the View settings icon ("Follow: Scroll"), which fades after ~1.5 s. It isn't a toast: there's no panel and no dismiss.
+
+**Settings → Timeline:** a new category after Game data. It has four one-line rows, each a dropdown with no helper text:
+- Follow playhead
+- Zoomed out
+- Mouse wheel ("Zooms (Shift pans)" / "Pans (Ctrl zooms)")
+- Icons up to
+
+They're the same settings the menu changes, applied at once.
 
 ## Viewing and editing the sources
 
