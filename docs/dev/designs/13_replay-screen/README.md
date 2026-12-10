@@ -14,8 +14,16 @@ The boards use sample **Run** A: Den of Nalorakk +24, US, Dec 5, Log `CX2H3BzaRf
 | ![](VideoWindow.png) | `VideoWindow.dc.html` | **Detached video window**, on a second monitor (for example above). |
 | ![](Timeline.png) | `Timeline.dc.html` | **Shared timeline component**, imported by the three main-window boards. |
 | ![](SyncIcons.png) | `SyncIcons.dc.html` | **Sync status icon**, its three states and tooltips. |
+| ![](NoFootage.png) | `NoFootage.dc.html` | **No Footage.** Timeline only, on its own clock with speed. |
+| ![](FootageUnavailable.png) | `FootageUnavailable.dc.html` | **Footage unavailable.** Same layout, the Footage bar kept; the reason in its tooltip. |
+| ![](Resolving.png) | `Resolving.dc.html` | **Footage resolving.** A ring in the Footage bar, the video band empty, the rest live. |
+| ![](Reconnecting.png) | `Reconnecting.dc.html` | **Reconnecting** a dead stream: the picture dimmed, a ring and "Reconnecting…". |
+| ![](FirstSync.png) | `FirstSync.dc.html` | **YouTube Footage waiting for its first Sync.** Opens in the Resync split, Sync menu open. |
+| ![](FootagePicker.png) | `FootagePicker.dc.html` | **Footage picker open**, with an unavailable Footage and its tooltip. |
+| ![](RowChooser.png) | `RowChooser.dc.html` | **Row chooser open** on the healer's lane. |
+| ![](NoGameData.png) | `NoGameData.dc.html` | **No game data yet** (first run, still downloading). |
 
-All boards are 1280×720 at 1×, dark, except the two component boards.
+All boards are 1280×720 at 1×, dark, except the two component boards. The eight state boards (from `NoFootage` on) include the 24 px status bar; the video band is 252 px tall there so the whole timeline still fits. `Timeline.dc.html` gained two props, `nogamedata` and `chooserOpen`; both default off, so the older boards render as before.
 
 ## What the boards settle (binding)
 
@@ -85,14 +93,39 @@ These boards replace the Sync controls listed in [Sync anchor: what is 'key star
 
 The Replay window gains the app status bar (24 px) at the bottom from [Screens around the Replay](https://github.com/arteven/runwind/issues/23). The timeline gives up that height. These boards predate it.
 
-## Not drawn yet
+## States: errors, loading, no Footage (binding)
 
-- Replay with no Footage (timeline-only clock with speed)
-- YouTube Footage waiting for its first Sync
-- "Reconnecting" after a dead stream
-- The Run page with a missing Log
-- The Footage picker opened (with an unavailable Footage)
-- The row chooser opened
+From [Errors, loading and the Replay states](https://github.com/arteven/runwind/issues/24). Boards are listed above; the rules are in [`../GUIDELINES.md`](../GUIDELINES.md) (Loading and unavailable). The missing Log is drawn in [`../23_screens-around-replay`](../23_screens-around-replay/README.md) (`MissingLog.png`, `PrivateLog.png`).
+
+- **Footage resolving** (every open):
+  - A 14 px teal ring sits after the POV and platform in the Footage bar. The video band is plain `#08090a`, with no picture.
+  - The timeline and play bar are live at once: scrub, hover, zoom.
+  - Play queues playback, which starts when the stream is ready.
+- **Reconnecting:**
+  - The picture is held at ~40%, with a ring and "Reconnecting…" in its top-left. The play button shows pause and the clock is frozen.
+  - It resumes at the same position.
+  - If the re-resolve fails, that Footage becomes unavailable and the Replay pauses at the current position.
+- **Unavailable Footage** (removed, private, yt-dlp or Deno missing):
+  - The picker shows the POV and platform struck through and muted, then a red ! icon. The reason is in its tooltip: "Footage unavailable", then "Twitch: the VOD was removed · checked on open".
+  - In the picker menu the item is struck through, muted and disabled, with the red ! at its right and the same tooltip.
+  - If **no** Footage of the Run can play, the Replay collapses to timeline only, exactly like a Run with no Footage, but keeps the Footage bar so the reason is one hover away.
+  - A missing tool reads "yt-dlp not found" / "Set its path in Settings → Tools". No separate board.
+- **No Footage:**
+  - No Footage bar, no video band, no frame step and no Sync icon (nothing to sync).
+  - The play bar is play, clock, Run overview, speed and zoom. The timeline runs on its own clock with speed and takes all the remaining height. Rows grow into spare height; leftover lane height stays empty ground.
+- **YouTube first Sync:**
+  - The Replay opens straight in the Resync split with the Sync icon Unlinked.
+  - The Sync menu has only **Sync here** and **Key start is here**: no divider and no Restore previous Sync, since there is no previous Sync. No hint text.
+- **Row chooser:**
+  - A popover on the checklist icon in the lane header: a muted "Healer rows" header, one line per row with a checkbox (teal when on), a hairline, then a quiet "Reset". No descriptions.
+  - The choice applies to every player of that role.
+- **No game data yet:**
+  - The category rows stay and read a muted "Needs game data": healing & raid CDs, defensives, externals, dispels & interrupts.
+  - Everything derived from the Log alone still shows: debuffs, casts, mana, deaths and Near-deaths.
+  - Compact lanes keep only deaths and Near-deaths. The Enemy abilities sublabel reads "Needs game data" and only the casts the Log promotes (those just before a death or Near-death) remain.
+  - When the download finishes the timeline rebuilds by itself. The status bar icon is the teal ring and shows progress.
+- **Build:** no indicator unless it runs over ~300 ms, then a ring where the timeline goes.
+- **Rate-limited and private Logs:** an amber line on the Log's status line ("Warcraft Logs points used up · resumes hh:mm") and a red inline line under the field for a private Log. Both are in the Library-side boards; the same lines appear under the attach field in the Replay.
 
 ## Viewing and editing the sources
 

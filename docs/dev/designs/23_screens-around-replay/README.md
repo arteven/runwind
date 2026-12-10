@@ -19,6 +19,9 @@ All boards come from one file, `screens.html`. The Replay screen itself is uncha
 | ![](MissingLog.png) | **Missing Log.** The Replay with the attach block in place of the play bar and timeline. |
 | ![](LogMismatch.png) | **Log mismatch**, refused inline with the reason. |
 | ![](Settings.png) | **Settings**, with the "Update failed" tooltip open. |
+| ![](RateLimited.png) | **Warcraft Logs rate-limited** while opening. The Log line is paused and amber. |
+| ![](PrivateLog.png) | **Private Log**, refused inline under the attach field. |
+| ![](ToolMissing.png) | **Tool missing** (yt-dlp) while opening, with the status popover open. |
 | ![](StatusIcons.png) | **Status icons** component board. |
 
 All boards are 1280×720 at 1×, dark, except `StatusIcons.png` (1000×430). Every screen board includes the status bar.
@@ -51,6 +54,13 @@ All boards are 1280×720 at 1×, dark, except `StatusIcons.png` (1000×430). Eve
 - The video band is shortened to the height it has on the Replay board. The attach block is left-aligned at the top of the freed area.
 - A mismatch is refused inline, in red text, with the reason.
 
+**Errors and limits** (from [Errors, loading and the Replay states not drawn yet](https://github.com/arteven/runwind/issues/24))
+- **Rate-limited:** the Log's status line turns amber with a clock icon: "Warcraft Logs points used up · resumes hh:mm". The progress bar stays, dimmed. It resumes by itself. The Footage lines are unaffected. The status bar icon is amber and the popover shows the points. The same amber line sits under the attach field in the Replay.
+- **Private Log:** one red line under the field where the link was pasted (the open strip or the attach block): "This Log is private. Make it unlisted or public on Warcraft Logs." The field border is red. No sign-in.
+- **Credentials rejected:** one red line under the paste field, "Warcraft Logs rejected the API client. Check it in Settings." The Warcraft Logs status icon is the red ! (auth error).
+- **Tool missing** (yt-dlp, Deno, libmpv): the tool gets a red × in the status popover and in Settings, and the status bar icon is red. Each Footage line that needs it shows a red × with "yt-dlp not found" and a teal "Set path" link to Settings → Tools.
+- Everything else (Raider.IO not found, Log mismatch) is unchanged: one red inline line.
+
 **Settings**
 - Categories on the left (Warcraft Logs, Tools, Game data, Hidden spells, Storage). The sections are stacked in one scroll.
 - Warcraft Logs and each game-data source get a status icon, with the detail in its tooltip.
@@ -78,7 +88,7 @@ The status bar has one overall icon for everything (see Status bar above). The i
 
 ## Viewing and re-rendering
 
-Open `screens.html?state=<s>` from file://. States: `first-run`, `library`, `library-menu`, `library-remove`, `open`, `open-error`, `opening`, `missing-log`, `log-mismatch`, `settings`, `status-open` (the Library with the status popover open; `first-run` also has it open), `status-icons` (and `replay`, which shows the existing Replay board with a hot spot on the back arrow).
+Open `screens.html?state=<s>` from file://. States: `first-run`, `library`, `library-menu`, `library-remove`, `open`, `open-error`, `opening`, `missing-log`, `log-mismatch`, `settings`, `rate-limited`, `private-log`, `tool-missing` (the `opening` state with a rate-limited Log, the `missing-log` state with a private Log, and the `opening` state with yt-dlp missing and the popover open), `status-open` (the Library with the status popover open; `first-run` also has it open), `status-icons` (and `replay`, which shows the existing Replay board with a hot spot on the back arrow).
 
 To re-render a PNG, from this folder (use `--window-size=1000,430` for `status-icons`). Re-render every board when the bar changes, since it sits on all of them:
 

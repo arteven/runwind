@@ -214,6 +214,7 @@ window.RW = {
     rio404: "Raider.IO doesn't know this run. Check the link.",
     network: "Can't reach Raider.IO. Check your connection and try again.",
   },
+  privateLog: { reason: 'This Log is private. Make it unlisted or public on Warcraft Logs.', link: 'https://www.warcraftlogs.com/reports/PrIvAt3L0g9Xy2#fight=6' },
   logMismatch: { reason: "This Log doesn't match the Run: key level 23 in the Log, 20 on Raider.IO. Clear time 31:02 vs 29:14.", link: 'https://www.warcraftlogs.com/reports/ZyXwVu987654#fight=2' },
 
   // Settings content
@@ -268,7 +269,7 @@ function si(kind, title, detail, open){
    +'<div class="tt l"><div>'+title+'</div>'+(detail?'<div class="muted">'+detail+'</div>':'')+'</div></span>';
 }
 // Status bar: one overall icon, click opens the per-component list.
-function overall(){ return state==='first-run' ? 'busy' : 'attn'; }
+function overall(){ return state==='first-run' ? 'busy' : state==='tool-missing' ? 'bad' : 'attn'; }
 var OV = { ok:['ok','ok','All well'], attn:['warn','err','Needs attention'], bad:['bad','err','Error'], busy:['ok busy','','Downloading'] };
 function ovIcon(k){ var o=OV[k]; return '<span class="si '+o[0]+'">'+(o[1]?I[o[1]]:'')+'</span>'; }
 function sIcon(kind){ var k=SI[kind]; return '<span class="si '+k[0]+'">'+(k[1]?I[k[1]]:'')+'</span>'; }
@@ -276,7 +277,7 @@ function prow(kind,name,meta,st,stCls){ return '<div class="pr">'+sIcon(kind)+'<
 function popover(){
   var fr = state==='first-run', S = RW.settings, h = '';
   h += '<div class="gh">Warcraft Logs</div>'
-    + (fr ? prow('outdated','Not connected') : prow('ok','Connected · 212/250 points this hour'));
+    + (fr ? prow('outdated','Not connected') : state==='rate-limited' ? prow('outdated','Points used up: 250/250 this hour','','Resumes 14:32','warn') : prow('ok','Connected · 212/250 points this hour'));
   h += '<div class="gh">Game data</div>';
   var GSTATE = [ null, ['outdated','Outdated: offline','warn'], ['failed','Update failed: using the Nov 30 copy','bad'], null ];
   var NAMES = ['DB2 (wago.tools)','OmniCD','BigWigs + LittleWigs','Mythic Dungeon Tools'];
@@ -288,7 +289,8 @@ function popover(){
   });
   h += '<div class="gh">Tools</div>';
   S.tools.forEach(function(t){
-    if(fr && t.name==='Deno') h += prow('missing','Deno','','Not found: YouTube Footage won’t play','bad');
+    if(state==='tool-missing' && t.name==='yt-dlp') h += prow('missing','yt-dlp','','Not found','bad');
+    else if(fr && t.name==='Deno') h += prow('missing','Deno','','Not found: YouTube Footage won’t play','bad');
     else h += prow('ok',t.name,t.version);
   });
   h += '<div class="pf"><button class="tbtn" '+(fr?'disabled':'')+'>Update game data</button><button class="tbtn" onclick="go(\'settings\')">Open Settings</button></div>';
@@ -339,7 +341,7 @@ function askRemove(id){ confirmFor=id; menuFor=null; render(true) }
 function doRemove(){ runs = runs.filter(function(r){return r.id!==confirmFor}); confirmFor=null; render(true) }
 
 function libBar(disabled){
-  var n = state==='first-run'?0:runs.length + (state==='opening'?1:0);
+  var n = state==='first-run'?0:runs.length + (isOpening()?1:0);
   return '<div class="hdr"><div class="lhs"><span class="title">Library</span><span class="muted">'+n+'</span></div>'
    +'<input id="rio" class="input pin'+(pasteErr?' err':'')+'" placeholder="'+(disabled?'Connect Warcraft Logs first':'Paste a Raider.IO run link')+'" value="'+esc(pasteVal)+'" '+(disabled?'disabled':'')+' oninput="onPaste(this.value)" onkeydown="if(event.key===\'Enter\')submitOpen()">'
    +'<button class="btn" '+(disabled?'disabled':'')+' onclick="submitOpen()">Open</button><div class="sp"></div>'
@@ -356,17 +358,18 @@ function submitOpen(){
   pasteErr=''; openingReady=false; pasteVal=''; go('opening');
 }
 
+function isOpening(){ return state==='opening'||state==='rate-limited'||state==='tool-missing' }
 function libraryPage(){
-  var op = state==='opening', o = RW.opening;
+  var op = isOpening(), o = RW.opening;
   var rows = '';
   if(op){
     rows += '<tr class="run" style="cursor:default"><td>'+o.dungeon+' +'+o.level+'</td><td class="muted">'+o.region+'</td><td class="muted">'+o.date+'</td><td>'+o.clear+' <span class="muted">/ '+o.timer+'</span></td><td>+'+o.upgrade+'</td>'
      +'<td>'+healerHtml({roster:o.roster})+'</td><td>'+partyHtml({roster:o.roster})+'</td><td class="muted">Twitch, YouTube</td><td></td>'
      +'<td class="act"><button class="tbtn" '+(openingReady?'style="color:var(--accent)" onclick="go(\'replay\')"':'disabled style="color:var(--muted);cursor:default"')+'>Open</button></td></tr>';
     rows += '<tr class="expand"><td colspan="10"><div class="grid">'
-     +'<span class="k">Log</span><span class="v">'+(openingReady?'Attached':'<span class="spin"></span>Downloading 3 of 7…<span class="prog"><i style="width:43%"></i></span>')+'</span>'
+     +'<span class="k">Log</span><span class="v">'+(state==='rate-limited'?sIcon('outdated')+'<span class="warn">Warcraft Logs points used up · resumes 14:32</span><span class="prog" style="opacity:.4"><i style="width:43%"></i></span>':openingReady?'Attached':'<span class="spin"></span>Downloading 3 of 7…<span class="prog"><i style="width:43%"></i></span>')+'</span>'
      + o.footage.map(function(f){
-        return '<span class="k">'+f.pov+' · '+f.platform+'</span><span class="v">'+(openingReady?'Available':'<span class="spin"></span>Checking…')+'</span>';
+        return '<span class="k">'+f.pov+' · '+f.platform+'</span><span class="v">'+(state==='tool-missing'?sIcon('missing')+'<span class="bad">yt-dlp not found</span><a class="link">Set path</a>':(openingReady||state==='rate-limited')?'Available':'<span class="spin"></span>Checking…')+'</span>';
        }).join('')
      +'</div></td></tr>';
   }
@@ -422,10 +425,10 @@ function jump(id,el){ var s=document.getElementById('scr'), t=document.getElemen
 
 function needsLog(){
   var r = runs.filter(function(x){return x.id===mlRunId})[0] || RW.runs[2];
-  var mm = state==='log-mismatch', h = healer(r);
+  var mm = state==='log-mismatch', pl = state==='private-log', h = healer(r);
   var names = r.roster.map(function(m){ return '<a title="Opens warcraftlogs.com in your browser">'+esc(m[0])+'</a>' }).join('');
-  var val = mm ? RW.logMismatch.link : mlLink;
-  var err = mm ? RW.logMismatch.reason : (state==='missing-log'?pasteErr:'');
+  var val = mm ? RW.logMismatch.link : pl ? RW.privateLog.link : mlLink;
+  var err = mm ? RW.logMismatch.reason : pl ? RW.privateLog.reason : (state==='missing-log'?pasteErr:'');
   return hdr(backBtn()+'<span class="title">'+esc(r.dungeon)+' +'+r.level+'</span><span class="meta">'+r.region+' · '+r.date+' · Clear '+r.clear+' incl. '+r.deaths+' death'+(r.deaths==1?'':'s')+'</span><span style="color:var(--accent)">'+r.result+'</span><span class="warn">No Log</span>',
     '<button class="ib" title="View settings" disabled>'+I.sliders+'</button>')
    +'<div class="fbar"><i class="bar3" style="background:'+cc(h[2])+';margin-right:0"></i><b style="font-weight:600">'+esc(h[0])+'</b><span class="muted">Twitch</span></div>'
@@ -439,6 +442,7 @@ function attachLog(){
   var v=(document.getElementById('mlin').value||'').trim(); mlLink=v; pasteErr='';
   if(v.indexOf('warcraftlogs.com/reports/')<0){ pasteErr="That isn't a Warcraft Logs link. It should look like warcraftlogs.com/reports/…"; return go('missing-log') }
   if(v.indexOf('ZyXwVu')>=0) return go('log-mismatch');
+  if(v.indexOf('PrIvAt')>=0) return go('private-log');
   var r=runs.filter(function(x){return x.id===mlRunId})[0]; if(r) r.log='ok'; go('replay');
 }
 
@@ -471,7 +475,7 @@ function render(keep){
   var html;
   if(state==='status-icons'){ app.innerHTML=iconsBoard(); return }
   if(state==='settings') html=settingsPage();
-  else if(state==='missing-log'||state==='log-mismatch') html=needsLog();
+  else if(state==='missing-log'||state==='log-mismatch'||state==='private-log') html=needsLog();
   else if(state==='replay') html=replayPage();
   else if(state==='first-run') html=firstRun();
   else html=libraryPage();
@@ -487,7 +491,7 @@ function render(keep){
 document.addEventListener('click',function(e){ if(statusOpen){ statusOpen=false; render(true) } if(menuFor && !e.target.closest('.acts')){ menuFor=null; render(true) } });
 
 if(state==='library'||state==='status-open'||state==='library-menu'||state==='library-remove') forceHov='01JEW9K3';
-if(state==='first-run'||state==='status-open') statusOpen=true;
+if(state==='first-run'||state==='status-open'||state==='tool-missing') statusOpen=true;
 if(state==='library-menu') menuFor='01JEW9K3';
 if(state==='library-remove') confirmFor='01JEW9K3';
 if(state==='open') pasteVal=RW.opening.rio;

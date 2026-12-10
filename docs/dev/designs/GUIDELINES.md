@@ -42,6 +42,14 @@ Runwind is a **desktop app**, not a web page. Keep screens clean: show what the 
 - **Amber** means warning or estimated. **Red** means error or death.
 - **Class colour** is only a 3 px bar beside a name, at most one per row in lists. It is never the text colour.
 
+## Loading and unavailable
+
+- **Loading is a 14 px teal ring where the thing will appear.** Nothing that doesn't need the result waits for it. A build gets no indicator unless it runs over ~300 ms, then a ring where the timeline goes.
+- **Unavailable is struck through and muted**, with a red ! icon and the reason in its tooltip. It is disabled in menus. Nothing is hidden: the user can always see that it exists and why it doesn't work.
+- **A missing piece degrades, it doesn't block.** With no Footage that can play, the Replay is timeline only. Without game data, rows say "Needs game data" and everything from the Log still shows.
+- **Limits and waits are amber text on the thing waiting** ("points used up · resumes 14:32"), and they resume by themselves.
+- **Blocking errors are one red line under the field.** No banners, toasts or dialogs.
+
 ## Words
 
 - **Terse and literal**, like a tool: "Connect Warcraft Logs first", not "Let's get you set up!".
