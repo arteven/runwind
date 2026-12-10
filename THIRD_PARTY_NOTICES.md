@@ -1,0 +1,77 @@
+# Third-party notices
+
+Runwind is licensed under GPL-3.0-or-later (see [`LICENSE`](LICENSE)). It includes, or ships with, the third-party material below. Each entry names its source, its licence and who holds the copyright.
+
+A new dependency, or any vendored third-party file, adds its entry here in the same change. Its licence must be compatible with GPL-3.0.
+
+## Vendored agent skills
+
+The skills under [`.agents/skills/`](.agents/skills/) (symlinked into `.claude/skills/`) come from [`mattpocock/skills`](https://github.com/mattpocock/skills). They are licensed under the MIT licence, which is reproduced in full below. [`skills-lock.json`](skills-lock.json) records the upstream commit and path of each skill.
+
+The skills are `ask-matt`, `code-review`, `codebase-design`, `diagnosing-bugs`, `domain-modeling`, `grill-me`, `grill-with-docs`, `grilling`, `handoff`, `implement`, `implement-spec`, `improve-codebase-architecture`, `pr`, `prototype`, `research`, `retro`, `setup-matt-pocock-skills`, `tdd`, `teach`, `to-questionnaire`, `to-spec`, `to-tickets`, `triage`, `wait-what`, `wayfinder`, `wizard` and `writing-for-agents`.
+
+```text
+MIT License
+
+Copyright (c) 2026 Matt Pocock
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Adapted content in the `pr` skill
+
+The **Summary** section of the [`pr`](.agents/skills/pr/SKILL.md) skill reproduces, almost word for word, the menu of visuals (pseudocode, call trees, component trees, file trees, Mermaid, diffs) and the placement guidance from the `show-me` skill by [Dex Horthy](https://github.com/dexhorthy) at HumanLayer. It is aimed at a diff instead of a live conversation. The skill's own [`CREDITS.md`](.agents/skills/pr/CREDITS.md) carries the same attribution.
+
+- **Source:** the `show-me` skill in [`humanlayer/skills`](https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md), the URL in the `pr` skill's front matter
+- **Licence:** MIT, per that repository's `LICENSE` and the skill's `plugin.json`
+- **Copyright:** 2026 HumanLayer
+- **Changes:** adapted to describe a pull request diff instead of a live conversation
+
+The `CREDITS.md` file links the wider [`humanlayer/humanlayer`](https://github.com/humanlayer/humanlayer) repository (Apache-2.0), which also carries a copy of the skill. The `pr` skill's front matter points at `humanlayer/skills`, so this entry follows that source and its MIT licence.
+
+```text
+MIT License
+
+Copyright (c) 2026 HumanLayer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Shipped packages
+
+Each package the app ships with gets an entry here when it is added: name, version, licence and source URL. None yet.
+
+| Package | Version | Licence | Source |
+|---|---|---|---|
