@@ -62,7 +62,7 @@ All boards are 1280×720 at 1×, dark, except `StatusIcons.png` (1000×430). Eve
 - Everything else (Raider.IO not found, Log mismatch) is unchanged: one red inline line.
 
 **Settings**
-- Categories on the left (Warcraft Logs, Tools, Game data, Hidden spells, Storage). The sections are stacked in one scroll.
+- Categories on the left (Warcraft Logs, Tools, Game data, Timeline, Hidden spells, Storage). The sections are stacked in one scroll. Timeline is specified in the [Replay boards README](../13_replay-screen/README.md#timeline-zoom-and-follow-binding).
 - Warcraft Logs and each game-data source get a status icon, with the detail in its tooltip.
 - Tools show path, version and Change….
 - Hidden spells is a list with Show.
