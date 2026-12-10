@@ -60,7 +60,7 @@ Every recurring command is a mise task. Run `mise tasks` to list them.
 |---|---|
 | `mise run ci` | Everything CI checks, in order: a locked NuGet restore (it fails if a lock file is out of date), a formatting check, a build with warnings as errors, and the tests excluding `Live`. It is the same command GitHub Actions runs on Linux and on Windows, so a green run here should mean a green PR. |
 | `mise run run` | Builds and launches the app. Today that is one minimal window. It needs a desktop session (X11 or Wayland on Linux). |
-| `mise run test:live` | Runs only the `Live` tests, which call the real Raider.IO and Warcraft Logs APIs and run yt-dlp. **They spend your Warcraft Logs points, and they never run in CI**: CI holds no secrets and excludes the `Live` category. Run them locally and sparingly. |
+| `mise run test:live` | Runs only the `Live` tests, which call the real Raider.IO and Warcraft Logs APIs and run yt-dlp. **They spend your Warcraft Logs points, and they never run in CI**: CI holds no secrets and excludes the `Live` category. Run them locally and sparingly. No `Live` test exists yet, so for now the task fails with exit code 8 ("zero tests ran"). |
 
 Smaller steps are also available: `mise run build`, `mise run test` (the `ci` tests, without the format check) and `mise run format` (check only: it changes nothing). When `mise run ci` fails on formatting, run `dotnet format Runwind.slnx` to fix it.
 
