@@ -74,8 +74,17 @@ tr.expand td{padding:0;height:auto;background:var(--surface2);border-bottom:1px 
 .empty td{height:64px;color:var(--muted);border:0}
 
 /* status bar */
-.sbar{flex:none;height:24px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 16px;font-size:11px;color:var(--muted);background:var(--surface2);white-space:nowrap}
-.sbar .prog{width:80px}
+.tip{position:relative;display:inline-flex;align-items:center}
+.tip .tt{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:60;background:#1b2125;border:1px solid #34404a;border-radius:4px;padding:8px 10px;white-space:nowrap;color:var(--ink);font-size:11px;line-height:1.6;box-shadow:0 4px 16px #0009;text-align:left;font-weight:400}
+.tip .tt.l{right:auto;left:0}
+.tip:hover .tt,.tip.open .tt{display:block}
+.tt .k{color:var(--muted);display:inline-block;width:96px}
+.tt .w{color:var(--warn)}
+.stat{position:relative}
+.stat .dot{position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--ground)}
+.stat .ring{position:absolute;inset:3px;border-radius:50%;border:1.5px solid #2b343a;border-top-color:var(--accent);animation:sp 1s linear infinite}
+.erri{color:var(--death);cursor:default}
+.erri svg{width:14px;height:14px}
 
 /* modal */
 .scrim{position:absolute;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;z-index:50}
@@ -135,7 +144,9 @@ tr.expand td{padding:0;height:auto;background:var(--surface2);border-bottom:1px 
 var RW = window.RW, app = document.getElementById('app');
 var I = {
  back:'<svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>',
- gear:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>',
+ gear:'<svg viewBox="0 0 24 24" style="stroke-width:1.8"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
+ pulse:'<svg viewBox="0 0 24 24" style="stroke-width:1.8"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+ err:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.8v3.6M8 11h.01"/></svg>',
  sliders:'<svg viewBox="0 0 16 16"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg>',
  dots:'<svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12.5" cy="8" r=".8"/></svg>'
 };
@@ -151,8 +162,17 @@ function cc(cls){ return RW.classColour[cls] || '#888' }
 function secs(t){ var p=t.split(':'); return +p[0]*60 + +p[1] }
 function hdr(left, right){ return '<div class="hdr">'+left+'<div class="sp"></div>'+(right||'')+'</div>' }
 function backBtn(){ return '<button class="ib" title="Back to Library" onclick="go(\'library\')">'+I.back+'</button>' }
-function sbar(inner){ return '<div class="sbar">'+inner+'</div>' }
-var STATUS = 'Warcraft Logs: 212/250 points this hour<span>·</span>Game data 11.2.7, checked 2 days ago';
+function statusIcon(){
+  var fr = state==='first-run';
+  var lines = fr
+   ? '<div><span class="k">Warcraft Logs</span>Not connected</div>'
+    +'<div><span class="k">Game data</span>Downloading… 62%</div>'
+    +'<div><span class="k">Deno</span><span class="w">Not found. YouTube Footage won’t play.</span></div>'
+   : '<div><span class="k">Warcraft Logs</span>Connected · 212/250 points this hour</div>'
+    +'<div><span class="k">Game data</span>11.2.7 · checked 2 days ago</div>'
+    +'<div><span class="k">BigWigs</span><span class="w">Update failed · using the Nov 30 copy</span></div>';
+  return '<span class="tip'+(fr?' open':'')+'"><button class="ib stat" aria-label="Status">'+I.pulse+(fr?'<span class="ring"></span>':'')+'<span class="dot"></span></button><div class="tt">'+lines+'</div></span>';
+}
 
 function healer(r){ return r.roster.filter(function(m){return m[1]==='Healer'})[0] }
 function healerHtml(r){ var h=healer(r); return '<i class="bar3" style="background:'+cc(h[2])+'"></i>'+esc(h[0]) }
@@ -199,7 +219,7 @@ function libBar(disabled){
    +'<input id="rio" class="input pin'+(pasteErr?' err':'')+'" placeholder="'+(disabled?'Connect Warcraft Logs first':'Paste a Raider.IO run link')+'" value="'+esc(pasteVal)+'" '+(disabled?'disabled':'')+' oninput="onPaste(this.value)" onkeydown="if(event.key===\'Enter\')submitOpen()">'
    +'<button class="btn" '+(disabled?'disabled':'')+' onclick="submitOpen()">Open</button><div class="sp"></div>'
    +'<input class="input flt" placeholder="Filter" id="flt" value="'+esc(filter)+'" '+(disabled?'disabled':'')+' oninput="onFilter(this.value)">'
-   +'<button class="ib" title="Settings" onclick="go(\'settings\')">'+I.gear+'</button></div>'
+   +statusIcon()+'<button class="ib" title="Settings" onclick="go(\'settings\')">'+I.gear+'</button></div>'
    +(pasteErr?'<div class="errline">'+esc(pasteErr)+'</div>':'')
    +'<div class="strip" id="wcl" style="display:'+(pasteVal.trim()&&!wclDone?'flex':'none')+'"><div class="lhs">Warcraft Logs link</div><input class="input" placeholder="warcraftlogs.com report link (optional)" value="'+esc(wclVal)+'" oninput="wclVal=this.value"><button class="tbtn" onclick="wclDone=true;render(true)">Done</button></div>';
 }
@@ -228,7 +248,7 @@ function libraryPage(){
   rows += sorted().map(runRow).join('');
   if(!rows) rows='<tr class="empty"><td colspan="10">No Run matches “'+esc(filter)+'”.</td></tr>';
   var note = op ? '<div class="note" style="right:16px;bottom:32px;width:auto"><b>PROTOTYPE</b> · <span class="link" onclick="openingReady=!openingReady;render(true)">'+(openingReady?'Reset opening':'Finish opening')+'</span></div>' : '';
-  return libBar(false)+'<div class="twrap"><table class="lib">'+thead()+'<tbody>'+rows+'</tbody></table></div>'+sbar(STATUS)+note;
+  return libBar(false)+'<div class="twrap"><table class="lib">'+thead()+'<tbody>'+rows+'</tbody></table></div>'+note;
 }
 function onFilter(v){ filter=v; render(true); var f=document.getElementById('flt'); f.focus(); f.setSelectionRange(v.length,v.length) }
 
@@ -238,8 +258,7 @@ function firstRun(){
    ? '<div class="muted">Connected · 212/250 points this hour</div><div class="muted" style="margin-top:8px">No Runs in the Library. Paste a Raider.IO run link in the bar.</div>'
    : '<h2>Connect Warcraft Logs</h2><div class="muted">Runwind reads Logs with your own API client. <a class="link" href="javascript:void 0">Create one on warcraftlogs.com</a></div>'
      +'<div class="flds"><div><label>Client id</label><input class="input" placeholder="9d1c0f2a-…"></div><div><label>Client secret</label><input class="input" type="password"></div><button class="btn pri" style="height:28px" onclick="wclConnected=true;render()">Connect</button></div>';
-  return libBar(!d)+'<div class="fr">'+blk+'</div>'
-   +sbar('Downloading game data… 62%<span class="prog"><i style="width:62%"></i></span><span>·</span><span class="warn">Deno not found: YouTube Footage won’t play</span>');
+  return libBar(!d)+'<div class="fr">'+blk+'</div>';
 }
 
 function settingsPage(){
@@ -254,11 +273,11 @@ function settingsPage(){
    +fr('Client secret','<input class="input" type="password" value="••••••••••••"><button class="btn">Test</button>')
    +fr('','<a class="link">Create a client on warcraftlogs.com</a>')+'</div>';
   var tools = '<div class="sec" id="s-tools"><h2>Tools</h2>'+S.tools.map(function(t){
-    return '<div class="fr2"><label style="color:var(--ink)">'+t.name+'</label><div class="val"><span class="mono" style="width:180px">'+t.found+'</span><span class="muted" style="width:64px">'+t.version+'</span><button class="btn">Change…</button>'+(t.note?'<span class="muted">Needed for YouTube</span>':'')+'</div></div>';
+    return '<div class="fr2"><label style="color:var(--ink)">'+t.name+'</label><div class="val"><span class="mono" style="width:180px">'+t.found+'</span><span class="muted" style="width:64px">'+t.version+'</span><button class="btn">Change…</button>'+'</div></div>';
   }).join('')+'</div>';
   var game = '<div class="sec" id="s-game"><h2>Game data</h2>'+S.gameData.map(function(g){
-    return '<div class="fr2"><label style="color:var(--ink)" title="'+esc(g.source)+'">'+esc(g.source.replace(/ \(.*\)/,''))+'</label><div class="val"><span style="width:150px">'+g.version+'</span><span class="muted">checked '+g.checked+'</span></div></div>'
-     +(g.ok?'':'<div class="fr2 warnrow"><label></label><div class="val warn">New copy failed its check (no SetAuraData records). Using Nov 30 copy.</div></div>');
+    return '<div class="fr2"><label style="color:var(--ink)" title="'+esc(g.source)+'">'+esc(g.source.replace(/ \(.*\)/,''))+'</label><div class="val"><span style="width:150px">'+g.version+'</span><span class="muted" style="width:120px">checked '+g.checked+'</span>'
+     +(g.ok?'':'<span class="tip open"><span class="erri" aria-label="Update failed">'+I.err+'</span><div class="tt l"><div>Update failed: the new copy failed its check</div><div class="muted">No SetAuraData records. Using the Nov 30 copy.</div></div></span>')+'</div></div>';
   }).join('')+'<div class="fr2" style="margin-top:4px"><label></label><div class="val"><button class="btn">Update now</button></div></div></div>';
   var hide = '<div class="sec" id="s-hide"><h2>Hidden spells</h2>'+(S.hiddenSpells.length?'<table class="hl"><tbody>'+S.hiddenSpells.map(function(h){
     return '<tr><td>'+h[0]+'</td><td class="muted" style="width:80px">'+(h[1]==='enemy'?'Enemy':'Player')+'</td><td class="x" style="width:50px"><button class="tbtn">Show</button></td></tr>'}).join('')+'</tbody></table>':'<div class="fr2"><label></label><div class="val muted">Nothing hidden</div></div>')+'</div>';
@@ -267,7 +286,7 @@ function settingsPage(){
    +fr('Settings','<span class="mono">'+S.paths.settings+'</span><a class="link">Open folder</a>')
    +fr('Game data cache','<span class="mono">'+S.paths.cache+'</span><a class="link">Open folder</a>')
    +'<div class="fr2" style="margin-top:12px"><label></label><div class="val"><button class="btn">Reset view settings…</button></div></div></div>';
-  return hdr(backBtn()+'<span class="title">Settings</span>')+'<div class="set"><div class="cats">'+nav+'</div><div class="scroll" id="scr">'+wcl+tools+game+hide+store+'</div></div>'+sbar(STATUS);
+  return hdr(backBtn()+'<span class="title">Settings</span>')+'<div class="set"><div class="cats">'+nav+'</div><div class="scroll" id="scr">'+wcl+tools+game+hide+store+'</div></div>';
 }
 function jump(id,el){ var s=document.getElementById('scr'), t=document.getElementById(id); s.scrollTop = t.offsetTop-s.offsetTop-16; var c=document.querySelectorAll('.cats div'); for(var i=0;i<c.length;i++) c[i].className=''; el.className='on' }
 
