@@ -69,9 +69,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Shipped packages
+## Packages
 
-Each package the app ships with gets an entry here when it is added: name, version, licence and source URL. None yet.
+Each package the repo depends on gets an entry here when it is added: name, version, licence and source URL. All of them are compatible with GPL-3.0-or-later. The packages below are used only to build and test Runwind. The app ships with none yet.
 
 | Package | Version | Licence | Source |
 |---|---|---|---|
+| xunit.v3 | 4.0.4 | Apache-2.0 | https://github.com/xunit/xunit |
+| Shouldly | 4.3.0 | BSD-3-Clause | https://github.com/shouldly/shouldly |
+
+`xunit.v3` pulls in further test-only packages (the xUnit v3 libraries under Apache-2.0, and Microsoft.Testing.Platform, Microsoft.ApplicationInsights, DiffEngine and a few other helpers under MIT). They are pinned in the `tests/*/packages.lock.json` files and none of them is distributed with the app.
