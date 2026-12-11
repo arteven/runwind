@@ -213,6 +213,8 @@ From [Timeline zoom and follow: limits, the zoomed-out look, and how the view tr
 
 The speed keys are mpv's, and so are PgUp / PgDn (mpv's previous / next chapter). A key that changes something the screen doesn't otherwise show (follow mode, zoomed-out look) puts a muted note beside the View settings icon ("Follow: Scroll"), which fades after ~1.5 s. It isn't a toast: there's no panel and no dismiss.
 
+The keys work the same in both windows. With the video detached, whichever Replay window has focus, main or video, takes every key in the table, Esc included during a Resync. Both windows hand keys to the one Replay, so focus never changes what a key does. A text field with focus, such as the Replace Log field, keeps its own keys. The fading note always shows beside the View settings icon in the main window.
+
 **Settings → Timeline:** a new category after Game data. It has four one-line rows, each a dropdown with no helper text:
 - Follow playhead
 - Zoomed out
