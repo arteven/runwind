@@ -22,7 +22,7 @@ public class ShellTests
         _auth.AddClient(ClientId, ClientSecret);
         _session = new WarcraftLogsSession(_auth, _store, TimeProvider.System, NullLogger<WarcraftLogsSession>.Instance);
         var statusBar = new StatusBarViewModel(_session, new AppInfo("0.1.0"));
-        _shell = new ShellViewModel(_session, new LibraryViewModel(_session), new SettingsViewModel(_session), statusBar);
+        _shell = new ShellViewModel(_session, new Harness(_session).Library, new SettingsViewModel(_session), statusBar);
     }
 
     private LibraryViewModel Library => _shell.Library;

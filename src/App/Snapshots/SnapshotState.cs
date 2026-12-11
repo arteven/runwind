@@ -46,6 +46,26 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
             }),
 
+        new("library-runs",
+            "A connected Library with three Runs opened from Raider.IO links, the last opened on top and selected",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+            }),
+
+        new("open-error",
+            "The paste field after Open on a link Raider.IO doesn't know: one red line under the bar, no Run",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+                scene.Shell.Library.Link = "https://raiderio.com/mythic-plus-runs/season-design-1/9999-24-nowhere";
+                await scene.Shell.Library.OpenCommand.ExecuteAsync(null);
+            }),
+
         new("status-popover",
             "The Library with the status popover open: Warcraft Logs is fine",
             async scene =>

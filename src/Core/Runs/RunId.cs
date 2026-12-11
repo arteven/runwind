@@ -11,12 +11,18 @@ public readonly record struct RunId
     private const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     private const int Length = 26;
 
+    private static readonly Lock MonotonicLock = new();
+    private static UInt128 _last;
+
     private RunId(string value) => Value = value;
 
     /// <summary>The 26-character Crockford base32 text.</summary>
     public string Value { get; }
 
-    /// <summary>A new id: the time in milliseconds, then 80 random bits.</summary>
+    /// <summary>
+    /// A new id: the time in milliseconds, then 80 random bits. Ids made by one process never go
+    /// backwards, even within one millisecond or if the clock steps back: the Library sorts by them.
+    /// </summary>
     public static RunId New(TimeProvider timeProvider)
     {
         Span<byte> random = stackalloc byte[10];
@@ -27,6 +33,16 @@ public readonly record struct RunId
         foreach (var b in random)
         {
             value = (value << 8) | b;
+        }
+
+        lock (MonotonicLock)
+        {
+            if (value <= _last)
+            {
+                value = _last + 1;
+            }
+
+            _last = value;
         }
 
         var chars = new char[Length];

@@ -37,6 +37,23 @@ public class RunIdTests
         RunId.New(clock).ShouldNotBe(RunId.New(clock));
     }
 
+    [Fact]
+    public void Ids_made_in_one_process_never_go_backwards_even_when_the_clock_does()
+    {
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var ids = new List<RunId> { RunId.New(clock) };
+        for (var i = 0; i < 50; i++)
+        {
+            ids.Add(RunId.New(clock));
+        }
+
+        // A clock that is a day behind the one before.
+        ids.Add(RunId.New(new FakeTimeProvider(new DateTimeOffset(2025, 12, 31, 0, 0, 0, TimeSpan.Zero))));
+
+        ids.Select(id => id.Value).ShouldBe(ids.Select(id => id.Value).Order(StringComparer.Ordinal));
+        ids.Distinct().Count().ShouldBe(ids.Count);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("01J0KEYAAAAAAAAAAAAAAAAAA")]

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Runwind.ViewModels;
@@ -27,6 +28,12 @@ public partial class App : Application
             var window = Services.GetRequiredService<MainWindow>();
             window.DataContext = Services.GetRequiredService<ShellViewModel>();
             window.Opened += async (_, _) => await StartAsync();
+            if (Services.GetService<SingleInstance>() is { } instance)
+            {
+                // A second launch asks this window to come forward. The signal arrives on another thread.
+                instance.ActivationRequested += (_, _) => Dispatcher.UIThread.Post(window.BringToFront);
+            }
+
             desktop.MainWindow = window;
         }
 
