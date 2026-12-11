@@ -9,7 +9,7 @@ public class SourcesDependencyTests
 {
     private const string AssemblyName = "Runwind.Sources";
 
-    private static readonly string[] Allowed = ["Runwind.Core", "Microsoft.Extensions.DependencyInjection.Abstractions"];
+    private static readonly string[] Allowed = ["Runwind.Core", "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions"];
 
     [Fact]
     public void Sources_assembly_references_only_the_BCL_and_allowed_assemblies() =>

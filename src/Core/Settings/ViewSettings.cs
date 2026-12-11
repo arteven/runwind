@@ -1,0 +1,27 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Runwind.Core.Settings;
+
+/// <summary>The user's view settings. They live in their own file, never beside the credentials.</summary>
+/// <param name="LogLevel">Minimum log level by name (<c>Debug</c>, <c>Information</c>, …); null for the default.</param>
+public sealed record ViewSettings(
+    [property: JsonPropertyName("logLevel")] string? LogLevel = null)
+{
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    public byte[] ToJson() => JsonSerializer.SerializeToUtf8Bytes(this, Options);
+
+    /// <summary>Reads settings; null when the bytes aren't valid settings JSON.</summary>
+    public static ViewSettings? TryParse(ReadOnlySpan<byte> json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<ViewSettings>(json, Options);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
