@@ -49,10 +49,16 @@ public sealed class WarcraftLogsSession(
         }
 
         logger.LogInformation("Checking the saved Warcraft Logs client");
+        var previous = Status;
         SetStatus(new WarcraftLogsStatus.Checking());
         try
         {
             await FetchTokenAsync(Credentials, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus(previous);
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -73,6 +79,11 @@ public sealed class WarcraftLogsSession(
         try
         {
             return await ConnectCoreAsync(credentials, previous, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus(previous);
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -138,8 +149,7 @@ public sealed class WarcraftLogsSession(
             return null;
         }
 
-        await FetchTokenAsync(Credentials, cancellationToken);
-        return _token;
+        return await FetchTokenAsync(Credentials, cancellationToken);
     }
 
     /// <summary>Warcraft Logs answered 401 or 403 to the current token: forget it so the next request fetches a new one.</summary>
@@ -149,27 +159,37 @@ public sealed class WarcraftLogsSession(
         _token = null;
     }
 
-    private async Task FetchTokenAsync(WarcraftLogsCredentials credentials, CancellationToken cancellationToken)
+    /// <summary>
+    /// Asks for a token for the saved client and records how it went. If the saved client was
+    /// replaced while the request was out, the answer is for the old client: it is dropped and null returned.
+    /// </summary>
+    private async Task<AccessToken?> FetchTokenAsync(WarcraftLogsCredentials credentials, CancellationToken cancellationToken)
     {
-        _token = null;
         var result = await authSource.RequestAccessTokenAsync(credentials, cancellationToken);
+        if (credentials != Credentials)
+        {
+            logger.LogInformation("Dropped the answer for a Warcraft Logs client that has since been replaced");
+            return null;
+        }
+
+        _token = null;
         switch (result)
         {
             case WarcraftLogsAuthResult.Granted granted:
                 Keep(granted);
                 SetStatus(new WarcraftLogsStatus.Connected());
                 logger.LogInformation("Warcraft Logs access token ready");
-                break;
+                return granted.Token;
 
             case WarcraftLogsAuthResult.Rejected rejected:
                 logger.LogWarning("Warcraft Logs rejected the saved client: {Reason}", rejected.Reason);
                 SetStatus(new WarcraftLogsStatus.Rejected(rejected.Reason));
-                break;
+                return null;
 
             case WarcraftLogsAuthResult.Unavailable unavailable:
                 logger.LogWarning("Could not reach Warcraft Logs: {Reason}", unavailable.Reason);
                 SetStatus(new WarcraftLogsStatus.Unavailable(unavailable.Reason));
-                break;
+                return null;
 
             default:
                 throw new InvalidOperationException($"Unhandled auth result {result.GetType().Name}");

@@ -163,6 +163,46 @@ public class WarcraftLogsSessionTests
     }
 
     [Fact]
+    public async Task Cancelling_a_connect_puts_the_previous_status_back()
+    {
+        using var cancelled = new CancellationTokenSource();
+        _auth.Failure = new OperationCanceledException();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => _session.ConnectAsync(_credentials, cancelled.Token));
+
+        _session.Status.ShouldBeOfType<WarcraftLogsStatus.NotConnected>();
+    }
+
+    [Fact]
+    public async Task Cancelling_the_start_up_check_does_not_leave_the_status_on_checking()
+    {
+        _store.Saved = _credentials;
+        _auth.Failure = new OperationCanceledException();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => _session.LoadSavedAsync(TestContext.Current.CancellationToken));
+
+        _session.Status.ShouldNotBeOfType<WarcraftLogsStatus.Checking>();
+    }
+
+    [Fact]
+    public async Task A_start_up_check_of_the_old_client_that_ends_after_a_new_client_is_saved_changes_nothing()
+    {
+        _store.Saved = new WarcraftLogsCredentials("revoked", "revoked");
+        var oldCheckAnswers = new TaskCompletionSource();
+        _auth.Gate = oldCheckAnswers.Task;
+        var startUp = _session.LoadSavedAsync(TestContext.Current.CancellationToken);
+
+        _auth.Gate = null;
+        await _session.ConnectAsync(_credentials, TestContext.Current.CancellationToken);
+        oldCheckAnswers.SetResult();
+        await startUp;
+
+        _session.Status.ShouldBeOfType<WarcraftLogsStatus.Connected>();
+        _session.Credentials.ShouldBe(_credentials);
+        (await _session.GetAccessTokenAsync(TestContext.Current.CancellationToken)).ShouldNotBeNull();
+    }
+
+    [Fact]
     public async Task Status_changes_are_announced_through_checking_to_connected()
     {
         var seen = new List<WarcraftLogsStatus>();
