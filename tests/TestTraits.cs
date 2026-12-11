@@ -1,6 +1,6 @@
 using Xunit.v3;
 
-namespace Runwind.Core.Tests;
+namespace Runwind;
 
 // Test-selection conventions. A test opts in by tagging itself; the mise tasks and CI filter on
 // the traits below (see `mise.toml`):
@@ -10,8 +10,9 @@ namespace Runwind.Core.Tests;
 //   [GoldenImage]  Category=Golden  Compares rendered images. Linux only. Failing tests write expected,
 //                                   actual and diff PNGs to `artifacts/golden-failures/`; CI uploads them.
 //
-// They stay here: `tests/Testing` may reference only Core, so it can't take the xUnit reference they need.
-// Another test project that needs them gets its own copy until the owner decides otherwise.
+// This one file is compiled into every `tests/*.Tests` project (`tests/Directory.Build.props`).
+// It can't live in `tests/Testing`, which may reference only Core and so can't take the xUnit
+// reference these need.
 
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public sealed class LiveAttribute : Attribute, ITraitAttribute
