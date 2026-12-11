@@ -22,7 +22,8 @@ public readonly record struct RunId
         Span<byte> random = stackalloc byte[10];
         RandomNumberGenerator.Fill(random);
 
-        UInt128 value = (UInt128)(ulong)timeProvider.GetUtcNow().ToUnixTimeMilliseconds() << 80;
+        // The time, then each random byte shifted in below it: 48 + 80 bits.
+        UInt128 value = (ulong)timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         foreach (var b in random)
         {
             value = (value << 8) | b;

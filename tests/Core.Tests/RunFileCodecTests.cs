@@ -1,0 +1,118 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using Runwind.Core.Library;
+using Runwind.Core.Runs;
+using Runwind.Core.Time;
+using Runwind.Testing;
+using Shouldly;
+
+namespace Runwind.Core.Tests;
+
+public class RunFileCodecTests
+{
+    private static RunRecord Record(RaiderIoRunJson json)
+    {
+        var facts = RaiderIoRunParser.Parse(json.Origin, json.ToBytes()).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
+        return RunRecord.From(RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"), facts);
+    }
+
+    [Fact]
+    public void A_Run_survives_being_written_and_read()
+    {
+        var run = Record(new RaiderIoRunJson
+        {
+            Chests = 3,
+            Videos = [new("twitch", "2100000001", "Healer1", 12.25), new("youtube", "abcDEF12345", "Tank1")],
+        });
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Upgraded.ShouldBeFalse();
+        read.Run.ShouldBe(run, new RunRecordComparer());
+        read.Run.Footage.ShouldBe(run.Footage);
+        read.Run.Footage[0].TwitchStart.ShouldBe(new FootageTime(12_250));
+    }
+
+    [Fact]
+    public void A_depleted_Run_survives_too()
+    {
+        var run = Record(new RaiderIoRunJson { Chests = 0 });
+
+        RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>().Run.Summary.Result.ShouldBeOfType<RunResult.Depleted>();
+    }
+
+    [Fact]
+    public void The_file_names_its_schema_version()
+    {
+        var json = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!;
+
+        ((int)json["schemaVersion"]!).ShouldBe(RunFileCodec.CurrentVersion);
+    }
+
+    [Fact]
+    public void A_file_of_an_older_schema_is_upgraded_one_step_at_a_time_when_read()
+    {
+        // A future schema 3 that renamed "dungeon" twice on the way: each step takes a file one version on.
+        var codec = new RunFileCodec(3,
+        [
+            new RunFileUpgrade(1, file => { Rename((JsonObject)file["summary"]!, "dungeon", "dungeonName"); return file; }),
+            new RunFileUpgrade(2, file => { Rename((JsonObject)file["summary"]!, "dungeonName", "dungeon"); return file; }),
+        ]);
+        var old = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson { Dungeon = "Darkflame Cleft" })))!.AsObject();
+
+        var read = codec.Decode(Encoding.UTF8.GetBytes(old.ToJsonString())).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Upgraded.ShouldBeTrue();
+        read.FromVersion.ShouldBe(1);
+        read.Run.Summary.Dungeon.ShouldBe("Darkflame Cleft");
+        ((int)JsonNode.Parse(codec.Encode(read.Run))!["schemaVersion"]!).ShouldBe(3);
+    }
+
+    [Fact]
+    public void A_file_with_no_upgrade_for_its_version_is_unreadable()
+    {
+        var codec = new RunFileCodec(2, []);
+
+        codec.Decode(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson()))).ShouldBeOfType<RunFileRead.Unreadable>();
+    }
+
+    [Fact]
+    public void A_file_from_a_newer_Runwind_is_refused()
+    {
+        var newer = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!.AsObject();
+        newer["schemaVersion"] = RunFileCodec.CurrentVersion + 1;
+
+        RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(newer.ToJsonString())).ShouldBe(new RunFileRead.TooNew(RunFileCodec.CurrentVersion + 1));
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("""{"schemaVersion":1,"id":"nope"}""")]
+    public void A_file_that_is_not_a_Run_is_unreadable(string text)
+    {
+        RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(text)).ShouldBeOfType<RunFileRead.Unreadable>();
+    }
+
+    private static void Rename(JsonObject parent, string from, string to)
+    {
+        var value = parent[from]!.DeepClone();
+        parent.Remove(from);
+        parent[to] = value;
+    }
+
+    // Records with ImmutableArray members compare by reference, so compare the parts that matter.
+    private sealed class RunRecordComparer : IEqualityComparer<RunRecord>
+    {
+        public bool Equals(RunRecord? x, RunRecord? y) =>
+            x is not null && y is not null
+            && x.Id == y.Id && x.Origin == y.Origin
+            && x.Summary.Dungeon == y.Summary.Dungeon && x.Summary.Level == y.Summary.Level && x.Summary.Region == y.Summary.Region
+            && x.Summary.CompletedAt == y.Summary.CompletedAt && x.Summary.ClearTime == y.Summary.ClearTime && x.Summary.Timer == y.Summary.Timer
+            && x.Summary.Result == y.Summary.Result && x.Summary.HasLog == y.Summary.HasLog
+            && x.Summary.Roster.SequenceEqual(y.Summary.Roster);
+
+        public int GetHashCode(RunRecord obj) => obj.Id.GetHashCode();
+    }
+}

@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "id": "01J0KEYAAAAAAAAAAAAAAAAAAA",
+  "origin": {
+    "type": "raiderio",
+    "season": "season-mn-1",
+    "id": 39954426
+  },
+  "summary": {
+    "dungeon": "Maisara Caverns",
+    "level": 25,
+    "region": "EU",
+    "completedAt": "2026-07-13T21:40:21.0000000\u002B00:00",
+    "clearTimeMs": 1919057,
+    "timerMs": 1980999,
+    "result": {
+      "kind": "timed",
+      "upgrades": 1
+    },
+    "roster": [
+      {
+        "name": "Dps1",
+        "role": "dps",
+        "spec": "Augmentation",
+        "className": "Evoker",
+        "classSlug": "evoker"
+      },
+      {
+        "name": "Dps2",
+        "role": "dps",
+        "spec": "Unholy",
+        "className": "Death Knight",
+        "classSlug": "death-knight"
+      },
+      {
+        "name": "Tank1",
+        "role": "tank",
+        "spec": "Guardian",
+        "className": "Druid",
+        "classSlug": "druid"
+      },
+      {
+        "name": "Dps3",
+        "role": "dps",
+        "spec": "Devourer",
+        "className": "Demon Hunter",
+        "classSlug": "demon-hunter"
+      },
+      {
+        "name": "Healer1",
+        "role": "healer",
+        "spec": "Mistweaver",
+        "className": "Monk",
+        "classSlug": "monk"
+      }
+    ],
+    "hasLog": false
+  },
+  "footage": [
+    {
+      "platform": "youtube",
+      "videoId": "Vx_A_bH6gCc",
+      "pov": "Tank1"
+    },
+    {
+      "platform": "youtube",
+      "videoId": "VyNTmGkpoCw",
+      "pov": "Healer1"
+    }
+  ]
+}
