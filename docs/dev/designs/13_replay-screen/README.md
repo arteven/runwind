@@ -58,7 +58,7 @@ All boards are 1280×720 at 1×, dark, except the two component boards. The eigh
 - **Deaths:** a white skull on a red circle, with a dashed red line across the lanes. A selected event gets a teal ring.
 - **Near-death:** an orange triangle.
 - **Lust window:** yellow hatching with a "Lust m:ss" tag.
-- **Spikes:** a faint red band.
+- **Spikes:** a faint red band, with a chip on the time axis. Clicking the chip seeks to just before the Spike; see [Stepping between Spikes](#stepping-between-spikes-deaths-and-near-deaths-binding).
 - **Playhead:** solid teal with a time tag.
 - Label column ~170 px. Compact lanes 24–28 px, sub-rows 16–24 px; rows grow into spare height.
 
@@ -208,8 +208,10 @@ From [Timeline zoom and follow: limits, the zoomed-out look, and how the view tr
 | `M` | Next zoomed-out look |
 | `[` `]` | Speed down / up |
 | Backspace | Speed 1× |
+| PgUp PgDn | Previous / next Spike |
+| `⇧PgUp` `⇧PgDn` | Previous / next death or Near-death |
 
-The speed keys are mpv's. A key that changes something the screen doesn't otherwise show (follow mode, zoomed-out look) puts a muted note beside the View settings icon ("Follow: Scroll"), which fades after ~1.5 s. It isn't a toast: there's no panel and no dismiss.
+The speed keys are mpv's, and so are PgUp / PgDn (mpv's previous / next chapter). A key that changes something the screen doesn't otherwise show (follow mode, zoomed-out look) puts a muted note beside the View settings icon ("Follow: Scroll"), which fades after ~1.5 s. It isn't a toast: there's no panel and no dismiss.
 
 **Settings → Timeline:** a new category after Game data. It has four one-line rows, each a dropdown with no helper text:
 - Follow playhead
@@ -218,6 +220,23 @@ The speed keys are mpv's. A key that changes something the screen doesn't otherw
 - Icons up to
 
 They're the same settings the menu changes, applied at once.
+
+## Stepping between Spikes, deaths and Near-deaths (binding)
+
+From [How to step between Spikes](https://github.com/arteven/runwind/issues/35). The boards draw the Spike chips but none of this; no board is redrawn for it.
+
+- **Landing point:** every step and every Spike-chip click seeks to a fixed **3 s lead-in** before the moment: the Spike's start, or the time of the death or Near-death. It is never earlier than the start of the timeline. The lead-in isn't a setting.
+- **Spike chip click:** seeks to the Spike's landing point, wherever on the chip the click falls. A click on the faint band across the lanes is an ordinary timeline click and seeks where it lands.
+- **Keys:** PgUp / PgDn step between Spikes. ⇧PgUp / ⇧PgDn step between deaths and Near-deaths together, of all five party members, tracked or not, in time order.
+- **No play-bar buttons.** The chips are the visible control. The chip's tooltip is "Spike m:ss–m:ss", then muted lines for its top abilities and "Previous / next: PgUp PgDn".
+- **Next and previous** count from the playhead: next is the first landing point more than 0.5 s after it, previous the last one more than 0.5 s before it. So a step from a landing point moves on, and deaths within 0.5 s of each other are one step. There is no wrap.
+- **At either end** nothing moves, and the fading muted note says "No later Spike" / "No earlier Spike" (or "… death or Near-death").
+- **A step is a seek:**
+  - play or pause stays as it was;
+  - the zoom doesn't change, and a landing outside the view brings the view to it, as for any seek;
+  - with no Footage it moves the internal clock.
+- **In the Resync split** a step moves the timeline playhead only, like a timeline click, so Sync here can pair a death with the video frame.
+- **The sets follow the RunModel:** a new Near-death threshold rebuilds the Run, and the steps use the new Near-deaths.
 
 ## Viewing and editing the sources
 
