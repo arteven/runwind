@@ -1,7 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Interactivity;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Runwind.App.Controls;
 
@@ -17,7 +14,7 @@ public sealed class ExternalLink : Button
         Classes.Add("link");
     }
 
-    // An event handler, so async void is allowed. Failing to open a browser is logged and ignored.
+    // An event handler, so async void is allowed. When the browser can't be opened the link says so in its tooltip and shows the address to copy.
     protected override async void OnClick()
     {
         base.OnClick();
@@ -30,10 +27,9 @@ public sealed class ExternalLink : Button
         {
             await top.Launcher.LaunchUriAsync(new Uri(Url));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            var logger = (Avalonia.Application.Current as App)?.Services.GetService<ILogger<ExternalLink>>();
-            logger?.LogWarning(ex, "Could not open {Host} in the browser", new Uri(Url).Host);
+            ToolTip.SetTip(this, $"Couldn't open the browser. Address: {Url}");
         }
     }
 }

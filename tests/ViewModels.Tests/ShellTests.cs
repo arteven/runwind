@@ -326,6 +326,20 @@ public class ShellTests
     }
 
     [Fact]
+    public async Task A_different_client_id_in_Settings_needs_its_own_secret()
+    {
+        _store.Saved = new WarcraftLogsCredentials(ClientId, ClientSecret);
+        await StartAsync();
+        Library.OpenSettingsCommand.Execute(null);
+
+        Settings.WarcraftLogsForm.ClientId = "another-client";
+
+        Settings.WarcraftLogsForm.ConnectCommand.CanExecute(null).ShouldBeFalse();
+        Settings.WarcraftLogsForm.ClientSecret = "another-secret";
+        Settings.WarcraftLogsForm.ConnectCommand.CanExecute(null).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task The_Settings_secret_field_says_the_saved_secret_stays_only_when_there_is_one()
     {
         await StartAsync();

@@ -16,7 +16,7 @@ public sealed partial class ClientFormViewModel : ObservableObject
     /// <param name="session">The connection the form connects through.</param>
     /// <param name="changesSavedClient">
     /// True for the Settings form: it starts with the saved client id, and an empty secret means
-    /// "keep the saved secret". The first-run form starts empty and needs both.
+    /// "keep the saved secret" while the client id is unchanged. The first-run form starts empty and needs both.
     /// </param>
     public ClientFormViewModel(WarcraftLogsSession session, bool changesSavedClient)
     {
@@ -91,6 +91,13 @@ public sealed partial class ClientFormViewModel : ObservableObject
     private string SecretToUse()
     {
         var typed = ClientSecret.Trim();
-        return typed.Length == 0 && _changesSavedClient ? _session.Credentials?.ClientSecret ?? string.Empty : typed;
+        if (typed.Length > 0 || !_changesSavedClient)
+        {
+            return typed;
+        }
+
+        // The saved secret belongs to the saved client id only: a different id needs its own secret.
+        var saved = _session.Credentials;
+        return saved is not null && saved.ClientId == ClientId.Trim() ? saved.ClientSecret : string.Empty;
     }
 }
