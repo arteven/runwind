@@ -107,7 +107,7 @@ Rules:
   - A test fails if any fixture contains a name from the deny-list.
   - Small game-data excerpts (DB2 rows, MDT or OmniCD snippets) may be committed, each with its source and download date noted beside it.
 - **No network in unit tests.** Tests that hit Raider.IO, WCL or yt-dlp are in the `Live` category, skipped by default and run only locally (`mise run test:live`), never in CI.
-- **UI checks:** golden-image tests use the project's own image comparer, not Verify.
+- **UI checks:** golden-image tests use the project's own image comparer, not Verify. Every screen state is a named design-data state built from the real ViewModels over the in-memory adapters, rendered by `runwind --snapshot <state>`, and committed as a golden image in `tests/App.Tests/Goldens/`. How to add a state and regenerate its golden: [`docs/dev/snapshots.md`](docs/dev/snapshots.md). `App` references `tests/Testing` for this reason, and for nothing else.
 
 ## Build and environment
 

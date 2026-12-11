@@ -1,0 +1,97 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Runwind.App.Controls;
+using Runwind.ViewModels;
+
+namespace Runwind.App.Snapshots;
+
+/// <summary>
+/// A named design-data state: how to bring a <see cref="SnapshotScene"/> to the screen a design
+/// board draws. <see cref="Arrange"/> runs before the window is shown. <see cref="Interact"/> runs
+/// once it is on screen, for what needs a laid-out window: an open popover, a hover.
+/// </summary>
+public sealed record SnapshotState(
+    string Name,
+    string Description,
+    Func<SnapshotScene, Task> Arrange,
+    Func<SnapshotScene, Task>? Interact = null)
+{
+    /// <summary>
+    /// Every state, in the order they are listed. A new state is one entry here, plus its golden
+    /// (docs/dev/snapshots.md).
+    /// </summary>
+    public static IReadOnlyList<SnapshotState> All { get; } =
+    [
+        new("first-run",
+            "First launch: the empty Library with the Connect Warcraft Logs form",
+            async scene => await scene.Shell.StartAsync(CancellationToken.None)),
+
+        new("credentials-rejected",
+            "First run after Connect: Warcraft Logs refused the client, one red line under the form",
+            async scene =>
+            {
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var form = scene.Shell.Library.ConnectForm;
+                form.ClientId = SnapshotScene.RejectedClient.ClientId;
+                form.ClientSecret = SnapshotScene.RejectedClient.ClientSecret;
+                await form.ConnectCommand.ExecuteAsync(null);
+            }),
+
+        new("library",
+            "A connected, empty Library",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+            }),
+
+        new("status-popover",
+            "The Library with the status popover open: Warcraft Logs is fine",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+            },
+            scene =>
+            {
+                scene.Shell.StatusBar.IsOpen = true;
+                return Task.CompletedTask;
+            }),
+
+        new("status-popover-rejected",
+            "The status popover when the saved client is refused: red icon, reason underneath",
+            async scene =>
+            {
+                scene.SaveRejectedClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+            },
+            scene =>
+            {
+                scene.Shell.StatusBar.IsOpen = true;
+                return Task.CompletedTask;
+            }),
+
+        new("settings",
+            "Settings with its Warcraft Logs section",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        // A tooltip: the overlay layer holds it, and only a pointer over the icon opens it.
+        new("settings-status-tooltip",
+            "Settings with the Warcraft Logs status tooltip open: the saved client is refused, the reason is in the tooltip",
+            async scene =>
+            {
+                scene.SaveRejectedClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => ToolTip.GetTip(icon) is not null))),
+    ];
+
+    public static SnapshotState? Find(string name) => All.FirstOrDefault(state => state.Name == name);
+}

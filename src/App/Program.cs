@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Runwind.App.Logging;
+using Runwind.App.Snapshots;
 using Runwind.Core.Locations;
 using Runwind.Core.Settings;
 using Runwind.Playback;
@@ -18,6 +19,13 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // `--snapshot` is a developer mode: it renders a design-data state and exits, before any
+        // logging, settings or credentials are touched.
+        if (SnapshotCommand.Handles(args))
+        {
+            return SnapshotCommand.Run(args, Console.Out, Console.Error);
+        }
+
         var locations = AppLocations.Resolve(
             OperatingSystem.IsWindows(),
             Environment.GetEnvironmentVariable,
