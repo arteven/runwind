@@ -19,6 +19,9 @@ public sealed record AppLocations(string DataDir, string ConfigDir, string Cache
     /// <summary>View settings. Resetting them never touches the credentials.</summary>
     public string ViewSettingsFile => Path.Combine(ConfigDir, "settings.json");
 
+    /// <summary>The Library: one folder per Run (ADR 0001).</summary>
+    public string LibraryDir => Path.Combine(DataDir, "library");
+
     /// <summary>The daily rolling log files.</summary>
     public string LogDir => Path.Combine(StateDir, "logs");
 
