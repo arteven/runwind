@@ -3,7 +3,7 @@ using Shouldly;
 
 namespace Runwind.Sources.Tests;
 
-// Sources may reference only Core, the DI abstractions it registers through
+// Sources may reference only Core and the DI abstractions it registers through
 // (CODING_STANDARDS.md, Projects and dependencies).
 public class SourcesDependencyTests
 {

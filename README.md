@@ -6,17 +6,16 @@ Runwind is early: the repo currently holds the solution skeleton, the CI checks 
 
 ## Development setup
 
-You need a Linux or Windows machine with git, and curl on Linux. [`mise.toml`](mise.toml) pins the .NET SDK, Deno and yt-dlp, so contributors and CI get the same versions of those. Installing yt-dlp also needs [uv](https://docs.astral.sh/uv/) (step 1), and libmpv is a system package (step 2).
+You need a Linux or Windows machine with git, and curl on Linux. [`mise.toml`](mise.toml) pins the .NET SDK, Deno, yt-dlp and [uv](https://docs.astral.sh/uv/), so contributors and CI get the same versions of those. libmpv is a system package (step 2).
 
 ### 1. Install mise and the dev tools
 
-On Linux, install [mise](https://mise.jdx.dev/getting-started.html) and activate it, then install uv, clone the repo and run `mise install` in it:
+On Linux, install [mise](https://mise.jdx.dev/getting-started.html) and activate it, then clone the repo and run `mise install` in it:
 
 ```bash
 curl https://mise.run | sh                                      # installs to ~/.local/bin/mise
 eval "$(~/.local/bin/mise activate bash)"                       # activate it in this shell
 echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc   # and in later shells
-mise use --global uv                                            # mise installs yt-dlp with uv
 git clone https://github.com/arteven/runwind.git
 cd runwind
 mise trust                                                      # trust the repo's mise.toml, once
@@ -25,9 +24,9 @@ mise install
 
 For zsh, replace `bash` with `zsh` and `~/.bashrc` with `~/.zshrc`.
 
-On Windows, run `winget install jdx.mise`, open a new terminal, and carry on from `mise use --global uv`.
+On Windows, run `winget install jdx.mise`, open a new terminal, and carry on from `git clone`.
 
-`mise install` installs the .NET 10 SDK, Deno and yt-dlp at the versions in `mise.toml`. Deno is yt-dlp's JavaScript runtime. yt-dlp is installed through mise's `pipx` backend, which uses uv, or `pipx` if you already have that instead. uv downloads a Python for yt-dlp if your machine has no suitable one.
+`mise install` installs the .NET 10 SDK, Deno, uv and yt-dlp at the versions in `mise.toml`. Deno is yt-dlp's JavaScript runtime. yt-dlp is installed through mise's `pipx` backend, which uses that uv. uv downloads a Python for yt-dlp if your machine has no suitable one.
 
 ### 2. Install libmpv
 
@@ -54,7 +53,7 @@ Runwind reads Logs through the Warcraft Logs API with your own API client, so th
 
 Where the credentials live:
 
-- **Never in the repo.** Don't commit them, paste them into an issue or a pull request, or put them in a file under the clone. Secret scanning and push protection are on for the repo.
+- **Never in the repo.** Don't commit them, paste them into an issue or a pull request, or put them in a file under the clone. Secret scanning and push protection are on for the repo, but they only match known token formats, so don't count on them to catch a Warcraft Logs client secret.
 - **In the app.** The first-run Connect Warcraft Logs form takes the client ID and secret. Runwind keeps them in a credentials file of their own, readable only by you, in your user config folder (`$XDG_CONFIG_HOME` or `~/.config` on Linux, `%APPDATA%` on Windows), separate from the view settings. The form is not built yet, so for now there is nothing to enter.
 
 Warcraft Logs limits each client to a number of points per hour, and the live tests spend them (see below).

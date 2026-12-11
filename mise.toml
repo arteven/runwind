@@ -3,6 +3,8 @@
 
 [tools]
 dotnet = "10.0.404"
+# Installs yt-dlp: mise's `pipx` backend uses it.
+uv = "0.13.13"
 # yt-dlp's JavaScript runtime.
 deno = "2.9.8"
 "pipx:yt-dlp" = "2026.12.6"

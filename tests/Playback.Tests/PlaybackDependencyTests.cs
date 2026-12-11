@@ -3,7 +3,7 @@ using Shouldly;
 
 namespace Runwind.Playback.Tests;
 
-// Playback may reference only Core, the DI abstractions it registers through
+// Playback may reference only Core and the DI abstractions it registers through
 // (CODING_STANDARDS.md, Projects and dependencies).
 public class PlaybackDependencyTests
 {

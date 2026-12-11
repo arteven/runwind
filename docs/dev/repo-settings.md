@@ -1,6 +1,6 @@
-# Repo security settings
+# Repo settings
 
-Runwind is a public repo. These settings are applied with `gh api` (they are not code) and are recorded here so they can be re-applied or audited. Checked 2026-12-10.
+Runwind is a public repo. The security settings below and the merge rules on `master` are applied with `gh api` (they are not code) and are recorded here so they can be re-applied or audited. Checked 2026-12-10.
 
 | Setting | Value |
 |---|---|
