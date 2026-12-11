@@ -15,7 +15,7 @@ All boards come from one file, `screens.html`. The Replay screen itself is uncha
 | ![](LibraryRemove.png) | **Remove confirmation** for a Run. |
 | ![](OpenRun.png) | **Opening a Run:** a Raider.IO link typed, the optional Warcraft Logs strip shown. |
 | ![](OpenError.png) | **Raider.IO link fails.** One red line, no Run created. |
-| ![](Opening.png) | **Opening in progress.** The Run is the top row; the Log and each Footage show a status line. |
+| ![](Opening.png) | **Opening in progress.** The Run is the top row; the Log and each Footage show a status line. Finished lines vanish (see Opening below); the board predates that. |
 | ![](MissingLog.png) | **Missing Log.** The Replay with the attach block in place of the play bar and timeline. |
 | ![](LogMismatch.png) | **Log mismatch**, refused inline with the reason. |
 | ![](Settings.png) | **Settings**, with the "Update failed" tooltip open. |
@@ -43,6 +43,11 @@ All boards are 1280×720 at 1×, dark, except `StatusIcons.png` (1000×430). Eve
 - Row hover shows Open and ⋯. The ⋯ menu holds Remove from Library, which asks for confirmation, then deletes the Run's folder. There is no undo.
 
 **Opening.** Progressive. The Run is the top row at once, with a status line for the Log and for each Footage under it. Open is enabled when the Log is in.
+- **A finished line vanishes.** When the Log is in or a Footage checks out, its line goes, with no "Attached", "Available" or ✓. Open turning teal is the sign the Log is in. The rest of the lines keep their order.
+- **A line stays only while it's in progress or has a problem:** the ring while downloading or checking, the amber rate limit, unavailable Footage (POV · platform struck through and muted, red ! with the reason in its tooltip, as in the picker), or "yt-dlp not found" with Set path.
+- **The block goes when its last line goes.** The new Run is then an ordinary row.
+- **Problem lines last until the Run is opened or the Library is left.** They aren't saved. After that, the row's Footage column shows the unavailable Footage struck through, as for any Run, and Footage still being checked shows in the Replay's Footage bar.
+- `Opening.png` and `RateLimited.png` still draw the superseded "Available" and "Attached" lines. The boards weren't redrawn; this note wins. Decided in [What a finished status line shows while a Run opens](https://github.com/arteven/runwind/issues/36).
 
 **Errors on opening.** Inline, as one red line under the bar. No Run is created.
 
