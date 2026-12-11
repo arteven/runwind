@@ -22,14 +22,21 @@ public sealed class InMemoryWarcraftLogsAuthSource(TimeProvider timeProvider) : 
     /// <summary>The credentials of the last request.</summary>
     public WarcraftLogsCredentials? LastRequest { get; private set; }
 
+    /// <summary>While set, a request waits for this task before it answers, so a test can look at the app mid-request.</summary>
+    public Task? Gate { get; set; }
+
     public void AddClient(string clientId, string clientSecret) => _clients[clientId] = clientSecret;
 
     public void RemoveClient(string clientId) => _clients.Remove(clientId);
 
-    public Task<WarcraftLogsAuthResult> RequestAccessTokenAsync(WarcraftLogsCredentials credentials, CancellationToken cancellationToken)
+    public async Task<WarcraftLogsAuthResult> RequestAccessTokenAsync(WarcraftLogsCredentials credentials, CancellationToken cancellationToken)
     {
         RequestCount++;
         LastRequest = credentials;
+        if (Gate is not null)
+        {
+            await Gate;
+        }
 
         WarcraftLogsAuthResult result = UnavailableReason is not null
             ? new WarcraftLogsAuthResult.Unavailable(UnavailableReason)
@@ -37,6 +44,6 @@ public sealed class InMemoryWarcraftLogsAuthSource(TimeProvider timeProvider) : 
                 ? new WarcraftLogsAuthResult.Granted(new AccessToken($"token-{RequestCount}"), timeProvider.GetUtcNow() + TokenLifetime)
                 : new WarcraftLogsAuthResult.Rejected("invalid_client");
 
-        return Task.FromResult(result);
+        return result;
     }
 }

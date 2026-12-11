@@ -1,0 +1,89 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Runwind.Core.WarcraftLogs;
+
+namespace Runwind.ViewModels;
+
+/// <summary>
+/// The Warcraft Logs client id and secret form. The first-run Library and Settings each show one.
+/// A client Warcraft Logs refuses shows one red line and is not saved.
+/// </summary>
+public sealed partial class ClientFormViewModel : ObservableObject
+{
+    private readonly WarcraftLogsSession _session;
+    private readonly bool _changesSavedClient;
+
+    /// <param name="session">The connection the form connects through.</param>
+    /// <param name="changesSavedClient">
+    /// True for the Settings form: it starts with the saved client id, and an empty secret means
+    /// "keep the saved secret". The first-run form starts empty and needs both.
+    /// </param>
+    public ClientFormViewModel(WarcraftLogsSession session, bool changesSavedClient)
+    {
+        _session = session;
+        _changesSavedClient = changesSavedClient;
+        if (changesSavedClient)
+        {
+            ClientId = session.Credentials?.ClientId ?? string.Empty;
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
+    public partial string ClientId { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
+    public partial string ClientSecret { get; set; } = string.Empty;
+
+    /// <summary>The one red line under the form, or null.</summary>
+    [ObservableProperty]
+    public partial string? ErrorMessage { get; private set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
+    public partial bool IsBusy { get; private set; }
+
+    /// <summary>Reloads the client id from the saved client, for when Settings is opened again.</summary>
+    public void Reset()
+    {
+        ClientId = _changesSavedClient ? _session.Credentials?.ClientId ?? string.Empty : string.Empty;
+        ClientSecret = string.Empty;
+        ErrorMessage = null;
+    }
+
+    private bool CanConnect() => !IsBusy && ClientId.Trim().Length > 0 && SecretToUse().Length > 0;
+
+    [RelayCommand(CanExecute = nameof(CanConnect))]
+    private async Task ConnectAsync(CancellationToken cancellationToken)
+    {
+        IsBusy = true;
+        ErrorMessage = null;
+        try
+        {
+            var outcome = await _session.ConnectAsync(new WarcraftLogsCredentials(ClientId.Trim(), SecretToUse()), cancellationToken);
+            ErrorMessage = outcome switch
+            {
+                ConnectOutcome.Connected => null,
+                ConnectOutcome.Rejected => "Warcraft Logs rejected this client id and secret.",
+                ConnectOutcome.Unavailable unavailable => unavailable.Reason,
+                ConnectOutcome.SaveFailed failed => $"Couldn't save the client: {failed.Reason}",
+                _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
+            };
+            if (outcome is ConnectOutcome.Connected)
+            {
+                ClientSecret = string.Empty;
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private string SecretToUse()
+    {
+        var typed = ClientSecret.Trim();
+        return typed.Length == 0 && _changesSavedClient ? _session.Credentials?.ClientSecret ?? string.Empty : typed;
+    }
+}
