@@ -1,0 +1,9 @@
+<Project>
+  <!-- MSBuild stops at the first Directory.Build.props it finds, so import the root one. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- The [Live], [Native] and [GoldenImage] tags, for every test project (not `Testing`). -->
+  <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <Compile Include="$(MSBuildThisFileDirectory)TestTraits.cs" Link="TestTraits.cs" />
+  </ItemGroup>
+</Project>

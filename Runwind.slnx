@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/App/App.csproj" />
+    <Project Path="src/Core/Core.csproj" />
+    <Project Path="src/Playback/Playback.csproj" />
+    <Project Path="src/Sources/Sources.csproj" />
+    <Project Path="src/ViewModels/ViewModels.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/App.Tests/App.Tests.csproj" />
+    <Project Path="tests/Core.Tests/Core.Tests.csproj" />
+    <Project Path="tests/Playback.Tests/Playback.Tests.csproj" />
+    <Project Path="tests/Sources.Tests/Sources.Tests.csproj" />
+    <Project Path="tests/Testing/Testing.csproj" />
+    <Project Path="tests/ViewModels.Tests/ViewModels.Tests.csproj" />
+  </Folder>
+</Solution>

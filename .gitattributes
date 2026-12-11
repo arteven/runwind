@@ -1,0 +1,2 @@
+# Checkouts use LF on every OS, matching .editorconfig (`dotnet format` enforces it).
+* text=auto eol=lf

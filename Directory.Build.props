@@ -1,0 +1,29 @@
+<Project>
+  <!-- The only place that sets these for every project. A .csproj never sets them. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>Runwind.$(MSBuildProjectName)</AssemblyName>
+    <!-- The executable is `runwind`: the apphost takes its name from the assembly name. -->
+    <AssemblyName Condition="'$(MSBuildProjectName)' == 'App'">runwind</AssemblyName>
+    <RootNamespace>Runwind.$(MSBuildProjectName)</RootNamespace>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+
+  <!-- Lock files are committed; CI and `mise run ci` restore in locked mode. -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <!-- NuGetAudit covers transitive packages. High and critical advisories fail the build;
+       low and moderate ones stay warnings even though warnings are errors. -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902</WarningsNotAsErrors>
+  </PropertyGroup>
+</Project>
