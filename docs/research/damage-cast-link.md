@@ -11,7 +11,7 @@ Task ticket [#56](https://github.com/arteven/runwind/issues/56), follow-up to [#
 - **DB2 spell text finds all three.** The cast's tooltip is `$@spelldesc<damage id>` (Blizzard's own "show this spell's description" token in `Spell.Description_lang`). That is a first-party, build-specific, one-hop link: `1242860 -> 1242887`, `1238687 -> 1238725`, `1238440 -> 1238439`.
 - **Same name from the same source actor within a Pull also finds all three**, with no game data at all.
 - **MDT and the boss mods do not link.** They list the NPC's spells (sometimes the cast id, sometimes the damage id), but never both ends of one ability.
-- **Over all 22 "split" damage ids on both Runs** (damage id the NPC never casts itself): name 14, DB2 text 14, DB2 trigger 5. 8 have no cast at all, so no method can link them.
+- **Over all 22 "split" damage ids on both Runs** (damage id the NPC never casts itself): name 14, DB2 text 14, DB2 trigger 5. 7 have no link under any method.
 
 ## Method
 
@@ -45,9 +45,9 @@ Multi-hop. None of the three needs more than one hop.
 | Same name, same source, same Pull | 14 | n/a (reference) | 2 | Frozen Tempest 1235658 gives 1235656 and 1297749; Overwhelming Onslaught 1297793 gives 1297792 and 1243569 |
 | DB2 spell text, 1 hop | 14 | 13 of 13 | 2 (the same two) | Also links Echoing Fury 1243408 to Fury of the War God 1243002 (different name, plausible, unverified). Misses Earthquake 1247367 at 1 hop (found at 2 hops via 1247366) |
 | DB2 trigger spell | 5 | 5 of 5 | 0 | Razor Dive, Rumbling Ward, Frozen Tempest, Searing Magma, Overwhelming Onslaught. Never wrong, but misses 9 links that the text and name methods find |
-| MDT NPC list | 0 as a link | n/a | n/a | Damage id listed for the NPC in 9 of 22; the Log cast id listed in 12 of 22 (only 2 ids need both) |
+| MDT NPC list | 0 as a link | n/a | n/a | Damage id listed for the NPC in 9 of 22; a Log cast id listed in 12 of 22 |
 
-- **8 of 22 have no cast event at all**: Toxic Spores, Rotten Supplies, Frostbite, Raging Squall, Rimeshatter, Harsh Winter, Volatile Flames, and the Winter Squall's ground effect. They are ground effects, auras or passive hits. No method can link them; the damage id has to stand as its own Enemy ability.
+- **7 of 22 have no cast event of that name and no link under any method**: Toxic Spores, Rotten Supplies, Frostbite, Raging Squall, Rimeshatter, Harsh Winter, Volatile Flames. No method can link them; the damage id has to stand as its own Enemy ability. (Echoing Fury, the 8th without a same-name cast, is reached only by DB2 text.)
 - **DB2 trigger false link in the other direction.** For Shoot 1246847, which the Bonded Beasttamer casts itself, DB2 says 1266207 triggers it. A trigger-first lookup returns a second cast id for an ability that already had one.
 - **Multi-hop, not promoted**: Forceful Slam 1297797 reaches 1243569 and 1297792 by text at 2 hops; Echoing Fury reaches 1243011 and 1243273 at 2 hops. Both are shared-description families, so multi-hop adds ambiguity more than coverage.
 
@@ -60,7 +60,7 @@ Multi-hop. None of the three needs more than one hop.
 
 - **WCL ability metadata** (`masterData.abilities`): `gameID`, `name`, `icon`, `type` (school). Cast and damage ids of one ability share name and icon in all three cases, but no parent or link field exists. Damage events carry `abilityGameID` only (no cast id, no parent).
 - **MDT**: `["spells"]` per NPC id is a flat set of ids, authored by hand. It mixes cast ids (Nalorakk 1242860, Spirit of Hunger 1238687) and damage ids (Keen-Eyed Striker 1238439, Magma Totem 1246825). It can narrow a Log cast to its NPC, not to its damage.
-- **LittleWigs, BigWigs, DBM**: option ids are whatever the author found on Wowhead (cast for Nalorakk and Feast of Misery, damage id for Razor Dive). The Midnight boss timeline API passes `eventInfo.id`, not a spell link.
+- **LittleWigs, BigWigs, DBM**: option ids are hand-picked: the cast id for Nalorakk and Feast of Misery, the damage/debuff id for Razor Dive. The Midnight boss timeline API passes `eventInfo.id`, not a spell link.
 
 ## Recommendation
 
@@ -68,7 +68,7 @@ For the owner to decide.
 
 1. **Primary link: same name, same source actor, same Pull**, on the Log alone. It needs no game-data download, and it covered every promoted id plus 14 of 22 split ids. Resolve a promoted damage id to the **set** of cast ids that match, never to one: Overwhelming Onslaught and Frozen Tempest have two cast ids each, and a promotion should flag both.
 2. **Secondary link: DB2 `Spell.Description_lang` references `$@spelldesc<id>`** (1 hop), used when the name method finds nothing, for example Echoing Fury (cast name differs). Restrict candidates to spells that NPC cast in the Log. Add `SpellEffect` trigger spells (effect 64, `EffectTriggerSpell`) as a third, cheap source; it never produced a false link but covers only 5 of 22.
-3. **Damage ids with no cast** (8 of 22) stay their own Enemy ability. A promoted one is dangerous at every hit.
+3. **Damage ids with no cast** (7 of 22) stay their own Enemy ability. A promoted one is dangerous at every hit.
 4. **Do not use MDT or boss-mod lists for the link.** Keep them as danger flags and NPC grouping only.
 5. **Store the link** per Log (the cast set per damage id), so a promoted ability resolves to the cast at timeline build time. Promotion across Runs, if the owner wants it, would need the DB2 method, because the name method needs a Log with the cast in it.
 
