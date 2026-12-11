@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Runwind.ViewModels"
+             xmlns:views="using:Runwind.App.Views"
+             xmlns:controls="using:Runwind.App.Controls"
+             x:Class="Runwind.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline">
+      <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,16,0" VerticalAlignment="Center">
+        <Button Classes="plain" Command="{Binding BackCommand}" ToolTip.Tip="Back" VerticalAlignment="Center">
+          <PathIcon Width="16" Height="16" Data="{StaticResource Icon.ArrowLeft}" />
+        </Button>
+        <TextBlock Text="Settings" Classes="title" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <!-- The sections are stacked in one scroll. Later tickets add theirs below this one. -->
+    <ScrollViewer>
+      <StackPanel Margin="24,20,24,24" Spacing="20" HorizontalAlignment="Left">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="Warcraft Logs" Classes="title" />
+            <controls:StatusIcon State="{Binding WarcraftLogsStatus.State}" VerticalAlignment="Center">
+              <ToolTip.Tip>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding WarcraftLogsStatus.Summary}" />
+                  <TextBlock Text="{Binding WarcraftLogsStatus.Detail}" Classes="muted"
+                             IsVisible="{Binding WarcraftLogsStatus.Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <views:ClientFormView DataContext="{Binding WarcraftLogsForm}" ButtonText="Save" />
+          <controls:ExternalLink Url="https://www.warcraftlogs.com/api/clients" Content="Create a client on warcraftlogs.com" HorizontalAlignment="Left" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

@@ -130,6 +130,39 @@ public class WarcraftLogsSessionTests
     }
 
     [Fact]
+    public async Task An_unexpected_failure_while_connecting_ends_in_an_outcome_and_a_logged_error()
+    {
+        _auth.Failure = new InvalidOperationException("boom");
+
+        var outcome = await _session.ConnectAsync(_credentials, TestContext.Current.CancellationToken);
+
+        outcome.ShouldBeOfType<ConnectOutcome.Failed>();
+        _session.Status.ShouldBeOfType<WarcraftLogsStatus.NotConnected>();
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == Microsoft.Extensions.Logging.LogLevel.Error && record.Exception != null);
+    }
+
+    [Fact]
+    public async Task An_unexpected_failure_while_starting_ends_in_an_unavailable_icon_and_a_logged_error()
+    {
+        _store.Saved = _credentials;
+        _auth.Failure = new InvalidOperationException("boom");
+
+        await _session.LoadSavedAsync(TestContext.Current.CancellationToken);
+
+        _session.Status.ShouldBeOfType<WarcraftLogsStatus.Unavailable>();
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == Microsoft.Extensions.Logging.LogLevel.Error && record.Exception != null);
+    }
+
+    [Fact]
+    public async Task Cancelling_is_not_an_error()
+    {
+        using var cancelled = new CancellationTokenSource();
+        _auth.Failure = new OperationCanceledException();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => _session.ConnectAsync(_credentials, cancelled.Token));
+    }
+
+    [Fact]
     public async Task Status_changes_are_announced_through_checking_to_connected()
     {
         var seen = new List<WarcraftLogsStatus>();

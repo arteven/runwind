@@ -326,6 +326,19 @@ public class ShellTests
     }
 
     [Fact]
+    public async Task The_Settings_secret_field_says_the_saved_secret_stays_only_when_there_is_one()
+    {
+        await StartAsync();
+        Settings.WarcraftLogsForm.SecretPlaceholder.ShouldBeEmpty();
+        Library.ConnectForm.SecretPlaceholder.ShouldBeEmpty();
+
+        await ConnectFirstRunFormAsync(ClientId, ClientSecret);
+        Library.OpenSettingsCommand.Execute(null);
+
+        Settings.WarcraftLogsForm.SecretPlaceholder.ShouldBe("Unchanged");
+    }
+
+    [Fact]
     public async Task Reopening_Settings_drops_what_was_half_typed()
     {
         _store.Saved = new WarcraftLogsCredentials(ClientId, ClientSecret);

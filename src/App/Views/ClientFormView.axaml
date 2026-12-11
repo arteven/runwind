@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Runwind.ViewModels"
+             xmlns:controls="using:Runwind.App.Controls"
+             xmlns:status="using:Runwind.ViewModels.Status"
+             x:Class="Runwind.App.Views.ClientFormView"
+             x:DataType="vm:ClientFormViewModel"
+             x:Name="Root">
+  <!-- The Warcraft Logs client id and secret: two fields, one button and, when it fails, one red line. -->
+  <StackPanel Spacing="8">
+    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Client id" Classes="muted small" />
+        <TextBox Width="240" Text="{Binding ClientId, Mode=TwoWay}" FontFamily="monospace"
+                 PlaceholderText="{Binding #Root.ClientIdHint}">
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding ConnectCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <TextBlock Text="Client secret" Classes="muted small" />
+        <TextBox Width="240" Text="{Binding ClientSecret, Mode=TwoWay}" PasswordChar="•"
+                 PlaceholderText="{Binding SecretPlaceholder}">
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding ConnectCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+        <Button Classes="primary" Command="{Binding ConnectCommand}" Content="{Binding #Root.ButtonText}" />
+        <controls:StatusIcon State="Busy" VerticalAlignment="Center" IsVisible="{Binding IsBusy}" />
+      </StackPanel>
+    </StackPanel>
+    <TextBlock Classes="error" Text="{Binding ErrorMessage}"
+               IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+  </StackPanel>
+</UserControl>

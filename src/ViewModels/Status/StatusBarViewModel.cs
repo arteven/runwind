@@ -40,6 +40,9 @@ public sealed partial class StatusBarViewModel : ObservableObject
     public partial bool IsOpen { get; set; }
 
     [RelayCommand]
+    private void ToggleOpen() => IsOpen = !IsOpen;
+
+    [RelayCommand]
     private void OpenSettings()
     {
         IsOpen = false;

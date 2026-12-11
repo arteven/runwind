@@ -22,6 +22,9 @@ public sealed class InMemoryWarcraftLogsAuthSource(TimeProvider timeProvider) : 
     /// <summary>The credentials of the last request.</summary>
     public WarcraftLogsCredentials? LastRequest { get; private set; }
 
+    /// <summary>Thrown by every request while set, to test what happens when something unexpected breaks.</summary>
+    public Exception? Failure { get; set; }
+
     /// <summary>While set, a request waits for this task before it answers, so a test can look at the app mid-request.</summary>
     public Task? Gate { get; set; }
 
@@ -36,6 +39,11 @@ public sealed class InMemoryWarcraftLogsAuthSource(TimeProvider timeProvider) : 
         if (Gate is not null)
         {
             await Gate;
+        }
+
+        if (Failure is not null)
+        {
+            throw Failure;
         }
 
         WarcraftLogsAuthResult result = UnavailableReason is not null

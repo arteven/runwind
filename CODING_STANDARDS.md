@@ -12,9 +12,9 @@ How Runwind code is written. Code review checks changes against this file. Domai
 | Project | May reference | Must not contain |
 |---|---|---|
 | `src/Core` | BCL, System.Text.Json, `Microsoft.Extensions.Logging.Abstractions` | HTTP, filesystem, processes, native code, Avalonia, a DI container |
-| `src/Sources` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions` | Raider.IO/WCL JSON deserialization (Core owns those shapes) |
+| `src/Sources` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | Raider.IO/WCL JSON deserialization (Core owns those shapes) |
 | `src/Playback` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions` | domain logic |
-| `src/ViewModels` | Core, CommunityToolkit.Mvvm, `Microsoft.Extensions.DependencyInjection.Abstractions` | Avalonia, I/O |
+| `src/ViewModels` | Core, CommunityToolkit.Mvvm, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | Avalonia, I/O |
 | `src/App` | everything | domain logic, orchestration |
 | `tests/Testing` | Core | production code paths |
 
@@ -41,7 +41,8 @@ The current extension points:
 - danger rules;
 - `IGameDataSource`;
 - Library store;
-- Run attachments.
+- Run attachments;
+- Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`) and view-settings store (`IViewSettingsStore`): one production adapter each for now, injected directly, with no registry until a second one exists.
 
 Rules:
 - Adding a source or consumer means adding a new case to the closed type plus a new adapter. Callers don't change.
@@ -50,7 +51,7 @@ Rules:
 
 ## Core
 
-- **Raw bytes in.** Sources return raw response bytes. Only Core parses Raider.IO and WCL JSON, and those DTOs stay inside the parser that reads them.
+- **Raw bytes in.** Sources return raw response bytes. Only Core parses Raider.IO and WCL JSON, and those DTOs stay inside the parser that reads them. (The Warcraft Logs token request is the one Source that returns a typed result: `HttpWarcraftLogsAuthSource` hands the raw body to Core's `WarcraftLogsTokenResponseParser`.)
 - **`Build` is pure.** It takes Run facts, the normalized combat events and the optional game data catalog, and returns an immutable `RunModel` (records with `ImmutableArray`/`IReadOnlyList` members). It has no I/O, no logging side effects other than warnings, and no view settings as inputs. Hide lists, "Show all casts", Tracked players and row hiding are filters applied afterwards.
 - **Derived data is never stored** (ADR 0001). Only raw responses and user decisions are persisted, and only through the Library store.
 - **Time is typed.** A position in a Run is a `LogTime` (ms from `dungeonstart`). A position in Footage is a `FootageTime`. Public signatures never use a raw `long`, `double` or `TimeSpan` for either. They convert only through a Sync. Key-start-relative time is display formatting, done only in the presentation layer.

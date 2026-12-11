@@ -2,27 +2,48 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Runwind.ViewModels;
 
 namespace Runwind.App;
 
 public partial class App : Application
 {
-    private readonly IServiceProvider _services;
-
     public App(IServiceProvider services)
     {
-        _services = services;
+        Services = services;
     }
+
+    public IServiceProvider Services { get; }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Logging.LoggingSetup.LogUnhandledUiExceptions(Services.GetRequiredService<Serilog.ILogger>());
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = _services.GetRequiredService<MainWindow>();
+            var window = Services.GetRequiredService<MainWindow>();
+            window.DataContext = Services.GetRequiredService<ShellViewModel>();
+            window.Opened += async (_, _) => await StartAsync();
+            desktop.MainWindow = window;
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    // An event handler, so async void is allowed here; the edge of the start-up workflow, so it
+    // catches and logs. The window is already up either way.
+    private async Task StartAsync()
+    {
+        try
+        {
+            await Services.GetRequiredService<ShellViewModel>().StartAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Services.GetRequiredService<ILogger<App>>().LogError(ex, "Starting up failed");
+        }
     }
 }

@@ -31,6 +31,9 @@ public abstract record ConnectOutcome
 
     public sealed record Unavailable(string Reason) : ConnectOutcome;
 
+    /// <summary>Something unexpected went wrong. The log has the detail.</summary>
+    public sealed record Failed(string Reason) : ConnectOutcome;
+
     /// <summary>The client is valid but could not be saved, so nothing changed.</summary>
     public sealed record SaveFailed(string Reason) : ConnectOutcome;
 }

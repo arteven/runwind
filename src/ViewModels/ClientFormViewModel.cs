@@ -22,10 +22,7 @@ public sealed partial class ClientFormViewModel : ObservableObject
     {
         _session = session;
         _changesSavedClient = changesSavedClient;
-        if (changesSavedClient)
-        {
-            ClientId = session.Credentials?.ClientId ?? string.Empty;
-        }
+        Reset();
     }
 
     [ObservableProperty]
@@ -35,6 +32,13 @@ public sealed partial class ClientFormViewModel : ObservableObject
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
     public partial string ClientSecret { get; set; } = string.Empty;
+
+    /// <summary>
+    /// What the empty secret field says: in Settings, with a client saved, the saved secret stays
+    /// unless a new one is typed. Empty otherwise.
+    /// </summary>
+    [ObservableProperty]
+    public partial string SecretPlaceholder { get; private set; } = string.Empty;
 
     /// <summary>The one red line under the form, or null.</summary>
     [ObservableProperty]
@@ -50,6 +54,7 @@ public sealed partial class ClientFormViewModel : ObservableObject
         ClientId = _changesSavedClient ? _session.Credentials?.ClientId ?? string.Empty : string.Empty;
         ClientSecret = string.Empty;
         ErrorMessage = null;
+        SecretPlaceholder = _changesSavedClient && _session.Credentials is not null ? "Unchanged" : string.Empty;
     }
 
     private bool CanConnect() => !IsBusy && ClientId.Trim().Length > 0 && SecretToUse().Length > 0;
@@ -67,12 +72,14 @@ public sealed partial class ClientFormViewModel : ObservableObject
                 ConnectOutcome.Connected => null,
                 ConnectOutcome.Rejected => "Warcraft Logs rejected this client id and secret.",
                 ConnectOutcome.Unavailable unavailable => unavailable.Reason,
+                ConnectOutcome.Failed failed => failed.Reason,
                 ConnectOutcome.SaveFailed failed => $"Couldn't save the client: {failed.Reason}",
                 _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
             };
             if (outcome is ConnectOutcome.Connected)
             {
                 ClientSecret = string.Empty;
+                SecretPlaceholder = _changesSavedClient ? "Unchanged" : string.Empty;
             }
         }
         finally

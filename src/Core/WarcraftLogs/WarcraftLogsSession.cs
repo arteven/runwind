@@ -20,6 +20,8 @@ public sealed class WarcraftLogsSession(
     // A token this close to its end is treated as expired, so a request never starts with one that dies mid-flight.
     private static readonly TimeSpan ExpiryMargin = TimeSpan.FromMinutes(1);
 
+    private const string UnexpectedFailure = "Something went wrong. Details are in the log.";
+
     private AccessToken? _token;
     private DateTimeOffset _tokenExpiresAt;
 
@@ -48,7 +50,16 @@ public sealed class WarcraftLogsSession(
 
         logger.LogInformation("Checking the saved Warcraft Logs client");
         SetStatus(new WarcraftLogsStatus.Checking());
-        await FetchTokenAsync(Credentials, cancellationToken);
+        try
+        {
+            await FetchTokenAsync(Credentials, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The edge of the start-up workflow: whatever went wrong ends as an icon, not a crash.
+            logger.LogError(ex, "Checking the saved Warcraft Logs client failed");
+            SetStatus(new WarcraftLogsStatus.Unavailable(UnexpectedFailure));
+        }
     }
 
     /// <summary>
@@ -59,7 +70,21 @@ public sealed class WarcraftLogsSession(
     {
         var previous = Status;
         SetStatus(new WarcraftLogsStatus.Checking());
+        try
+        {
+            return await ConnectCoreAsync(credentials, previous, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The edge of the connect workflow: whatever went wrong ends as a message, not a crash.
+            logger.LogError(ex, "Connecting to Warcraft Logs failed");
+            SetStatus(previous);
+            return new ConnectOutcome.Failed(UnexpectedFailure);
+        }
+    }
 
+    private async Task<ConnectOutcome> ConnectCoreAsync(WarcraftLogsCredentials credentials, WarcraftLogsStatus previous, CancellationToken cancellationToken)
+    {
         var result = await authSource.RequestAccessTokenAsync(credentials, cancellationToken);
         switch (result)
         {
