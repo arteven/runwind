@@ -9,7 +9,7 @@ public class ViewModelsDependencyTests
 {
     private const string AssemblyName = "Runwind.ViewModels";
 
-    private static readonly string[] Allowed = ["Runwind.Core", "Microsoft.Extensions.DependencyInjection.Abstractions", "CommunityToolkit.Mvvm"];
+    private static readonly string[] Allowed = ["Runwind.Core", "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions", "CommunityToolkit.Mvvm"];
 
     [Fact]
     public void ViewModels_assembly_references_only_the_BCL_and_allowed_assemblies() =>

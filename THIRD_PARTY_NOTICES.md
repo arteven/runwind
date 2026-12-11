@@ -71,19 +71,35 @@ SOFTWARE.
 
 ## Packages
 
-Each package the repo depends on gets an entry here when it is added: name, version, licence and source URL. All of them are compatible with GPL-3.0-or-later. `xunit.v3` and `Shouldly` are used only to build and test Runwind. The other packages are referenced by the production projects and ship with the app.
+Each package the repo depends on gets an entry here when it is added: name, version, licence and source URL. All of them are compatible with GPL-3.0-or-later. `xunit.v3`, `Shouldly`, `Microsoft.Extensions.Diagnostics.Testing` (`FakeLogger`) and `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`) are used only to build and test Runwind. The other packages are referenced by the production projects and ship with the app.
 
 | Package | Version | Licence | Source |
 |---|---|---|---|
 | Avalonia | 12.2.1 | MIT | https://github.com/AvaloniaUI/Avalonia |
 | Avalonia.Desktop | 12.2.1 | MIT | https://github.com/AvaloniaUI/Avalonia |
 | Avalonia.Themes.Fluent | 12.2.1 | MIT | https://github.com/AvaloniaUI/Avalonia |
+| Avalonia.Fonts.Inter | 12.2.1 | MIT (the Inter font it embeds is SIL OFL 1.1) | https://github.com/AvaloniaUI/Avalonia |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT | https://github.com/CommunityToolkit/dotnet |
 | Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | MIT | https://github.com/dotnet/runtime |
 | Microsoft.Extensions.Hosting | 10.0.16 | MIT | https://github.com/dotnet/runtime |
+| Microsoft.Extensions.Logging.Abstractions | 10.0.16 | MIT | https://github.com/dotnet/runtime |
+| Serilog | 4.4.2 | Apache-2.0 | https://github.com/serilog/serilog |
+| Serilog.Extensions.Logging | 10.0.0 | Apache-2.0 | https://github.com/serilog/serilog-extensions-logging |
+| Serilog.Sinks.Console | 6.1.2 | Apache-2.0 | https://github.com/serilog/serilog-sinks-console |
+| Serilog.Sinks.File | 8.0.0 | Apache-2.0 | https://github.com/serilog/serilog-sinks-file |
 | xunit.v3 | 4.0.4 | Apache-2.0 | https://github.com/xunit/xunit |
 | Shouldly | 4.3.0 | BSD-3-Clause | https://github.com/shouldly/shouldly |
+| Microsoft.Extensions.Diagnostics.Testing | 11.1.0 | MIT | https://github.com/dotnet/extensions |
+| Microsoft.Extensions.TimeProvider.Testing | 11.1.0 | MIT | https://github.com/dotnet/extensions |
 
 `xunit.v3` pulls in further test-only packages (the xUnit v3 libraries under Apache-2.0, and Microsoft.Testing.Platform, Microsoft.ApplicationInsights, DiffEngine and a few other helpers under MIT). They are pinned in the `tests/*/packages.lock.json` files and none of them is distributed with the app.
 
 `Avalonia.Desktop` and `Avalonia.Themes.Fluent` pull in the rest of the Avalonia stack, which ships with the app and is pinned in `src/App/packages.lock.json`: the Avalonia platform packages (`Avalonia.Skia`, `Avalonia.X11`, `Avalonia.Win32`, `Avalonia.Native`, `Avalonia.FreeDesktop` and others, MIT), SkiaSharp and HarfBuzzSharp with their native assets (MIT; the bundled Skia is BSD-3-Clause and HarfBuzz is under the Old MIT licence), `MicroCom.Runtime` and `Tmds.DBus.Protocol` (MIT), and `Avalonia.Angle.Windows.Natives` (the ANGLE build, BSD-3-Clause). `Microsoft.Extensions.Hosting` pulls in further `Microsoft.Extensions.*` packages (MIT). All are compatible with GPL-3.0-or-later.
+
+## Fluent System Icons
+
+The status and navigation icons (settings, arrow left, checkmark circle, clock, dismiss circle, error circle) are the 16 px regular glyphs from [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons), vendored as path data in [`src/App/Styles/Icons.axaml`](src/App/Styles/Icons.axaml). The icon set is licensed under the MIT licence, copyright (c) Microsoft Corporation.
+
+## Inter
+
+`Avalonia.Fonts.Inter` embeds the [Inter](https://github.com/rsms/inter) typeface, copyright The Inter Project Authors, under the SIL Open Font License 1.1. The licence allows embedding in software that is itself under a different licence, GPL-3.0-or-later included.

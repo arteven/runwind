@@ -2,7 +2,9 @@
 
 Runwind is a desktop tool for reviewing World of Warcraft Mythic+ **Runs**, with a healer focus. A **Replay** plays a Run back along its **Log** (the Warcraft Logs data that covers the Run). When the Run has **Footage** (the video recording), Runwind holds it in **Sync** with the Log, so you can see on screen what happened next to what the Log says happened. The terms in bold are defined in [`GLOSSARY.md`](GLOSSARY.md).
 
-Runwind is early: the repo currently holds the solution skeleton, the CI checks and a minimal window. The Replay features are still to come.
+Runwind is early. Today the app opens to an empty Library and connects to Warcraft Logs with your own API client (create one at warcraftlogs.com/api/clients). The Replay features are still to come.
+
+Runwind writes its files to the XDG data, config, cache and state folders on Linux (`%APPDATA%` and `%LOCALAPPDATA%` on Windows). The Warcraft Logs client id and secret live in `credentials.json` in the config folder, readable only by you. Logs are in `logs/` in the state folder; set `RUNWIND_LOG_LEVEL=Debug` for more detail.
 
 ## Development setup
 

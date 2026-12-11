@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Runwind.ViewModels"
+             xmlns:views="using:Runwind.App.Views"
+             xmlns:controls="using:Runwind.App.Controls"
+             x:Class="Runwind.App.Views.LibraryView"
+             x:DataType="vm:LibraryViewModel">
+  <DockPanel>
+    <!-- The Library bar: title and count, then the gear. The paste field and filter arrive with the tickets that make them work. -->
+    <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,0,8,0">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <TextBlock Text="Library" Classes="title" />
+          <TextBlock Text="{Binding RunCount}" Classes="muted small" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button Grid.Column="2" Classes="plain" Command="{Binding OpenSettingsCommand}"
+                ToolTip.Tip="Settings" VerticalAlignment="Center">
+          <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Settings}" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <StackPanel Margin="16,32,16,0" Spacing="12" IsVisible="{Binding ShowsConnectForm}">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Connect Warcraft Logs" Classes="title" />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBlock Text="Runwind reads Logs with your own API client." Classes="muted" />
+          <controls:ExternalLink Url="https://www.warcraftlogs.com/api/clients" Content="Create one on warcraftlogs.com" />
+        </StackPanel>
+      </StackPanel>
+      <views:ClientFormView DataContext="{Binding ConnectForm}" ButtonText="Connect" />
+    </StackPanel>
+  </DockPanel>
+</UserControl>
