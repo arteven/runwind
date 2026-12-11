@@ -62,7 +62,9 @@ public class AppLocationsTests
     [Fact]
     public void Credentials_and_view_settings_are_separate_files_in_the_config_folder()
     {
-        var locations = AppLocations.Resolve(isWindows: false, Env(), "/home/ada");
+        var home = Path.Combine(Path.DirectorySeparatorChar.ToString(), "home", "ada");
+
+        var locations = AppLocations.Resolve(isWindows: false, Env(), home);
 
         locations.CredentialsFile.ShouldNotBe(locations.ViewSettingsFile);
         Path.GetDirectoryName(locations.CredentialsFile).ShouldBe(locations.ConfigDir);
