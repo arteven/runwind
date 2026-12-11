@@ -79,6 +79,7 @@ Each package the repo depends on gets an entry here when it is added: name, vers
 | Avalonia.Desktop | 12.2.1 | MIT | https://github.com/AvaloniaUI/Avalonia |
 | Avalonia.Themes.Fluent | 12.2.1 | MIT | https://github.com/AvaloniaUI/Avalonia |
 | Avalonia.Fonts.Inter | 12.2.1 | MIT (the Inter font it embeds is SIL OFL 1.1) | https://github.com/AvaloniaUI/Avalonia |
+| Avalonia.Headless | 12.2.1 | MIT | https://github.com/AvaloniaUI/Avalonia |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT | https://github.com/CommunityToolkit/dotnet |
 | Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | MIT | https://github.com/dotnet/runtime |
 | Microsoft.Extensions.Hosting | 10.0.16 | MIT | https://github.com/dotnet/runtime |
@@ -94,7 +95,7 @@ Each package the repo depends on gets an entry here when it is added: name, vers
 
 `xunit.v3` pulls in further test-only packages (the xUnit v3 libraries under Apache-2.0, and Microsoft.Testing.Platform, Microsoft.ApplicationInsights, DiffEngine and a few other helpers under MIT). They are pinned in the `tests/*/packages.lock.json` files and none of them is distributed with the app.
 
-`Avalonia.Desktop` and `Avalonia.Themes.Fluent` pull in the rest of the Avalonia stack, which ships with the app and is pinned in `src/App/packages.lock.json`: the Avalonia platform packages (`Avalonia.Skia`, `Avalonia.X11`, `Avalonia.Win32`, `Avalonia.Native`, `Avalonia.FreeDesktop` and others, MIT), SkiaSharp and HarfBuzzSharp with their native assets (MIT; the bundled Skia is BSD-3-Clause and HarfBuzz is under the Old MIT licence), `MicroCom.Runtime` and `Tmds.DBus.Protocol` (MIT), and `Avalonia.Angle.Windows.Natives` (the ANGLE build, BSD-3-Clause). `Microsoft.Extensions.Hosting` pulls in further `Microsoft.Extensions.*` packages (MIT). All are compatible with GPL-3.0-or-later.
+`Avalonia.Headless` renders the `--snapshot` design-data states with no window (and pulls in `Avalonia.HarfBuzz`, MIT); it ships with the app because `runwind --snapshot` is part of the executable. `Avalonia.Desktop` and `Avalonia.Themes.Fluent` pull in the rest of the Avalonia stack, which ships with the app and is pinned in `src/App/packages.lock.json`: the Avalonia platform packages (`Avalonia.Skia`, `Avalonia.X11`, `Avalonia.Win32`, `Avalonia.Native`, `Avalonia.FreeDesktop` and others, MIT), SkiaSharp and HarfBuzzSharp with their native assets (MIT; the bundled Skia is BSD-3-Clause and HarfBuzz is under the Old MIT licence), `MicroCom.Runtime` and `Tmds.DBus.Protocol` (MIT), and `Avalonia.Angle.Windows.Natives` (the ANGLE build, BSD-3-Clause). `Microsoft.Extensions.Hosting` pulls in further `Microsoft.Extensions.*` packages (MIT). All are compatible with GPL-3.0-or-later.
 
 ## Fluent System Icons
 
