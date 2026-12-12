@@ -54,7 +54,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     private readonly LoadReplayWorkflow _workflow;
     private readonly OpenFootageWorkflow _openFootage;
-    private readonly AttachLogWorkflow _attachLog;
+    private readonly LogActions _logActions;
     private readonly RunLibrary _library;
     private readonly WarcraftLogsSession _session;
     private readonly PlayheadClockRegistry _clocks;
@@ -87,7 +87,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         LoadReplayWorkflow workflow,
         OpenFootageWorkflow openFootage,
         FootageStatuses footageStatuses,
-        AttachLogWorkflow attachLog,
+        LogActions logActions,
         RunLibrary library,
         LogStatus logStatus,
         WarcraftLogsSession session,
@@ -100,7 +100,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _workflow = workflow;
         _openFootage = openFootage;
         _footageStatuses = footageStatuses;
-        _attachLog = attachLog;
+        _logActions = logActions;
         _library = library;
         _session = session;
         LogStatus = logStatus;
@@ -139,10 +139,16 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             check.PropertyChanged += OnFootageChecked;
         }
 
-        // Opening the Run is what a failure line waited for. The attach block starts clean.
-        logStatus.ClearFailure();
+        // Opening the Run is what a failure line waited for. The attach block starts clean. A Run that has its Log keeps
+        // a failure of a Log action: its red ! lasts until the next attempt.
+        if (run.Log is null)
+        {
+            logStatus.ClearFailure();
+        }
+
         logStatus.PropertyChanged += OnLogStatusChanged;
         library.Changed += OnLibraryChanged;
+        library.LogReplaced += OnLogReplaced;
         session.StatusChanged += OnSessionChanged;
     }
 
@@ -256,7 +262,52 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     public partial string AttachLink { get; set; } = string.Empty;
 
     /// <summary>False while the Log is on its way, or with no Warcraft Logs client to fetch it with.</summary>
-    public bool CanAttach => _run.Log is null && !LogStatus.IsUnderWay && _session.Credentials is not null;
+    public bool CanAttach => (_run.Log is null || IsReplacingLog) && !LogStatus.IsUnderWay && _session.Credentials is not null;
+
+    // The Run's ⋯ menu, at the right end of the run header: what can be done to its Log. Hidden with no Log to act on.
+
+    /// <summary>True when the ⋯ menu has anything to offer. Its Log items are hidden on a Run without a Log.</summary>
+    public bool ShowsRunMenu => _run.Log is not null;
+
+    /// <summary>True unless a Log action is running for this Run: the menu items are then disabled.</summary>
+    public bool CanChangeLog => _run.Log is not null && !LogStatus.IsUnderWay;
+
+    /// <summary>
+    /// True while the field for the link to the Log that takes this one's place is up above the timeline.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAttach))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
+    [NotifyCanExecuteChangedFor(nameof(AttachCommand))]
+    public partial bool IsReplacingLog { get; private set; }
+
+    /// <summary>
+    /// The icon next to ⋯ for a Run that has its Log: the ring while a Log action runs, the amber clock while it waits
+    /// for points, a red ! with the reason when it failed. The replace field says it itself while it is up.
+    /// </summary>
+    public bool ShowsLogIcon => _run.Log is not null && LogStatus.IsShown && (LogStatus.IsUnderWay || !IsReplacingLog);
+
+    /// <summary>Downloads the Log again. The copy the Run has stays in use until the new one has built.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeLog))]
+    private Task RedownloadLogAsync(CancellationToken cancellationToken) => _logActions.RedownloadAsync(_run, cancellationToken);
+
+    /// <summary>Puts up the field for the Log that takes this one's place, above the timeline.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeLog))]
+    private void ReplaceLog()
+    {
+        LogStatus.ClearFailure();
+        AttachLink = string.Empty;
+        IsReplacingLog = true;
+    }
+
+    /// <summary>Takes the replace field away, and the refusal under it.</summary>
+    [RelayCommand]
+    private void CancelReplaceLog()
+    {
+        LogStatus.ClearFailure();
+        IsReplacingLog = false;
+        AttachLink = string.Empty;
+    }
 
     public string AttachPlaceholder => _session.Credentials is null ? LibraryViewModel.ConnectFirstPlaceholder : AttachLinkPlaceholder;
 
@@ -859,9 +910,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         // The line is up, and the field off, before the first answer comes. The download is the Run's, not
         // this screen's: it goes on if the screen is left, and its line is then on the Run's Library row.
-        LogStatus.ShowDownloading(new LogProgress(0, 0));
-        var outcome = await _attachLog.AttachAsync(_run, AttachLink, new InlineProgress<LogProgress>(LogStatus.ShowDownloading), cancellationToken);
-        LogStatus.Show(outcome);
+        await _logActions.AttachAsync(_run, AttachLink, cancellationToken);
+
+        // A Log that replaced the old one closes the field. A refusal keeps it, with the reason under it.
+        if (IsReplacingLog && !LogStatus.ShowsFailure)
+        {
+            IsReplacingLog = false;
+            AttachLink = string.Empty;
+        }
     }
 
     // Editing the link takes the refusal of the last one away.
@@ -869,7 +925,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     private void OnLogStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(LogStatus.IsUnderWay))
+        if (e.PropertyName is nameof(LogStatus.IsUnderWay) or nameof(LogStatus.IsShown))
         {
             RefreshAttach();
         }
@@ -897,10 +953,32 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
+    // A Log that replaced the one this Replay was built from, or the same one downloaded again: build the model anew.
+    // The model is swapped in whole, and the playhead, the zoom and the Sync stay as they are.
+    private void OnLogReplaced(object? sender, RunId id)
+    {
+        if (id != _run.Id || _library.Runs.FirstOrDefault(run => run.Id == id) is not { } replaced)
+        {
+            return;
+        }
+
+        _run = replaced;
+        RefreshAttach();
+        if (_load is not null)
+        {
+            StartLoading();
+        }
+    }
+
     private void RefreshAttach()
     {
         OnPropertyChanged(nameof(CanAttach));
+        OnPropertyChanged(nameof(ShowsRunMenu));
+        OnPropertyChanged(nameof(CanChangeLog));
+        OnPropertyChanged(nameof(ShowsLogIcon));
         AttachCommand.NotifyCanExecuteChanged();
+        RedownloadLogCommand.NotifyCanExecuteChanged();
+        ReplaceLogCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand(CanExecute = nameof(CanStepFrames))]
@@ -1162,6 +1240,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _viewSettings.Changed -= OnViewSettingsChanged;
         _viewSettings.FiltersChanged -= OnViewFiltersChanged;
         _library.Changed -= OnLibraryChanged;
+        _library.LogReplaced -= OnLogReplaced;
         _session.StatusChanged -= OnSessionChanged;
         LogStatus.PropertyChanged -= OnLogStatusChanged;
         foreach (var check in _checks)
@@ -1169,8 +1248,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             check.PropertyChanged -= OnFootageChecked;
         }
 
-        // A refusal shown in the attach block has been seen.
-        LogStatus.ClearFailure();
+        // A refusal shown in the attach block has been seen. A failure of a Log action on a Run that has its Log
+        // stays, as the red ! on its Library row.
+        if (_run.Log is null || IsReplacingLog)
+        {
+            LogStatus.ClearFailure();
+        }
         _lifetime.Cancel();
         CancelLoad();
         Note.Dispose();

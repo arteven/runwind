@@ -75,8 +75,10 @@ public sealed class AttachLogWorkflow(RunLibrary library, LogRegistry logs, Load
         switch (result)
         {
             case LogDownloadResult.Downloaded downloaded:
-                // The copy is whole and matches. It also has to build, or it would take a working Log's place.
-                if (await replays.BuildAsync(run, downloaded.Resolved, downloaded.Files, NearDeathThreshold.Default, cancellationToken) is not ReplayLoadOutcome.Loaded)
+                // The copy is whole and matches. A copy that takes a Log's place also has to build, or it would
+                // replace a working Log with one the Replay can't open. A first Log has no copy to protect:
+                // opening the Replay builds it, and says so if it can't.
+                if (run.Log is not null && await replays.BuildAsync(run, downloaded.Resolved, downloaded.Files, NearDeathThreshold.Default, cancellationToken) is not ReplayLoadOutcome.Loaded)
                 {
                     logger.LogError("{Log} downloaded for {RunId} but did not build, so it is not kept", downloaded.Resolved, run.Id);
                     return new AttachLogOutcome.Unreadable();

@@ -22,15 +22,17 @@ public sealed partial class RunRowViewModel : ObservableObject
     private const string NoFootageText = "—";
 
     private readonly Action<RunRecord> _open;
+    private readonly LogActions _logActions;
     private readonly TimeProvider _timeProvider;
 
     // True from the Run being opened from a link until it is opened or the Library is left.
     private bool _isOpening;
 
     /// <param name="open">What Open does: the Library shows the Run's Replay.</param>
-    public RunRowViewModel(RunRecord run, LogStatus logStatus, TimeProvider timeProvider, Action<RunRecord> open)
+    public RunRowViewModel(RunRecord run, LogStatus logStatus, LogActions logActions, TimeProvider timeProvider, Action<RunRecord> open)
     {
         _open = open;
+        _logActions = logActions;
         _timeProvider = timeProvider;
         LogStatus = logStatus;
         logStatus.PropertyChanged += OnLogStatusChanged;
@@ -69,6 +71,74 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     /// <summary>The Log status line under the row.</summary>
     public LogStatus LogStatus { get; }
+
+    // The row's ⋯ menu: what can be done to a Run's Log. Both items are for a Run that has one.
+
+    /// <summary>True when the ⋯ menu has anything to offer: its items are hidden on a Run without a Log.</summary>
+    public bool ShowsRunMenu => HasLog;
+
+    /// <summary>True unless a Log action is running for this Run: the menu items are then disabled.</summary>
+    public bool CanChangeLog => HasLog && !LogStatus.IsUnderWay;
+
+    /// <summary>Downloads the Run's Log again, keeping the copy it has until the new one has built.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeLog))]
+    private Task RedownloadLogAsync(CancellationToken cancellationToken) => _logActions.RedownloadAsync(Run, cancellationToken);
+
+    /// <summary>Puts up the field for a link to the Log that takes this one's place, next to the row.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeLog))]
+    private void ReplaceLog()
+    {
+        LogStatus.ClearFailure();
+        ReplaceLink = string.Empty;
+        IsReplacing = true;
+    }
+
+    /// <summary>True while the replace field is up under the row.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLine))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
+    [NotifyPropertyChangedFor(nameof(ShowsStatusLines))]
+    [NotifyCanExecuteChangedFor(nameof(ReplaceCommand))]
+    public partial bool IsReplacing { get; private set; }
+
+    /// <summary>What is in the replace field.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ReplaceCommand))]
+    public partial string ReplaceLink { get; set; } = string.Empty;
+
+    // Editing the link takes the refusal of the last one away.
+    partial void OnReplaceLinkChanged(string value) => LogStatus.ClearFailure();
+
+    private bool CanReplace() => IsReplacing && !LogStatus.IsUnderWay && ReplaceLink.Trim().Length > 0;
+
+    /// <summary>Replaces the Log with the one the pasted link names. The field stays, with the reason, if it can't.</summary>
+    [RelayCommand(CanExecute = nameof(CanReplace))]
+    private async Task ReplaceAsync(CancellationToken cancellationToken)
+    {
+        await _logActions.AttachAsync(Run, ReplaceLink, cancellationToken);
+        if (!LogStatus.ShowsFailure)
+        {
+            CancelReplace();
+        }
+    }
+
+    /// <summary>Takes the replace field away, and the refusal under it.</summary>
+    [RelayCommand]
+    private void CancelReplace()
+    {
+        LogStatus.ClearFailure();
+        IsReplacing = false;
+        ReplaceLink = string.Empty;
+    }
+
+    /// <summary>The Log status line under the row: for a Log on its way in, or the refusal under the replace field. A Run that has its Log shows its status as an icon in the Log column instead.</summary>
+    public bool ShowsLogLine => LogStatus.IsShown && (!HasLog || IsReplacing);
+
+    /// <summary>
+    /// The icon in the Log column of a Run that has its Log: the ring while a Log action runs, the amber clock while
+    /// it waits for points, a red ! with the reason when it failed. Nothing otherwise.
+    /// </summary>
+    public bool ShowsLogIcon => HasLog && LogStatus.IsShown && (LogStatus.IsUnderWay || !IsReplacing);
 
     /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached.</summary>
     [ObservableProperty]
@@ -142,7 +212,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     public bool ShowsOpenWithoutHover => _isOpening && (HasLog || LogStatus.IsUnderWay);
 
     /// <summary>True when there is any status line under the row.</summary>
-    public bool ShowsStatusLines => LogStatus.IsShown || FootageLines.Count > 0;
+    public bool ShowsStatusLines => ShowsLogLine || IsReplacing || FootageLines.Count > 0;
 
     /// <summary>True when the row has an Open button, on or off.</summary>
     public bool ShowsOpenButton => CanOpenReplay || ShowsOpenWithoutHover;
@@ -179,7 +249,13 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanOpenReplay))]
     [NotifyPropertyChangedFor(nameof(ShowsOpenButton))]
     [NotifyPropertyChangedFor(nameof(ShowsOpenWithoutHover))]
+    [NotifyPropertyChangedFor(nameof(ShowsRunMenu))]
+    [NotifyPropertyChangedFor(nameof(CanChangeLog))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLine))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RedownloadLogCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReplaceLogCommand))]
     public partial bool HasLog { get; private set; }
 
     /// <summary>
@@ -211,7 +287,11 @@ public sealed partial class RunRowViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(ShowsNoLog));
             OnPropertyChanged(nameof(CanOpenReplay));
+            OnPropertyChanged(nameof(CanChangeLog));
             OpenCommand.NotifyCanExecuteChanged();
+            RedownloadLogCommand.NotifyCanExecuteChanged();
+            ReplaceLogCommand.NotifyCanExecuteChanged();
+            ReplaceCommand.NotifyCanExecuteChanged();
             RefreshStatusLines();
         }
         else if (e.PropertyName == nameof(LogStatus.IsShown))
@@ -233,6 +313,8 @@ public sealed partial class RunRowViewModel : ObservableObject
     private void RefreshStatusLines()
     {
         OnPropertyChanged(nameof(ShowsStatusLines));
+        OnPropertyChanged(nameof(ShowsLogLine));
+        OnPropertyChanged(nameof(ShowsLogIcon));
         OnPropertyChanged(nameof(ShowsOpenWithoutHover));
         OnPropertyChanged(nameof(ShowsOpenButton));
     }
