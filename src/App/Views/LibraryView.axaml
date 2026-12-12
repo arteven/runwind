@@ -46,9 +46,9 @@
   </UserControl.Styles>
 
   <DockPanel>
-    <!-- The Library bar: title and count, the paste field with Open, then the gear. The filter arrives with the ticket that makes it work. -->
+    <!-- The Library bar: title and count, the paste field with Open, the filter, then the gear. -->
     <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline">
-      <Grid ColumnDefinitions="160,Auto,Auto,*,Auto" Margin="16,0,8,0" ColumnSpacing="12">
+      <Grid ColumnDefinitions="160,Auto,Auto,*,Auto,Auto" Margin="16,0,8,0" ColumnSpacing="12">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <TextBlock Text="Library" Classes="title" />
           <TextBlock Text="{Binding RunCount}" Classes="muted small" VerticalAlignment="Center" />
@@ -63,7 +63,11 @@
           </TextBox.KeyBindings>
         </TextBox>
         <Button Grid.Column="2" Content="Open" MinHeight="28" VerticalAlignment="Center" Command="{Binding OpenCommand}" />
-        <Button Grid.Column="4" Classes="plain" Command="{Binding OpenSettingsCommand}"
+        <TextBox Grid.Column="4" Width="180" VerticalAlignment="Center"
+                 Text="{Binding Filter, Mode=TwoWay}"
+                 PlaceholderText="Filter"
+                 IsEnabled="{Binding HasLibraryRuns}" />
+        <Button Grid.Column="5" Classes="plain" Command="{Binding OpenSettingsCommand}"
                 ToolTip.Tip="Settings" VerticalAlignment="Center">
           <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Settings}" />
         </Button>
@@ -91,7 +95,7 @@
     </StackPanel>
 
     <!-- The table. Every row shares the column widths of the header. -->
-    <DockPanel IsVisible="{Binding HasRuns}" Margin="0,8,0,0">
+    <DockPanel IsVisible="{Binding HasLibraryRuns}" Margin="0,8,0,0">
       <Border DockPanel.Dock="Top" Height="28" BorderThickness="0,0,0,1" Classes="hairline" Padding="16,0,16,0">
         <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60" Classes="row">
           <TextBlock Grid.Column="0" Text="Dungeon" Classes="muted small" />
@@ -105,6 +109,9 @@
           <TextBlock Grid.Column="8" Text="Log" Classes="muted small" />
         </Grid>
       </Border>
+      <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="16,24,16,0"
+                 Text="{Binding NoMatchText}"
+                 IsVisible="{Binding ShowsNoMatch}" />
       <ListBox Classes="runs" ItemsSource="{Binding Runs}" SelectedItem="{Binding SelectedRun, Mode=TwoWay}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:RunRowViewModel">

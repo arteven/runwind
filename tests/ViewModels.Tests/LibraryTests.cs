@@ -119,6 +119,151 @@ public class LibraryTests
         Library.OpenCommand.CanExecute(null).ShouldBeTrue();
     }
 
+    // The filter
+
+    [Fact]
+    public async Task Typing_in_the_filter_narrows_the_rows_and_the_count()
+    {
+        await ConnectedAsync();
+        await OpenAsync(Depleted.Link);
+        await OpenAsync(Timed.Link);
+
+        Library.Filter = "blinding";
+
+        Library.Runs.Select(row => row.DungeonLevel).ShouldBe(["Blinding Vale +18"]);
+        Library.RunCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Clearing_the_filter_brings_every_Run_back_newest_first()
+    {
+        await ConnectedAsync();
+        await OpenAsync(Depleted.Link);
+        await OpenAsync(Timed.Link);
+        Library.Filter = "blinding";
+
+        Library.Filter = string.Empty;
+
+        Library.Runs.Select(row => row.DungeonLevel).ShouldBe(["Den of Nalorakk +24", "Blinding Vale +18"]);
+        Library.RunCount.ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData("BLINDING", "Blinding Vale +18")]
+    [InlineData("+24", "Den of Nalorakk +24")]
+    [InlineData("eu", "Blinding Vale +18")]
+    [InlineData("dps2", "Den of Nalorakk +24")]
+    [InlineData("twitch", "Den of Nalorakk +24")]
+    [InlineData("depleted", "Blinding Vale +18")]
+    [InlineData("dec 5", "Den of Nalorakk +24")]
+    [InlineData("  vale   eu  ", "Blinding Vale +18")]
+    public async Task The_filter_matches_what_the_table_shows_ignoring_case_and_extra_spaces(string filter, string expected)
+    {
+        await ConnectedAsync();
+        await OpenAsync(Depleted.Link);
+        await OpenAsync(Timed.Link);
+
+        Library.Filter = filter;
+
+        Library.Runs.Select(row => row.DungeonLevel).ShouldBe([expected]);
+    }
+
+    [Fact]
+    public async Task Every_word_of_the_filter_must_match()
+    {
+        await ConnectedAsync();
+        await OpenAsync(Depleted.Link);
+        await OpenAsync(Timed.Link);
+
+        Library.Filter = "vale us";
+
+        Library.Runs.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_filter_that_matches_nothing_is_an_empty_table_with_a_note_not_an_error()
+    {
+        await ConnectedAsync();
+        await OpenAsync(Timed.Link);
+
+        Library.Filter = "nowhere";
+
+        Library.Runs.ShouldBeEmpty();
+        Library.RunCount.ShouldBe(0);
+        Library.ShowsNoMatch.ShouldBeTrue();
+        Library.NoMatchText.ShouldBe("No Run matches “nowhere”.");
+        Library.HasLibraryRuns.ShouldBeTrue();
+        Library.ErrorMessage.ShouldBeNull();
+        Library.LoadErrorMessage.ShouldBeNull();
+
+        Library.Filter = string.Empty;
+        Library.ShowsNoMatch.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_blank_filter_is_no_filter()
+    {
+        await ConnectedAsync();
+        await OpenAsync(Timed.Link);
+
+        Library.Filter = "   ";
+
+        Library.Runs.Count.ShouldBe(1);
+        Library.ShowsNoMatch.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task The_filter_is_only_available_once_the_Library_has_a_Run()
+    {
+        await ConnectedAsync();
+        Library.HasLibraryRuns.ShouldBeFalse();
+
+        await OpenAsync(Timed.Link);
+
+        Library.HasLibraryRuns.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Opening_a_Run_the_filter_hides_clears_the_filter_so_it_shows_selected()
+    {
+        await ConnectedAsync();
+        await OpenAsync(Depleted.Link);
+        Library.Filter = "blinding";
+
+        await OpenAsync(Timed.Link);
+
+        Library.Filter.ShouldBeEmpty();
+        Library.Runs.Count.ShouldBe(2);
+        Library.SelectedRun.ShouldBeSameAs(Library.Runs[0]);
+    }
+
+    [Fact]
+    public async Task A_new_Run_that_matches_the_filter_joins_the_filtered_rows()
+    {
+        await ConnectedAsync();
+        await OpenAsync(Depleted.Link);
+        Library.Filter = "e";
+
+        await OpenAsync(Timed.Link);
+
+        Library.Filter.ShouldBe("e");
+        Library.Runs.Select(row => row.DungeonLevel).ShouldBe(["Den of Nalorakk +24", "Blinding Vale +18"]);
+    }
+
+    [Fact]
+    public async Task The_filter_is_not_saved_between_sessions()
+    {
+        await ConnectedAsync();
+        await OpenAsync(Timed.Link);
+        Library.Filter = "nalorakk";
+
+        var next = _harness.Restart();
+        await next.LoadAsync(Cancel);
+
+        next.Filter.ShouldBeEmpty();
+        next.Runs.Count.ShouldBe(1);
+    }
+
     // Opening
 
     [Fact]

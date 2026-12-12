@@ -39,6 +39,9 @@ public sealed class RunRowViewModel
             : string.Join(", ", run.Footage.Select(offer => PlatformName(offer.Platform)).Distinct());
         FootageTooltip = string.Join(Environment.NewLine, run.Footage.Select(offer => $"{offer.Pov} · {PlatformName(offer.Platform)}"));
         HasLog = summary.HasLog;
+
+        // What the filter looks at: the words of the cells above, as they read on screen.
+        SearchText = string.Join(' ', DungeonLevel, Region, Date, Result, HealerName, Party, run.Footage.Length == 0 ? string.Empty : FootagePlatforms, HasLog ? string.Empty : "No Log");
     }
 
     public RunRecord Run { get; }
@@ -82,6 +85,13 @@ public sealed class RunRowViewModel
     public string FootageTooltip { get; }
 
     public bool HasLog { get; }
+
+    /// <summary>The text of the row's cells in one string, for the filter to search.</summary>
+    public string SearchText { get; }
+
+    /// <summary>True when every whitespace-separated word of <paramref name="terms"/> is in the row's text, ignoring case.</summary>
+    public bool Matches(IReadOnlyList<string> terms) =>
+        terms.All(term => SearchText.Contains(term, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>True when the Log column shows its amber "No Log".</summary>
     public bool ShowsNoLog => !HasLog;
