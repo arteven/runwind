@@ -1,4 +1,5 @@
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 
 namespace Runwind.App.Controls.Timeline;
 
@@ -12,6 +13,11 @@ internal static class TimelinePalette
     public static readonly IBrush Muted = Brush("#93a0a8");
     public static readonly IBrush Accent = Brush("#2dd4bf");
     public static readonly IBrush OnAccent = Brush("#04201c");
+
+    // The playhead of a timeline unlinked from its video: white and dashed.
+    public static readonly IBrush Unlinked = Brush("#e4e9ec");
+    public static readonly IBrush OnUnlinked = Brush("#0f1214");
+    public static readonly IPen UnlinkedPen = new ImmutablePen(Color.Parse("#e4e9ec").ToUInt32(), 2, new ImmutableDashStyle([3, 2], 0));
 
     public static readonly IBrush Warning = Brush("#f2c25b");
 

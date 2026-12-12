@@ -626,9 +626,46 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 await scene.OpenDesignReplayAsync();
             },
-            scene => SnapshotInput.HoverAsync(
-                scene.Window,
-                window => window.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "SyncIcon"))),
+            scene => HoverSyncIconAsync(scene, "SyncIcon")),
+
+        // The board's SyncIcons, "Synced by you".
+        new("replay-sync-set-tooltip",
+            "The Sync status icon's tooltip after Key start is here: the teal ✓ and what was paired",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.KeyStartIsHereCommand.Execute(null);
+                await replay.SyncSaveTask;
+            },
+            scene => HoverSyncIconAsync(scene, "SyncIcon")),
+
+        // The Sync status menu, as the board's MainDetached draws it open.
+        new("replay-sync-menu",
+            "The Sync status icon's menu: the status, Resync and Key start is here",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            },
+            scene => OpenFlyoutAsync(scene, "SyncIcon")),
+
+        // The board's MainResync.
+        new("replay-resync",
+            "A Resync with the Sync menu open: the two players, the video outlined in teal, the dashed white \"unlinked\" playhead",
+            async scene => await ResyncAsync(scene),
+            scene => OpenFlyoutAsync(scene, "SyncMore")),
+
+        // The board's SyncIcons, "Unlinked".
+        new("replay-sync-unlinked-tooltip",
+            "The grey broken link's tooltip during a Resync",
+            async scene => await ResyncAsync(scene),
+            scene => HoverSyncIconAsync(scene, "SyncUnlinked")),
 
         new("status-popover",
             "The Library with the status popover open: Warcraft Logs is fine",
@@ -705,6 +742,28 @@ public sealed record SnapshotState(
             },
             scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => ToolTip.GetTip(icon) is not null))),
     ];
+
+    // The design Replay with its video on, unlinked at 10:02.4 on the timeline.
+    private static async Task ResyncAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        scene.EnableFootage();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        var replay = await scene.OpenDesignReplayAsync();
+        replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+        replay.ResyncCommand.Execute(null);
+    }
+
+    private static Task HoverSyncIconAsync(SnapshotScene scene, string name) =>
+        SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name));
+
+    private static Task OpenFlyoutAsync(SnapshotScene scene, string name)
+    {
+        var button = scene.Window.GetVisualDescendants().OfType<Button>().Single(control => control.Name == name);
+        button.Flyout!.ShowAt(button);
+        SnapshotInput.Settle();
+        return Task.CompletedTask;
+    }
 
     // Hovers the first mark in view on the healer's Dispels & interrupts row that matches.
     private static Task HoverPressAsync(SnapshotScene scene, Func<PlayerPress, bool> match)

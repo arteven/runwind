@@ -1,7 +1,10 @@
+using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Runwind.ViewModels.Replay;
 
 namespace Runwind.App.Views;
 
@@ -11,6 +14,8 @@ public partial class ReplayView : UserControl
     private const double BandHeight = 252;
     private const double BandHeightAt = 696;
     private const double SmallestBand = 180;
+
+    private ReplayViewModel? _replay;
 
     public ReplayView()
     {
@@ -25,6 +30,53 @@ public partial class ReplayView : UserControl
             }
         };
     }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_replay is not null)
+        {
+            _replay.PropertyChanged -= OnReplayChanged;
+        }
+
+        _replay = DataContext as ReplayViewModel;
+        if (_replay is not null)
+        {
+            _replay.PropertyChanged += OnReplayChanged;
+        }
+
+        ArrangePlayers();
+    }
+
+    private void OnReplayChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ReplayViewModel.IsResyncing))
+        {
+            ArrangePlayers();
+        }
+    }
+
+    // During a Resync the video's player and the timeline's share the bar; otherwise the one player takes what it needs.
+    private void ArrangePlayers()
+    {
+        var resyncing = _replay is { IsResyncing: true };
+        Players.ColumnDefinitions[0].Width = resyncing ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        OverviewPanel.Margin = new Thickness(resyncing ? 8 : 18, 0, 0, 0);
+
+        // The ▾ whose menu was open is gone with its player.
+        if (!resyncing)
+        {
+            SyncMore.Flyout?.Hide();
+        }
+    }
+
+    // Choosing from a Sync menu closes it, and the keys go on working. Posted, as for the Footage picker.
+    private void OnSyncChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
+    {
+        SyncIcon.Flyout?.Hide();
+        SyncMore.Flyout?.Hide();
+        Focus();
+    });
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {

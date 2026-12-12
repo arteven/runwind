@@ -90,6 +90,7 @@ public sealed class TimelinePlot : Panel
                 _layer.InvalidateVisual();
                 break;
             case nameof(ReplayViewModel.Position):
+            case nameof(ReplayViewModel.IsResyncing):
                 UpdatePlayhead();
                 break;
         }
@@ -107,6 +108,7 @@ public sealed class TimelinePlot : Panel
         var x = viewport.XOf(_replay.Position);
         _playhead.IsVisible = true;
         _playhead.TimeText = _replay.PositionText;
+        _playhead.IsUnlinked = _replay.IsResyncing;
         _playheadTransform.X = x - (PlayheadVisual.VisualWidth / 2);
     }
 
