@@ -21,6 +21,9 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
     /// <summary>The folder of a Run that holds its Logs, one folder per report and fight.</summary>
     public const string LogFolderName = "log";
 
+    // What a Log folder is renamed to while a new copy takes its place.
+    private const string ReplacedSuffix = ".old";
+
     public async Task<IReadOnlyList<RunRecord>> ScanAsync(CancellationToken cancellationToken)
     {
         if (!Directory.Exists(libraryDirectory))
@@ -115,7 +118,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         var logsFolder = Path.Combine(FolderOf(run.Id), LogFolderName);
         var target = Path.Combine(logsFolder, LogRegistry.FolderName(log));
         var staging = target + ".tmp";
-        var replaced = target + ".old";
+        var replaced = target + ReplacedSuffix;
         var movedAside = false;
         var moved = false;
         try
@@ -195,6 +198,14 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
 
         var folder = Path.Combine(FolderOf(run.Id), LogFolderName, LogRegistry.FolderName(log));
+        var replaced = folder + ReplacedSuffix;
+        if (!Directory.Exists(folder) && Directory.Exists(replaced))
+        {
+            // A replacement was cut short after it set the Run's copy aside and before the new one was in.
+            Directory.Move(replaced, folder);
+            logger.LogWarning("Put back the Log of Run {RunId}, which a replacement that was cut short had set aside", run.Id);
+        }
+
         if (!Directory.Exists(folder))
         {
             throw new DirectoryNotFoundException($"The Library has no Log folder for {run.Id}.");

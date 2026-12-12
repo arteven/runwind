@@ -319,6 +319,22 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
     }
 
     [Fact]
+    public async Task A_replacement_cut_short_between_setting_the_old_copy_aside_and_moving_the_new_one_in_is_repaired_on_read()
+    {
+        var run = await AddedRunAsync();
+        var store = CreateStore();
+        await store.AttachLogAsync(run, [new LogFile("report", "{\"copy\":1}"u8.ToArray())], TestContext.Current.CancellationToken);
+        var logFolder = Path.Combine(FolderOf(run.Id), "log", "aBcDeFgH12345678-3");
+        Directory.Move(logFolder, logFolder + ".old");
+
+        var files = await store.ReadLogAsync(run, TestContext.Current.CancellationToken);
+
+        files.Select(file => Encoding.UTF8.GetString(file.Body)).ShouldBe(["{\"copy\":1}"]);
+        Directory.EnumerateDirectories(Path.Combine(FolderOf(run.Id), "log")).Select(Path.GetFileName).ShouldBe(["aBcDeFgH12345678-3"]);
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Warning && record.Message.Contains("Put back", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_Log_replaced_by_one_of_another_report_leaves_only_the_new_folder()
     {
         var run = await AddedRunAsync();
