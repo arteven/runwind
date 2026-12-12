@@ -289,17 +289,17 @@
       <!-- Without a Log: where one is attached, in place of the play bar and the timeline. -->
       <Border x:Name="AttachBlock" BorderThickness="0,1,0,0" Classes="hairline" Padding="16,24,16,20" IsVisible="{Binding IsAwaitingLog}">
         <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top">
-          <TextBlock Text="No Log for this Run. Paste its Warcraft Logs link to build the timeline." />
+          <TextBlock Text="No Log for this Run. Paste its Warcraft Logs link to build the timeline." Classes="small" />
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-            <TextBox x:Name="AttachField" Width="453" Text="{Binding AttachLink}" PlaceholderText="{Binding AttachPlaceholder}"
+            <TextBox x:Name="AttachField" Width="453" FontSize="12" Text="{Binding AttachLink}" PlaceholderText="{Binding AttachPlaceholder}"
                      IsEnabled="{Binding CanAttach}" Classes.invalid="{Binding LogStatus.ShowsFailure}">
               <TextBox.KeyBindings>
                 <KeyBinding Gesture="Enter" Command="{Binding AttachCommand}" />
               </TextBox.KeyBindings>
             </TextBox>
-            <Button x:Name="Attach" Classes="primary" Content="Attach" Command="{Binding AttachCommand}" Focusable="False" VerticalAlignment="Center" />
+            <Button x:Name="Attach" Classes="primary" Content="Attach" FontSize="12" Command="{Binding AttachCommand}" Focusable="False" VerticalAlignment="Center" />
           </StackPanel>
-          <views:LogStatusLine x:Name="AttachStatus" DataContext="{Binding LogStatus}" MarksFailure="False" Margin="0,4,0,0" MaxWidth="520" HorizontalAlignment="Left" />
+          <views:LogStatusLine x:Name="AttachStatus" DataContext="{Binding LogStatus}" MarksFailure="False" FontSize="12" Margin="0,4,0,0" MaxWidth="520" HorizontalAlignment="Left" />
           <StackPanel x:Name="Find" Orientation="Horizontal" Margin="0,10,0,0" IsVisible="{Binding HasFindLinks}">
             <TextBlock Text="Find it on Warcraft Logs:" Classes="muted small" VerticalAlignment="Center" />
             <ItemsControl ItemsSource="{Binding FindLinks}">

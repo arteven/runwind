@@ -56,7 +56,7 @@ _Avoid_: Report, combat log, parse
 Where a **Log** lives: for Warcraft Logs, the report code and the fight in it (the one place the host's own words, _report_ and _fight_, are kept: see `docs/adr/0002-log-locator-names-the-warcraft-logs-fight.md`). A **Run** keeps the locator of the fight that matched it, which may not be the fight the pasted link named.
 
 **Log status line**:
-The line under a new **Run**'s row while its **Log** downloads (a ring and how far it is) or when it failed to attach (red, with the reason). It vanishes when the **Log** is in.
+The line under a **Run**'s row while its **Log** downloads (a ring and how far it is) or when it failed to attach (red, with the reason). The **Replay** of a **Run** without a **Log** shows the same line under its attach field. It vanishes when the **Log** is in.
 
 ### Watching
 
