@@ -36,6 +36,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private readonly ILogger<MpvFootagePlayer> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly object _initGate = new();
+    private readonly Lock _positionGate = new();
     private readonly SemaphoreSlim _commandGate = new(1, 1);
 
     private nint _handle;
@@ -88,9 +89,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             PendingKind.Open,
             () =>
             {
-                _hasMedia = false;
-                Interlocked.Exchange(ref _positionMs, 0);
-                Interlocked.Exchange(ref _durationMs, -1);
+                LetGoOfMedia();
                 MpvNative.mpv_set_property_string(_handle, "pause", "yes");
                 return MpvNative.Command(_handle, "loadfile", target, "replace");
             },
@@ -131,7 +130,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
                 }
             }
 
-            _hasMedia = false;
+            LetGoOfMedia();
             var error = MpvNative.Command(_handle, "stop");
             if (error < 0)
             {
@@ -140,14 +139,24 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             }
 
             _paused = true;
-            Interlocked.Exchange(ref _positionMs, 0);
-            Interlocked.Exchange(ref _durationMs, -1);
             RaiseStateChanged();
             return new FootagePlayerResult.Done(new FootageTime(0));
         }
         finally
         {
             _commandGate.Release();
+        }
+    }
+
+    // Back to "nothing open". Under the gate the event thread takes to move the position, so that a
+    // position reported just before this can't be written after it.
+    private void LetGoOfMedia()
+    {
+        lock (_positionGate)
+        {
+            _hasMedia = false;
+            Interlocked.Exchange(ref _positionMs, 0);
+            Interlocked.Exchange(ref _durationMs, -1);
         }
     }
 
@@ -680,7 +689,12 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         {
             case "time-pos" when property->Format == MpvNative.FormatDouble:
                 var position = FootageTime.FromSeconds(*(double*)property->Data).Milliseconds;
-                changed = Interlocked.Exchange(ref _positionMs, position) != position;
+                lock (_positionGate)
+                {
+                    // With nothing open there is no position: an open reads it itself once it settles.
+                    changed = _hasMedia && Interlocked.Exchange(ref _positionMs, position) != position;
+                }
+
                 if (_pending is { AwaitsPlayModeStep: true } stepping)
                 {
                     stepping.Completion.TrySetResult(new FootagePlayerResult.Done(new FootageTime(position)));

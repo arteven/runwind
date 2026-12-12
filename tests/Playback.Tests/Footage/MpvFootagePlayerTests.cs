@@ -98,7 +98,7 @@ public class MpvFootagePlayerTests
         }
 
         var records = logger.Collector.GetSnapshot();
-        records.ShouldContain(record => FromMpv(record));
+        records.Any(FromMpv).ShouldBeTrue();
         records.ShouldNotContain(record => record.Message.Contains("SECRET-TOKEN") || record.Message.Contains("video.m3u8"));
     }
 
