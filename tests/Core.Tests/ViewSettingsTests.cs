@@ -60,6 +60,39 @@ public class ViewSettingsTests
         warning.Message.ShouldContain("15%");
     }
 
+    [Fact]
+    public async Task A_saved_mouse_wheel_choice_that_is_not_one_falls_back_to_zooming_with_a_warning()
+    {
+        var store = new InMemoryViewSettingsStore { Saved = new ViewSettings(MouseWheel: "scrolls") };
+        var logger = new FakeLogger<ViewSettingsSession>();
+        var session = new ViewSettingsSession(store, logger);
+
+        await session.LoadAsync(TestContext.Current.CancellationToken);
+
+        session.MouseWheel.ShouldBe(MouseWheelMode.Zooms);
+        var warning = logger.Collector.GetSnapshot().ShouldHaveSingleItem();
+        warning.Level.ShouldBe(LogLevel.Warning);
+        warning.Message.ShouldContain("scrolls");
+    }
+
+    [Fact]
+    public async Task A_zoom_span_overtaken_while_it_waits_to_be_saved_is_not_written()
+    {
+        var gate = new SemaphoreSlim(0);
+        var store = new InMemoryViewSettingsStore { SaveGate = gate };
+        var session = new ViewSettingsSession(store, new FakeLogger<ViewSettingsSession>());
+        var cancel = TestContext.Current.CancellationToken;
+
+        // The first is being written while two more turns of the wheel wait behind it.
+        var first = session.SetZoomSpanAsync(TimeSpan.FromSeconds(60), cancel);
+        var second = session.SetZoomSpanAsync(TimeSpan.FromSeconds(90), cancel);
+        var third = session.SetZoomSpanAsync(TimeSpan.FromSeconds(120), cancel);
+        gate.Release(3);
+
+        (await Task.WhenAll(first, second, third)).ShouldBe([true, true, true]);
+        store.Writes.Select(written => written.ZoomSpanMs).ShouldBe([60_000, 120_000]);
+    }
+
     [Theory]
     [InlineData("software", VideoRenderMode.Software)]
     [InlineData(" OpenGl ", VideoRenderMode.OpenGl)]

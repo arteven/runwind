@@ -28,6 +28,12 @@ internal static class TimelinePalette
     public static readonly IBrush SpikeBand = Brush("#12ff5050");
     public static readonly IBrush SpikeChip = Brush("#ff5c5c");
 
+    // The Run overview: the strip, its Pulls, and the window the timeline shows (rgba(45,212,191,.10) in a teal edge).
+    public static readonly IBrush OverviewGround = Brush("#1b2124");
+    public static readonly IBrush OverviewBoss = Brush("#8a5bb0");
+    public static readonly IBrush OverviewTrash = Brush("#3b5361");
+    public static readonly IBrush ViewWindowFill = Brush("#1a2dd4bf");
+
     // A Tracked player's lane and its rows.
     public static readonly IBrush TrackedGround = Brush("#161c1f");
     public static readonly IBrush Note = Brush("#5f6b72");
@@ -45,6 +51,8 @@ internal static class TimelinePalette
 
     public static readonly IPen LinePen = new Pen(Line, 1);
     public static readonly IPen TickPen = new Pen(Tick, 1);
+    public static readonly IPen FrameTickPen = new Pen(Brush("#5993a0a8"), 1);
+    public static readonly IPen ViewWindowPen = new Pen(Accent, 1.5);
     public static readonly IPen DeathLinePen = new Pen(Brush("#8cff4d4d"), 1, new DashStyle([3, 3], 0));
     public static readonly IPen SelectionPen = new Pen(Accent, 1.5);
     public static readonly IPen ToothPen = new Pen(Death, 0.8);

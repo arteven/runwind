@@ -12,6 +12,9 @@ namespace Runwind.ViewModels;
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
+    /// <summary>What a setting that could not be written says, here and on the Replay.</summary>
+    public const string CouldNotSave = "Couldn't save this. It lasts until Runwind closes.";
+
     private readonly WarcraftLogsSession _session;
     private readonly ViewSettingsSession _viewSettings;
 
@@ -38,6 +41,30 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>What "Near-death at" offers.</summary>
     public IReadOnlyList<NearDeathThreshold> NearDeathChoices => NearDeathThreshold.Choices;
 
+    /// <summary>What "Mouse wheel" offers.</summary>
+    public IReadOnlyList<MouseWheelChoice> MouseWheelChoices => MouseWheelChoice.All;
+
+    /// <summary>Timeline → Mouse wheel. Choosing one applies it at once and saves it.</summary>
+    public MouseWheelChoice? MouseWheel
+    {
+        get => MouseWheelChoices.Single(choice => choice.Mode == _viewSettings.MouseWheel);
+        set
+        {
+            // A dropdown clears its selection as it goes away: that is no choice.
+            if (value is not null && value.Mode != _viewSettings.MouseWheel)
+            {
+                SaveTask = SaveAsync(value);
+            }
+        }
+    }
+
+    /// <summary>Why the last mouse wheel choice could not be saved, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsMouseWheelSaveError))]
+    public partial string? MouseWheelSaveError { get; private set; }
+
+    public bool ShowsMouseWheelSaveError => MouseWheelSaveError is not null;
+
     /// <summary>Timeline → Near-death at. Choosing one applies it at once and saves it.</summary>
     public NearDeathThreshold? NearDeathAt
     {
@@ -63,12 +90,17 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool ShowsSaveError => SaveError is not null;
 
     private async Task SaveAsync(NearDeathThreshold threshold) =>
-        SaveError = await _viewSettings.SetNearDeathAtAsync(threshold, CancellationToken.None)
-            ? null
-            : "Couldn't save this. It lasts until Runwind closes.";
+        SaveError = await _viewSettings.SetNearDeathAtAsync(threshold, CancellationToken.None) ? null : CouldNotSave;
+
+    private async Task SaveAsync(MouseWheelChoice choice) =>
+        MouseWheelSaveError = await _viewSettings.SetMouseWheelAsync(choice.Mode, CancellationToken.None) ? null : CouldNotSave;
 
     /// <summary>Called as the page opens, so it shows the client as saved rather than what was half-typed last time.</summary>
-    public void Opened() => WarcraftLogsForm.Reset();
+    public void Opened()
+    {
+        WarcraftLogsForm.Reset();
+        OnPropertyChanged(nameof(MouseWheel));
+    }
 
     [RelayCommand]
     private void Back() => BackRequested?.Invoke(this, EventArgs.Empty);

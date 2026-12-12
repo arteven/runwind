@@ -140,21 +140,20 @@ public class TimelineTests
         var gesture = new TimelineGesture();
 
         gesture.Press(100);
-        gesture.Move(102).ShouldBe(0);
-        gesture.Move(103.9).ShouldBe(0);
+        gesture.Move(102);
+        gesture.Move(103.9);
 
+        gesture.IsDragging.ShouldBeFalse();
         gesture.Release().ShouldBeTrue();
     }
 
     [Fact]
-    public void A_press_that_moves_four_pixels_or_more_is_a_drag_that_pans_by_what_it_moved()
+    public void A_press_that_moves_four_pixels_or_more_is_a_drag()
     {
         var gesture = new TimelineGesture();
 
         gesture.Press(100);
-        gesture.Move(110).ShouldBe(10);
-        gesture.Move(115).ShouldBe(5);
-        gesture.Move(100).ShouldBe(-15);
+        gesture.Move(104);
 
         gesture.IsDragging.ShouldBeTrue();
         gesture.Release().ShouldBeFalse();
@@ -173,10 +172,11 @@ public class TimelineTests
     }
 
     [Fact]
-    public void Moving_with_nothing_pressed_pans_nothing_and_a_cancelled_press_is_not_a_click()
+    public void Moving_with_nothing_pressed_drags_nothing_and_a_cancelled_press_is_not_a_click()
     {
         var gesture = new TimelineGesture();
-        gesture.Move(500).ShouldBe(0);
+        gesture.Move(500);
+        gesture.IsDragging.ShouldBeFalse();
 
         gesture.Press(100);
         gesture.Cancel();

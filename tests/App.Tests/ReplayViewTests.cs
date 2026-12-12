@@ -14,7 +14,7 @@ using Shouldly;
 namespace Runwind.App.Tests;
 
 // The Replay screen in a real (headless) window: keys and the pointer reach the ViewModel.
-public class ReplayViewTests
+public partial class ReplayViewTests
 {
     // Runs the test body with Run A's Replay open in a shown window; with its Twitch Footage when asked.
     private static Task<T> InReplayAsync<T>(Func<SnapshotScene, ReplayViewModel, TimelinePlot, Task<T>> body, bool footage = false) => TestApp.OnUiThread(async () =>

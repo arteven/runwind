@@ -10,8 +10,8 @@ namespace Runwind.App.Controls.Timeline;
 
 /// <summary>
 /// The plot of the timeline: the static <see cref="TimelineLayer"/> with the <see cref="PlayheadVisual"/>
-/// over it, and the pointer. A click (under 4 px of movement) seeks, selecting the mark under it, and a drag pans; the one tooltip
-/// follows the mark under the pointer. What a pixel means and what a mark says come from the
+/// over it, and the pointer. A click (under 4 px of movement) seeks, selecting the mark under it, a drag pans and the wheel
+/// zooms or pans; the one tooltip follows the mark under the pointer. What a pixel means and what a mark says come from the
 /// ViewModels' pure queries; this class only turns pointer events into calls on them.
 /// </summary>
 public sealed class TimelinePlot : Panel
@@ -20,6 +20,9 @@ public sealed class TimelinePlot : Panel
     private readonly PlayheadVisual _playhead = new() { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, IsHitTestVisible = false };
     private readonly TranslateTransform _playheadTransform = new();
     private readonly TimelineGesture _gesture = new();
+
+    // The time under the pointer as it was pressed: a drag keeps it there.
+    private LogTime _grabbed;
     private ReplayViewModel? _replay;
     private MarkTooltip? _shownTip;
     private static readonly Cursor ChipCursor = new(StandardCursorType.Hand);
@@ -67,7 +70,7 @@ public sealed class TimelinePlot : Panel
     {
         switch (e.PropertyName)
         {
-            case nameof(ReplayViewModel.ViewStart):
+            case nameof(ReplayViewModel.View):
                 _layer.InvalidateVisual();
                 UpdatePlayhead();
                 break;
@@ -115,7 +118,9 @@ public sealed class TimelinePlot : Panel
             return;
         }
 
-        _gesture.Press(e.GetPosition(this).X);
+        var x = e.GetPosition(this).X;
+        _gesture.Press(x);
+        _grabbed = _layer.Viewport.TimeAt(x);
         e.Pointer.Capture(this);
         e.Handled = true;
     }
@@ -129,11 +134,12 @@ public sealed class TimelinePlot : Panel
         }
 
         var position = e.GetPosition(this);
-        var moved = _gesture.Move(position.X);
+        _gesture.Move(position.X);
         if (_gesture.IsDragging)
         {
-            // Dragging the plot right brings earlier time into view.
-            _replay.Pan(-_layer.Viewport.LengthOf(moved));
+            // Dragging the plot right brings earlier time into view. Measured from the grabbed time, not move by
+            // move: zoomed in, a move is a few milliseconds, and their roundings would add up.
+            _replay.Pan(_grabbed - _layer.Viewport.TimeAt(position.X));
             ShowTip(null);
             return;
         }
@@ -168,6 +174,23 @@ public sealed class TimelinePlot : Panel
 
             _replay.Click(viewport.TimeAt(position.X), row?.Row, IndexIn(row, position), viewport.LengthOf(SlackOn(row)));
         }
+    }
+
+    // The wheel over the plot is the timeline's, also when rows that don't fit would scroll with it.
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (_replay is not { ShowsTimeline: true })
+        {
+            return;
+        }
+
+        var at = _layer.Viewport.TimeAt(e.GetPosition(this).X);
+        _replay.Wheel(at, e.Delta.X, e.Delta.Y, e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.KeyModifiers.HasFlag(KeyModifiers.Control));
+
+        // What was under the pointer has moved.
+        ShowTip(null);
+        e.Handled = true;
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)

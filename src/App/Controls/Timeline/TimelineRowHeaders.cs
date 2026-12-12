@@ -7,6 +7,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using Runwind.Core.Time;
 using Runwind.ViewModels.Replay;
 
 namespace Runwind.App.Controls.Timeline;
@@ -178,7 +179,7 @@ public sealed class TimelineRowHeaders : Control
                 InvalidateArrange();
                 InvalidateVisual();
                 break;
-            case nameof(ReplayViewModel.ViewStart):
+            case nameof(ReplayViewModel.View):
                 InvalidateVisual();
                 break;
         }
@@ -347,10 +348,11 @@ public sealed class TimelineRowHeaders : Control
         context.DrawGeometry(TimelinePalette.Warning, null, icon);
     }
 
-    // "9:00 – 12:00" with how much that is, in teal, at the right.
+    // "9:00 – 12:00" with how much that is, in teal, at the right. A narrow view's times carry tenths, as the axis's do.
     private void DrawViewRange(DrawingContext context, Typeface typeface, double top, double height, ReplayViewModel replay)
     {
-        var range = new FormattedText($"{ReplayTime.Axis(replay.ViewStart)} \u2013 {ReplayTime.Axis(replay.ViewStart + replay.ViewSpan)}", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted);
+        Func<LogTime, string> written = TimelineAxis.ShowsTenths(replay.ViewSpan) ? ReplayTime.Clock : ReplayTime.Axis;
+        var range = new FormattedText($"{written(replay.View.Start)} \u2013 {written(replay.View.End)}", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted);
         context.DrawText(range, new Point(10, top + ((height - range.Height) / 2)));
 
         var span = new FormattedText(ReplayTime.Length(replay.ViewSpan), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(TextElement.GetFontFamily(this), FontStyle.Normal, FontWeight.SemiBold), 11, TimelinePalette.Accent);

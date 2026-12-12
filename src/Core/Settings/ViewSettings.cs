@@ -8,11 +8,15 @@ namespace Runwind.Core.Settings;
 /// <param name="VideoRender">How video is drawn: <c>OpenGl</c> or <c>Software</c> (see <see cref="VideoRenderModes.Resolve"/>); null for the default.</param>
 /// <param name="NearDeathAt">The Near-death threshold, as a percentage of maximum health (see <see cref="Replay.NearDeathThreshold.FromPercent"/>); null for the default.</param>
 /// <param name="ShowAllCasts">Whether the Enemy row shows every cast, not only the ones that show by default; null for off.</param>
+/// <param name="MouseWheel">What the mouse wheel does on the timeline: <c>zooms</c> or <c>pans</c> (see <see cref="MouseWheelMode"/>); null for the default.</param>
+/// <param name="ZoomSpanMs">How much of a Run the timeline shows, in milliseconds: the last zoom used; null for none yet.</param>
 public sealed record ViewSettings(
     [property: JsonPropertyName("logLevel")] string? LogLevel = null,
     [property: JsonPropertyName("videoRender")] string? VideoRender = null,
     [property: JsonPropertyName("nearDeathAt")] int? NearDeathAt = null,
-    [property: JsonPropertyName("showAllCasts")] bool? ShowAllCasts = null)
+    [property: JsonPropertyName("showAllCasts")] bool? ShowAllCasts = null,
+    [property: JsonPropertyName("mouseWheel")] string? MouseWheel = null,
+    [property: JsonPropertyName("zoomSpanMs")] long? ZoomSpanMs = null)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
