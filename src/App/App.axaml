@@ -100,7 +100,16 @@
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
-    <!-- The menus (the ⋯ of a Run, the Footage picker, the Sync): one line per item, in a panel like the status popover's. -->
+    <!-- A button that is just an icon or text. -->
+    <Style Selector="Button.plain">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6" />
+    </Style>
+    <Style Selector="Button.plain:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    </Style>
+    <!-- After Button.plain, so that a menu item's padding wins over it. The menus (the ⋯ of a Run, the Footage picker, the Sync): one line per item, in a panel like the status popover's. -->
     <Style Selector="Button.menu-item">
       <Setter Property="MinHeight" Value="28" />
       <Setter Property="Padding" Value="10,0" />
@@ -117,15 +126,6 @@
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
-    </Style>
-    <!-- A button that is just an icon or text. -->
-    <Style Selector="Button.plain">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="6" />
-    </Style>
-    <Style Selector="Button.plain:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     </Style>
     <!-- A button on a timeline row's header: a small muted icon, teal while what it turns on is on. -->
     <Style Selector="Button.row-header">

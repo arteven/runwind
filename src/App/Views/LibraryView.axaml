@@ -204,7 +204,7 @@
                         HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding ShowsRunMenu}" ToolTip.Tip="More">
                   <PathIcon Width="16" Height="16" Data="{StaticResource Icon.More}" Foreground="{DynamicResource MutedBrush}" />
                   <Button.Flyout>
-                    <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu">
+                    <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu" Opened="OnMenuOpened">
                       <StackPanel Width="160">
                         <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False"
                                 Command="{Binding RedownloadLogCommand}" Click="OnMenuChosen" />

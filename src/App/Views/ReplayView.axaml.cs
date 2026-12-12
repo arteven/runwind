@@ -82,7 +82,11 @@ public partial class ReplayView : UserControl
     private void OnRunMenuChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
     {
         RunMenu.Flyout?.Hide();
-        if (!ReplaceBlock.IsVisible)
+        if (ReplaceBlock.IsVisible)
+        {
+            ReplaceField.Focus();
+        }
+        else
         {
             Focus();
         }
