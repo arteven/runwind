@@ -88,7 +88,6 @@ public sealed partial class RunRowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanChangeLog))]
     private void ReplaceLog()
     {
-        LogStatus.ClearFailure();
         ReplaceLink = string.Empty;
         IsReplacing = true;
     }
@@ -106,8 +105,27 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ReplaceCommand))]
     public partial string ReplaceLink { get; set; } = string.Empty;
 
+    /// <summary>
+    /// True while the replace field has a refusal of its own to show: what was pasted into it could not take the Log's
+    /// place. Any other failure, as of a re-download, stays with the icon and is not the field's to take away.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLine))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
+    [NotifyPropertyChangedFor(nameof(ShowsStatusLines))]
+    public partial bool ShowsRefusal { get; private set; }
+
     // Editing the link takes the refusal of the last one away.
-    partial void OnReplaceLinkChanged(string value) => LogStatus.ClearFailure();
+    partial void OnReplaceLinkChanged(string value) => DismissRefusal();
+
+    private void DismissRefusal()
+    {
+        if (ShowsRefusal)
+        {
+            ShowsRefusal = false;
+            LogStatus.ClearFailure();
+        }
+    }
 
     private bool CanReplace() => IsReplacing && !LogStatus.IsUnderWay && ReplaceLink.Trim().Length > 0;
 
@@ -116,7 +134,11 @@ public sealed partial class RunRowViewModel : ObservableObject
     private async Task ReplaceAsync(CancellationToken cancellationToken)
     {
         await _logActions.AttachAsync(Run, ReplaceLink, cancellationToken);
-        if (!LogStatus.ShowsFailure)
+        if (LogStatus.ShowsFailure)
+        {
+            ShowsRefusal = true;
+        }
+        else
         {
             CancelReplace();
         }
@@ -126,19 +148,19 @@ public sealed partial class RunRowViewModel : ObservableObject
     [RelayCommand]
     private void CancelReplace()
     {
-        LogStatus.ClearFailure();
+        DismissRefusal();
         IsReplacing = false;
         ReplaceLink = string.Empty;
     }
 
-    /// <summary>The Log status line under the row: for a Log on its way in, or the refusal under the replace field. A Run that has its Log shows its status as an icon in the Log column instead.</summary>
-    public bool ShowsLogLine => LogStatus.IsShown && (!HasLog || IsReplacing);
+    /// <summary>The Log status line under the row: for a Log on its way in, or under the replace field. A Run that has its Log shows its status as an icon in the Log column instead.</summary>
+    public bool ShowsLogLine => LogStatus.IsShown && (!HasLog || (IsReplacing && (LogStatus.IsUnderWay || ShowsRefusal)));
 
     /// <summary>
     /// The icon in the Log column of a Run that has its Log: the ring while a Log action runs, the amber clock while
     /// it waits for points, a red ! with the reason when it failed. Nothing otherwise.
     /// </summary>
-    public bool ShowsLogIcon => HasLog && LogStatus.IsShown && (LogStatus.IsUnderWay || !IsReplacing);
+    public bool ShowsLogIcon => HasLog && LogStatus.IsShown && !ShowsRefusal;
 
     /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached.</summary>
     [ObservableProperty]
@@ -285,6 +307,12 @@ public sealed partial class RunRowViewModel : ObservableObject
     {
         if (e.PropertyName == nameof(LogStatus.IsUnderWay))
         {
+            // Another action has begun: the refusal of the last link is over.
+            if (LogStatus.IsUnderWay)
+            {
+                ShowsRefusal = false;
+            }
+
             OnPropertyChanged(nameof(ShowsNoLog));
             OnPropertyChanged(nameof(CanOpenReplay));
             OnPropertyChanged(nameof(CanChangeLog));

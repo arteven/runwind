@@ -259,6 +259,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     /// <summary>What is in the attach block's Warcraft Logs link field.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AttachCommand))]
     public partial string AttachLink { get; set; } = string.Empty;
 
     /// <summary>False while the Log is on its way, or with no Warcraft Logs client to fetch it with.</summary>
@@ -277,15 +278,27 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanAttach))]
-    [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
+    [NotifyPropertyChangedFor(nameof(ShowsReplaceLine))]
     [NotifyCanExecuteChangedFor(nameof(AttachCommand))]
     public partial bool IsReplacingLog { get; private set; }
 
     /// <summary>
-    /// The icon next to ⋯ for a Run that has its Log: the ring while a Log action runs, the amber clock while it waits
-    /// for points, a red ! with the reason when it failed. The replace field says it itself while it is up.
+    /// True while the replace field has a refusal of its own to show: what was pasted into it could not take the Log's
+    /// place. Any other failure, as of a re-download, stays with the icon and is not the field's to take away.
     /// </summary>
-    public bool ShowsLogIcon => _run.Log is not null && LogStatus.IsShown && (LogStatus.IsUnderWay || !IsReplacingLog);
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
+    [NotifyPropertyChangedFor(nameof(ShowsReplaceLine))]
+    public partial bool ShowsRefusal { get; private set; }
+
+    /// <summary>The line under the replace field: how its download is going, or why the link was refused.</summary>
+    public bool ShowsReplaceLine => IsReplacingLog && LogStatus.IsShown && (LogStatus.IsUnderWay || ShowsRefusal);
+
+    /// <summary>
+    /// The icon next to ⋯ for a Run that has its Log: the ring while a Log action runs, the amber clock while it waits
+    /// for points, a red ! with the reason when it failed. A refusal of a pasted link is said under its field instead.
+    /// </summary>
+    public bool ShowsLogIcon => _run.Log is not null && LogStatus.IsShown && !ShowsRefusal;
 
     /// <summary>Downloads the Log again. The copy the Run has stays in use until the new one has built.</summary>
     [RelayCommand(CanExecute = nameof(CanChangeLog))]
@@ -295,7 +308,6 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanChangeLog))]
     private void ReplaceLog()
     {
-        LogStatus.ClearFailure();
         AttachLink = string.Empty;
         IsReplacingLog = true;
     }
@@ -304,7 +316,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void CancelReplaceLog()
     {
-        LogStatus.ClearFailure();
+        DismissRefusal();
+        CloseReplaceField();
+    }
+
+    private void CloseReplaceField()
+    {
         IsReplacingLog = false;
         AttachLink = string.Empty;
     }
@@ -905,7 +922,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanAttach))]
+    // The attach block takes whatever is in its field and says why not. The replace field's button waits for a link, as the row's does.
+    private bool CanRunAttach() => CanAttach && (!IsReplacingLog || AttachLink.Trim().Length > 0);
+
+    [RelayCommand(CanExecute = nameof(CanRunAttach))]
     private async Task AttachAsync(CancellationToken cancellationToken)
     {
         // The line is up, and the field off, before the first answer comes. The download is the Run's, not
@@ -913,20 +933,53 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         await _logActions.AttachAsync(_run, AttachLink, cancellationToken);
 
         // A Log that replaced the old one closes the field. A refusal keeps it, with the reason under it.
-        if (IsReplacingLog && !LogStatus.ShowsFailure)
+        if (!IsReplacingLog)
         {
-            IsReplacingLog = false;
-            AttachLink = string.Empty;
+            return;
+        }
+
+        if (LogStatus.ShowsFailure)
+        {
+            ShowsRefusal = true;
+        }
+        else
+        {
+            CloseReplaceField();
         }
     }
 
-    // Editing the link takes the refusal of the last one away.
-    partial void OnAttachLinkChanged(string value) => LogStatus.ClearFailure();
+    // Editing the link takes the refusal of the last one away: the attach block's line, or the replace field's own.
+    partial void OnAttachLinkChanged(string value)
+    {
+        if (_run.Log is null)
+        {
+            LogStatus.ClearFailure();
+        }
+        else
+        {
+            DismissRefusal();
+        }
+    }
+
+    private void DismissRefusal()
+    {
+        if (ShowsRefusal)
+        {
+            ShowsRefusal = false;
+            LogStatus.ClearFailure();
+        }
+    }
 
     private void OnLogStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(LogStatus.IsUnderWay) or nameof(LogStatus.IsShown))
         {
+            // Another action has begun: the refusal of the last link is over.
+            if (LogStatus.IsUnderWay)
+            {
+                ShowsRefusal = false;
+            }
+
             RefreshAttach();
         }
     }
@@ -976,6 +1029,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowsRunMenu));
         OnPropertyChanged(nameof(CanChangeLog));
         OnPropertyChanged(nameof(ShowsLogIcon));
+        OnPropertyChanged(nameof(ShowsReplaceLine));
         AttachCommand.NotifyCanExecuteChanged();
         RedownloadLogCommand.NotifyCanExecuteChanged();
         ReplaceLogCommand.NotifyCanExecuteChanged();

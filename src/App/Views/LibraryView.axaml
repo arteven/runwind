@@ -225,7 +225,7 @@
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                     <TextBox x:Name="ReplaceField" Width="453" FontSize="12" Text="{Binding ReplaceLink}" controls:FocusOnShow.Enabled="True"
                              PlaceholderText="https://www.warcraftlogs.com/reports/…"
-                             Classes.invalid="{Binding LogStatus.ShowsFailure}">
+                             Classes.invalid="{Binding ShowsRefusal}">
                       <TextBox.KeyBindings>
                         <KeyBinding Gesture="Enter" Command="{Binding ReplaceCommand}" />
                         <KeyBinding Gesture="Escape" Command="{Binding CancelReplaceCommand}" />

@@ -187,6 +187,65 @@ public partial class ReplayTests
         row.LogStatus.IsShown.ShouldBeFalse();
     }
 
+    private const string RedownloadOfPrivate = "Can't re-download: the Log may be private or deleted. Keeping your copy.";
+
+    [Fact]
+    public async Task Opening_editing_and_cancelling_the_replace_field_on_a_row_leaves_the_red_icon_of_a_failed_re_download()
+    {
+        var row = await RowOfRunAAsync();
+        _harness.LogSource.MakePrivate(SampleLogs.RunACode);
+        await row.RedownloadLogCommand.ExecuteAsync(null);
+
+        row.ReplaceLogCommand.Execute(null);
+
+        // The field starts clean: the failure is not about anything pasted into it, so the icon still says it.
+        row.ShowsRefusal.ShouldBeFalse();
+        row.ShowsLogLine.ShouldBeFalse();
+        row.ShowsLogIcon.ShouldBeTrue();
+        row.ReplaceLink = "https://www.warcraftlogs.com/";
+        row.CancelReplaceCommand.Execute(null);
+
+        row.ShowsLogIcon.ShouldBeTrue();
+        row.LogStatus.Tooltip.ShouldBe(RedownloadOfPrivate);
+    }
+
+    [Fact]
+    public async Task Opening_editing_and_cancelling_the_replace_field_in_the_Replay_leaves_the_red_icon_of_a_failed_re_download()
+    {
+        var replay = await ReplayOfRunAAsync();
+        _harness.LogSource.MakePrivate(SampleLogs.RunACode);
+        await replay.RedownloadLogCommand.ExecuteAsync(null);
+
+        replay.ReplaceLogCommand.Execute(null);
+
+        replay.ShowsRefusal.ShouldBeFalse();
+        replay.ShowsReplaceLine.ShouldBeFalse();
+        replay.ShowsLogIcon.ShouldBeTrue();
+        replay.AttachLink = "https://www.warcraftlogs.com/";
+        replay.CancelReplaceLogCommand.Execute(null);
+
+        replay.ShowsLogIcon.ShouldBeTrue();
+        replay.LogStatus.Tooltip.ShouldBe(RedownloadOfPrivate);
+    }
+
+    [Fact]
+    public async Task A_refusal_under_the_replace_field_gives_way_to_the_next_action()
+    {
+        var row = await RowOfRunAAsync();
+        row.ReplaceLogCommand.Execute(null);
+        row.ReplaceLink = "not a link";
+        await row.ReplaceCommand.ExecuteAsync(null);
+        row.ShowsRefusal.ShouldBeTrue();
+        _harness.LogSource.MakePrivate(SampleLogs.RunACode);
+
+        await row.RedownloadLogCommand.ExecuteAsync(null);
+
+        row.ShowsRefusal.ShouldBeFalse();
+        row.ShowsLogIcon.ShouldBeTrue();
+        row.CancelReplaceCommand.Execute(null);
+        row.LogStatus.Tooltip.ShouldBe(RedownloadOfPrivate);
+    }
+
     [Fact]
     public async Task A_re_download_that_runs_out_of_points_shows_the_amber_clock_and_resumes_by_itself()
     {
@@ -276,7 +335,7 @@ public partial class ReplayTests
 
         row.IsReplacing.ShouldBeTrue();
         row.ShowsLogLine.ShouldBeTrue();
-        row.LogStatus.ShowsFailure.ShouldBeTrue();
+        row.ShowsRefusal.ShouldBeTrue();
         row.LogStatus.Text.ShouldNotBeNull().ShouldStartWith("This Log doesn't match the Run");
         row.ShowsLogIcon.ShouldBeFalse();
         row.Run.Log.ShouldBe(new LogLocator.WarcraftLogs(SampleLogs.RunACode, SampleLogs.RunAFight));
@@ -373,7 +432,9 @@ public partial class ReplayTests
         replay.ReplaceLogCommand.Execute(null);
         replay.IsReplacingLog.ShouldBeTrue();
         replay.CanAttach.ShouldBeTrue();
+        replay.AttachCommand.CanExecute(null).ShouldBeFalse();
         replay.AttachLink = BetterLink;
+        replay.AttachCommand.CanExecute(null).ShouldBeTrue();
         await replay.AttachCommand.ExecuteAsync(null);
         await replay.LoadTask;
 
@@ -403,7 +464,8 @@ public partial class ReplayTests
         await replay.AttachCommand.ExecuteAsync(null);
 
         replay.IsReplacingLog.ShouldBeTrue();
-        replay.LogStatus.ShowsFailure.ShouldBeTrue();
+        replay.ShowsRefusal.ShouldBeTrue();
+        replay.ShowsReplaceLine.ShouldBeTrue();
         replay.ShowsLogIcon.ShouldBeFalse();
         replay.Model.ShouldBeSameAs(model);
         replay.ShowsTimeline.ShouldBeTrue();
