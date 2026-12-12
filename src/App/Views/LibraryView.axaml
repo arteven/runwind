@@ -193,11 +193,12 @@
               <!-- The status lines: the Log's, then while the Run is being opened one per Footage still being
                    checked or with a problem. A line that has nothing to say is gone. -->
               <StackPanel Margin="16,0,16,8" IsVisible="{Binding ShowsStatusLines}">
-                <Grid ColumnDefinitions="200,*" ColumnSpacing="8" MinHeight="22" IsVisible="{Binding LogStatus.IsShown}">
+                <Grid ColumnDefinitions="200,*" ColumnSpacing="8" IsVisible="{Binding LogStatus.IsShown}">
                   <TextBlock Text="Log" Classes="muted" VerticalAlignment="Center" />
                   <views:LogStatusLine Grid.Column="1" DataContext="{Binding LogStatus}" VerticalAlignment="Center" />
                 </Grid>
-                <ItemsControl ItemsSource="{Binding FootageLines}">
+                <!-- The margin keeps the Log line as far from the first of these as they are from each other. -->
+                <ItemsControl ItemsSource="{Binding FootageLines}" Margin="0,2,0,0" IsVisible="{Binding !!FootageLines.Count}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:FootageStatus">
                       <Grid ColumnDefinitions="200,*" ColumnSpacing="8" Height="22">
