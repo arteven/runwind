@@ -242,6 +242,50 @@ public class ReplayViewTests
         under.Milliseconds.ShouldBeInRange(144_000, 146_000);
     }
 
+    private static Button HeaderButton(SnapshotScene scene, string name) =>
+        scene.Window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single().GetVisualDescendants().OfType<Button>().Single(button => button.Name == name);
+
+    [Fact]
+    public async Task The_Enemy_row_s_header_buttons_show_all_casts_and_expand_the_row_and_the_keys_go_on_working()
+    {
+        var (showsAll, expanded, playing) = await InReplayAsync((scene, replay, _) =>
+        {
+            Click(scene, HeaderButton(scene, "EnemyShowAll"));
+            Click(scene, HeaderButton(scene, "EnemyExpand"));
+            scene.Window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            return Task.FromResult((replay.ShowAllCasts, replay.IsEnemyRowExpanded, replay.IsPlaying));
+        });
+
+        showsAll.ShouldBeTrue();
+        expanded.ShouldBeTrue();
+        playing.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Expanded_rows_that_do_not_fit_under_the_video_scroll_and_otherwise_the_timeline_fills_the_height()
+    {
+        var (compact, expanded) = await InReplayAsync(
+            (scene, replay, plot) =>
+            {
+                // The sample's Pulls have few abilities: a shorter window than the usual makes four rows too many.
+                scene.Window.Height = 600;
+                SnapshotInput.Settle();
+                var scroll = scene.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(viewer => viewer.Name == "TimelineScroll");
+                var before = (scroll.Extent.Height, scroll.Viewport.Height, Plot: plot.Bounds.Height);
+                replay.SeekTo(new LogTime(1_365_000));
+                replay.ToggleShowAllCastsCommand.Execute(null);
+                replay.ToggleEnemyRowCommand.Execute(null);
+                SnapshotInput.Settle();
+                return Task.FromResult((before, (scroll.Extent.Height, scroll.Viewport.Height, Plot: plot.Bounds.Height, Rows: replay.Layout.Height)));
+            },
+            footage: true);
+
+        compact.Item1.ShouldBe(compact.Item2);
+        compact.Plot.ShouldBe(compact.Item2);
+        expanded.Item1.ShouldBeGreaterThan(expanded.Item2);
+        expanded.Plot.ShouldBe(expanded.Rows);
+    }
+
     [Fact]
     public async Task A_click_on_a_mark_of_a_party_lane_selects_it()
     {

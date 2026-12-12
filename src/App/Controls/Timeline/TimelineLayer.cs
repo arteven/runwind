@@ -9,8 +9,8 @@ using Runwind.ViewModels.Replay;
 namespace Runwind.App.Controls.Timeline;
 
 /// <summary>
-/// The timeline's static render layer: the rows, the axis ticks, the Pulls, the deaths' lines and
-/// the party lanes' marks in the visible window, and nothing else. It draws only what is in view and
+/// The timeline's static render layer: the rows, the axis ticks, the Pulls, the deaths' lines, and the
+/// Enemy rows' and party lanes' marks in the visible window, and nothing else. It draws only what is in view and
 /// is redrawn only when the view, the model or the selection changes, never on a playhead tick: the
 /// playhead is a separate visual.
 /// </summary>
@@ -54,6 +54,7 @@ public sealed class TimelineLayer : Control
         DrawSpikeChips(context, viewport);
         DrawPulls(context, typeface, viewport);
         DrawDeathLines(context, viewport);
+        DrawEnemies(context, typeface, viewport);
         DrawLanes(context, viewport);
     }
 
@@ -144,6 +145,49 @@ public sealed class TimelineLayer : Control
             var x = Math.Round(viewport.XOf(time)) + 0.5;
             context.DrawLine(TimelinePalette.DeathLinePen, new Point(x, top), new Point(x, Bounds.Height));
         }
+    }
+
+    // Compact, the casts are stacked on the Enemy row itself; expanded, those of the Pull in view are on a row per
+    // ability below it, and the rest stay stacked on it.
+    private void DrawEnemies(DrawingContext context, Typeface typeface, TimelineViewport viewport)
+    {
+        var markWidth = viewport.LengthOf(TimelineMarks.CastIcon);
+        var top = 0.0;
+        foreach (var row in Layout.Rows)
+        {
+            if (row.Row == TimelineRow.Enemy)
+            {
+                var drawn = false;
+                foreach (var mark in _replay!.Enemies.Stacked(viewport.Start, viewport.End, markWidth))
+                {
+                    DrawCast(context, viewport, mark.Cast, top + TimelineMarks.StackTop + (mark.Track * TimelineMarks.StackStep));
+                    drawn = true;
+                }
+
+                // Expanded with no ability rows and nothing on the row itself, it would look broken blank.
+                if (!drawn && _replay.IsEnemyRowExpanded && _replay.Enemies.Abilities.IsEmpty)
+                {
+                    var none = new FormattedText("None in view", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted);
+                    context.DrawText(none, new Point(6, top + ((row.Height - none.Height) / 2)));
+                }
+            }
+            else if (row.Row == TimelineRow.EnemyAbility)
+            {
+                foreach (var cast in _replay!.Enemies.Visible(row.Ability, viewport.Start, viewport.End, markWidth))
+                {
+                    DrawCast(context, viewport, cast, top + Math.Floor((row.Height - TimelineMarks.CastIcon) / 2));
+                }
+            }
+
+            top += row.Height;
+        }
+    }
+
+    private static void DrawCast(DrawingContext context, TimelineViewport viewport, EnemyAbilityCast cast, double top)
+    {
+        var left = Math.Round(viewport.XOf(cast.Time));
+        var right = cast.End is { } end ? Math.Round(viewport.XOf(end)) : left;
+        TimelineMarks.DrawCast(context, left, right, top, cast.IsInterrupted);
     }
 
     private void DrawLanes(DrawingContext context, TimelineViewport viewport)

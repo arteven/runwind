@@ -6,7 +6,7 @@ namespace Runwind.Core.Replay;
 /// <summary>
 /// What a Log says happened, normalized: the same shape whichever host the Log came from, in
 /// <see cref="LogTime"/>. A Log parser makes it; <see cref="RunModel.Build"/> turns it into what
-/// the Replay shows. It holds the Pulls and the party's deaths and damage so far, and grows as the timeline does.
+/// the Replay shows. It holds the Pulls, the party's deaths and damage and the enemies' casts so far, and grows as the timeline does.
 /// </summary>
 /// <param name="End">The end of the Log: how long the Run's clock ran, from <c>dungeonstart</c>.</param>
 /// <param name="Pulls">The combat segments the Log marks, in any order.</param>
@@ -23,6 +23,28 @@ public sealed record CombatEvents(LogTime End, ImmutableArray<CombatPull> Pulls)
 
     /// <summary>All the damage enemies did to players, absorbed damage included, in any order. What Spikes are found from.</summary>
     public ImmutableArray<PlayerDamage> Damage { get; init; } = [];
+
+    /// <summary>What the enemies cast, in the order the casts began, their plain swings left out.</summary>
+    public ImmutableArray<EnemyCast> EnemyCasts { get; init; } = [];
+}
+
+/// <summary>
+/// One cast of an Enemy ability, from the moment it began. <paramref name="CasterId"/> is the Log's own id for the
+/// enemy, shared by its copies; <paramref name="Caster"/> and <paramref name="Ability"/> are names, empty when the Log has none.
+/// </summary>
+public sealed record EnemyCast(LogTime Time, int CasterId, string Caster, int AbilityId, string Ability)
+{
+    /// <summary>Whether the Log marks the caster as a boss.</summary>
+    public bool ByBoss { get; init; }
+
+    /// <summary>The name of who it was cast on, empty for nobody.</summary>
+    public string Target { get; init; } = string.Empty;
+
+    /// <summary>When its cast bar stopped: it finished, or it was interrupted. Null for an instant cast, and for one the Log never sees finish.</summary>
+    public LogTime? End { get; init; }
+
+    /// <summary>When a player interrupted it, if one did.</summary>
+    public LogTime? InterruptedAt { get; init; }
 }
 
 /// <summary>One enemy actor a Log lists for a Pull: the Log's own id for it, and the game's id for what it is.</summary>
@@ -44,6 +66,12 @@ public sealed record LogPlayer(int Id, string Name)
 /// </summary>
 public sealed record PlayerHit(LogTime Time, int PlayerId, string Source, string Ability, long HitPoints, long MaxHitPoints)
 {
+    /// <summary>The Log's id of the ability, or 0 when the Log has none.</summary>
+    public int AbilityId { get; init; }
+
+    /// <summary>The Log's id of the actor that did it, or 0 when the Log has none.</summary>
+    public int SourceId { get; init; }
+
     /// <summary>What they had left as a part of their maximum, from 0 to 1.</summary>
     public double HealthFraction => (double)HitPoints / MaxHitPoints;
 }
@@ -54,12 +82,25 @@ public sealed record PlayerHit(LogTime Time, int PlayerId, string Source, string
 /// </summary>
 public sealed record PlayerDamage(LogTime Time, int PlayerId, string Ability, long Amount)
 {
+    /// <inheritdoc cref="PlayerHit.AbilityId"/>
+    public int AbilityId { get; init; }
+
+    /// <inheritdoc cref="PlayerHit.SourceId"/>
+    public int SourceId { get; init; }
+
     /// <summary>Whether it is an enemy's plain swing, which names nothing worth naming.</summary>
     public bool IsAutoAttack { get; init; }
 }
 
 /// <summary>A player's death. <paramref name="Source"/> and <paramref name="Ability"/> are what killed them, empty when the Log has none.</summary>
-public sealed record PlayerDeath(LogTime Time, int PlayerId, string Source, string Ability);
+public sealed record PlayerDeath(LogTime Time, int PlayerId, string Source, string Ability)
+{
+    /// <inheritdoc cref="PlayerHit.AbilityId"/>
+    public int AbilityId { get; init; }
+
+    /// <inheritdoc cref="PlayerHit.SourceId"/>
+    public int SourceId { get; init; }
+}
 
 /// <summary>
 /// One combat segment as the Log marks it. <paramref name="Name"/> is the host's name for it, which may be empty.

@@ -107,7 +107,7 @@ Each package the repo depends on gets an entry here when it is added: name, vers
 
 ## Fluent System Icons
 
-The status, navigation and Footage icons (settings, arrow left, checkmark circle, clock, dismiss circle, error circle, chevron down, checkmark, previous frame, next frame) are the regular glyphs, 16 px but for the two frame steps at 20 px, from [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons), vendored as path data in [`src/App/Styles/Icons.axaml`](src/App/Styles/Icons.axaml). The icon set is licensed under the MIT licence, copyright (c) Microsoft Corporation.
+The status, navigation, Footage and timeline icons (settings, arrow left, checkmark circle, clock, dismiss circle, error circle, chevron down, chevron right, eye, checkmark, previous frame, next frame) are the regular glyphs, 16 px but for the two frame steps at 20 px, from [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons), vendored as path data in [`src/App/Styles/Icons.axaml`](src/App/Styles/Icons.axaml). The icon set is licensed under the MIT licence, copyright (c) Microsoft Corporation.
 
 ## Inter
 

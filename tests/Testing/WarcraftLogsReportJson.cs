@@ -8,7 +8,7 @@ namespace Runwind.Testing;
 /// and design-data states. Only the fields Runwind reads are written; the committed fixtures hold
 /// the full real shape.
 /// </summary>
-public sealed class WarcraftLogsReportJson
+public sealed record WarcraftLogsReportJson
 {
     public string Code { get; init; } = "AbCdEfGh12345678";
 
@@ -17,8 +17,11 @@ public sealed class WarcraftLogsReportJson
     /// <summary>The report's actors that are players: (actor id, name). Their ids are what the events refer to.</summary>
     public IReadOnlyList<(int Id, string Name)> Players { get; init; } = [];
 
-    /// <summary>The report's enemy actors: (actor id, name).</summary>
+    /// <summary>The report's enemy actors that it marks as an encounter's boss: (actor id, name).</summary>
     public IReadOnlyList<(int Id, string Name)> Enemies { get; init; } = [];
+
+    /// <summary>The report's enemy actors that are no boss: (actor id, name).</summary>
+    public IReadOnlyList<(int Id, string Name)> Adds { get; init; } = [];
 
     /// <summary>The report's actors that are players' pets and guardians: (actor id, name).</summary>
     public IReadOnlyList<(int Id, string Name)> Pets { get; init; } = [];
@@ -31,6 +34,9 @@ public sealed class WarcraftLogsReportJson
 
     /// <summary>Deaths of players, timed from the fight's start.</summary>
     public IReadOnlyList<Death> Deaths { get; init; } = [];
+
+    /// <summary>What enemies cast, timed from the fight's start.</summary>
+    public IReadOnlyList<EnemyCasting> EnemyCasts { get; init; } = [];
 
     public JsonObject FightsAnswer() => Report(new JsonObject
     {
@@ -59,6 +65,7 @@ public sealed class WarcraftLogsReportJson
             ["actors"] = new JsonArray([
                 .. Players.Select(player => (JsonNode)new JsonObject { ["id"] = player.Id, ["name"] = player.Name, ["type"] = "Player", ["subType"] = "Priest" }),
                 .. Enemies.Select(enemy => (JsonNode)new JsonObject { ["id"] = enemy.Id, ["name"] = enemy.Name, ["type"] = "NPC", ["subType"] = "Boss" }),
+                .. Adds.Select(add => (JsonNode)new JsonObject { ["id"] = add.Id, ["name"] = add.Name, ["type"] = "NPC", ["subType"] = "NPC" }),
                 .. Pets.Select(pet => (JsonNode)new JsonObject { ["id"] = pet.Id, ["name"] = pet.Name, ["type"] = "Pet", ["subType"] = "Pet" }),
             ]),
         },
@@ -109,6 +116,70 @@ public sealed class WarcraftLogsReportJson
         ["killingAbilityGameID"] = death.AbilityId,
     });
 
+    /// <summary>
+    /// The enemy cast events of a fight, with report-relative timestamps: a <c>begincast</c> for a cast with a cast
+    /// time, and a <c>cast</c> for one that finished. As the host does, a <c>begincast</c> names no target.
+    /// </summary>
+    public IEnumerable<JsonNode> EnemyCastEvents(Fight fight) => EnemyCasts
+        .SelectMany(casting =>
+        {
+            var events = new List<(long At, JsonObject Event)>();
+            if (casting.CastMs > 0)
+            {
+                events.Add((casting.AtMs, EnemyEvent(fight, casting, "begincast", casting.AtMs, -1)));
+            }
+
+            if (casting.InterruptedAfterMs is null && !casting.Unfinished)
+            {
+                events.Add((casting.AtMs + casting.CastMs, EnemyEvent(fight, casting, "cast", casting.AtMs + casting.CastMs, casting.TargetId)));
+            }
+
+            return events;
+        })
+        .OrderBy(item => item.At)
+        .Select(item => (JsonNode)item.Event);
+
+    /// <summary>The interrupt events of a fight, one for each enemy cast that was interrupted, with report-relative timestamps.</summary>
+    public IEnumerable<JsonNode> InterruptEvents(Fight fight) => EnemyCasts
+        .Where(casting => casting.InterruptedAfterMs is not null)
+        .OrderBy(casting => casting.AtMs + casting.InterruptedAfterMs)
+        .Select(casting =>
+        {
+            var node = new JsonObject
+            {
+                ["timestamp"] = fight.Start + casting.AtMs + casting.InterruptedAfterMs,
+                ["type"] = "interrupt",
+                ["sourceID"] = Players.Count > 0 ? Players[0].Id : 1,
+                ["targetID"] = casting.SourceId,
+                ["abilityGameID"] = 6552,
+                ["extraAbilityGameID"] = casting.AbilityId,
+            };
+            if (casting.Instance > 0)
+            {
+                node["targetInstance"] = casting.Instance;
+            }
+
+            return (JsonNode)node;
+        });
+
+    private static JsonObject EnemyEvent(Fight fight, EnemyCasting casting, string type, long at, int target)
+    {
+        var node = new JsonObject
+        {
+            ["timestamp"] = fight.Start + at,
+            ["type"] = type,
+            ["sourceID"] = casting.SourceId,
+            ["targetID"] = target,
+            ["abilityGameID"] = casting.AbilityId,
+        };
+        if (casting.Instance > 0)
+        {
+            node["sourceInstance"] = casting.Instance;
+        }
+
+        return node;
+    }
+
     /// <summary>What Warcraft Logs answers (with a 200) to a private report.</summary>
     public static JsonObject PrivateAnswer() => Errors("You do not have permission to view this report.");
 
@@ -139,6 +210,26 @@ public sealed class WarcraftLogsReportJson
     /// <paramref name="ResourceActor"/> says whose health those are: 2 the target's (the player), 1 the source's.
     /// </summary>
     public sealed record DamageTaken(long AtMs, int PlayerId, int SourceId, int AbilityId, long? HitPoints, long MaxHitPoints = 1_000_000, int ResourceActor = 2, long Amount = 0, long Absorbed = 0);
+
+    /// <summary>
+    /// An enemy starting a cast, <paramref name="AtMs"/> from the fight's start. With no <see cref="CastMs"/> it is
+    /// instant. <see cref="InterruptedAfterMs"/> says a player interrupted it that long after it began, so it never
+    /// finished; <see cref="Unfinished"/> says it never finished for no reason the Log gives.
+    /// </summary>
+    public sealed record EnemyCasting(long AtMs, int SourceId, int AbilityId)
+    {
+        public int CastMs { get; init; }
+
+        public int? InterruptedAfterMs { get; init; }
+
+        public bool Unfinished { get; init; }
+
+        /// <summary>Who the finished cast was on: an actor id, or -1 for nobody.</summary>
+        public int TargetId { get; init; } = -1;
+
+        /// <summary>Which copy of the enemy cast it, from 1, or 0 when there is only one.</summary>
+        public int Instance { get; init; }
+    }
 
     /// <summary>A player dying, <paramref name="AtMs"/> from the fight's start.</summary>
     public sealed record Death(long AtMs, int PlayerId, int SourceId, int AbilityId);

@@ -46,6 +46,9 @@ public abstract record PartyEvent
 
     public string Ability { get; }
 
+    /// <summary>The Log's id of the ability, or 0 when the Log has none.</summary>
+    public int AbilityId { get; init; }
+
     /// <summary>The player died.</summary>
     public sealed record Death(string Player, LogTime Time, string Source, string Ability) : PartyEvent(Player, Time, Source, Ability);
 

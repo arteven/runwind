@@ -46,14 +46,32 @@ public sealed record RunModel(
     public static readonly TimeSpan LowStretchGap = TimeSpan.FromSeconds(5);
 
     /// <summary>
+    /// How far outside a Pull's marked start and end a cast still belongs to it: enemies are casting as the Pull
+    /// is engaged, and finish as it ends.
+    /// </summary>
+    public static readonly TimeSpan PullEdgeSlack = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>Every cast of an Enemy ability in the Run, in the order they began, whether or not it shows by default.</summary>
+    public ImmutableArray<EnemyAbilityCast> EnemyCasts { get; init; } = [];
+
+    /// <summary>Whether game data went into the model. Without it only the Log says which abilities are dangerous.</summary>
+    public bool HasGameData { get; init; }
+
+    /// <summary>
     /// The model of a Run. Pure: the same input always gives an equal model, and it reads no file,
     /// clock or setting, so it can run on any thread. Pulls come out in the order they began, with
     /// the ones that make no sense (they end before they start, or lie outside the Log) left out
     /// and reported in <see cref="Warnings"/>.
     /// </summary>
-    /// <param name="catalog">Game data, when it has been downloaded. Nothing in the model uses it yet.</param>
+    /// <param name="catalog">Game data, when it has been downloaded. Only the danger rules are given it yet.</param>
     /// <param name="nearDeathAt">How low health must fall to be a Near-death. The default when null. A model parameter, not a view filter: a new one needs a new model.</param>
-    public static RunModel Build(RunFacts facts, CombatEvents events, GameDataCatalog? catalog, NearDeathThreshold? nearDeathAt = null)
+    /// <param name="dangerRules">What makes an Enemy ability dangerous. With none, nothing is.</param>
+    public static RunModel Build(
+        RunFacts facts,
+        CombatEvents events,
+        GameDataCatalog? catalog,
+        NearDeathThreshold? nearDeathAt = null,
+        IEnumerable<IDangerRule>? dangerRules = null)
     {
         var threshold = nearDeathAt ?? NearDeathThreshold.Default;
         var warnings = new List<BuildWarning>();
@@ -94,8 +112,29 @@ public sealed record RunModel(
             warnings.Add(new BuildWarning("Party members the Log does not name have no deaths or Near-deaths", unnamed));
         }
 
-        return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, SpikeRule.Find(events), threshold, [.. warnings]);
+        var dangers = new DangerousAbilities(dangerRules ?? [], new DangerContext(events, party, catalog));
+        var casts = events.EnemyCasts
+            .OrderBy(cast => cast.Time)
+            .Select(cast => new EnemyAbilityCast(cast, PullOf(pulls, cast), dangers.ReasonsFor(cast)))
+            .ToImmutableArray();
+
+        return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, SpikeRule.Find(events), threshold, [.. warnings])
+        {
+            EnemyCasts = casts,
+            HasGameData = catalog is not null,
+        };
     }
+
+    // The Pull a cast belongs to, of those it falls in with their edges widened: one it is inside before any it is
+    // only near. A boss's cast that is inside none is a boss Pull's, begun as the boss is engaged. Then the nearest,
+    // the first of equals.
+    private static Pull? PullOf(ImmutableArray<Pull> pulls, EnemyCast cast) =>
+        pulls.Where(pull => Outside(pull, cast.Time) <= PullEdgeSlack)
+            .MinBy(pull => (Outside(pull, cast.Time) > TimeSpan.Zero, !(cast.ByBoss && pull.Kind == PullKind.Boss), Outside(pull, cast.Time)));
+
+    // How far before a Pull's start or after its end a time is; zero within the Pull.
+    private static TimeSpan Outside(Pull pull, LogTime time) =>
+        time < pull.Start ? pull.Start - time : time > pull.End ? time - pull.End : TimeSpan.Zero;
 
     // A player's deaths, and the Near-deaths that did not end in one. The Log names players; the roster says which are the party.
     private static PartyLane Lane(RosterMember member, CombatEvents events, NearDeathThreshold threshold)
@@ -110,7 +149,7 @@ public sealed record RunModel(
         }
 
         var deaths = events.Deaths.Where(death => ids.Contains(death.PlayerId)).OrderBy(death => death.Time).ToList();
-        var found = new List<PartyEvent>(deaths.Select(death => new PartyEvent.Death(member.Name, death.Time, death.Source, death.Ability)));
+        var found = new List<PartyEvent>(deaths.Select(death => new PartyEvent.Death(member.Name, death.Time, death.Source, death.Ability) { AbilityId = death.AbilityId }));
 
         var low = events.Hits
             .Where(hit => ids.Contains(hit.PlayerId) && threshold.Reaches(hit.HitPoints, hit.MaxHitPoints))
@@ -122,7 +161,7 @@ public sealed record RunModel(
             var dies = deaths.Any(death => death.Time >= hit.Time && death.Time <= hit.Time + LowStretchGap);
             if (!dies && IsLowestOfItsStretch(low, index, deaths))
             {
-                found.Add(new PartyEvent.NearDeath(member.Name, hit.Time, hit.Source, hit.Ability, Math.Round(100.0 * hit.HealthFraction, 1)));
+                found.Add(new PartyEvent.NearDeath(member.Name, hit.Time, hit.Source, hit.Ability, Math.Round(100.0 * hit.HealthFraction, 1)) { AbilityId = hit.AbilityId });
             }
         }
 

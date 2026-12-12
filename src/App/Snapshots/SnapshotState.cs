@@ -281,6 +281,53 @@ public sealed record SnapshotState(
                     plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(new LogTime(1_371_000)), healer));
             }),
 
+        // The board's Timeline: the Enemy row with an interrupted cast dimmed and struck through, and its tooltip.
+        new("replay-enemy-tooltip",
+            "The Replay with the tooltip of an interrupted Enemy ability cast open: its name, time, caster, that it was interrupted and why it is dangerous",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var cast = replay.Enemies.Casts.First(cast => cast.IsInterrupted);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        var track = replay.Enemies.Stacked(cast.Time, cast.Time, viewport.LengthOf(TimelineMarks.CastIcon)).Single(mark => mark.Cast == cast).Track;
+                        return new Point(viewport.XOf(cast.Time) + (TimelineMarks.CastIcon / 2), replay.Layout.TopOf(TimelineRow.Enemy) + TimelineMarks.StackTop + (track * TimelineMarks.StackStep) + (TimelineMarks.CastIcon / 2));
+                    });
+            }),
+
+        new("replay-enemies-expanded",
+            "The Replay on Nalorakk with the Enemy row expanded: a row for each ability shown in that Pull",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(1_365_000));
+                replay.ToggleEnemyRowCommand.Execute(null);
+            }),
+
+        new("replay-enemies-all-casts",
+            "The Replay at 10:02.4 with Show all casts on: every cast on the Enemy row, the toggle teal",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+                replay.ToggleShowAllCastsCommand.Execute(null);
+                await replay.SaveTask;
+            }),
+
         new("replay-no-player-names",
             "A Replay of a Log saved without player names: an amber icon on every lane, with the tooltip of the healer's open",
             async scene =>

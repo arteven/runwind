@@ -30,6 +30,37 @@ public class RunModelTests
         return new WarcraftLogsLogParser().Parse([file]).ShouldBeOfType<Logs.LogParseResult.Parsed>().Events;
     }
 
+    // The number of the Pull each cast is filed under: trash from 0 to 60 s, then a boss Pull from 61 to 120 s.
+    private static int? PullOfCast(long at, bool byBoss = false)
+    {
+        var events = Events(Pull("Trash", false, 0, 60_000), Pull("Boss", true, 61_000, 120_000)) with
+        {
+            EnemyCasts = [new EnemyCast(new LogTime(at), 40, "Caster", 9001, "Smash") { ByBoss = byBoss }],
+        };
+        return RunModel.Build(Facts, events, catalog: null).EnemyCasts.Single().Pull?.Number;
+    }
+
+    [Fact]
+    public void A_cast_inside_one_Pull_is_that_Pull_s_even_at_the_edge_of_the_one_before()
+    {
+        PullOfCast(61_200).ShouldBe(2);
+    }
+
+    [Theory]
+    [InlineData(60_200, 1)]
+    [InlineData(60_800, 2)]
+    public void A_cast_between_two_Pulls_near_both_is_the_nearer_one_s(long at, int pull)
+    {
+        PullOfCast(at).ShouldBe(pull);
+    }
+
+    // The boss's opening cast, begun before its Pull is marked as started.
+    [Fact]
+    public void A_boss_s_cast_between_Pulls_is_the_boss_Pull_s_even_when_the_trash_one_is_nearer()
+    {
+        PullOfCast(60_200, byBoss: true).ShouldBe(2);
+    }
+
     [Fact]
     public void A_Pull_keeps_the_enemy_actors_the_Log_listed_for_it()
     {

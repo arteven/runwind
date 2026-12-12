@@ -16,6 +16,7 @@ public sealed class LoadReplayWorkflow(
     ILibraryStore store,
     RunOriginRegistry origins,
     LogParserRegistry parsers,
+    IEnumerable<IDangerRule> dangerRules,
     TimeProvider timeProvider,
     ILogger<LoadReplayWorkflow> logger)
 {
@@ -45,9 +46,11 @@ public sealed class LoadReplayWorkflow(
                     }
 
                     logger.LogInformation(
-                        "Built the Replay of {RunId}: {PullCount} Pulls, {SpikeCount} Spikes, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}% in {ElapsedMs} ms",
+                        "Built the Replay of {RunId}: {PullCount} Pulls, {EnemyCastCount} enemy casts ({DangerousCastCount} dangerous), {SpikeCount} Spikes, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}% in {ElapsedMs} ms",
                         run.Id,
                         loaded.Model.Pulls.Length,
+                        loaded.Model.EnemyCasts.Length,
+                        loaded.Model.EnemyCasts.Count(cast => cast.IsDangerous),
                         loaded.Model.Spikes.Length,
                         loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.Death)),
                         loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.NearDeath)),
@@ -112,7 +115,7 @@ public sealed class LoadReplayWorkflow(
 
         return parsers.ParserFor(log).Parse(files) switch
         {
-            LogParseResult.Parsed parsed => new ReplayLoadOutcome.Loaded(RunModel.Build(facts, parsed.Events, catalog: null, nearDeathAt)),
+            LogParseResult.Parsed parsed => new ReplayLoadOutcome.Loaded(RunModel.Build(facts, parsed.Events, catalog: null, nearDeathAt, dangerRules)),
             LogParseResult.Unreadable unreadable => new ReplayLoadOutcome.Unreadable(unreadable.Reason),
             var other => throw new InvalidOperationException($"Unhandled parse result {other.GetType().Name}"),
         };
