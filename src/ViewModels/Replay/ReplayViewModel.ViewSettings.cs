@@ -149,11 +149,10 @@ public sealed partial class ReplayViewModel
         _showAllCastsUnsaved = false;
         ShowsViewSettingUnsaved = false;
         _viewSaves++;
-        if (Model is { } model)
-        {
-            View = _follow.Pinned(TimelineZoom.Clamp(View with { Span = DefaultSpan }, model.End), Position, model.End);
-            RefreshLayout();
-        }
+        // A Run still being built takes the span as it is by the time the model is in.
+        var view = View with { Span = DefaultSpan };
+        View = Model is { } model ? _follow.Pinned(TimelineZoom.Clamp(view, model.End), Position, model.End) : view;
+        RefreshLayout();
     }
 
     // Both clocks of a Resync go at the one speed.

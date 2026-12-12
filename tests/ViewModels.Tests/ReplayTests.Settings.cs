@@ -118,6 +118,24 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task A_reset_while_a_Replay_is_still_building_opens_it_at_the_default_zoom()
+    {
+        _harness.ViewSettingsStore.Saved = new ViewSettings(ZoomSpanMs: 30_000);
+        await StartAsync();
+        await OpenRunAsync(RunA, _runALogLink);
+        var gate = new TaskCompletionSource();
+        _harness.Store.ReadLogGate = gate.Task;
+        Library.Runs.Single().OpenCommand.Execute(null);
+        var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
+
+        await ResetViewSettingsAsync();
+        gate.SetResult();
+        await replay.LoadTask;
+
+        replay.ViewSpan.ShouldBe(TimeSpan.FromMinutes(3));
+    }
+
+    [Fact]
     public async Task Reset_view_settings_keeps_what_only_the_file_sets_and_touches_neither_credentials_nor_Runs()
     {
         _harness.ViewSettingsStore.Saved = new ViewSettings(LogLevel: "Debug", VideoRender: "Software", ShowAllCasts: true);
