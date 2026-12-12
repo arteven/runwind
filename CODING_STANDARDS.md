@@ -33,7 +33,8 @@ Every extension point follows one pattern:
 The current extension points:
 - Run origin and its parser into Run facts;
 - Log parser into the normalized combat event model;
-- `ILogFinder`;
+- `ILogFinder` (a search, such as a pasted link, to a Log locator);
+- `ILogSource` (a Log locator's raw responses; `LogRegistry` also knows how each kind of Log is downloaded);
 - `IFootageResolver`;
 - Footage player;
 - playhead clock;

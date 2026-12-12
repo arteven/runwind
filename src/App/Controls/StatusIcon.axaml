@@ -16,9 +16,10 @@
     <Panel IsVisible="{Binding #Root.State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static status:StatusState.Busy}}">
       <Ellipse Width="12" Height="12" Stroke="{DynamicResource LineBrush}" StrokeThickness="2" />
       <shapes:Arc Width="12" Height="12" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"
-                  StartAngle="0" SweepAngle="100" StrokeLineCap="Round">
+                  StartAngle="0" SweepAngle="100" StrokeLineCap="Round"
+                  Classes.spin="{Binding #Root.Animates}">
         <shapes:Arc.Styles>
-          <Style Selector="shapes|Arc">
+          <Style Selector="shapes|Arc.spin">
             <Style.Animations>
               <Animation Duration="0:0:1" IterationCount="Infinite">
                 <KeyFrame Cue="0%">

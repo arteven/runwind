@@ -30,6 +30,8 @@ public static class SnapshotRenderer
     /// <summary>Renders the state. Avalonia must already be set up, and this must run on its UI thread.</summary>
     public static async Task<WriteableBitmap> RenderAsync(SnapshotState state)
     {
+        // A spinning ring would be at a different angle in every frame.
+        Controls.StatusIcon.AnimateByDefault = false;
         using var scene = SnapshotScene.Create();
         await state.Arrange(scene);
 

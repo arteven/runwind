@@ -90,6 +90,11 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
             throw new ArgumentException("The Run names no Log.", nameof(run));
         }
 
+        if (!Directory.Exists(FolderOf(run.Id)))
+        {
+            throw new DirectoryNotFoundException($"The Library has no folder for {run.Id}.");
+        }
+
         var logsFolder = Path.Combine(FolderOf(run.Id), LogFolderName);
         var target = Path.Combine(logsFolder, LogRegistry.FolderName(log));
         var staging = target + ".tmp";

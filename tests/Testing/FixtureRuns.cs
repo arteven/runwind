@@ -36,6 +36,22 @@ public static class FixtureRuns
         return output.ToArray();
     }
 
+    /// <summary>The <c>log/</c> folder of a fixture, which holds the gzipped Warcraft Logs responses of its Log. Missing until <c>mise run fixtures</c> has downloaded them.</summary>
+    public static string LogFolder(FixtureRun run) => Path.Combine(RunsFolder, run.Id.Value, "log");
+
+    /// <summary>Whether the fixtures hold the Logs of Runs A and B.</summary>
+    public static bool HasLogs => All.All(run => Directory.Exists(LogFolder(run)));
+
+    /// <summary>The file of a fixture's Log, decompressed: <c>report</c>, <c>fight</c>, <c>abilities</c> or <c>events-&lt;stream&gt;-&lt;page&gt;</c>.</summary>
+    public static byte[] ReadLogFile(FixtureRun run, string name)
+    {
+        var path = Directory.EnumerateFiles(LogFolder(run), name + ".json.gz", SearchOption.AllDirectories).Single();
+        using var input = new GZipStream(File.OpenRead(path), CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        input.CopyTo(output);
+        return output.ToArray();
+    }
+
     /// <summary>Copies the fixture Library to <paramref name="destination"/>, so a test can write to it freely.</summary>
     public static void CopyTo(string destination)
     {
