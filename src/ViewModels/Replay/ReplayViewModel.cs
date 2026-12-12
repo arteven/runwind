@@ -287,9 +287,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         if (first)
         {
             ViewStart = ClampViewStart(LogTime.KeyStart, model);
-            if (Footage.Selected is { } footage)
+            if (Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } footage)
             {
-                ShowFootage(footage, model.End);
+                ShowFootage(footage, sync, model.End);
             }
             else
             {
@@ -305,19 +305,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     // Opens the Footage and has the playhead follow it, from where the playhead is and as it was.
-    private void ShowFootage(FootageItem item, LogTime end)
+    private void ShowFootage(FootageItem item, Sync sync, LogTime end)
     {
         // The video being left goes first, so that closing it can't close the one opened next.
         var (position, playing) = Release();
         CancelFootage();
         Footage.Select(item);
-        if (item.Footage.Sync is not { } sync)
-        {
-            Footage.SetProblem(item, Unplayable(item, "Raider.IO gives no start time to sync by"));
-            Follow(new PlayheadSource.Internal(), position, playing, end);
-            return;
-        }
-
         _footageLoad = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var opening = _openFootage.OpenAsync(item.Footage, _footageLoad.Token);
         Footage.IsResolving = true;
@@ -342,8 +335,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             problem = outcome switch
             {
                 FootageOpenOutcome.ToolMissing missing => $"{missing.Tool} not found",
-                FootageOpenOutcome.PlayerUnavailable unavailable => Unplayable(item, unavailable.Reason),
-                FootageOpenOutcome.Unavailable unavailable => Unplayable(item, unavailable.Reason),
+                FootageOpenOutcome.PlayerUnavailable unavailable => item.Unplayable(unavailable.Reason),
+                FootageOpenOutcome.Unavailable unavailable => item.Unplayable(unavailable.Reason),
                 _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
             };
         }
@@ -356,7 +349,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         {
             _logger.LogError(ex, "Opening the Footage of {RunId} failed", _run.Id);
             Footage.IsResolving = false;
-            problem = Unplayable(item, "something went wrong (details are in the log)");
+            problem = item.Unplayable("something went wrong (details are in the log)");
         }
 
         // The Replay carries on along the timeline alone, playing if that was asked.
@@ -378,8 +371,6 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         var (position, _) = Release();
         Follow(new PlayheadSource.Internal(), position, playing, end);
     }
-
-    private static string Unplayable(FootageItem item, string reason) => $"{item.Platform}: {reason.TrimEnd('.')} · checked on open";
 
     // Makes the clock for the source and follows it.
     private void Follow(PlayheadSource source, LogTime position, bool playing, LogTime end)
@@ -479,9 +470,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SelectFootage(FootageItem item)
     {
-        if (Model is { } model && !item.IsSelected && !item.IsUnavailable)
+        if (Model is { } model && item is { IsSelected: false, IsUnavailable: false, Footage.Sync: { } sync })
         {
-            ShowFootage(item, model.End);
+            ShowFootage(item, sync, model.End);
         }
     }
 

@@ -19,6 +19,10 @@ public partial class ReplayTests
     private static readonly RaiderIoRunJson.Video TankTwitch = new("twitch", TankVideo, "Tank1", 200);
     private static readonly RaiderIoRunJson.Video TankYouTube = new("youtube", "abcDEF12345", "Tank1");
 
+    // Raider.IO gives no start time for these, so there is nothing to sync them by.
+    private static readonly RaiderIoRunJson.Video HealerTwitchUntimed = new("twitch", HealerVideo, "Healer1");
+    private static readonly RaiderIoRunJson.Video TankTwitchUntimed = new("twitch", TankVideo, "Tank1");
+
     // Where Key start is in the healer's video.
     private static readonly FootageTime HealerKeyStart = new(95_000 - 1_700 + 9_000);
 
@@ -393,6 +397,58 @@ public partial class ReplayTests
         footage.IsUnavailable.ShouldBeTrue();
         footage.Problem.ShouldBe("Twitch: Raider.IO gives no start time to sync by · checked on open");
         _harness.Resolver.Resolved.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Footage_with_no_start_time_is_unavailable_before_anyone_chooses_it()
+    {
+        var replay = await ReplayWithAsync(HealerTwitch, TankTwitchUntimed);
+
+        var tank = replay.Footage.Items[1];
+        tank.IsSelected.ShouldBeFalse();
+        tank.IsUnavailable.ShouldBeTrue();
+        tank.Problem.ShouldBe("Twitch: Raider.IO gives no start time to sync by · checked on open");
+        replay.Footage.Items[0].IsUnavailable.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_Replay_starts_on_Footage_that_can_play_when_the_healers_cannot(bool tankListedFirst)
+    {
+        var replay = await ReplayWithAsync(tankListedFirst ? [TankTwitch, HealerTwitchUntimed] : [HealerTwitchUntimed, TankTwitch]);
+
+        replay.Footage.Selected.ShouldNotBeNull().Pov.ShouldBe("Tank1");
+        replay.Footage.ShowsVideo.ShouldBeTrue();
+        _harness.Resolver.Resolved.ShouldBe([new FootageLocator.Twitch(TankVideo)]);
+    }
+
+    [Fact]
+    public async Task Footage_with_no_start_time_cannot_be_chosen_while_another_resolves()
+    {
+        var gate = new TaskCompletionSource();
+        _harness.Resolver.Gate = gate.Task;
+        var replay = await ReplayWithAsync(HealerTwitch, TankTwitchUntimed);
+
+        replay.SelectFootageCommand.Execute(replay.Footage.Items[1]);
+        replay.Footage.Selected.ShouldNotBeNull().Pov.ShouldBe("Healer1");
+        gate.SetResult();
+        await replay.FootageTask;
+
+        replay.Footage.IsResolving.ShouldBeFalse();
+        replay.Footage.ShowsVideo.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_cancelled_open_takes_its_resolving_ring_with_it()
+    {
+        _harness.Resolver.Gate = new TaskCompletionSource().Task;
+        var replay = await ReplayWithAsync(HealerTwitch);
+
+        replay.Dispose();
+        await replay.FootageTask;
+
+        replay.Footage.IsResolving.ShouldBeFalse();
     }
 
     [Fact]

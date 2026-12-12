@@ -14,6 +14,12 @@ public sealed partial class FootageItem : ObservableObject
         Footage = footage;
         ClassSlug = classSlug;
         SelectCommand = selectCommand;
+
+        // Nothing to line the video up by: said at once, not only when someone chooses it.
+        if (footage.Sync is null)
+        {
+            Problem = Unplayable("Raider.IO gives no start time to sync by");
+        }
     }
 
     internal RunFootage Footage { get; }
@@ -48,6 +54,9 @@ public sealed partial class FootageItem : ObservableObject
 
     /// <summary>Chooses this Footage, with the item as its parameter.</summary>
     public ICommand SelectCommand { get; }
+
+    /// <summary><paramref name="reason"/> as <see cref="Problem"/> says it.</summary>
+    internal string Unplayable(string reason) => $"{Platform}: {reason.TrimEnd('.')} · checked on open";
 }
 
 /// <summary>The Footage bar: the Run's Footage that Runwind can play, and the one that is chosen.</summary>
