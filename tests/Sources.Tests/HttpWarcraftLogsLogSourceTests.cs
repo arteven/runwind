@@ -125,7 +125,7 @@ public class HttpWarcraftLogsLogSourceTests
 
         await source.FetchAsync(new LogRequest.ReportFights(Code), TestContext.Current.CancellationToken);
 
-        var entry = _logger.Collector.GetSnapshot().Single(record => record.Level == LogLevel.Information);
+        var entry = _logger.Collector.GetSnapshot().Single(record => record.Level == LogLevel.Debug);
         entry.Message.ShouldBe("WarcraftLogs api/v2/client fights answered 200 in 250 ms, 12.5 of 3600 points spent this hour");
     }
 
@@ -136,7 +136,7 @@ public class HttpWarcraftLogsLogSourceTests
 
         await source.FetchAsync(new LogRequest.Abilities(Code), TestContext.Current.CancellationToken);
 
-        _logger.Collector.GetSnapshot().Single(record => record.Level == LogLevel.Information).Message.ShouldBe("WarcraftLogs api/v2/client abilities answered 200 in 0 ms");
+        _logger.Collector.GetSnapshot().Single(record => record.Level == LogLevel.Debug).Message.ShouldBe("WarcraftLogs api/v2/client abilities answered 200 in 0 ms");
     }
 
     [Fact]

@@ -15,8 +15,9 @@ namespace Runwind.Sources.WarcraftLogs;
 /// token and asks once more. Returns the raw body only; Core reads it.
 /// </summary>
 /// <remarks>
-/// Logs source, endpoint, status, duration and, where the API reports them, the points spent this
-/// hour of the hourly limit, for every request. Never logs the token, the client or the report code.
+/// Logs, at Debug, source, endpoint, status, duration and, where the API reports it, the running
+/// total of points spent this hour against the hourly limit, for every request. Never logs the
+/// token or the client. (A Log's code is public and the workflow logs it, but this adapter doesn't need to.)
 /// </remarks>
 public sealed class HttpWarcraftLogsLogSource(HttpClient httpClient, WarcraftLogsSession session, TimeProvider timeProvider, string userAgent, ILogger<HttpWarcraftLogsLogSource> logger)
     : ILogSource
@@ -25,7 +26,7 @@ public sealed class HttpWarcraftLogsLogSource(HttpClient httpClient, WarcraftLog
     private const string Source = "WarcraftLogs";
     private const string Endpoint = "api/v2/client";
 
-    // Every query also asks for the budget, so each request can say how many points it took.
+    // Every query also asks for the budget, so each request can log the hour's running total.
     private const string Budget = "rateLimitData { pointsSpentThisHour limitPerHour pointsResetIn }";
 
     // The most events a page may hold.
@@ -73,11 +74,11 @@ public sealed class HttpWarcraftLogsLogSource(HttpClient httpClient, WarcraftLog
             var budget = response.IsSuccessStatusCode ? WarcraftLogsReportParser.ReadRateLimit(body) : null;
             if (budget is null)
             {
-                logger.LogInformation("{Source} {Endpoint} {Request} answered {Status} in {ElapsedMs} ms", Source, Endpoint, label, (int)response.StatusCode, ElapsedMs(started));
+                logger.LogDebug("{Source} {Endpoint} {Request} answered {Status} in {ElapsedMs} ms", Source, Endpoint, label, (int)response.StatusCode, ElapsedMs(started));
             }
             else
             {
-                logger.LogInformation(
+                logger.LogDebug(
                     "{Source} {Endpoint} {Request} answered {Status} in {ElapsedMs} ms, {PointsSpent} of {PointsLimit} points spent this hour",
                     Source, Endpoint, label, (int)response.StatusCode, ElapsedMs(started), budget.PointsSpentThisHour, budget.LimitPerHour);
             }
