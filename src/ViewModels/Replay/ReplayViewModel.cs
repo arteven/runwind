@@ -422,6 +422,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _footageLoad?.Cancel();
         _footageLoad?.Dispose();
         _footageLoad = null;
+
+        // A cancelled open says nothing more, so the ring it put up goes with it.
+        Footage.IsResolving = false;
     }
 
     // With a timeline already on screen it stays, and the failure is said beside it.
