@@ -18,6 +18,7 @@ public sealed class Db2DescriptionTemplateTests
     [InlineData("${$max($s1,1)} and ${1/0} and $<total> and $z9", "X and X and X and X")]
     [InlineData("for $d, or $2d", "for 1.5 min, or X")]
     [InlineData("$sw1, $MW, $2proccooldown sec, $/10;st1 and ${$maxcast*2}; $s1sec", "X, X, X sec, X and X; 20sec")]
+    [InlineData("$ec2s1% more, $s336134s2 damage, ${$s1s2*2} in all", "X% more, X damage, X in all")]
     [InlineData("$s4 $ltarget:targets; and $s1 $ltarget:targets; with $ghis:her; aim", "1 target and 20 targets with his aim")]
     [InlineData("$?s123[talented][plain] $?a1[x]?a2[y][z] $?c3[only]end", "plain z end")]
     [InlineData("$?DIFF8|?DIFF23[in a key][elsewhere], $?!DIFF8[never][always]", "in a key, always")]

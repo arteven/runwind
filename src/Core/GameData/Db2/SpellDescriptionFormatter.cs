@@ -208,11 +208,11 @@ internal sealed partial class SpellDescriptionFormatter(SpellTemplates templates
             _text.Append(_last is { } number ? Number(number) : Unknown);
         }
 
-        // Only a variable of one letter is read: a longer one ("$proccooldown", "$MW") is another thing altogether,
-        // and comes back as no letter, which has no value.
+        // Only a variable of one letter is read: a longer one ("$proccooldown", "$MW", "$ec2s1") is another thing
+        // altogether, and comes back as no letter, which has no value.
         private (int Spell, char Letter, int Effect) Parts(Match token) => (
             int.TryParse(token.Groups[1].Value, CultureInfo.InvariantCulture, out var other) ? other : spell,
-            token.Groups[2].Length == 1 ? token.Groups[2].Value[0] : default,
+            token.Groups[2].Length == 1 && token.Groups[4].Length == 0 ? token.Groups[2].Value[0] : default,
             int.TryParse(token.Groups[3].Value, CultureInfo.InvariantCulture, out var effect) ? effect : 1);
 
         // "$/1000;s1" and "$*2;s1": the value divided or multiplied.
@@ -439,7 +439,7 @@ internal sealed partial class SpellDescriptionFormatter(SpellTemplates templates
     private static partial Regex Spaces();
 
     // "$s1", "$d" and "$123456s2": whose, which kind of value, and of which effect. The whole of a longer name.
-    [GeneratedRegex(@"\G(\d*)([a-zA-Z]+)(\d*)")]
+    [GeneratedRegex(@"\G(\d*)([a-zA-Z]+)(\d*)((?:[a-zA-Z]+\d+)*)")]
     private static partial Regex Token();
 
     [GeneratedRegex(@"\G[lL]([^:;$\[\]]*):([^:;$\[\]]*);")]
