@@ -35,8 +35,12 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty]
     public partial object CurrentScreen { get; private set; }
 
-    /// <summary>Starts the app: reads the saved Warcraft Logs client and checks it.</summary>
-    public Task StartAsync(CancellationToken cancellationToken) => _session.LoadSavedAsync(cancellationToken);
+    /// <summary>Starts the app: reads the Library from disk, then the saved Warcraft Logs client, and checks it.</summary>
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        await Library.LoadAsync(cancellationToken);
+        await _session.LoadSavedAsync(cancellationToken);
+    }
 
     private void ShowSettings()
     {

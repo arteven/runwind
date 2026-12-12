@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Runwind.Core.Library;
+using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Runwind.ViewModels;
@@ -17,12 +19,67 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>A client the in-memory Warcraft Logs refuses.</summary>
     public static readonly WarcraftLogsCredentials RejectedClient = new("3f8a6b20-91c4-4d7e-b5a2-0e6c4d8f1a79", "wrong-secret");
 
+    /// <summary>The Runs the design boards show in the Library, as Raider.IO would describe them.</summary>
+    public static readonly IReadOnlyList<RaiderIoRunJson> DesignRuns =
+    [
+        new()
+        {
+            Season = "season-design-1", Id = 1001, Dungeon = "Den of Nalorakk", Level = 24, Region = "US",
+            CompletedAt = new DateTimeOffset(2026, 12, 5, 20, 30, 0, TimeSpan.Zero),
+            ClearTime = new TimeSpan(0, 28, 27), Timer = new TimeSpan(0, 33, 0), Chests = 1,
+            Roster =
+            [
+                new("Tank1", "tank", "Protection", "Paladin"),
+                new("Healer1", "healer", "Restoration", "Shaman"),
+                new("Dps1", "dps", "Havoc", "Demon Hunter"),
+                new("Dps2", "dps", "Frost", "Mage"),
+                new("Dps3", "dps", "Marksmanship", "Hunter"),
+            ],
+            Videos = [new("twitch", "2000000010", "Healer1", 95), new("youtube", "abcDEF12345", "Tank1")],
+        },
+        new()
+        {
+            Season = "season-design-1", Id = 1002, Dungeon = "Blinding Vale", Level = 18, Region = "EU",
+            CompletedAt = new DateTimeOffset(2026, 12, 1, 18, 0, 0, TimeSpan.Zero),
+            ClearTime = new TimeSpan(0, 36, 2), Timer = new TimeSpan(0, 33, 0), Chests = 0,
+            Roster =
+            [
+                new("Tank1", "tank", "Blood", "Death Knight"),
+                new("Healer1", "healer", "Mistweaver", "Monk"),
+                new("Dps1", "dps", "Fury", "Warrior"),
+                new("Dps2", "dps", "Arcane", "Mage"),
+                new("Dps3", "dps", "Affliction", "Warlock"),
+            ],
+        },
+        new()
+        {
+            Season = "season-design-1", Id = 1003, Dungeon = "Cinderbrew Meadery", Level = 20, Region = "US",
+            CompletedAt = new DateTimeOffset(2026, 11, 28, 2, 15, 0, TimeSpan.Zero),
+            ClearTime = new TimeSpan(0, 24, 41), Timer = new TimeSpan(0, 30, 0), Chests = 2,
+            Roster =
+            [
+                new("Tank1", "tank", "Guardian", "Druid"),
+                new("Healer1", "healer", "Discipline", "Priest"),
+                new("Dps1", "dps", "Outlaw", "Rogue"),
+                new("Dps2", "dps", "Devastation", "Evoker"),
+                new("Dps3", "dps", "Retribution", "Paladin"),
+            ],
+            Videos = [new("youtube", "ghiJKL67890", "Healer1")],
+        },
+    ];
+
     private readonly ServiceProvider _services;
 
     private SnapshotScene()
     {
         Auth = new InMemoryWarcraftLogsAuthSource(TimeProvider.System);
         Credentials = new InMemoryCredentialsStore();
+        RunOrigin = new InMemoryRunOriginSource();
+        LibraryStore = new InMemoryLibraryStore();
+        foreach (var run in DesignRuns)
+        {
+            RunOrigin.Add(run.Origin, run.ToBytes());
+        }
 
         // The same registrations as Program, with the in-memory adapters standing in for the real ones.
         _services = new ServiceCollection()
@@ -30,6 +87,9 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton(Serilog.Core.Logger.None)
             .AddSingleton<IWarcraftLogsAuthSource>(Auth)
             .AddSingleton<ICredentialsStore>(Credentials)
+            .AddSingleton<IRunOriginSource>(RunOrigin)
+            .AddSingleton<ILibraryStore>(LibraryStore)
+            .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
             .AddRunwindViewModels()
             .AddRunwindApp()
@@ -47,6 +107,10 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryCredentialsStore Credentials { get; }
 
+    public InMemoryRunOriginSource RunOrigin { get; }
+
+    public InMemoryLibraryStore LibraryStore { get; }
+
     public ShellViewModel Shell { get; }
 
     public MainWindow Window { get; }
@@ -61,6 +125,16 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>A client is saved that Warcraft Logs no longer accepts.</summary>
     public void SaveRejectedClient() => Credentials.Saved = RejectedClient;
 
+    /// <summary>The user opens the design Runs, oldest first, so the last is the top row.</summary>
+    public async Task OpenDesignRunsAsync()
+    {
+        foreach (var run in DesignRuns.Reverse())
+        {
+            Shell.Library.Link = run.Link;
+            await Shell.Library.OpenCommand.ExecuteAsync(null);
+        }
+    }
+
     public static SnapshotScene Create() => new();
 
     public void Dispose()
@@ -68,4 +142,10 @@ public sealed class SnapshotScene : IDisposable
         Window.Close();
         _services.Dispose();
     }
+}
+
+/// <summary>The system clock, with the time zone fixed to UTC so a date on screen is the same on every machine.</summary>
+internal sealed class DesignTimeProvider : TimeProvider
+{
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 }

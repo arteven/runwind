@@ -39,6 +39,14 @@ public static class Program
         LoggingSetup.LogUnhandledExceptions(logger);
         logger.Information("Runwind {Version} starting", Version());
 
+        // Two copies must never write the same Run: a second launch asks the running one to show its
+        // window, and exits. Everything below (the container, the window) is the first copy's alone.
+        using var instance = AcquireSingleInstance(locations, logger);
+        if (instance is null)
+        {
+            return 0;
+        }
+
         // The only place that builds the container. Core registers nothing, so it has no call here.
         var builder = Host.CreateApplicationBuilder(args);
         builder.Logging.ClearProviders().AddSerilog(logger, dispose: true);
@@ -46,6 +54,7 @@ public static class Program
             .AddSingleton(logger)
             .AddSingleton(locations)
             .AddSingleton(new AppInfo(Version()))
+            .AddSingleton(instance)
             .AddRunwindSources()
             .AddRunwindPlayback()
             .AddRunwindViewModels()
@@ -64,6 +73,28 @@ public static class Program
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace();
+
+    // Startup bootstrap, like the settings read below: it runs before the UI loop and any async context
+    // exist, so the one wait on the running copy is synchronous. Null means another copy is running and was told to show itself.
+    private static SingleInstance? AcquireSingleInstance(AppLocations locations, Serilog.ILogger logger)
+    {
+        var instanceLogger = new Serilog.Extensions.Logging.SerilogLoggerFactory(logger).CreateLogger<SingleInstance>();
+        var pipeName = SingleInstance.PipeNameFor(locations.StateDir);
+        var instance = SingleInstance.TryAcquire(Path.Combine(locations.StateDir, "runwind.lock"), pipeName, instanceLogger);
+        if (instance is not null)
+        {
+            return instance;
+        }
+
+        logger.Information("Runwind is already running: asking it to show its window");
+        var delivered = Task.Run(() => SingleInstance.SignalPrimaryAsync(pipeName, TimeSpan.FromSeconds(3), instanceLogger, CancellationToken.None)).GetAwaiter().GetResult();
+        if (!delivered)
+        {
+            logger.Warning("The running Runwind did not answer");
+        }
+
+        return null;
+    }
 
     private static string Version()
     {

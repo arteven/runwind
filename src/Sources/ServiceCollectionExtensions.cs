@@ -1,9 +1,14 @@
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Library;
 using Runwind.Core.Locations;
+using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Sources.Files;
+using Runwind.Sources.Library;
+using Runwind.Sources.RaiderIo;
 using Runwind.Sources.WarcraftLogs;
 
 namespace Runwind.Sources;
@@ -26,6 +31,23 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IViewSettingsStore>(provider => new FileViewSettingsStore(
             provider.GetRequiredService<AppLocations>().ViewSettingsFile,
             provider.GetRequiredService<ILogger<FileViewSettingsStore>>()));
+        services.AddSingleton<IRunOriginSource>(provider => new HttpRaiderIoRunOriginSource(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            provider.GetRequiredService<ILogger<HttpRaiderIoRunOriginSource>>()));
+        services.AddSingleton<ILibraryStore>(provider => new FolderLibraryStore(
+            provider.GetRequiredService<AppLocations>().LibraryDir,
+            RunFileCodec.Current,
+            provider.GetRequiredService<ILogger<FolderLibraryStore>>()));
         return services;
+    }
+
+    // "Runwind/0.1.0": says who is asking, and nothing about the user.
+    private static string UserAgent()
+    {
+        var version = typeof(ServiceCollectionExtensions).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
+        var plus = version.IndexOf('+', StringComparison.Ordinal);
+        return $"Runwind/{(plus < 0 ? version : version[..plus])}";
     }
 }
