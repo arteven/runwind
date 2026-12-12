@@ -314,7 +314,7 @@ public partial class ReplayTests
         _harness.Resolver.Resolved.Count.ShouldBe(1);
         replay.ShowsTimeline.ShouldBeTrue();
         replay.StepFrameForwardCommand.CanExecute(null).ShouldBeTrue();
-        replay.SyncStatus.ShouldNotBeNull().IsEstimated.ShouldBeTrue();
+        replay.SyncStatus.ShouldNotBeNull().State.ShouldBe(SyncState.Estimated);
         replay.TogglePlayCommand.Execute(null);
         Watch(TimeSpan.FromSeconds(2));
         replay.Position.ShouldBe(KeyStartPlus(2));

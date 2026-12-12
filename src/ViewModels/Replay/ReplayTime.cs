@@ -22,6 +22,9 @@ public static class ReplayTime
     /// <summary>How long the Replay lasts, as the play bar shows it: <c>27:56</c>.</summary>
     public static string Total(TimeSpan duration) => Format((long)duration.TotalMilliseconds, withTenths: false);
 
+    /// <summary>A time in a video, which counts from its own start: <c>3:16:35.3</c>, <c>0:41.3</c>.</summary>
+    public static string Video(FootageTime time) => Format(Math.Max(0, time.Milliseconds), withTenths: true);
+
     /// <summary>A length of time: <c>1:28</c>.</summary>
     public static string Length(TimeSpan length) => Format((long)length.TotalMilliseconds, withTenths: false);
 

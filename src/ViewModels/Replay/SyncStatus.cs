@@ -3,21 +3,43 @@ using Runwind.Core.Time;
 
 namespace Runwind.ViewModels.Replay;
 
-/// <summary>What the Sync status icon says: whether the alignment of video and timeline can be trusted.</summary>
-/// <param name="IsEstimated">True for the amber estimate; false for a Sync the user set.</param>
-public sealed record SyncStatus(bool IsEstimated, string Title, string Detail)
+/// <summary>Whether the alignment of video and timeline can be trusted.</summary>
+public enum SyncState
 {
-    internal static SyncStatus Of(Sync sync) => sync.Origin == SyncOrigin.Estimated
-        ? new(true, "Sync estimated", "From the Raider.IO offset − 1.7 s. Check that the video shows countdown “1” at −0:01.")
-        : new(false, "Synced by you", $"Video {VideoTime(sync.Anchor.Footage)} = timeline {ReplayTime.Clock(sync.Anchor.Log)}.");
+    /// <summary>Worked out from what Raider.IO says: amber.</summary>
+    Estimated,
 
-    // "3:16:35.3": a time in the video, which starts at 0.
-    private static string VideoTime(FootageTime time)
+    /// <summary>Set by the user: teal.</summary>
+    SetByUser,
+
+    /// <summary>Video and timeline move separately, to be matched by hand: grey.</summary>
+    Unlinked,
+}
+
+/// <summary>What the Sync status icon says.</summary>
+public sealed record SyncStatus(SyncState State, string Title, string Detail)
+{
+    internal static SyncStatus Unlinked { get; } =
+        new(SyncState.Unlinked, "Unlinked", "Video and timeline move separately. Put both on the same moment, then Sync.");
+
+    internal static SyncStatus Of(Sync sync, TimeZoneInfo timeZone) => sync.Origin == SyncOrigin.Estimated
+        ? new(SyncState.Estimated, "Sync estimated", "From the Raider.IO offset − 1.7 s. Check that the video shows countdown “1” at −0:01, or Resync.")
+        : new(SyncState.SetByUser, "Synced by you", $"Video {ReplayTime.Video(sync.Anchor.Footage)} = timeline {ReplayTime.Clock(sync.Anchor.Log)}.{SetWith(sync.Setting, timeZone)}");
+
+    // " Set with Key start is here, Dec 9."
+    private static string SetWith(SyncSetting? setting, TimeZoneInfo timeZone)
     {
-        var span = TimeSpan.FromMilliseconds(Math.Max(0, time.Milliseconds));
-        var text = span.TotalHours >= 1
-            ? span.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
-            : span.ToString(@"m\:ss", CultureInfo.InvariantCulture);
-        return string.Create(CultureInfo.InvariantCulture, $"{text}.{span.Milliseconds / 100}");
+        if (setting is null)
+        {
+            return string.Empty;
+        }
+
+        var mark = setting.Mark switch
+        {
+            SyncMark.SyncHere => "Sync here",
+            SyncMark.KeyStartIsHere => "Key start is here",
+            _ => throw new InvalidOperationException($"Unhandled Sync mark {setting.Mark}"),
+        };
+        return string.Create(CultureInfo.InvariantCulture, $" Set with {mark}, {TimeZoneInfo.ConvertTime(setting.At, timeZone):MMM d}.");
     }
 }

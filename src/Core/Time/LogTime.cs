@@ -16,6 +16,9 @@ public readonly record struct LogTime(long Milliseconds) : IComparable<LogTime>
     /// </summary>
     public static LogTime KeyStart => new(9000);
 
+    /// <summary>The first frame on which the start countdown shows "1": one second before <see cref="KeyStart"/>.</summary>
+    public static LogTime CountdownOne => new(8000);
+
     public static LogTime FromSeconds(double seconds) => new((long)Math.Round(seconds * 1000, MidpointRounding.AwayFromZero));
 
     public static LogTime Min(LogTime a, LogTime b) => a <= b ? a : b;

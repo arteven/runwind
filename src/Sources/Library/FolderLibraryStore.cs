@@ -74,6 +74,18 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         logger.LogInformation("Kept Run {RunId} ({Origin}) in the Library", run.Id, run.Origin);
     }
 
+    public async Task SaveAsync(RunRecord run, CancellationToken cancellationToken)
+    {
+        var folder = FolderOf(run.Id);
+        if (!Directory.Exists(folder))
+        {
+            throw new DirectoryNotFoundException($"The Library has no folder for {run.Id}.");
+        }
+
+        await WriteAtomicallyAsync(Path.Combine(folder, RunFileName), codec.Encode(run), cancellationToken);
+        logger.LogDebug("Saved Run {RunId}", run.Id);
+    }
+
     public async Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken)
     {
         return await ReadGzipAsync(Path.Combine(FolderOf(id), SnapshotFileName), cancellationToken);

@@ -213,7 +213,25 @@ public sealed class RunFileCodec
     }
 
     // The Anchors are a list so that a Sync can gain more of them without changing the file's shape. There is one for now.
-    private static JsonObject EncodeSync(Sync sync) => new()
+    // How the user set it is left out of an estimate, and of a file from before it was kept.
+    private static JsonObject EncodeSync(Sync sync)
+    {
+        var node = EncodeAnchoredSync(sync);
+        if (sync.Setting is { } setting)
+        {
+            node["mark"] = setting.Mark switch
+            {
+                SyncMark.SyncHere => "syncHere",
+                SyncMark.KeyStartIsHere => "keyStartIsHere",
+                _ => throw new InvalidOperationException($"Cannot save a Sync mark {setting.Mark}."),
+            };
+            node["setAt"] = setting.At.ToString("O", CultureInfo.InvariantCulture);
+        }
+
+        return node;
+    }
+
+    private static JsonObject EncodeAnchoredSync(Sync sync) => new()
     {
         ["origin"] = sync.Origin switch
         {
@@ -233,7 +251,19 @@ public sealed class RunFileCodec
             "set" => SyncOrigin.Set,
             var other => throw new FormatException($"unknown Sync origin '{other}'"),
         };
-        return new Sync(new Anchor(new FootageTime(Long(anchor, "footageMs")), new LogTime(Long(anchor, "logMs"))), origin);
+        SyncSetting? setting = null;
+        if (sync["mark"] is not null)
+        {
+            var mark = Str(sync, "mark") switch
+            {
+                "syncHere" => SyncMark.SyncHere,
+                "keyStartIsHere" => SyncMark.KeyStartIsHere,
+                var other => throw new FormatException($"unknown Sync mark '{other}'"),
+            };
+            setting = new SyncSetting(mark, DateTimeOffset.Parse(Str(sync, "setAt"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
+        }
+
+        return new Sync(new Anchor(new FootageTime(Long(anchor, "footageMs")), new LogTime(Long(anchor, "logMs"))), origin, setting);
     }
 }
 

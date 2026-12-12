@@ -14,6 +14,21 @@ public interface IFootagePlayheadClock : IPlayheadClock
     /// </summary>
     void EndAt(LogTime end);
 
+    /// <summary>
+    /// The frame on screen, or the one asked for while the player is on its way to it. Unlike
+    /// <see cref="IPlayheadClock.Position"/> it is not held inside the Run.
+    /// </summary>
+    FootageTime VideoPosition { get; }
+
+    /// <summary>How long the video is; null until the player knows.</summary>
+    FootageTime? VideoDuration { get; }
+
+    /// <summary>
+    /// Stops following and leaves the video open in the player, for another clock to take over: this one
+    /// says nothing more, and disposing it no longer closes the video.
+    /// </summary>
+    void LetGo();
+
     /// <summary>Pauses and shows the next frame.</summary>
     void StepForward();
 

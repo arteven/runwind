@@ -22,7 +22,8 @@ public sealed partial class FootageItem : ObservableObject
         }
     }
 
-    internal RunFootage Footage { get; }
+    /// <summary>The Footage as the Library has it: a Sync set on this screen is here at once.</summary>
+    internal RunFootage Footage { get; set; }
 
     /// <summary>The character whose point of view it is.</summary>
     public string Pov => Footage.Pov;

@@ -114,6 +114,19 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
         }
     }
 
+    public FootageTime VideoPosition
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return Following ? VideoLocked() : _sync.ToFootage(_held);
+            }
+        }
+    }
+
+    public FootageTime? VideoDuration => _player.Duration;
+
     public void Play()
     {
         bool restart;
@@ -201,14 +214,39 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
     public void StepBack() => Step(-1);
 
-    /// <summary>Lets go of the video: the player closes it.</summary>
+    /// <summary>Stops following and closes the video.</summary>
     public void Dispose()
+    {
+        if (StopFollowing())
+        {
+            // Asked for at once, ahead of anything the next clock asks of the same player.
+            _ = CloseAsync();
+        }
+    }
+
+    public void LetGo()
+    {
+        bool pause;
+        lock (_gate)
+        {
+            // A pause still waiting its turn would be dropped with the rest, and the video left playing.
+            pause = _open && !_failed && !IsPlayingLocked() && _player.IsPlaying;
+        }
+
+        if (StopFollowing() && pause)
+        {
+            _ = _player.PauseAsync(CancellationToken.None);
+        }
+    }
+
+    // False when it had already stopped.
+    private bool StopFollowing()
     {
         lock (_gate)
         {
             if (_disposed)
             {
-                return;
+                return false;
             }
 
             _disposed = true;
@@ -217,9 +255,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
         _player.StateChanged -= OnPlayerStateChanged;
         _player.FootageFailed -= OnPlayerFootageFailed;
-
-        // Asked for at once, ahead of anything the next clock asks of the same player.
-        _ = CloseAsync();
+        return true;
     }
 
     private bool IsOpen
@@ -496,19 +532,19 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
     private LogTime PositionLocked()
     {
-        if (!Following)
+        return Following ? _sync.ToLog(VideoLocked()).Clamp(LogTime.Zero, _end) : _held;
+    }
+
+    // Where the video is: the last position reported, moved on by the time since while it plays.
+    private FootageTime VideoLocked()
+    {
+        if (!_videoPlaying)
         {
-            return _held;
+            return _video;
         }
 
-        var video = _video;
-        if (_videoPlaying)
-        {
-            var since = _timeProvider.GetElapsedTime(_videoStamp);
-            video = new FootageTime(video.Milliseconds + (long)Math.Min(since.TotalMilliseconds, MaxExtrapolation.TotalMilliseconds));
-        }
-
-        return _sync.ToLog(video).Clamp(LogTime.Zero, _end);
+        var since = _timeProvider.GetElapsedTime(_videoStamp);
+        return new FootageTime(_video.Milliseconds + (long)Math.Min(since.TotalMilliseconds, MaxExtrapolation.TotalMilliseconds));
     }
 
     // Ticks only while the playhead can move by itself.

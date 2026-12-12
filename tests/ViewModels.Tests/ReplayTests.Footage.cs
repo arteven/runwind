@@ -79,7 +79,7 @@ public partial class ReplayTests
         replay.Footage.IsResolving.ShouldBeFalse();
         replay.Footage.ShowsVideo.ShouldBeTrue();
         var sync = replay.SyncStatus.ShouldNotBeNull();
-        sync.IsEstimated.ShouldBeTrue();
+        sync.State.ShouldBe(SyncState.Estimated);
         sync.Title.ShouldBe("Sync estimated");
     }
 
@@ -211,7 +211,7 @@ public partial class ReplayTests
 
         Player.Position.ShouldBe(new FootageTime(501_000));
         var status = reopened.SyncStatus.ShouldNotBeNull();
-        status.IsEstimated.ShouldBeFalse();
+        status.State.ShouldBe(SyncState.SetByUser);
         status.Title.ShouldBe("Synced by you");
     }
 

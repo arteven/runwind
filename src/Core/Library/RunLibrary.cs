@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Footage;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
+using Runwind.Core.Time;
 
 namespace Runwind.Core.Library;
 
@@ -12,6 +14,9 @@ namespace Runwind.Core.Library;
 public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
 {
     private readonly List<RunRecord> _runs = [];
+
+    // One write of a Run at a time, so that a change can't be overwritten by one begun before it.
+    private readonly SemaphoreSlim _writes = new(1, 1);
 
     public event EventHandler? Changed;
 
@@ -59,15 +64,71 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     /// <returns>The Run as it is now.</returns>
     public async Task<RunRecord> AttachLogAsync(RunRecord run, LogLocator resolved, IReadOnlyList<LogFile> files, CancellationToken cancellationToken)
     {
-        var withLog = run with { Log = resolved, Summary = run.Summary with { HasLog = true } };
-        await store.AttachLogAsync(withLog, files, cancellationToken);
-        var index = _runs.FindIndex(kept => kept.Id == run.Id);
-        if (index >= 0)
+        await _writes.WaitAsync(cancellationToken);
+        try
         {
-            _runs[index] = withLog;
+            // The Run may have changed since the download began: its Log goes on the Run as it is now.
+            var withLog = WithLog(Kept(run.Id) ?? run, resolved);
+            await store.AttachLogAsync(withLog, files, cancellationToken);
+            var index = IndexOf(run.Id);
+            if (index >= 0)
+            {
+                // And a change made while the Log was being written stays.
+                withLog = _runs[index] = WithLog(_runs[index], resolved);
+            }
+
+            Changed?.Invoke(this, EventArgs.Empty);
+            return withLog;
+        }
+        finally
+        {
+            _writes.Release();
+        }
+    }
+
+    /// <summary>
+    /// Gives one of a Run's Footage a new Sync. It applies at once, and is then written to the store.
+    /// </summary>
+    /// <returns>False when it could not be written: it then lasts only until Runwind closes.</returns>
+    public async Task<bool> SetSyncAsync(RunId id, FootagePlatform platform, string videoId, Sync sync, CancellationToken cancellationToken)
+    {
+        var index = IndexOf(id);
+        if (index < 0)
+        {
+            logger.LogError("The Library has no Run {RunId} to keep a Sync of", id);
+            return false;
         }
 
+        _runs[index] = _runs[index] with
+        {
+            Footage = [.. _runs[index].Footage.Select(footage => footage.Platform == platform && footage.VideoId == videoId ? footage with { Sync = sync } : footage)],
+        };
         Changed?.Invoke(this, EventArgs.Empty);
-        return withLog;
+
+        await _writes.WaitAsync(cancellationToken);
+        try
+        {
+            // The Run as it is when its turn comes, with whatever changed while this waited.
+            await store.SaveAsync(Kept(id)!, cancellationToken);
+            logger.LogInformation(
+                "Kept the Sync of {Platform} Footage {VideoId} in Run {RunId}: video {FootageMs} ms is {LogMs} ms in the Log",
+                platform, videoId, id, sync.Anchor.Footage.Milliseconds, sync.Anchor.Log.Milliseconds);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "The Sync of {Platform} Footage {VideoId} in Run {RunId} could not be saved", platform, videoId, id);
+            return false;
+        }
+        finally
+        {
+            _writes.Release();
+        }
     }
+
+    private static RunRecord WithLog(RunRecord run, LogLocator log) => run with { Log = log, Summary = run.Summary with { HasLog = true } };
+
+    private RunRecord? Kept(RunId id) => _runs.FirstOrDefault(run => run.Id == id);
+
+    private int IndexOf(RunId id) => _runs.FindIndex(run => run.Id == id);
 }

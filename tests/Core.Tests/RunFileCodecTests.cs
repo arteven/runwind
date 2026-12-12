@@ -223,4 +223,19 @@ public class RunFileCodecTests
 
         public int GetHashCode(RunRecord obj) => obj.Id.GetHashCode();
     }
+
+    [Theory]
+    [InlineData(SyncMark.SyncHere)]
+    [InlineData(SyncMark.KeyStartIsHere)]
+    public void How_and_when_a_Sync_was_set_is_kept_in_the_file(SyncMark mark)
+    {
+        var run = Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] });
+        var at = new DateTimeOffset(2026, 12, 9, 18, 30, 0, TimeSpan.Zero);
+        var set = mark == SyncMark.SyncHere ? Sync.Here(new FootageTime(500_000), new LogTime(60_000), at) : Sync.AtKeyStart(new FootageTime(500_000), at);
+        run = run with { Footage = [run.Footage[0] with { Sync = set }] };
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Run.Footage[0].Sync.ShouldBe(set);
+    }
 }
