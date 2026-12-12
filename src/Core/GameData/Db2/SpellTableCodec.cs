@@ -53,6 +53,12 @@ internal static class SpellTableCodec
             }
 
             var count = reader.ReadInt32();
+            // Each record is at least its id and its length: a count of more than would fit is a damaged one.
+            if (count < 0 || count > (copy.Length - input.Position) / (2 * sizeof(int)))
+            {
+                throw new InvalidDataException("The game-data copy breaks off.");
+            }
+
             var records = new Dictionary<int, (int Start, int Length)>(count);
             for (var index = 0; index < count; index++)
             {

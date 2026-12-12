@@ -83,6 +83,18 @@ public sealed class Db2GameDataReaderTests
         part.Spell(57994)!.Name.ShouldBe("Wind Shear");
     }
 
+    // The start of a copy, then a count of spells that cannot be.
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    [InlineData(1)]
+    public void A_copy_with_a_wrong_count_is_no_copy(int count)
+    {
+        byte[] copy = [.. "RSP1"u8, .. BitConverter.GetBytes(count)];
+
+        Should.Throw<InvalidDataException>(() => Reader.Load(copy));
+    }
+
     private static GameSpell Spell(int id) => Load(FixtureGameData.Db2()).Spell(id).ShouldNotBeNull();
 
     private static GameDataPart Load(IGameDataFiles files)
