@@ -39,14 +39,28 @@ public class SpikeTimelineTests
     }
 
     [Fact]
-    public void A_chip_is_at_least_as_long_as_asked_and_the_earlier_of_two_overlapping_ones_is_hit()
+    public void A_chip_is_at_least_as_long_as_asked()
     {
-        var timeline = new SpikeTimeline([Spike(10, 12), Spike(13, 15)]);
+        var timeline = new SpikeTimeline([Spike(10, 12)]);
 
         timeline.SpikeAt(Seconds(11), TimeSpan.FromSeconds(1))!.Start.ShouldBe(Seconds(10));
-        timeline.SpikeAt(Seconds(13.5), TimeSpan.FromSeconds(5))!.Start.ShouldBe(Seconds(10)); // the first's chip reaches to 15 s
+        timeline.SpikeAt(Seconds(14), TimeSpan.FromSeconds(5))!.Start.ShouldBe(Seconds(10)); // past the Spike, on its chip
         timeline.SpikeAt(Seconds(9.9), TimeSpan.FromSeconds(1)).ShouldBeNull();
-        timeline.SpikeAt(Seconds(16), TimeSpan.FromSeconds(1)).ShouldBeNull();
+        timeline.SpikeAt(Seconds(13), TimeSpan.FromSeconds(1)).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(101, 100)]
+    [InlineData(106.9, 100)] // on the first chip, before the second starts
+    [InlineData(107, 107)]
+    [InlineData(108, 107)] // both chips cover it, and the later is drawn on top
+    [InlineData(113, 107)]
+    public void Where_two_chips_overlap_the_later_one_drawn_on_top_is_hit(double time, double spikeStart)
+    {
+        var timeline = new SpikeTimeline([Spike(100, 102), Spike(107, 110)]);
+
+        // Chips 12 s long: the first reaches to 112 s, over the start of the second.
+        timeline.SpikeAt(Seconds(time), TimeSpan.FromSeconds(12))!.Start.ShouldBe(Seconds(spikeStart));
     }
 
     [Fact]

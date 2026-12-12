@@ -21,9 +21,10 @@ public sealed class SpikeTimeline(ImmutableArray<Spike> spikes)
     /// <summary>
     /// The Spike whose chip is under <paramref name="time"/>, or null. A chip starts where its Spike does and is as long as
     /// the Spike, or <paramref name="chipLength"/> when that is longer: a Spike a few pixels wide is still a chip to hit.
+    /// Chips are drawn in time order, so where two overlap the later Spike's is on top, and it is the one hit.
     /// </summary>
     public Spike? SpikeAt(LogTime time, TimeSpan chipLength) =>
-        All.FirstOrDefault(spike => time >= spike.Start && time <= spike.Start + TimeSpan.FromTicks(Math.Max((spike.End - spike.Start).Ticks, chipLength.Ticks)));
+        All.LastOrDefault(spike => time >= spike.Start && time <= spike.Start + TimeSpan.FromTicks(Math.Max((spike.End - spike.Start).Ticks, chipLength.Ticks)));
 
     /// <summary>The next Spike to step to, or null when there is none later.</summary>
     public Spike? Next(LogTime playhead) => Stepping.Next(All, spike => spike.Start, playhead);
