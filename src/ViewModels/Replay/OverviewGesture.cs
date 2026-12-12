@@ -27,6 +27,9 @@ public sealed record OverviewDrag(OverviewPart Part, TimelineWindow From, TimeSp
 /// </summary>
 public sealed class OverviewGesture
 {
+    // The window is never drawn narrower than this: 5 s of a Run is under a pixel or two.
+    private const double SmallestWindowPx = 3;
+
     // A window narrower than this is taken hold of as if it were this wide: 5 s of a Run is a pixel or two.
     private const double SmallestGrabPx = 12;
 
@@ -66,6 +69,18 @@ public sealed class OverviewGesture
         return view.Span >= run.Span ? OverviewPart.Outside : OverviewPart.Window;
     }
 
+    /// <summary>
+    /// Where the view window is drawn on the strip. A view zoomed all the way out is wider than the Run, so
+    /// its window stops at the strip's ends.
+    /// </summary>
+    public static (double Left, double Width) DrawnWindow(TimelineViewport run, TimelineWindow view)
+    {
+        var from = Math.Clamp(run.XOf(view.Start), 0, run.WidthPx);
+        var to = Math.Clamp(run.XOf(view.End), 0, run.WidthPx);
+        var width = Math.Max(to - from, SmallestWindowPx);
+        return (Math.Min(from, run.WidthPx - width), width);
+    }
+
     public void Press(double x, TimelineViewport run, TimelineWindow view)
     {
         _press = (x, run, view, PartAt(x, run, view));
@@ -85,8 +100,9 @@ public sealed class OverviewGesture
     }
 
     /// <summary>
-    /// Ends the press. Where to seek when it was a press outside the window, otherwise null. A window over the
-    /// whole Run leaves nowhere outside it, so there a click on an edge seeks too.
+    /// Ends the press. Where to seek when it was a press outside the window, or a click that took hold of the
+    /// window from beside where it is drawn, otherwise null. A window over the whole Run leaves nowhere outside
+    /// it, so there a click on an edge seeks too.
     /// </summary>
     public LogTime? Release(double x)
     {
@@ -97,7 +113,10 @@ public sealed class OverviewGesture
             return null;
         }
 
-        var seeks = pressed.Part == OverviewPart.Outside || (!_isDragging && pressed.View.Span >= pressed.Run.Span);
+        var (left, width) = DrawnWindow(pressed.Run, pressed.View);
+        var isBeside = pressed.X < left || pressed.X > left + width;
+        var isClickThatSeeks = !_isDragging && (isBeside || pressed.View.Span >= pressed.Run.Span);
+        var seeks = pressed.Part == OverviewPart.Outside || isClickThatSeeks;
         return seeks ? pressed.Run.TimeAt(x).Clamp(pressed.Run.Start, pressed.Run.End) : null;
     }
 

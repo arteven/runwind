@@ -19,9 +19,6 @@ public sealed class RunOverviewStrip : Control
     /// <summary>The height of the strip, in pixels.</summary>
     public const double StripHeight = 16;
 
-    // The window is never drawn narrower than this: 5 s of a Run is under a pixel or two.
-    private const double SmallestWindowPx = 3;
-
     private static readonly Cursor EdgeCursor = new(StandardCursorType.SizeWestEast);
     private static readonly Cursor WindowCursor = new(StandardCursorType.SizeAll);
 
@@ -93,11 +90,8 @@ public sealed class RunOverviewStrip : Control
             context.FillRectangle(TimelinePalette.Death, new Rect(Math.Round(strip.XOf(death)) - 1, 2, 2, bounds.Height - 4));
         }
 
-        // A view zoomed all the way out is wider than the Run: its window stops at the strip's ends.
-        var from = Math.Clamp(strip.XOf(_replay.View.Start), 0, bounds.Width);
-        var to = Math.Clamp(strip.XOf(_replay.View.End), 0, bounds.Width);
-        var width = Math.Max(to - from, SmallestWindowPx);
-        var window = new Rect(Math.Min(from, bounds.Width - width), 0, width, bounds.Height);
+        var (windowLeft, windowWidth) = OverviewGesture.DrawnWindow(strip, _replay.View);
+        var window = new Rect(windowLeft, 0, windowWidth, bounds.Height);
         context.DrawRectangle(TimelinePalette.ViewWindowFill, TimelinePalette.ViewWindowPen, window.Deflate(0.75), 3, 3);
     }
 

@@ -211,6 +211,49 @@ public class TimelineZoomTests
         gesture.Release(200).ShouldBeNull();
     }
 
+    // 5 s is 5 px, drawn from 298 to 303, and is taken hold of from about 290 to 310.
+    [Theory]
+    [InlineData(292, 292_000)]
+    [InlineData(297, 297_000)]
+    [InlineData(304, 304_000)]
+    [InlineData(309, 309_000)]
+    public void A_click_beside_a_narrow_window_seeks_though_a_drag_from_there_takes_the_window(double x, long expected)
+    {
+        var gesture = new OverviewGesture();
+        var narrow = Window(298_000, 5_000);
+
+        gesture.Press(x, Strip, narrow);
+        gesture.Release(x).ShouldBe(new LogTime(expected));
+
+        gesture.Press(x, Strip, narrow);
+        gesture.Move(x + 20).ShouldNotBeNull();
+        gesture.Release(x + 20).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(298)]
+    [InlineData(303)]
+    public void A_click_on_a_narrow_window_does_nothing(double x)
+    {
+        var gesture = new OverviewGesture();
+
+        gesture.Press(x, Strip, Window(298_000, 5_000));
+
+        gesture.Release(x).ShouldBeNull();
+    }
+
+    // On 100 px the same 5 s is half a pixel at 29.8, and is drawn 3 px wide.
+    [Fact]
+    public void A_click_on_a_window_drawn_wider_than_its_time_does_nothing()
+    {
+        var gesture = new OverviewGesture();
+        var strip = Strip with { WidthPx = 100 };
+
+        gesture.Press(32, strip, Window(298_000, 5_000));
+
+        gesture.Release(32).ShouldBeNull();
+    }
+
     [Fact]
     public void A_cancelled_press_neither_drags_nor_seeks()
     {
