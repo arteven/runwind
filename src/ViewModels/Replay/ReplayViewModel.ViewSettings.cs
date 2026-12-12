@@ -32,6 +32,9 @@ public sealed partial class ReplayViewModel
     /// <summary>The menu's Follow lines.</summary>
     public IReadOnlyList<FollowOption> FollowChoices { get; }
 
+    /// <summary>The menu's Zoomed out lines.</summary>
+    public IReadOnlyList<ZoomedOutOption> ZoomedOutChoices { get; }
+
     /// <summary>What marks that would overlap become.</summary>
     public ZoomedOutLook ZoomedOut => _viewSettings.ZoomedOut;
 
@@ -95,6 +98,30 @@ public sealed partial class ReplayViewModel
             SaveViewSetting(_viewSettings.SetZoomedOutAsync(look, CancellationToken.None));
         }
     }
+
+    // M: the marks may look alike zoomed in, so a note says which look it is now.
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void NextZoomedOutLook()
+    {
+        var next = (ZoomedOutLook)(((int)_viewSettings.ZoomedOut + 1) % ZoomedOutChoice.All.Count);
+        SetZoomedOut(next);
+        Note.Show($"Zoomed out: {ZoomedOutChoice.Of(next).Label}");
+    }
+
+    // The look or the icon threshold, changed here or in Settings.
+    private void OnMarkLookChanged(object? sender, EventArgs e)
+    {
+        foreach (var choice in ZoomedOutChoices)
+        {
+            choice.IsSelected = choice.Look == _viewSettings.ZoomedOut;
+        }
+
+        OnPropertyChanged(nameof(ZoomedOut));
+        OnPropertyChanged(nameof(IconsUpTo));
+    }
+
+    /// <summary>The widest window that draws marks as icons.</summary>
+    public IconThreshold IconsUpTo => _viewSettings.IconsUpTo;
 
     [RelayCommand]
     private void OpenTimelineSettings() => SettingsRequested?.Invoke(this, EventArgs.Empty);

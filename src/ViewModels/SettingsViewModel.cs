@@ -24,6 +24,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         _viewSettings = viewSettings;
         viewSettings.Changed += (_, _) => OnPropertyChanged(nameof(NearDeathAt));
         viewSettings.FollowModeChanged += (_, _) => OnPropertyChanged(nameof(FollowPlayhead));
+        viewSettings.MarkLookChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(ZoomedOut));
+            OnPropertyChanged(nameof(IconsUpTo));
+        };
         WarcraftLogsForm = new ClientFormViewModel(session, changesSavedClient: true);
         WarcraftLogsStatus = new StatusComponentViewModel("Warcraft Logs");
         session.StatusChanged += (_, _) => Refresh();
@@ -65,6 +70,54 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial string? FollowSaveError { get; private set; }
 
     public bool ShowsFollowSaveError => FollowSaveError is not null;
+
+    /// <summary>What "Zoomed out" offers.</summary>
+    public IReadOnlyList<ZoomedOutChoice> ZoomedOutChoices => ZoomedOutChoice.All;
+
+    /// <summary>Timeline → Zoomed out. Choosing one applies it at once and saves it.</summary>
+    public ZoomedOutChoice? ZoomedOut
+    {
+        get => ZoomedOutChoice.Of(_viewSettings.ZoomedOut);
+        set
+        {
+            // A dropdown clears its selection as it goes away: that is no choice.
+            if (value is not null && value.Look != _viewSettings.ZoomedOut)
+            {
+                SaveTask = SaveAsync(value);
+            }
+        }
+    }
+
+    /// <summary>Why the last zoomed-out choice could not be saved, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsZoomedOutSaveError))]
+    public partial string? ZoomedOutSaveError { get; private set; }
+
+    public bool ShowsZoomedOutSaveError => ZoomedOutSaveError is not null;
+
+    /// <summary>What "Icons up to" offers.</summary>
+    public IReadOnlyList<IconThresholdChoice> IconsUpToChoices => IconThresholdChoice.All;
+
+    /// <summary>Timeline → Icons up to. Choosing one applies it at once and saves it.</summary>
+    public IconThresholdChoice? IconsUpTo
+    {
+        get => IconsUpToChoices.Single(choice => choice.Threshold == _viewSettings.IconsUpTo);
+        set
+        {
+            // A dropdown clears its selection as it goes away: that is no choice.
+            if (value is not null && value.Threshold != _viewSettings.IconsUpTo)
+            {
+                SaveTask = SaveAsync(value);
+            }
+        }
+    }
+
+    /// <summary>Why the last icon threshold could not be saved, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsIconsUpToSaveError))]
+    public partial string? IconsUpToSaveError { get; private set; }
+
+    public bool ShowsIconsUpToSaveError => IconsUpToSaveError is not null;
 
     /// <summary>What "Mouse wheel" offers.</summary>
     public IReadOnlyList<MouseWheelChoice> MouseWheelChoices => MouseWheelChoice.All;
@@ -120,6 +173,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task SaveAsync(FollowChoice choice) =>
         FollowSaveError = await _viewSettings.SetFollowModeAsync(choice.Mode, CancellationToken.None) ? null : CouldNotSave;
 
+    private async Task SaveAsync(ZoomedOutChoice choice) =>
+        ZoomedOutSaveError = await _viewSettings.SetZoomedOutAsync(choice.Look, CancellationToken.None) ? null : CouldNotSave;
+
+    private async Task SaveAsync(IconThresholdChoice choice) =>
+        IconsUpToSaveError = await _viewSettings.SetIconsUpToAsync(choice.Threshold, CancellationToken.None) ? null : CouldNotSave;
+
     private async Task SaveAsync(MouseWheelChoice choice) =>
         MouseWheelSaveError = await _viewSettings.SetMouseWheelAsync(choice.Mode, CancellationToken.None) ? null : CouldNotSave;
 
@@ -128,7 +187,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         WarcraftLogsForm.Reset();
         OnPropertyChanged(nameof(FollowPlayhead));
+        OnPropertyChanged(nameof(ZoomedOut));
         OnPropertyChanged(nameof(MouseWheel));
+        OnPropertyChanged(nameof(IconsUpTo));
     }
 
     [RelayCommand]

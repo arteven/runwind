@@ -124,6 +124,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         viewSettings.FiltersChanged += OnViewFiltersChanged;
         viewSettings.FollowModeChanged += OnFollowModeChanged;
         viewSettings.SpeedChanged += OnSpeedChanged;
+        viewSettings.MarkLookChanged += OnMarkLookChanged;
+        ZoomedOutChoices = [.. ZoomedOutChoice.All.Select(choice => new ZoomedOutOption(choice, choice.Look == viewSettings.ZoomedOut))];
         SpeedChoices = [.. PlaybackSpeed.Choices.Select(speed => new SpeedOption(speed, speed == viewSettings.Speed))];
         _follow.Use(viewSettings.FollowMode);
         FollowChoices = [.. FollowChoice.All.Select(choice => new FollowOption(choice, choice.Mode == viewSettings.FollowMode))];
@@ -201,6 +203,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(NextSpikeCommand))]
     [NotifyCanExecuteChangedFor(nameof(JumpToPlayheadCommand))]
     [NotifyCanExecuteChangedFor(nameof(NextFollowModeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextZoomedOutLookCommand))]
     [NotifyCanExecuteChangedFor(nameof(SpeedUpCommand))]
     [NotifyCanExecuteChangedFor(nameof(SlowDownCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResetSpeedCommand))]
@@ -1371,6 +1374,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _viewSettings.FiltersChanged -= OnViewFiltersChanged;
         _viewSettings.FollowModeChanged -= OnFollowModeChanged;
         _viewSettings.SpeedChanged -= OnSpeedChanged;
+        _viewSettings.MarkLookChanged -= OnMarkLookChanged;
         _library.Changed -= OnLibraryChanged;
         _library.LogReplaced -= OnLogReplaced;
         _session.StatusChanged -= OnSessionChanged;

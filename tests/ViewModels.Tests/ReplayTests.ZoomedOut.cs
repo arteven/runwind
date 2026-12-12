@@ -283,4 +283,136 @@ public partial class ReplayTests
             replay.WholeRunCommand.Execute(null);
         }
     }
+
+    // Icons and ticks
+
+    private static double PixelsWide(ReplayViewModel replay, RowItem item) => Plot(replay).XOf(item.End) - Plot(replay).XOf(item.Start);
+
+    [Fact]
+    public async Task Marks_are_icons_up_to_a_3_minute_window_and_2_px_ticks_beyond_it()
+    {
+        var replay = await ReplayWithCastsAsync((20, 9001));
+
+        var at3 = MarksOn(replay, TimelineRow.Enemy);
+        at3.AsIcons.ShouldBeTrue();
+        PixelsWide(replay, at3.Items.ShouldHaveSingleItem()).ShouldBe(12, 0.1);
+
+        replay.ZoomOutCommand.Execute(null);
+        var beyond = MarksOn(replay, TimelineRow.Enemy);
+        beyond.AsIcons.ShouldBeFalse();
+        PixelsWide(replay, beyond.Items.ShouldHaveSingleItem()).ShouldBe(2, 0.1);
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(60)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(300)]
+    public async Task The_switch_from_icons_to_ticks_follows_Icons_up_to(int seconds)
+    {
+        _harness.ViewSettingsStore.Saved = new ViewSettings(ZoomSpanMs: seconds * 1000L);
+        var replay = await ReplayOfRunAAsync();
+        _shell.Settings.IconsUpTo = _shell.Settings.IconsUpToChoices.Single(choice => choice.Threshold.Window.TotalSeconds == seconds);
+        await _shell.Settings.SaveTask;
+
+        MarksOn(replay, TimelineRow.Enemy).AsIcons.ShouldBeTrue();
+
+        replay.ZoomOutCommand.Execute(null);
+        MarksOn(replay, TimelineRow.Enemy).AsIcons.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Past_the_threshold_a_mark_on_its_own_in_Bin_is_a_column_too()
+    {
+        var replay = await ZoomedOutAsync(ZoomedOutLook.Bin, (20, 9001));
+        replay.ZoomOutCommand.Execute(null);
+
+        MarksOn(replay, TimelineRow.Enemy).Items.ShouldHaveSingleItem().ShouldBeOfType<RowItem.Column>();
+        replay.HitTest(TimelineRow.Enemy, Plot(replay), Seconds(20.5)).ShouldNotBeNull().Title.ShouldBe("Crushing Smash");
+    }
+
+    // The controls
+
+    [Fact]
+    public async Task M_takes_the_next_look_and_says_which_in_the_fading_note()
+    {
+        var replay = await ReplayOfRunAAsync();
+        var notes = new List<string>();
+
+        for (var press = 0; press < 3; press++)
+        {
+            replay.NextZoomedOutLookCommand.Execute(null);
+            replay.Note.IsShown.ShouldBeTrue();
+            notes.Add(replay.Note.Text);
+        }
+
+        notes.ShouldBe(["Zoomed out: Bin", "Zoomed out: Thin", "Zoomed out: Merge"]);
+        _harness.Time.Advance(FadingNote.Duration);
+        replay.Note.IsShown.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task The_look_and_the_threshold_are_one_setting_each_for_the_menu_and_Settings_and_are_remembered()
+    {
+        var replay = await ReplayOfRunAAsync();
+        _shell.Settings.ZoomedOut!.Look.ShouldBe(ZoomedOutLook.Merge);
+        _shell.Settings.ZoomedOutChoices.Select(choice => choice.ToString()).ShouldBe(["Merge", "Bin", "Thin"]);
+        _shell.Settings.IconsUpTo!.ToString().ShouldBe("3 min");
+        _shell.Settings.IconsUpToChoices.Select(choice => choice.ToString()).ShouldBe(["30 s", "1 min", "90 s", "3 min", "5 min"]);
+        replay.ZoomedOutChoices.Single(choice => choice.IsSelected).Label.ShouldBe("Merge");
+
+        replay.SetZoomedOutCommand.Execute(ZoomedOutLook.Thin);
+        await replay.SaveTask;
+
+        _shell.Settings.ZoomedOut!.Look.ShouldBe(ZoomedOutLook.Thin);
+        _harness.ViewSettingsStore.Saved.ZoomedOut.ShouldBe("thin");
+
+        _shell.Settings.ZoomedOut = _shell.Settings.ZoomedOutChoices[1];
+        await _shell.Settings.SaveTask;
+        _shell.Settings.IconsUpTo = _shell.Settings.IconsUpToChoices[0];
+        await _shell.Settings.SaveTask;
+
+        replay.ZoomedOutChoices.Single(choice => choice.IsSelected).Label.ShouldBe("Bin");
+        _harness.ViewSettingsStore.Saved.ZoomedOut.ShouldBe("bin");
+        _harness.ViewSettingsStore.Saved.IconsUpToSeconds.ShouldBe(30);
+
+        replay.BackCommand.Execute(null);
+        var (shell, _) = await RestartAsync();
+        shell.Settings.ZoomedOut!.Look.ShouldBe(ZoomedOutLook.Bin);
+        shell.Settings.IconsUpTo!.ToString().ShouldBe("30 s");
+    }
+
+    [Fact]
+    public async Task A_saved_look_or_threshold_that_is_none_of_the_choices_is_the_default()
+    {
+        _harness.ViewSettingsStore.Saved = new ViewSettings(ZoomedOut: "squash", IconsUpToSeconds: 45);
+
+        await ReplayOfRunAAsync();
+
+        _shell.Settings.ZoomedOut!.Look.ShouldBe(ZoomedOutLook.Merge);
+        _shell.Settings.IconsUpTo!.ToString().ShouldBe("3 min");
+    }
+
+    [Fact]
+    public async Task A_choice_that_cannot_be_saved_still_applies_and_both_screens_say_so()
+    {
+        var replay = await ReplayOfRunAAsync();
+        _harness.ViewSettingsStore.SaveFailure = new IOException("disk full");
+
+        replay.SetZoomedOutCommand.Execute(ZoomedOutLook.Bin);
+        await replay.SaveTask;
+
+        replay.ZoomedOut.ShouldBe(ZoomedOutLook.Bin);
+        replay.ShowsViewSettingUnsaved.ShouldBeTrue();
+
+        _shell.Settings.ZoomedOut = _shell.Settings.ZoomedOutChoices[2];
+        await _shell.Settings.SaveTask;
+        _shell.Settings.IconsUpTo = _shell.Settings.IconsUpToChoices[1];
+        await _shell.Settings.SaveTask;
+
+        _shell.Settings.ShowsZoomedOutSaveError.ShouldBeTrue();
+        _shell.Settings.ShowsIconsUpToSaveError.ShouldBeTrue();
+        replay.ZoomedOut.ShouldBe(ZoomedOutLook.Thin);
+    }
 }
