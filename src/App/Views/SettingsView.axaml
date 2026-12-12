@@ -39,7 +39,16 @@
         <StackPanel Spacing="12">
           <TextBlock Text="Timeline" Classes="title" />
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="Mouse wheel" Classes="muted" Width="96" VerticalAlignment="Center" />
+            <TextBlock Text="Follow playhead" Classes="muted" Width="104" VerticalAlignment="Center" />
+            <ComboBox x:Name="FollowPlayhead" ItemsSource="{Binding FollowChoices}" SelectedItem="{Binding FollowPlayhead, Mode=TwoWay}" MinWidth="168" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsFollowSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding FollowSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Mouse wheel" Classes="muted" Width="104" VerticalAlignment="Center" />
             <ComboBox x:Name="MouseWheel" ItemsSource="{Binding MouseWheelChoices}" SelectedItem="{Binding MouseWheel, Mode=TwoWay}" MinWidth="168" />
             <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsMouseWheelSaveError}">
               <ToolTip.Tip>
@@ -49,7 +58,7 @@
           </StackPanel>
           <Border BorderThickness="0,1,0,0" Classes="hairline" />
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="Near-death at" Classes="muted" Width="96" VerticalAlignment="Center" />
+            <TextBlock Text="Near-death at" Classes="muted" Width="104" VerticalAlignment="Center" />
             <ComboBox ItemsSource="{Binding NearDeathChoices}" SelectedItem="{Binding NearDeathAt, Mode=TwoWay}" MinWidth="96" />
             <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsSaveError}">
               <ToolTip.Tip>

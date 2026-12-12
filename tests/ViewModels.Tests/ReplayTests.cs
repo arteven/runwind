@@ -401,21 +401,7 @@ public partial class ReplayTests
     }
 
     [Fact]
-    public async Task The_view_follows_page_by_page_a_whole_span_at_a_time()
-    {
-        var replay = await ReplayOfRunAAsync();
-        replay.TogglePlayCommand.Execute(null);
-
-        _harness.Time.Advance(TimeSpan.FromSeconds(170));
-        replay.ViewStart.ShouldBe(LogTime.KeyStart);
-
-        // The playhead passes the right edge: the view moves on by one span.
-        _harness.Time.Advance(TimeSpan.FromSeconds(11));
-        replay.ViewStart.ShouldBe(new LogTime(LogTime.KeyStart.Milliseconds + 180_000));
-    }
-
-    [Fact]
-    public async Task Seeking_back_out_of_view_pages_the_view_back()
+    public async Task Seeking_back_out_of_view_brings_the_view_back()
     {
         var replay = await ReplayOfRunAAsync();
         replay.SeekTo(new LogTime(600_000));

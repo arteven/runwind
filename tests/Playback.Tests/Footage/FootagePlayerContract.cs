@@ -107,6 +107,22 @@ public abstract class FootagePlayerContract : IAsyncLifetime
         Player.IsPlaying.ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(4)]
+    public async Task The_speed_of_open_Footage_can_be_set_paused_or_playing(double rate)
+    {
+        var speed = PlaybackSpeed.FromRate(rate).ShouldNotBeNull();
+        await Player.OpenAsync(Sample, Cancel);
+
+        (await Player.SetSpeedAsync(speed, Cancel)).ShouldBeOfType<FootagePlayerResult.Done>();
+        Player.IsPlaying.ShouldBeFalse();
+
+        await Player.PlayAsync(Cancel);
+        (await Player.SetSpeedAsync(PlaybackSpeed.Default, Cancel)).ShouldBeOfType<FootagePlayerResult.Done>();
+        Player.IsPlaying.ShouldBeTrue();
+    }
+
     [Fact]
     public async Task Footage_that_is_not_there_fails_to_open_and_leaves_nothing_open()
     {
@@ -123,6 +139,7 @@ public abstract class FootagePlayerContract : IAsyncLifetime
         (await Player.SeekAsync(new FootageTime(100), Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
         (await Player.StepForwardAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
         (await Player.StepBackAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
+        (await Player.SetSpeedAsync(PlaybackSpeed.Default, Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
     }
 
     [Fact]

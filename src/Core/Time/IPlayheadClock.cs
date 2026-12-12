@@ -11,6 +11,9 @@ public interface IPlayheadClock
 
     bool IsPlaying { get; }
 
+    /// <summary>How fast a playing playhead moves. 1× until it is set. Setting it doesn't move the playhead.</summary>
+    PlaybackSpeed Speed { get; set; }
+
     void Play();
 
     void Pause();

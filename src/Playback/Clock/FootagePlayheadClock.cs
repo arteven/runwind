@@ -7,7 +7,7 @@ namespace Runwind.Playback.Clock;
 /// <summary>
 /// The playhead clock that follows the video in the Footage player, through a <see cref="Sync"/>.
 /// The player reports its position now and then; in between, the playhead moves on from the last one
-/// by the time that has passed, at playback rate 1, so that it moves smoothly.
+/// by the time that has passed, times the <see cref="Speed"/>, so that it moves smoothly.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -48,6 +48,8 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
     private bool _failed;
     private bool _disposed;
     private bool _wantsPlaying;
+    private PlaybackSpeed _speed = PlaybackSpeed.Default;
+    private bool _speedRefused;
 
     // Where the playhead is put while it doesn't follow the video: before it is open, while commands
     // are on their way, and after it failed.
@@ -110,6 +112,50 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
             lock (_gate)
             {
                 return IsPlayingLocked();
+            }
+        }
+    }
+
+    public PlaybackSpeed Speed
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _speed;
+            }
+        }
+
+        set
+        {
+            lock (_gate)
+            {
+                if (_disposed || value == _speed)
+                {
+                    return;
+                }
+
+                // Held where it is while the player is told, so that it doesn't jump.
+                _held = PositionLocked();
+                _wantsPlaying = IsPlayingLocked();
+                _speed = value;
+                _speedRefused = false;
+            }
+
+            if (IsOpen)
+            {
+                SendSpeed();
+            }
+        }
+    }
+
+    public bool IsSpeedRefused
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _speedRefused;
             }
         }
     }
@@ -299,6 +345,8 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
             _stepsBeforeOpen = 0;
         }
 
+        // The player may still be at the speed an earlier video was left at.
+        SendSpeed();
         SendSeek();
         for (var i = 0; i < Math.Abs(steps); i++)
         {
@@ -336,6 +384,28 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void SendSpeed()
+    {
+        var speed = Speed;
+        Send(async token =>
+        {
+            var taken = false;
+            try
+            {
+                var result = await _player.SetSpeedAsync(speed, token);
+                taken = result is not FootagePlayerResult.Failed;
+                return result;
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _speedRefused = !taken;
+                }
+            }
+        });
     }
 
     private void SendStep(int frames) =>
@@ -544,7 +614,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
         }
 
         var since = _timeProvider.GetElapsedTime(_videoStamp);
-        return new FootageTime(_video.Milliseconds + (long)Math.Min(since.TotalMilliseconds, MaxExtrapolation.TotalMilliseconds));
+        return new FootageTime(_video.Milliseconds + (long)(Math.Min(since.TotalMilliseconds, MaxExtrapolation.TotalMilliseconds) * _speed.Rate));
     }
 
     // Ticks only while the playhead can move by itself.

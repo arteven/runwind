@@ -37,6 +37,9 @@ public sealed partial class UnlinkedVideo : ObservableObject, IDisposable
 
     public bool IsPlaying => _clock.IsPlaying;
 
+    /// <summary>True when the player refused the speed last chosen.</summary>
+    public bool IsSpeedRefused => _clock.IsSpeedRefused;
+
     internal void Play()
     {
         // Playing from the end starts again from the start.
@@ -49,6 +52,8 @@ public sealed partial class UnlinkedVideo : ObservableObject, IDisposable
     }
 
     internal void Pause() => _clock.Pause();
+
+    internal void SetSpeed(PlaybackSpeed speed) => _clock.Speed = speed;
 
     /// <summary>Moves the video, kept inside it.</summary>
     public void SeekTo(FootageTime time)
@@ -113,6 +118,7 @@ public sealed partial class UnlinkedVideo : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PositionText));
         OnPropertyChanged(nameof(Progress));
         OnPropertyChanged(nameof(IsPlaying));
+        OnPropertyChanged(nameof(IsSpeedRefused));
     }
 
     private void OnClockFailed(object? sender, FootageFailedEventArgs e) => Failed?.Invoke(this, e);

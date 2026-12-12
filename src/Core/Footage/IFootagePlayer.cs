@@ -49,6 +49,9 @@ public interface IFootagePlayer : IAsyncDisposable
 
     Task<FootagePlayerResult> PauseAsync(CancellationToken cancellationToken);
 
+    /// <summary>Sets how fast the open Footage plays, its sound keeping its pitch. It holds until set again.</summary>
+    Task<FootagePlayerResult> SetSpeedAsync(PlaybackSpeed speed, CancellationToken cancellationToken);
+
     /// <summary>Jumps to exactly <paramref name="target"/> and leaves playing or paused as it was. The target is clamped to the video.</summary>
     Task<FootagePlayerResult> SeekAsync(FootageTime target, CancellationToken cancellationToken);
 

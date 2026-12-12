@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Runwind.Core.Footage;
@@ -100,6 +101,19 @@ public class MpvFootagePlayerTests
         var records = logger.Collector.GetSnapshot();
         records.Any(FromMpv).ShouldBeTrue();
         records.ShouldNotContain(record => record.Message.Contains("SECRET-TOKEN") || record.Message.Contains("video.m3u8"));
+    }
+
+    [Fact]
+    [Native]
+    public async Task A_speed_set_is_mpv_s_speed_and_holds_for_the_next_Footage()
+    {
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        await player.OpenAsync(Sample, Cancel);
+
+        await player.SetSpeedAsync(PlaybackSpeed.FromRate(2).ShouldNotBeNull(), Cancel);
+        await player.OpenAsync(Sample, Cancel);
+
+        double.Parse(player.ReadProperty("speed").ShouldNotBeNull(), CultureInfo.InvariantCulture).ShouldBe(2);
     }
 
     [Fact]

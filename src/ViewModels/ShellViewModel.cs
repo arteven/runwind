@@ -67,6 +67,7 @@ public sealed partial class ShellViewModel : ObservableObject
             replay.Dispose();
             CurrentScreen = Library;
         };
+        replay.SettingsRequested += (_, _) => ShowSettings();
         CurrentScreen = replay;
         replay.StartLoading();
     }

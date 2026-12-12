@@ -168,6 +168,38 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
     public Task<FootagePlayerResult> PauseAsync(CancellationToken cancellationToken) => SetPausedAsync(true, cancellationToken);
 
+    // mpv keeps the speed from one video to the next, and corrects the sound's pitch by itself.
+    public async Task<FootagePlayerResult> SetSpeedAsync(PlaybackSpeed speed, CancellationToken cancellationToken)
+    {
+        if (EnsureInitialized() is { } unavailable)
+        {
+            return unavailable;
+        }
+
+        await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (ShutDown() is { } shutDown)
+            {
+                return shutDown;
+            }
+
+            if (!_hasMedia)
+            {
+                return new FootagePlayerResult.NoFootage();
+            }
+
+            var error = MpvNative.mpv_set_property_string(_handle, "speed", speed.Rate.ToString(CultureInfo.InvariantCulture));
+            return error < 0
+                ? new FootagePlayerResult.Failed($"mpv could not set the speed: {MpvNative.ErrorText(error)}")
+                : new FootagePlayerResult.Done(ReadPosition());
+        }
+        finally
+        {
+            _commandGate.Release();
+        }
+    }
+
     public Task<FootagePlayerResult> SeekAsync(FootageTime target, CancellationToken cancellationToken)
     {
         var milliseconds = Math.Max(0, target.Milliseconds);

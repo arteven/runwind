@@ -71,6 +71,7 @@ public sealed partial class ReplayViewModel
 
         // No end of its own to hold it to: the video goes wherever it is long enough to.
         var clock = _clocks.Create(new PlayheadSource.Footage(Sync.Unlinked, opening), Sync.Unlinked.ToLog(frame), new LogTime(long.MaxValue / 2));
+        clock.Speed = _viewSettings.Speed;
         var video = new UnlinkedVideo(clock as IFootagePlayheadClock
             ?? throw new InvalidOperationException($"The playhead clock for Footage, {clock.GetType().Name}, can't move a video."));
         video.Failed += OnFootageFailed;
@@ -109,10 +110,10 @@ public sealed partial class ReplayViewModel
 
         var frame = Unlinked?.Position ?? linked!.VideoPosition;
         var playing = Unlinked?.IsPlaying ?? linked!.IsPlaying;
-        Link(item, Sync.AtKeyStart(frame, _timeProvider.GetUtcNow()), LogTime.CountdownOne, playing);
+        MovePlayhead(() => Link(item, Sync.AtKeyStart(frame, _timeProvider.GetUtcNow()), LogTime.CountdownOne, playing));
 
         // It moves the playhead like a seek, so the view comes to it.
-        Reveal(Position);
+        BringViewTo(Position);
     }
 
     /// <summary>

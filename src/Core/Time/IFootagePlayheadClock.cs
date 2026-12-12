@@ -24,6 +24,12 @@ public interface IFootagePlayheadClock : IPlayheadClock
     FootageTime? VideoDuration { get; }
 
     /// <summary>
+    /// True when the player refused the <see cref="IPlayheadClock.Speed"/> last sent to it: the video then plays at
+    /// another one. <see cref="IPlayheadClock.Changed"/> is raised once the player has answered.
+    /// </summary>
+    bool IsSpeedRefused { get; }
+
+    /// <summary>
     /// Stops following and leaves the video open in the player, for another clock to take over: this one
     /// says nothing more, and disposing it no longer closes the video.
     /// </summary>

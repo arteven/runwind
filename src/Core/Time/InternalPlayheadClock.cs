@@ -17,6 +17,7 @@ public sealed class InternalPlayheadClock : IPlayheadClock, IDisposable
     private long _anchorMilliseconds;
     private long _anchorTimestamp;
     private bool _isPlaying;
+    private PlaybackSpeed _speed = PlaybackSpeed.Default;
     private ITimer? _timer;
     private SynchronizationContext? _context;
 
@@ -49,6 +50,28 @@ public sealed class InternalPlayheadClock : IPlayheadClock, IDisposable
             lock (_gate)
             {
                 return _isPlaying;
+            }
+        }
+    }
+
+    public PlaybackSpeed Speed
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _speed;
+            }
+        }
+
+        set
+        {
+            lock (_gate)
+            {
+                // What has passed so far passed at the old speed.
+                _anchorMilliseconds = PositionLocked().Milliseconds;
+                _anchorTimestamp = _timeProvider.GetTimestamp();
+                _speed = value;
             }
         }
     }
@@ -123,7 +146,7 @@ public sealed class InternalPlayheadClock : IPlayheadClock, IDisposable
         }
 
         var elapsed = _timeProvider.GetElapsedTime(_anchorTimestamp);
-        return new LogTime(_anchorMilliseconds + (long)elapsed.TotalMilliseconds).Clamp(LogTime.Zero, _end);
+        return new LogTime(_anchorMilliseconds + (long)(elapsed.TotalMilliseconds * _speed.Rate)).Clamp(LogTime.Zero, _end);
     }
 
     // Holds the position where it is and stops the timer.

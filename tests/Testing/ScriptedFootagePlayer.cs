@@ -22,11 +22,17 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
     /// <summary>How far from the target a seek lands: a stream's timestamps can put a frame a millisecond early.</summary>
     public TimeSpan SeekError { get; set; }
 
+    /// <summary>While set, setting a speed fails with this and the video keeps the speed it had.</summary>
+    public string? SpeedFailureReason { get; set; }
+
     public FootageTime Position => new(_positionMs);
 
     public FootageTime? Duration => _open?.Duration;
 
     public bool IsPlaying => _open is not null && _playing;
+
+    /// <summary>The speed last set, kept from one video to the next, as mpv keeps it.</summary>
+    public PlaybackSpeed Speed { get; private set; } = PlaybackSpeed.Default;
 
     public event EventHandler? StateChanged;
 
@@ -54,7 +60,7 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
         }
 
         var end = _open!.Value.Duration.Milliseconds;
-        _positionMs = Math.Min(end, _positionMs + (long)elapsed.TotalMilliseconds);
+        _positionMs = Math.Min(end, _positionMs + (long)(elapsed.TotalMilliseconds * Speed.Rate));
         if (_positionMs == end)
         {
             _playing = false;
@@ -95,6 +101,11 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
     public Task<FootagePlayerResult> PlayAsync(CancellationToken cancellationToken) => Command(() => _playing = true);
 
     public Task<FootagePlayerResult> PauseAsync(CancellationToken cancellationToken) => Command(() => _playing = false);
+
+    public Task<FootagePlayerResult> SetSpeedAsync(PlaybackSpeed speed, CancellationToken cancellationToken) =>
+        SpeedFailureReason is { } reason && UnavailableReason is null && _open is not null
+            ? Result(new FootagePlayerResult.Failed(reason))
+            : Command(() => Speed = speed);
 
     public Task<FootagePlayerResult> SeekAsync(FootageTime target, CancellationToken cancellationToken) =>
         Command(() => _positionMs = Math.Clamp(target.Milliseconds + (long)SeekError.TotalMilliseconds, 0, _open!.Value.Duration.Milliseconds));

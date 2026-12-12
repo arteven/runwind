@@ -108,6 +108,12 @@ public partial class ReplayView : UserControl
         Focus();
     });
 
+    // Only "Timeline settings…" closes the View settings menu: it goes to another screen. The rest leave it open.
+    private void OnTimelineSettingsChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() => ViewSettings.Flyout?.Hide());
+
+    // However the View settings menu closed, the keys go on working.
+    private void OnViewMenuClosed(object? sender, EventArgs e) => Focus();
+
     // Choosing from the Run's menu closes it, and the keys go on working, unless the choice put up a field to type in.
     private void OnRunMenuChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
     {

@@ -10,13 +10,17 @@ namespace Runwind.Core.Settings;
 /// <param name="ShowAllCasts">Whether the Enemy row shows every cast, not only the ones that show by default; null for off.</param>
 /// <param name="MouseWheel">What the mouse wheel does on the timeline: <c>zooms</c> or <c>pans</c> (see <see cref="MouseWheelMode"/>); null for the default.</param>
 /// <param name="ZoomSpanMs">How much of a Run the timeline shows, in milliseconds: the last zoom used; null for none yet.</param>
+/// <param name="FollowMode">How the timeline tracks the playhead: <c>page</c>, <c>scroll</c>, <c>edgescroll</c> or <c>stayput</c> (see <see cref="Settings.FollowMode"/>); null for the default.</param>
+/// <param name="Speed">How fast the Replay plays, as a rate (see <see cref="Time.PlaybackSpeed.FromRate"/>); null for the default.</param>
 public sealed record ViewSettings(
     [property: JsonPropertyName("logLevel")] string? LogLevel = null,
     [property: JsonPropertyName("videoRender")] string? VideoRender = null,
     [property: JsonPropertyName("nearDeathAt")] int? NearDeathAt = null,
     [property: JsonPropertyName("showAllCasts")] bool? ShowAllCasts = null,
     [property: JsonPropertyName("mouseWheel")] string? MouseWheel = null,
-    [property: JsonPropertyName("zoomSpanMs")] long? ZoomSpanMs = null)
+    [property: JsonPropertyName("zoomSpanMs")] long? ZoomSpanMs = null,
+    [property: JsonPropertyName("followMode")] string? FollowMode = null,
+    [property: JsonPropertyName("speed")] double? Speed = null)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

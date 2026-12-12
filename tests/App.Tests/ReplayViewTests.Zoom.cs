@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using Runwind.App.Controls.Timeline;
 using Runwind.App.Snapshots;
+using Runwind.Core.Settings;
 using Runwind.Core.Time;
 using Runwind.ViewModels.Replay;
 using Shouldly;
@@ -95,6 +96,20 @@ public partial class ReplayViewTests
         span.ShouldBe(TimeSpan.FromMinutes(3));
         zoomed.ShouldBeInRange(TimeSpan.FromSeconds(477), TimeSpan.FromSeconds(483));
         position.ShouldBe(LogTime.KeyStart);
+    }
+
+    [Fact]
+    public async Task Letting_go_of_the_overview_s_edge_brings_a_following_Scroll_back_to_the_playhead()
+    {
+        var across = await InReplayAsync((scene, replay, _) =>
+        {
+            replay.SetFollowCommand.Execute(FollowMode.Scroll);
+            replay.SeekTo(new LogTime(600_000));
+            Drag(scene, OnOverview(scene, replay, replay.View.End), OnOverview(scene, replay, replay.View.End + TimeSpan.FromMinutes(5)));
+            return Task.FromResult((replay.Position - replay.ViewStart) / replay.ViewSpan);
+        });
+
+        across.ShouldBe(0.3, 0.001);
     }
 
     [Fact]
