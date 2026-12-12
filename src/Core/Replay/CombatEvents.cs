@@ -34,7 +34,7 @@ public sealed record CombatEvents(LogTime End, ImmutableArray<CombatPull> Pulls)
 /// </summary>
 public sealed record EnemyCast(LogTime Time, int CasterId, string Caster, int AbilityId, string Ability)
 {
-    /// <summary>Whether the Log marks the caster as an encounter's boss.</summary>
+    /// <summary>Whether the Log marks the caster as a boss.</summary>
     public bool ByBoss { get; init; }
 
     /// <summary>The name of who it was cast on, empty for nobody.</summary>
