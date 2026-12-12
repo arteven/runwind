@@ -111,15 +111,33 @@ public sealed partial class ReplayViewModel
         _ => throw new InvalidOperationException($"Unhandled party event {item.GetType().Name}"),
     };
 
-    // What the pointer at `time` says on a row of marks: of the things near enough, the nearest, and the one on top of two.
+    // What the pointer at `time` says on a row of marks.
     private MarkTooltip? TooltipAt(TimelineRowLayout row, TimelineViewport viewport, LogTime time)
     {
-        var slack = viewport.LengthOf(row.Row switch
+        var slack = SlackOn(row.Row, viewport);
+        var under = ItemAt(row, viewport, time, slack);
+        return under switch
         {
-            TimelineRow.Enemy or TimelineRow.EnemyAbility => EnemySlack,
-            TimelineRow.DispelsAndInterrupts => MarkSizes.Counter,
-            _ => PressSlack,
-        });
+            // On a mark beats on a cast bar, which may run on from another's.
+            null => CastBarTooltipAt(row, time, slack),
+            RowItem.Single single => TooltipOf(single.Mark, row.Lane),
+            RowItem.Group group => SummaryOf(group.Marks),
+            RowItem.Column { Marks: [var only] } => TooltipOf(only, row.Lane),
+            RowItem.Column column => SummaryOf(column.Marks),
+            _ => throw new InvalidOperationException($"Unhandled row item {under.GetType().Name}"),
+        };
+    }
+
+    private static TimeSpan SlackOn(TimelineRow row, TimelineViewport viewport) => viewport.LengthOf(row switch
+    {
+        TimelineRow.Enemy or TimelineRow.EnemyAbility => EnemySlack,
+        TimelineRow.DispelsAndInterrupts => MarkSizes.Counter,
+        _ => PressSlack,
+    });
+
+    // Of the things near enough to the pointer, the nearest, and the one on top of two.
+    private RowItem? ItemAt(TimelineRowLayout row, TimelineViewport viewport, LogTime time, TimeSpan slack)
+    {
         RowItem? under = null;
         var nearest = TimeSpan.MaxValue;
         foreach (var item in LaidOut(row, viewport).Points.Items)
@@ -136,29 +154,55 @@ public sealed partial class ReplayViewModel
             }
         }
 
-        return under switch
-        {
-            // On a mark beats on a cast bar, which may run on from another's.
-            null => CastBarTooltipAt(row, time, slack),
-            RowItem.Single single => TooltipOf(single.Mark, row.Lane),
-            RowItem.Group group => SummaryOf(group.Marks),
-            RowItem.Column { Marks: [var only] } => TooltipOf(only, row.Lane),
-            RowItem.Column column => SummaryOf(column.Marks),
-            _ => throw new InvalidOperationException($"Unhandled row item {under.GetType().Name}"),
-        };
+        return under;
     }
 
     // A cast bar is drawn whatever the look made of its cast's mark, so it is asked of the casts, not of the marks.
-    private MarkTooltip? CastBarTooltipAt(TimelineRowLayout row, LogTime time, TimeSpan slack)
+    private List<EnemyAbilityCast> CastingAt(TimelineRowLayout row, LogTime time, TimeSpan slack) =>
+        [.. CastsOn(row).Where(cast => cast.End is { } end && time >= cast.Time - slack && time <= end + slack)];
+
+    private MarkTooltip? CastBarTooltipAt(TimelineRowLayout row, LogTime time, TimeSpan slack) => CastingAt(row, time, slack) switch
     {
-        var casting = CastsOn(row).Where(cast => cast.End is { } end && time >= cast.Time - slack && time <= end + slack).ToList();
-        return casting switch
+        [] => null,
+        [var only] => Enemies.TooltipOf(only),
+        var casting => SummaryOf([.. casting.Select(MarkOf)]),
+    };
+
+    // The spells of what is under the pointer on a row of marks, the most cast first.
+    private ImmutableArray<SpellKey> SpellsOfMarksAt(TimelineRowLayout row, TimelineViewport viewport, LogTime time)
+    {
+        var slack = SlackOn(row.Row, viewport);
+        var under = ItemAt(row, viewport, time, slack);
+        IEnumerable<PointMark> marks = under switch
         {
-            [] => null,
-            [var only] => Enemies.TooltipOf(only),
-            _ => SummaryOf([.. casting.Select(MarkOf)]),
+            null => CastingAt(row, time, slack).Select(MarkOf),
+            RowItem.Single single => [single.Mark],
+            RowItem.Group group => group.Marks,
+            RowItem.Column column => column.Marks,
+            _ => throw new InvalidOperationException($"Unhandled row item {under.GetType().Name}"),
         };
+        return SpellsOf(marks.Select(mark => (SpellOf(mark), mark.Casts)));
     }
+
+    private static SpellKey? SpellOf(PointMark mark) => mark.Subject switch
+    {
+        EnemyAbilityCast cast => SpellKeys.Of(cast),
+        PlayerPress press => SpellKeys.Of(press),
+
+        // A death or Near-death is no spell's mark, whatever caused it: it is never hidden.
+        PartyEvent => null,
+        _ => throw new InvalidOperationException($"Unhandled mark subject {mark.Subject.GetType().Name}"),
+    };
+
+    // Each spell once, the most cast first. One the Log names neither way can't be told from others, so it isn't offered.
+    private static ImmutableArray<SpellKey> SpellsOf(IEnumerable<(SpellKey? Spell, int Casts)> under) =>
+    [
+        .. under
+            .Where(item => item.Spell is { } spell && (spell.Name.Length > 0 || spell.AbilityId != 0))
+            .GroupBy(item => item.Spell!, item => item.Casts)
+            .OrderByDescending(spell => spell.Sum())
+            .Select(spell => spell.Key),
+    ];
 
     private MarkTooltip TooltipOf(PointMark mark, int lane) => mark.Subject switch
     {

@@ -14,6 +14,7 @@ namespace Runwind.Core.Settings;
 /// <param name="Speed">How fast the Replay plays, as a rate (see <see cref="Time.PlaybackSpeed.FromRate"/>); null for the default.</param>
 /// <param name="ZoomedOut">What overlapping marks on the timeline become: <c>merge</c>, <c>bin</c> or <c>thin</c> (see <see cref="ZoomedOutLook"/>); null for the default.</param>
 /// <param name="IconsUpToSeconds">The widest window that draws marks as icons, in seconds (see <see cref="IconThreshold.FromSeconds"/>); null for the default.</param>
+/// <param name="HiddenSpells">The spells hidden everywhere, in the order they were hidden; null for none.</param>
 public sealed record ViewSettings(
     [property: JsonPropertyName("logLevel")] string? LogLevel = null,
     [property: JsonPropertyName("videoRender")] string? VideoRender = null,
@@ -24,7 +25,8 @@ public sealed record ViewSettings(
     [property: JsonPropertyName("followMode")] string? FollowMode = null,
     [property: JsonPropertyName("speed")] double? Speed = null,
     [property: JsonPropertyName("zoomedOut")] string? ZoomedOut = null,
-    [property: JsonPropertyName("iconsUpToSeconds")] int? IconsUpToSeconds = null)
+    [property: JsonPropertyName("iconsUpToSeconds")] int? IconsUpToSeconds = null,
+    [property: JsonPropertyName("hiddenSpells")] IReadOnlyList<HiddenSpellEntry?>? HiddenSpells = null)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
@@ -43,3 +45,12 @@ public sealed record ViewSettings(
         }
     }
 }
+
+/// <summary>A hidden spell as the settings file writes it (see <see cref="SpellKey"/>).</summary>
+/// <param name="Side"><c>player</c> or <c>enemy</c>.</param>
+/// <param name="Name">The ability's name, empty when the Log has none.</param>
+/// <param name="AbilityId">The id of an ability with no name; 0 for one with a name.</param>
+public sealed record HiddenSpellEntry(
+    [property: JsonPropertyName("side")] string? Side,
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("abilityId")] int AbilityId = 0);

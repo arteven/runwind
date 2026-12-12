@@ -3,6 +3,7 @@ using System.Globalization;
 using Runwind.Core.GameData;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
+using Runwind.Core.Settings;
 using Runwind.Core.Time;
 
 namespace Runwind.ViewModels.Replay;
@@ -17,9 +18,12 @@ public sealed class PartyTimeline
     private readonly ImmutableArray<PartyEvent> _inTimeOrder;
     private readonly ImmutableArray<LogTime> _deaths;
     private readonly ImmutableDictionary<int, GameSpell> _spells;
+    private readonly HashSet<SpellKey> _hidden;
 
-    public PartyTimeline(ImmutableArray<PartyLane> party, NearDeathThreshold threshold, ImmutableDictionary<int, GameSpell>? spells = null)
+    /// <param name="hidden">The spells hidden everywhere: their presses and debuffs are left out. Deaths stay.</param>
+    public PartyTimeline(ImmutableArray<PartyLane> party, NearDeathThreshold threshold, ImmutableDictionary<int, GameSpell>? spells = null, IReadOnlyCollection<SpellKey>? hidden = null)
     {
+        _hidden = hidden?.ToHashSet() ?? [];
         _threshold = threshold;
         _spells = spells ?? ImmutableDictionary<int, GameSpell>.Empty;
 
@@ -83,7 +87,9 @@ public sealed class PartyTimeline
 
     /// <summary>All the debuffs a lane's Debuffs row shows.</summary>
     public IEnumerable<LaneDebuff> Debuffs(int lane) =>
-        lane < 0 || lane >= Lanes.Length ? [] : Lanes[lane].Debuffs.Where(debuff => debuff.ShowsByDefault);
+        lane < 0 || lane >= Lanes.Length
+            ? []
+            : Lanes[lane].Debuffs.Where(debuff => debuff.ShowsByDefault && !_hidden.Contains(SpellKeys.Of(debuff)));
 
     /// <summary>The debuffs a lane's Debuffs row shows that are on at any time from <paramref name="from"/> to <paramref name="to"/>.</summary>
     public IReadOnlyList<LaneDebuff> Debuffs(int lane, LogTime from, LogTime to) =>
@@ -173,7 +179,9 @@ public sealed class PartyTimeline
         new(string.Create(CultureInfo.InvariantCulture, $"Mana {mana.Fraction * 100:0}%"), ReplayTime.Clock(time));
 
     private IEnumerable<PlayerPress> PressesOn(int lane, TimelineRow row) =>
-        lane < 0 || lane >= Lanes.Length ? [] : Lanes[lane].Presses.Where(press => TrackedRows.RowOf(press) == row);
+        lane < 0 || lane >= Lanes.Length
+            ? []
+            : Lanes[lane].Presses.Where(press => TrackedRows.RowOf(press) == row && !_hidden.Contains(SpellKeys.Of(press)));
 
     private static string Named(string name, string otherwise) => name.Length > 0 ? name : otherwise;
 
