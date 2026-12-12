@@ -23,6 +23,7 @@ public sealed class Db2DescriptionTemplateTests
     [InlineData("$?s123[talented][plain] $?a1[x]?a2[y][z] $?c3[only]end", "plain z end")]
     [InlineData("$?DIFF8|?DIFF23[in a key][elsewhere], $?!DIFF8[never][always]", "in a key, always")]
     [InlineData("$?a1[$?a2[a][b]][${$s1*2}]", "40")]
+    [InlineData("$?DIFF99999999999999999999[no][yes]", "yes")]
     [InlineData("|cFF33AA11Green|r |C0033AA11also|R $s1 |4day:days;", "Green also 20 days")]
     [InlineData("$@spellname2: $@spelldesc2 $@spellicon2 by $@auracaster", "Other: Adds 5. by the caster")]
     [InlineData("First.\r\n\r\n  Second   line. ", "First.\nSecond line.")]
@@ -58,6 +59,7 @@ public sealed class Db2DescriptionTemplateTests
     [InlineData("Spell", "Spell breaks off in row 1", "ID,Description_lang,AuraDescription_lang\n1,half")]
     [InlineData("SpellDuration", "SpellDuration has \"soon\" where a whole number belongs, in row 1", "ID,Duration\n1,soon\n")]
     [InlineData("SpellRadius", "there is no SpellRadius table", null)]
+    [InlineData("SpellDuration", "SpellDuration has two Duration columns", "ID,Duration,Duration\n1,5\n")]
     public void A_download_that_is_not_as_it_should_be_says_on_what(string table, string reason, string? content)
     {
         var tables = new Dictionary<string, string>(Tables("$s1"));

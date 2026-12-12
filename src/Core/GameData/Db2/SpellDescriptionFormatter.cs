@@ -310,7 +310,8 @@ internal sealed partial class SpellDescriptionFormatter(SpellTemplates templates
             .Split('|')
             .Any(either => either.Split('&').All(term =>
                 Difficulty().Match(term) is { Success: true } match
-                && (int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) == MythicKeystone) == (match.Groups[1].Length == 0)));
+                && int.TryParse(match.Groups[2].Value, CultureInfo.InvariantCulture, out var difficulty)
+                && (difficulty == MythicKeystone) == (match.Groups[1].Length == 0)));
 
         // What is between the bracket at `open` and the one that closes it, and where the template goes on.
         private static (string Inner, int After) Enclosed(string template, int open, char opening, char closing)

@@ -31,7 +31,11 @@ internal sealed class CsvTable : IDisposable
         _columns = new Dictionary<string, int>(_ends.Count, StringComparer.Ordinal);
         for (var index = 0; index < _ends.Count; index++)
         {
-            _columns[Field(index).ToString()] = index;
+            var column = Field(index).ToString();
+            if (!_columns.TryAdd(column, index))
+            {
+                throw new GameDataRejectedException($"{name} has two {column} columns");
+            }
         }
     }
 
