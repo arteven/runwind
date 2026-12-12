@@ -71,7 +71,7 @@ public sealed class VideoSurface : Panel
             ? new MpvSoftwareSurface(player)
             : new MpvOpenGlSurface(player);
         Children.Add(_surface);
-        FallBackIfOpenGlCannotBeShown(player);
+        _ = FallBackIfOpenGlCannotBeShownAsync(player);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -79,14 +79,14 @@ public sealed class VideoSurface : Panel
         base.OnAttachedToVisualTree(e);
         if (Player is { } player)
         {
-            FallBackIfOpenGlCannotBeShown(player);
+            _ = FallBackIfOpenGlCannotBeShownAsync(player);
         }
     }
 
     // A window that is drawn in software (no usable GPU, a virtual machine) can't show an OpenGL
     // surface: it stays black and only Avalonia's trace says so. Then the software surface draws.
-    // An event handler in all but name, so async void: nothing waits for it.
-    private async void FallBackIfOpenGlCannotBeShown(MpvFootagePlayer player)
+    // Nothing waits for it, so whatever goes wrong ends here, in the fallback.
+    private async Task FallBackIfOpenGlCannotBeShownAsync(MpvFootagePlayer player)
     {
         if (_surface is not MpvOpenGlSurface openGl || ElementComposition.GetElementVisual(this)?.Compositor is not { } compositor)
         {

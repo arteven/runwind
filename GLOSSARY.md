@@ -77,5 +77,5 @@ Playing a **Run** back along its **Log**, with **Footage** held in **Sync** when
 _Avoid_: Playback, review session
 
 **Playhead**:
-Where the **Replay** is in the **Run**: the teal line on the timeline and the clock in the play bar. Without **Footage** it runs on its own clock; with Footage it will follow the video.
+Where the **Replay** is in the **Run**: the teal line on the timeline and the clock in the play bar. Without **Footage** it runs on its own clock; with Footage it follows the video.
 _Avoid_: Cursor, position marker

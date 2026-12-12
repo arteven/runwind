@@ -314,6 +314,25 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task Choosing_other_Footage_while_the_first_resolves_opens_only_the_other()
+    {
+        var gate = new TaskCompletionSource();
+        _harness.Resolver.Gate = gate.Task;
+        var replay = await ReplayWithAsync(TankTwitch, HealerTwitch);
+        replay.TogglePlayCommand.Execute(null);
+
+        replay.SelectFootageCommand.Execute(replay.Footage.Items[0]);
+        gate.SetResult();
+        await replay.FootageTask;
+
+        replay.Footage.Selected.ShouldNotBeNull().Pov.ShouldBe("Tank1");
+        replay.Footage.IsResolving.ShouldBeFalse();
+        replay.Footage.Items.ShouldAllBe(item => !item.IsUnavailable);
+        Player.IsPlaying.ShouldBeTrue();
+        Player.Position.ShouldBe(new FootageTime(198_300 + 9_000));
+    }
+
+    [Fact]
     public async Task Leaving_the_Replay_lets_go_of_the_video()
     {
         var replay = await ReplayWithAsync(HealerTwitch);

@@ -27,6 +27,8 @@ DISPLAY=:99 import -window root frame.png     # while it plays; ImageMagick
 | `OpenGl` (default) | mpv draws on the GPU into Avalonia's own OpenGL surface (`MpvOpenGlSurface`) | Normal |
 | `Software` | mpv draws on the CPU into a bitmap (`MpvSoftwareSurface`) | OpenGL is broken on this machine |
 
+`VideoSurface` also takes the software path by itself when the window can't share an OpenGL surface (Avalonia drawing in software, as it does on llvmpipe with its default X11 options): the OpenGL surface would stay black there. It logs a warning when it does.
+
 The setting is `videoRender` in the view settings file (`settings.json`): `"OpenGl"` or `"Software"`. Nothing in the UI sets it yet.
 
 ## Result so far

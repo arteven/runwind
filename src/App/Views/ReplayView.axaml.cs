@@ -25,12 +25,13 @@ public partial class ReplayView : UserControl
         VideoHost.Width = Math.Round(height * 16 / 9);
     }
 
-    // Choosing Footage closes the picker, and the keys go on working.
-    private void OnFootageChosen(object? sender, RoutedEventArgs e)
+    // Choosing Footage closes the picker, and the keys go on working. Posted: a button raises Click
+    // before it runs its command, and a picker closed here would take the command away with it.
+    private void OnFootageChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
     {
         FootagePicker.Flyout?.Hide();
         Focus();
-    }
+    });
 
     // The keys work as soon as the screen is up, without a click to focus it first.
     protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)

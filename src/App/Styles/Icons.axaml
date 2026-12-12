@@ -10,9 +10,9 @@
   <!-- Hand-drawn on the same 16 px grid: the play bar's two states. -->
   <StreamGeometry x:Key="Icon.Play">M4.5 2.5L13.5 8L4.5 13.5Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.Pause">M4 2.5H7V13.5H4ZM9 2.5H12V13.5H9Z</StreamGeometry>
+  <!-- Hand-drawn too: the picker's chevron and tick, one frame back or forward, and the estimated Sync's "about equal" in a circle. -->
   <StreamGeometry x:Key="Icon.ChevronDown">M3.15 5.65C3.35 5.45 3.65 5.45 3.85 5.65L8 9.79L12.15 5.65C12.35 5.45 12.65 5.45 12.85 5.65C13.05 5.85 13.05 6.15 12.85 6.35L8.35 10.85C8.15 11.05 7.85 11.05 7.65 10.85L3.15 6.35C2.95 6.15 2.95 5.85 3.15 5.65Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.Checkmark">M13.85 4.15C14.05 4.35 14.05 4.65 13.85 4.85L6.85 11.85C6.65 12.05 6.35 12.05 6.15 11.85L2.65 8.35C2.45 8.15 2.45 7.85 2.65 7.65C2.85 7.45 3.15 7.45 3.35 7.65L6.5 10.79L13.15 4.15C13.35 3.95 13.65 3.95 13.85 4.15Z</StreamGeometry>
-  <!-- Hand-drawn too: one frame back or forward, and the estimated Sync's "about equal" in a circle. -->
   <StreamGeometry x:Key="Icon.FrameBack">M3 2.5H4.5V13.5H3ZM11.8 2.4L13 3.6L8.6 8L13 12.4L11.8 13.6L6.2 8Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.FrameForward">M13 2.5H11.5V13.5H13ZM4.2 2.4L3 3.6L7.4 8L3 12.4L4.2 13.6L9.8 8Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.SyncEstimated">F0 M8 1C11.87 1 15 4.13 15 8C15 11.87 11.87 15 8 15C4.13 15 1 11.87 1 8C1 4.13 4.13 1 8 1ZM8 2.3C4.85 2.3 2.3 4.85 2.3 8C2.3 11.15 4.85 13.7 8 13.7C11.15 13.7 13.7 11.15 13.7 8C13.7 4.85 11.15 2.3 8 2.3ZM4.6 6.7C5.7 5.6 6.9 5.6 8 6.7C8.8 7.5 9.6 7.5 10.4 6.7L11.4 7.7C10.3 8.8 9.1 8.8 8 7.7C7.2 6.9 6.4 6.9 5.6 7.7ZM4.6 9.6C5.7 8.5 6.9 8.5 8 9.6C8.8 10.4 9.6 10.4 10.4 9.6L11.4 10.6C10.3 11.7 9.1 11.7 8 10.6C7.2 9.8 6.4 9.8 5.6 10.6Z</StreamGeometry>
