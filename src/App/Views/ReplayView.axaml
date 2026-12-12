@@ -206,7 +206,7 @@
              IsVisible="{Binding SyncStatus, Converter={x:Static ObjectConverters.IsNotNull}}">
         <Border x:Name="SyncIcon" Classes="sync" Classes.estimated="{Binding ShowsEstimatedSync}" Classes.set="{Binding ShowsSetSync}">
           <Panel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <PathIcon Width="16" Height="16" Data="{StaticResource Icon.SyncEstimated}" Foreground="#f2c25b" IsVisible="{Binding ShowsEstimatedSync}" />
+            <PathIcon Width="16" Height="16" Data="{StaticResource Icon.SyncEstimated}" Foreground="{DynamicResource WarningBrush}" IsVisible="{Binding ShowsEstimatedSync}" />
             <PathIcon Width="16" Height="16" Data="{StaticResource Icon.CheckmarkCircle}" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding ShowsSetSync}" />
           </Panel>
           <ToolTip.Tip>
