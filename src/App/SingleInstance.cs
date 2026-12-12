@@ -57,7 +57,8 @@ public sealed class SingleInstance : IDisposable
         }
         catch (IOException ex)
         {
-            logger.LogInformation(ex, "Another instance holds {LockFile}", lockFile);
+            // The expected answer when a copy is already running: no stack trace.
+            logger.LogInformation("Another instance holds {LockFile}: {Reason}", lockFile, ex.Message);
             return null;
         }
 
