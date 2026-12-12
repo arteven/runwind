@@ -75,3 +75,7 @@ _Avoid_: Dungeon start, key activation, barrier drop, pull timer
 **Replay**:
 Playing a **Run** back along its **Log**, with **Footage** held in **Sync** when the **Run** has any. Not Raider.IO's "Mythic+ Replays" (an in-game race against a past run) nor Warcraft Logs' map replay (positions on a dungeon map).
 _Avoid_: Playback, review session
+
+**Playhead**:
+Where the **Replay** is in the **Run**: the teal line on the timeline and the clock in the play bar. Without **Footage** it runs on its own clock; with Footage it will follow the video.
+_Avoid_: Cursor, position marker
