@@ -132,6 +132,89 @@ public class RunMenuViewTests
         closedByEsc.ShouldBeTrue();
     }
 
+    private static void Press(SnapshotScene scene, Key key, PhysicalKey physical, string? text = null)
+    {
+        scene.Window.KeyPress(key, RawInputModifiers.None, physical, text);
+        if (text is not null)
+        {
+            scene.Window.KeyTextInput(text);
+        }
+
+        scene.Window.KeyRelease(key, RawInputModifiers.None, physical, text);
+        SnapshotInput.Settle();
+    }
+
+    // The replace field, put up from the header's menu.
+    private static TextBox OpenReplaceField(SnapshotScene scene)
+    {
+        Click(scene, Named(scene, "RunMenu"));
+        Click(scene, Item(scene, "Replace Log…"));
+        return (TextBox)Named(scene, "ReplaceField");
+    }
+
+    [Fact]
+    public async Task Typing_in_the_Replay_replace_field_edits_the_link_and_leaves_the_Replay_where_it_was()
+    {
+        await InReplayAsync((scene, replay) =>
+        {
+            replay.SeekForwardCommand.Execute(null);
+            replay.SeekForwardCommand.Execute(null);
+            replay.ZoomInCommand.Execute(null);
+            var (position, start, span) = (replay.Position, replay.ViewStart, replay.ViewSpan);
+            var field = OpenReplaceField(scene);
+            field.IsFocused.ShouldBeTrue();
+            scene.Window.KeyTextInput("abc");
+
+            Press(scene, Key.Left, PhysicalKey.ArrowLeft);
+            field.CaretIndex.ShouldBe(2);
+            Press(scene, Key.Right, PhysicalKey.ArrowRight);
+            field.CaretIndex.ShouldBe(3);
+            Press(scene, Key.OemMinus, PhysicalKey.Minus, "-");
+            Press(scene, Key.OemPlus, PhysicalKey.Equal, "=");
+            Press(scene, Key.D0, PhysicalKey.Digit0, "0");
+            Press(scene, Key.OemComma, PhysicalKey.Comma, ",");
+            Press(scene, Key.OemPeriod, PhysicalKey.Period, ".");
+            Press(scene, Key.Space, PhysicalKey.Space, " ");
+
+            field.Text.ShouldBe("abc-=0,. ");
+            replay.Position.ShouldBe(position);
+            replay.ViewStart.ShouldBe(start);
+            replay.ViewSpan.ShouldBe(span);
+            replay.IsPlaying.ShouldBeFalse();
+
+            // With the field gone the keys are the Replay's again.
+            Press(scene, Key.Escape, PhysicalKey.Escape);
+            Press(scene, Key.Right, PhysicalKey.ArrowRight);
+            replay.Position.ShouldNotBe(position);
+            return Task.FromResult(true);
+        });
+    }
+
+    [Fact]
+    public async Task The_Replay_keys_work_while_a_replacement_downloads()
+    {
+        await InReplayAsync(async (scene, replay) =>
+        {
+            var position = replay.Position;
+            var field = OpenReplaceField(scene);
+            scene.Window.KeyTextInput(SnapshotScene.DesignLogLink);
+            var gate = new TaskCompletionSource();
+            scene.LogSource.RequestsBeforeGate = scene.LogSource.Requests.Count;
+            scene.LogSource.Gate = gate.Task;
+            Press(scene, Key.Enter, PhysicalKey.Enter);
+            field.IsEffectivelyEnabled.ShouldBeFalse();
+
+            Press(scene, Key.Right, PhysicalKey.ArrowRight);
+            var moved = replay.Position != position;
+
+            gate.SetResult();
+            await Task.Delay(50);
+            SnapshotInput.Settle();
+            moved.ShouldBeTrue();
+            return true;
+        });
+    }
+
     private static Control Named(SnapshotScene scene, string name) =>
         scene.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name);
 }
