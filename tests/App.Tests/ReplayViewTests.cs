@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using Runwind.App.Controls.Timeline;
 using Runwind.App.Snapshots;
+using Runwind.Core.Replay;
 using Runwind.Core.Time;
 using Runwind.ViewModels.Replay;
 using Shouldly;
@@ -115,5 +116,59 @@ public class ReplayViewTests
         });
 
         onLibrary.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Shift_with_Page_Down_and_Page_Up_step_between_the_deaths_and_Near_deaths()
+    {
+        var (next, further, back) = await InReplayAsync((scene, replay, _) =>
+        {
+            scene.Window.KeyPress(Key.PageDown, RawInputModifiers.Shift, PhysicalKey.PageDown, null);
+            var first = replay.Position;
+            scene.Window.KeyPress(Key.PageDown, RawInputModifiers.Shift, PhysicalKey.PageDown, null);
+            var second = replay.Position;
+            scene.Window.KeyPress(Key.PageUp, RawInputModifiers.Shift, PhysicalKey.PageUp, null);
+            return Task.FromResult((first, second, replay.Position));
+        });
+
+        // The tank's Near-death at 450 s, then the healer's death at 481 s, each 3 s early.
+        next.ShouldBe(new LogTime(447_000));
+        further.ShouldBe(new LogTime(478_000));
+        back.ShouldBe(next);
+    }
+
+    [Fact]
+    public async Task A_click_on_a_mark_of_a_party_lane_selects_it()
+    {
+        var selected = await InReplayAsync((scene, replay, plot) =>
+        {
+            replay.SeekTo(new LogTime(450_000));
+            SnapshotInput.Settle();
+            var x = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(new LogTime(481_000));
+            var point = InPlot(scene, plot, x + 4, replay.Layout.TopOf(TimelineRow.Lane, 1) + 8);
+            scene.Window.MouseDown(point, MouseButton.Left);
+            scene.Window.MouseUp(point, MouseButton.Left);
+            return Task.FromResult(replay.Selected);
+        });
+
+        selected.ShouldBeOfType<PartyEvent.Death>().Time.ShouldBe(new LogTime(481_000));
+    }
+
+    // Each trip to Settings makes a new Replay view; the Replay behind it is the same one, still working.
+    [Fact]
+    public async Task The_keys_and_the_plot_work_again_after_a_trip_to_Settings()
+    {
+        var (sameScreen, position) = await InReplayAsync((scene, replay, _) =>
+        {
+            scene.Shell.StatusBar.OpenSettingsCommand.Execute(null);
+            SnapshotInput.Settle();
+            scene.Shell.Settings.BackCommand.Execute(null);
+            SnapshotInput.Settle();
+            scene.Window.KeyPress(Key.PageDown, RawInputModifiers.Shift, PhysicalKey.PageDown, null);
+            return Task.FromResult((ReferenceEquals(scene.Shell.CurrentScreen, replay), replay.Position));
+        });
+
+        sameScreen.ShouldBeTrue();
+        position.ShouldBe(new LogTime(447_000));
     }
 }

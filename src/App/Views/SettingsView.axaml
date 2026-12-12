@@ -34,6 +34,20 @@
           <views:ClientFormView DataContext="{Binding WarcraftLogsForm}" ButtonText="Save" />
           <controls:ExternalLink Url="https://www.warcraftlogs.com/api/clients" Content="Create a client on warcraftlogs.com" HorizontalAlignment="Left" />
         </StackPanel>
+
+        <!-- Timeline settings: one line each, a dropdown with no helper text. -->
+        <StackPanel Spacing="12">
+          <TextBlock Text="Timeline" Classes="title" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Near-death at" Classes="muted" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding NearDeathChoices}" SelectedItem="{Binding NearDeathAt, Mode=TwoWay}" MinWidth="96" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding SaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
   </DockPanel>

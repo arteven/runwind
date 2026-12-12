@@ -13,6 +13,12 @@ internal static class TimelinePalette
     public static readonly IBrush Accent = Brush("#2dd4bf");
     public static readonly IBrush OnAccent = Brush("#04201c");
 
+    public static readonly IBrush Warning = Brush("#f2c25b");
+
+    public static readonly IBrush Death = Brush("#ff4d4d");
+    public static readonly IBrush NearDeath = Brush("#ff9f43");
+    public static readonly IBrush Skull = Brush("#ffffff");
+
     public static readonly IBrush BossFill = Brush("#3a2448");
     public static readonly IBrush BossEdge = Brush("#c77dff");
     public static readonly IBrush TrashFill = Brush("#223039");
@@ -20,6 +26,9 @@ internal static class TimelinePalette
 
     public static readonly IPen LinePen = new Pen(Line, 1);
     public static readonly IPen TickPen = new Pen(Tick, 1);
+    public static readonly IPen DeathLinePen = new Pen(Brush("#8cff4d4d"), 1, new DashStyle([3, 3], 0));
+    public static readonly IPen SelectionPen = new Pen(Accent, 1.5);
+    public static readonly IPen ToothPen = new Pen(Death, 0.8);
 
     private static SolidColorBrush Brush(string hex) => SolidColorBrush.Parse(hex);
 }

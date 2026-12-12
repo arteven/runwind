@@ -14,7 +14,11 @@ public class RunModelTests
         FixtureRuns.A.Origin,
         FixtureRuns.ReadSnapshot(FixtureRuns.A)).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
 
-    private static CombatEvents Events(params CombatPull[] pulls) => new(new LogTime(600_000), [.. pulls]);
+    // A Log that names the whole party, so the only warnings are the ones a test is about.
+    private static CombatEvents Events(params CombatPull[] pulls) => new(new LogTime(600_000), [.. pulls])
+    {
+        Players = [.. Facts.Roster.Select((member, index) => new LogPlayer(index + 1, member.Name))],
+    };
 
     private static CombatPull Pull(string name, bool boss, long start, long end) => new(name, boss, new LogTime(start), new LogTime(end), []);
 
@@ -129,5 +133,115 @@ public class RunModelTests
 
         model.Pulls.ShouldBeEmpty();
         model.Warnings.ShouldBeEmpty();
+    }
+
+    // Some damage events carry the attacker's health instead of the victim's: the Log says whose it is.
+    [Fact]
+    public void Damage_that_reports_the_health_of_its_source_is_not_a_Near_death()
+    {
+        var model = ModelOfRunAWith(
+            new WarcraftLogsReportJson.DamageTaken(100_000, 1, 40, 9001, HitPoints: 30_000, ResourceActor: 1),
+            new WarcraftLogsReportJson.DamageTaken(200_000, 1, 40, 9001, HitPoints: 40_000));
+
+        var near = model.Party.SelectMany(lane => lane.Events).ShouldHaveSingleItem().ShouldBeOfType<PartyEvent.NearDeath>();
+        near.Time.ShouldBe(new LogTime(200_000));
+        near.HealthPercent.ShouldBe(4);
+    }
+
+    // 8% at 100 s, then 15% every 4 s until 116 s, then the death at 120 s.
+    [Theory]
+    [InlineData(5, new int[0])]
+    [InlineData(10, new[] { 100 })]
+    [InlineData(20, new[] { 100 })] // The hits at 15% lead on to the death, but they don't take the 8% moment with them.
+    public void A_higher_threshold_keeps_the_Near_deaths_of_a_lower_one(int percent, int[] seconds)
+    {
+        var model = ModelOfRunAWith(
+            NearDeathThreshold.FromPercent(percent),
+            [(1, 120_000)],
+            Low(100_000, 80_000),
+            Low(104_000, 150_000),
+            Low(108_000, 150_000),
+            Low(112_000, 150_000),
+            Low(116_000, 150_000));
+
+        NearDeathSeconds(model).ShouldBe(seconds);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(20)] // The hit at 15% is now low too, but it doesn't make the two moments one.
+    public void Two_Near_deaths_are_not_made_one_by_a_higher_threshold(int percent)
+    {
+        var model = ModelOfRunAWith(
+            NearDeathThreshold.FromPercent(percent),
+            [],
+            Low(100_000, 80_000),
+            Low(104_000, 150_000),
+            Low(108_000, 90_000));
+
+        NearDeathSeconds(model).ShouldBe([100, 108]);
+    }
+
+    [Fact]
+    public void Low_health_after_a_death_is_not_part_of_the_run_up_to_it()
+    {
+        var model = ModelOfRunAWith(null, [(1, 102_000)], Low(100_000, 50_000), Low(104_000, 80_000));
+
+        NearDeathSeconds(model).ShouldBe([104]);
+    }
+
+    private static WarcraftLogsReportJson.DamageTaken Low(long at, long hitPoints) => new(at, 1, 40, 9001, hitPoints);
+
+    private static int[] NearDeathSeconds(RunModel model) =>
+        [.. model.Party.SelectMany(lane => lane.Events).OfType<PartyEvent.NearDeath>().Select(near => (int)((near.Time - LogTime.Zero).TotalSeconds))];
+
+    [Fact]
+    public void A_party_member_the_Log_does_not_name_has_an_empty_lane_marked_as_such_and_is_reported()
+    {
+        var events = new CombatEvents(new LogTime(600_000), []) { Players = [new LogPlayer(1, "Somebody else")] };
+
+        var model = RunModel.Build(Facts, events, catalog: null);
+
+        model.Party.Select(lane => lane.Member).ShouldBe(Facts.Roster);
+        model.Party.ShouldAllBe(lane => lane.Gap == LaneGap.NotInLog && lane.Events.Count == 0);
+        model.Warnings.ShouldBe([new BuildWarning("Party members the Log does not name have no deaths or Near-deaths", Facts.Roster.Length)]);
+    }
+
+    [Fact]
+    public void A_Log_with_no_player_names_is_marked_and_reported_as_that()
+    {
+        var model = RunModel.Build(Facts, new CombatEvents(new LogTime(600_000), []), catalog: null);
+
+        model.Party.ShouldAllBe(lane => lane.Gap == LaneGap.NoPlayerNames && lane.Events.Count == 0);
+        model.Warnings.ShouldBe([new BuildWarning("The Log holds no player names, so there are no deaths or Near-deaths", Facts.Roster.Length)]);
+    }
+
+    // Run A's roster against a Log that names it, with the given damage.
+    private static RunModel ModelOfRunAWith(params WarcraftLogsReportJson.DamageTaken[] damage) => ModelOfRunAWith(null, [], damage);
+
+    private static RunModel ModelOfRunAWith(
+        NearDeathThreshold? nearDeathAt,
+        (int Player, long At)[] deaths,
+        params WarcraftLogsReportJson.DamageTaken[] damage)
+    {
+        var report = new WarcraftLogsReportJson
+        {
+            Players = [.. Facts.Roster.Select((member, index) => (index + 1, member.Name))],
+            Enemies = [(40, "Territorial Matriarch")],
+            Abilities = [(9001, "Crushing Smash")],
+            Damage = damage,
+            Deaths = [.. deaths.Select(death => new WarcraftLogsReportJson.Death(death.At, death.Player, 40, 9001))],
+            Fights = SampleLogs.RunA(Facts.Dungeon, Facts.Level, (long)Facts.ClearTime.TotalMilliseconds).Fights,
+        };
+        var fight = report.Fights[0];
+        Logs.LogFile[] files =
+        [
+            new(WarcraftLogsLogParser.FightFileName, WarcraftLogsReportJson.Bytes(report.FightHeaderAnswer(SampleLogs.RunAFight))),
+            new(WarcraftLogsLogParser.AbilitiesFileName, WarcraftLogsReportJson.Bytes(report.AbilitiesAnswer())),
+            new($"{WarcraftLogsLogParser.DamageTakenFilePrefix}1", WarcraftLogsReportJson.Bytes(WarcraftLogsReportJson.EventsAnswer(null, report.DamageEvents(fight)))),
+            new($"{WarcraftLogsLogParser.DeathsFilePrefix}1", WarcraftLogsReportJson.Bytes(WarcraftLogsReportJson.EventsAnswer(null, report.DeathEvents(fight)))),
+        ];
+        var events = new WarcraftLogsLogParser().Parse(files).ShouldBeOfType<Logs.LogParseResult.Parsed>().Events;
+        return RunModel.Build(Facts, events, catalog: null, nearDeathAt);
     }
 }

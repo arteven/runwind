@@ -2,9 +2,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Runwind.App.Controls;
+using Runwind.App.Controls.Timeline;
 using Runwind.Core.Time;
 using Runwind.Testing;
 using Runwind.ViewModels;
+using Runwind.ViewModels.Replay;
 
 namespace Runwind.App.Snapshots;
 
@@ -246,6 +248,73 @@ public sealed record SnapshotState(
                 }
             }),
 
+        // The board's Timeline and NoGameData: a death with its ring, its line across the lanes.
+        new("replay-deaths",
+            "The Replay after two steps with Shift+PageDown: the healer's death selected, 3 seconds ahead of the playhead, with its dashed line and the tank's Near-death before it",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.NextEventCommand.Execute(null);
+                replay.NextEventCommand.Execute(null);
+            }),
+
+        new("replay-near-death-tooltip",
+            "The healer's Near-deaths on Nalorakk, with the tooltip of one open: the health reached and the threshold",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(1_200_000));
+                replay.NextEventCommand.Execute(null);
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var healer = replay.Layout.TopOf(TimelineRow.Lane, 1) + (TimelineLayout.LaneHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(new LogTime(1_371_000)), healer));
+            }),
+
+        new("replay-no-player-names",
+            "A Replay of a Log saved without player names: an amber icon on every lane, with the tooltip of the healer's open",
+            async scene =>
+            {
+                var run = SnapshotScene.DesignRuns[0];
+                scene.LogSource.Add(SampleLogs.RunA(run.Dungeon, run.Level, (long)run.ClearTime.TotalMilliseconds, playerNames: false));
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var healer = replay.Layout.TopOf(TimelineRow.Lane, 1) + (TimelineLayout.LaneHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
+                    _ => new Point(TimelineLayout.LabelWidth - 17, healer));
+            }),
+
+        // The note fades after a second and a half, so the key is pressed once the window is up.
+        new("replay-step-end-note",
+            "Shift+PageUp at the start of the Run: nothing moves and a muted note says there is nothing earlier",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                ((ReplayViewModel)scene.Shell.CurrentScreen).PreviousEventCommand.Execute(null);
+                return Task.CompletedTask;
+            }),
+
         new("status-popover",
             "The Library with the status popover open: Warcraft Logs is fine",
             async scene =>
@@ -302,7 +371,7 @@ public sealed record SnapshotState(
             }),
 
         new("settings",
-            "Settings with its Warcraft Logs section",
+            "Settings with its Warcraft Logs and Timeline sections",
             async scene =>
             {
                 scene.SaveValidClient();

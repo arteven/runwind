@@ -52,7 +52,8 @@ Rules:
 ## Core
 
 - **Raw bytes in.** Sources return raw response bytes. Only Core parses Raider.IO and WCL JSON, and those DTOs stay inside the parser that reads them. (The Warcraft Logs token request is the one Source that returns a typed result: `HttpWarcraftLogsAuthSource` hands the raw body to Core's `WarcraftLogsTokenResponseParser`.)
-- **`Build` is pure.** It takes Run facts, the normalized combat events and the optional game data catalog, and returns an immutable `RunModel` (records with `ImmutableArray`/`IReadOnlyList` members). It has no I/O, no logging side effects other than warnings, and no view settings as inputs. Hide lists, "Show all casts", Tracked players and row hiding are filters applied afterwards.
+- **`Build` is pure.** It takes Run facts, the normalized combat events, the optional game data catalog and the model parameters, and returns an immutable `RunModel` (records with `ImmutableArray`/`IReadOnlyList` members). It has no I/O, no logging side effects other than warnings, and no view filters as inputs. Hide lists, "Show all casts", Tracked players and row hiding are filters applied afterwards.
+  - **Model parameters** are the settings that change which events are derived (Near-death at, the cooldown length). The user saves them like view settings, but a new value builds a new `RunModel`, swapped in whole.
 - **Derived data is never stored** (ADR 0001). Only raw responses and user decisions are persisted, and only through the Library store.
 - **Time is typed.** A position in a Run is a `LogTime` (ms from `dungeonstart`). A position in Footage is a `FootageTime`. Public signatures never use a raw `long`, `double` or `TimeSpan` for either. They convert only through a Sync. Key-start-relative time is display formatting, done only in the presentation layer.
 - **The wall clock comes through `TimeProvider`.** Never call `DateTime.Now`, `DateTime.UtcNow`, `DateTimeOffset.Now` or `Stopwatch` directly.

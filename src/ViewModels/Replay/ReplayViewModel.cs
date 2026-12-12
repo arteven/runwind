@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Runwind.Core.Library;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
+using Runwind.Core.Settings;
 using Runwind.Core.Time;
 
 namespace Runwind.ViewModels.Replay;
@@ -12,8 +13,9 @@ namespace Runwind.ViewModels.Replay;
 /// <summary>
 /// The Replay screen of one Run: the run header, the timeline and the play bar. It builds the
 /// <see cref="RunModel"/> off the UI thread (a ring shows if that takes more than about 300 ms) and
-/// swaps it in whole, then follows the playhead clock. This ticket's Replay has the Pull strip and no
-/// Footage, so the internal clock drives it.
+/// swaps it in whole, then follows the playhead clock. It has no Footage yet, so the internal clock
+/// drives it. A new Near-death threshold builds the model again and swaps it, leaving the playhead,
+/// the view and whether it is playing as they were.
 /// </summary>
 public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 {
@@ -26,22 +28,30 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>How long a build may take before the loading ring shows.</summary>
     public static readonly TimeSpan LoadingRingDelay = TimeSpan.FromMilliseconds(300);
 
+    /// <summary>How long a rebuild may take before the ring shows over the timeline it will replace.</summary>
+    public static readonly TimeSpan RebuildRingDelay = TimeSpan.FromSeconds(1);
+
     private readonly RunRecord _run;
     private readonly LoadReplayWorkflow _workflow;
     private readonly PlayheadClockRegistry _clocks;
+    private readonly ViewSettingsSession _viewSettings;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ReplayViewModel> _logger;
     private readonly CancellationTokenSource _lifetime = new();
     private IPlayheadClock? _clock;
+    private CancellationTokenSource? _load;
     private bool _disposed;
 
-    public ReplayViewModel(RunRecord run, LoadReplayWorkflow workflow, PlayheadClockRegistry clocks, TimeProvider timeProvider, ILogger<ReplayViewModel> logger)
+    public ReplayViewModel(RunRecord run, LoadReplayWorkflow workflow, PlayheadClockRegistry clocks, ViewSettingsSession viewSettings, TimeProvider timeProvider, ILogger<ReplayViewModel> logger)
     {
         _run = run;
         _workflow = workflow;
         _clocks = clocks;
+        _viewSettings = viewSettings;
         _timeProvider = timeProvider;
         _logger = logger;
+        Note = new FadingNote(timeProvider);
+        viewSettings.Changed += OnViewSettingsChanged;
 
         var summary = run.Summary;
         Title = $"{summary.Dungeon} +{summary.Level}";
@@ -79,13 +89,37 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand))]
     [NotifyCanExecuteChangedFor(nameof(SeekBackCommand))]
     [NotifyCanExecuteChangedFor(nameof(SeekForwardCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviousEventCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextEventCommand))]
     public partial RunModel? Model { get; private set; }
 
     /// <summary>The Pull strip's queries over <see cref="Model"/>.</summary>
     [ObservableProperty]
     public partial PullStrip Pulls { get; private set; } = PullStrip.Empty;
 
-    /// <summary>True while the build has run longer than <see cref="LoadingRingDelay"/>: the teal ring shows where the timeline will be.</summary>
+    /// <summary>The party lanes' queries over <see cref="Model"/>.</summary>
+    [ObservableProperty]
+    public partial PartyTimeline Party { get; private set; } = PartyTimeline.Empty;
+
+    /// <summary>The timeline's rows for <see cref="Model"/>.</summary>
+    [ObservableProperty]
+    public partial TimelineLayout Layout { get; private set; } = TimelineLayout.Empty;
+
+    /// <summary>The death or Near-death last clicked or stepped to, which keeps a ring so the user keeps their place; or null.</summary>
+    [ObservableProperty]
+    public partial PartyEvent? Selected { get; private set; }
+
+    /// <summary>The muted note a key puts on screen when it has nothing else to show.</summary>
+    public FadingNote Note { get; }
+
+    /// <summary>Why the timeline on screen could not be rebuilt, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsRebuildError))]
+    public partial string? RebuildError { get; private set; }
+
+    public bool ShowsRebuildError => RebuildError is not null;
+
+    /// <summary>True while a build has run longer than its ring delay: the teal ring shows where the result will be.</summary>
     [ObservableProperty]
     public partial bool IsLoading { get; private set; }
 
@@ -122,17 +156,37 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>How much of the Run the view shows. Fixed for now: zoom comes later.</summary>
     public TimeSpan ViewSpan { get; } = DefaultSpan;
 
-    /// <summary>Starts building the model. Returns at once; <see cref="LoadTask"/> is the work.</summary>
-    public void StartLoading() => LoadTask = LoadAsync(_lifetime.Token);
+    /// <summary>
+    /// Starts building the model, dropping a build still running. Returns at once;
+    /// <see cref="LoadTask"/> is the work.
+    /// </summary>
+    public void StartLoading()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        CancelLoad();
+        _load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        LoadTask = LoadAsync(_load.Token);
+    }
+
+    private void CancelLoad()
+    {
+        _load?.Cancel();
+        _load?.Dispose();
+        _load = null;
+    }
 
     private async Task LoadAsync(CancellationToken cancellationToken)
     {
         try
         {
-            var load = _workflow.LoadAsync(_run, cancellationToken);
+            var load = _workflow.LoadAsync(_run, _viewSettings.NearDeathAt, cancellationToken);
             using var ringDelay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var delay = Task.Delay(LoadingRingDelay, _timeProvider, ringDelay.Token);
-            if (await Task.WhenAny(load, delay) == delay && !load.IsCompleted)
+            var delay = Task.Delay(Model is null ? LoadingRingDelay : RebuildRingDelay, _timeProvider, ringDelay.Token);
+            if (await Task.WhenAny(load, delay) == delay && !load.IsCompleted && !cancellationToken.IsCancellationRequested)
             {
                 IsLoading = true;
             }
@@ -145,7 +199,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             finally
             {
                 await ringDelay.CancelAsync();
-                IsLoading = false;
+
+                // A build that was dropped leaves the ring to the one that took over.
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    IsLoading = false;
+                }
             }
 
             // The build can finish after the screen was left (a started build isn't stopped): then there is nothing to show.
@@ -154,14 +213,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Left the screen before it finished: nothing to show.
+            // Left the screen, or a newer build took over: nothing to show.
             _logger.LogDebug("Loading the Replay of {RunId} was cancelled", _run.Id);
         }
         catch (Exception ex)
         {
             // The edge of the screen: whatever went wrong ends as a message, not a crash.
             _logger.LogError(ex, "Showing the Replay of {RunId} failed", _run.Id);
-            ErrorMessage = "Something went wrong opening this Run. Details are in the log.";
+            Fail("Something went wrong opening this Run. Details are in the log.");
         }
     }
 
@@ -170,26 +229,71 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         switch (outcome)
         {
             case ReplayLoadOutcome.Loaded loaded:
-                // This ticket's Replay has no Footage, so the internal clock drives it.
-                var clock = _clocks.Create(new PlayheadSource.Internal(), LogTime.KeyStart, loaded.Model.End);
-                clock.Changed += OnClockChanged;
-                _clock = clock;
-
-                // The model goes in whole, with the clock that plays it.
-                Pulls = new PullStrip(loaded.Model.Pulls);
-                Position = clock.Position;
-                ViewStart = ClampViewStart(LogTime.KeyStart, loaded.Model);
-                Model = loaded.Model;
+                Swap(loaded.Model);
                 break;
             case ReplayLoadOutcome.NoLog:
-                ErrorMessage = "This Run has no Log yet.";
+                Fail("This Run has no Log yet.");
                 break;
             case ReplayLoadOutcome.Unreadable:
-                ErrorMessage = "Runwind can't read this Run's Log. Details are in the log.";
+                Fail("Runwind can't read this Run's Log. Details are in the log.");
                 break;
             default:
-                ErrorMessage = "Something went wrong opening this Run. Details are in the log.";
+                Fail("Something went wrong opening this Run. Details are in the log.");
                 break;
+        }
+    }
+
+    // The model goes in whole. The first one brings the clock that plays it; a rebuilt one keeps the
+    // playhead and the view, which belong to the screen.
+    private void Swap(RunModel model)
+    {
+        var first = _clock is null;
+        if (first)
+        {
+            // There is no Footage yet, so the internal clock drives the Replay.
+            var clock = _clocks.Create(new PlayheadSource.Internal(), LogTime.KeyStart, model.End);
+            clock.Changed += OnClockChanged;
+            _clock = clock;
+        }
+
+        Pulls = new PullStrip(model.Pulls);
+        Party = new PartyTimeline(model.Party, model.NearDeathAt);
+        Layout = new TimelineLayout(Party.Lanes);
+        if (Selected is { } selected && !Party.Contains(selected))
+        {
+            Selected = null;
+        }
+
+        if (first)
+        {
+            Position = _clock!.Position;
+            ViewStart = ClampViewStart(LogTime.KeyStart, model);
+        }
+
+        ErrorMessage = null;
+        RebuildError = null;
+        Model = model;
+    }
+
+    // With a timeline already on screen it stays, and the failure is said beside it.
+    private void Fail(string message)
+    {
+        if (Model is null)
+        {
+            ErrorMessage = message;
+        }
+        else
+        {
+            RebuildError = message;
+        }
+    }
+
+    private void OnViewSettingsChanged(object? sender, EventArgs e)
+    {
+        // Every setting here shapes the model, so the open Run is built again at once.
+        if (_load is not null)
+        {
+            StartLoading();
         }
     }
 
@@ -220,8 +324,45 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(ShowsTimeline))]
     private void SeekForward() => SeekTo(Position + SeekStep);
 
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void PreviousEvent() => Step(Party.Previous, "No earlier death or Near-death");
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void NextEvent() => Step(Party.Next, "No later death or Near-death");
+
+    // A step is a seek: it leaves play or pause as it was, and the view follows.
+    private void Step(Func<LogTime, PartyEvent?> find, string atTheEnd)
+    {
+        if (_clock is null)
+        {
+            return;
+        }
+
+        if (find(_clock.Position) is not { } to)
+        {
+            Note.Show(atTheEnd);
+            return;
+        }
+
+        Selected = to;
+        SeekTo(Stepping.LandingOf(to.Time));
+    }
+
     /// <summary>Moves the playhead. The view follows it.</summary>
     public void SeekTo(LogTime time) => _clock?.Seek(time);
+
+    /// <summary>Pauses the playhead, as when the screen is left for a while.</summary>
+    public void Pause() => _clock?.Pause();
+
+    /// <summary>
+    /// A click on the timeline at <paramref name="time"/>: the playhead goes there, and the mark under
+    /// the pointer, if there is one on <paramref name="lane"/>, is selected.
+    /// </summary>
+    public void Click(LogTime time, TimelineRow? row, int lane, TimeSpan tolerance)
+    {
+        Selected = row == TimelineRow.Lane ? Party.EventAt(lane, time, tolerance) : null;
+        SeekTo(time);
+    }
 
     /// <summary>Slides the view later (positive) or earlier (negative), kept inside the Run.</summary>
     public void Pan(TimeSpan by)
@@ -233,9 +374,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.</summary>
-    public MarkTooltip? HitTest(TimelineRow row, LogTime time, TimeSpan tolerance) => row switch
+    public MarkTooltip? HitTest(TimelineRow row, LogTime time, TimeSpan tolerance, int lane = 0) => row switch
     {
         TimelineRow.Pulls when Pulls.PullAt(time, tolerance) is { } pull => PullStrip.TooltipOf(pull),
+        TimelineRow.Lane when Party.EventAt(lane, time, tolerance) is { } item => Party.TooltipOf(item),
         _ => null,
     };
 
@@ -247,7 +389,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        _viewSettings.Changed -= OnViewSettingsChanged;
         _lifetime.Cancel();
+        CancelLoad();
+        Note.Dispose();
         if (_clock is { } clock)
         {
             // A tick already posted to the UI context finds no clock and does nothing.

@@ -18,7 +18,8 @@ public sealed class LoadReplayWorkflow(
     TimeProvider timeProvider,
     ILogger<LoadReplayWorkflow> logger)
 {
-    public async Task<ReplayLoadOutcome> LoadAsync(RunRecord run, CancellationToken cancellationToken)
+    /// <param name="nearDeathAt">The Near-death threshold to build with. A new one needs a new load.</param>
+    public async Task<ReplayLoadOutcome> LoadAsync(RunRecord run, NearDeathThreshold nearDeathAt, CancellationToken cancellationToken)
     {
         if (run.Log is not { } log)
         {
@@ -33,7 +34,7 @@ public sealed class LoadReplayWorkflow(
             var files = await store.ReadLogAsync(run, cancellationToken);
 
             // Off the caller's thread, which is the UI's: nothing past this point touches it.
-            var outcome = await Task.Run(() => Build(run, log, snapshot, files), cancellationToken);
+            var outcome = await Task.Run(() => Build(run, log, snapshot, files, nearDeathAt), cancellationToken);
             switch (outcome)
             {
                 case ReplayLoadOutcome.Loaded loaded:
@@ -43,8 +44,13 @@ public sealed class LoadReplayWorkflow(
                     }
 
                     logger.LogInformation(
-                        "Built the Replay of {RunId}: {PullCount} Pulls in {ElapsedMs} ms",
-                        run.Id, loaded.Model.Pulls.Length, (long)timeProvider.GetElapsedTime(started).TotalMilliseconds);
+                        "Built the Replay of {RunId}: {PullCount} Pulls, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}% in {ElapsedMs} ms",
+                        run.Id,
+                        loaded.Model.Pulls.Length,
+                        loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.Death)),
+                        loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.NearDeath)),
+                        nearDeathAt.Percent,
+                        (long)timeProvider.GetElapsedTime(started).TotalMilliseconds);
                     break;
                 case ReplayLoadOutcome.Unreadable unreadable:
                     logger.LogError("The Replay of {RunId} can't be built: {Reason}", run.Id, unreadable.Reason);
@@ -70,7 +76,7 @@ public sealed class LoadReplayWorkflow(
         }
     }
 
-    private ReplayLoadOutcome Build(RunRecord run, LogLocator log, byte[] snapshot, IReadOnlyList<LogFile> files)
+    private ReplayLoadOutcome Build(RunRecord run, LogLocator log, byte[] snapshot, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt)
     {
         if (origins.Parse(run.Origin, snapshot) is not RunFactsResult.Parsed { Facts: var facts })
         {
@@ -79,7 +85,7 @@ public sealed class LoadReplayWorkflow(
 
         return parsers.ParserFor(log).Parse(files) switch
         {
-            LogParseResult.Parsed parsed => new ReplayLoadOutcome.Loaded(RunModel.Build(facts, parsed.Events, catalog: null)),
+            LogParseResult.Parsed parsed => new ReplayLoadOutcome.Loaded(RunModel.Build(facts, parsed.Events, catalog: null, nearDeathAt)),
             LogParseResult.Unreadable unreadable => new ReplayLoadOutcome.Unreadable(unreadable.Reason),
             var other => throw new InvalidOperationException($"Unhandled parse result {other.GetType().Name}"),
         };

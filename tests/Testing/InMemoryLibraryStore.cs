@@ -24,6 +24,9 @@ public sealed class InMemoryLibraryStore : ILibraryStore
     /// <summary>While set, <see cref="ReadLogAsync"/> waits for this task, so a test can look at the app while a Replay is loading.</summary>
     public Task? ReadLogGate { get; set; }
 
+    /// <summary>How many times a Log was read.</summary>
+    public int LogReads { get; private set; }
+
     /// <summary>The Log files kept with each Run, by name.</summary>
     public Dictionary<RunId, IReadOnlyList<LogFile>> LogFiles { get; } = [];
 
@@ -71,6 +74,7 @@ public sealed class InMemoryLibraryStore : ILibraryStore
 
     public async Task<IReadOnlyList<LogFile>> ReadLogAsync(RunRecord run, CancellationToken cancellationToken)
     {
+        LogReads++;
         if (ReadLogGate is not null)
         {
             await ReadLogGate.WaitAsync(cancellationToken);

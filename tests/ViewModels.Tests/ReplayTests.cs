@@ -12,7 +12,7 @@ namespace Runwind.ViewModels.Tests;
 
 // Opening a Run's Replay and playing it, through the ViewModels over the real Core: the Log is
 // downloaded and kept through the real workflows, then the Replay is built from what was kept.
-public class ReplayTests
+public partial class ReplayTests
 {
     private const string ClientId = "client-id-1234";
     private const string ClientSecret = "super-secret-5678";
@@ -45,6 +45,7 @@ public class ReplayTests
     private readonly InMemoryWarcraftLogsAuthSource _auth = new(TimeProvider.System);
     private readonly InMemoryCredentialsStore _credentials = new();
     private readonly Harness _harness;
+    private readonly WarcraftLogsSession _session;
     private readonly ShellViewModel _shell;
     private readonly string _runALogLink;
 
@@ -53,11 +54,12 @@ public class ReplayTests
         _auth.AddClient(ClientId, ClientSecret);
         _credentials.Saved = new WarcraftLogsCredentials(ClientId, ClientSecret);
         var session = new WarcraftLogsSession(_auth, _credentials, TimeProvider.System, NullLogger<WarcraftLogsSession>.Instance);
+        _session = session;
         _harness = new Harness(session);
         _harness.Know(RunA);
         _harness.Know(RunB);
         _runALogLink = _harness.KnowLogOf(RunA);
-        _shell = new ShellViewModel(session, _harness.Library, new SettingsViewModel(session), new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0")), _harness.Replays);
+        _shell = new ShellViewModel(session, _harness.Library, new SettingsViewModel(session, _harness.ViewSettings), new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0")), _harness.Replays, _harness.ViewSettings);
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -289,6 +291,10 @@ public class ReplayTests
     {
         await StartAsync();
         await OpenRunAsync(RunA, _runALogLink);
+
+        // The build runs off this thread: hold it until the test is listening.
+        var gate = new TaskCompletionSource();
+        _harness.Store.ReadLogGate = gate.Task;
         Library.Runs.Single().OpenCommand.Execute(null);
         var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
         var seen = new List<(bool Model, int Visible)>();
@@ -300,6 +306,7 @@ public class ReplayTests
             }
         };
 
+        gate.SetResult();
         await replay.LoadTask;
 
         seen.ShouldBe([(true, 12)]);

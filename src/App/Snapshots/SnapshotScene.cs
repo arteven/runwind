@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
+using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Runwind.ViewModels;
@@ -87,6 +88,7 @@ public sealed class SnapshotScene : IDisposable
         RunOrigin = new InMemoryRunOriginSource();
         LibraryStore = new InMemoryLibraryStore();
         LogSource = new InMemoryLogSource();
+        ViewSettingsStore = new InMemoryViewSettingsStore();
         LogSource.Add(SampleLogs.RunA(DesignRuns[0].Dungeon, DesignRuns[0].Level, (long)DesignRuns[0].ClearTime.TotalMilliseconds));
         foreach (var run in DesignRuns)
         {
@@ -102,6 +104,7 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IRunOriginSource>(RunOrigin)
             .AddSingleton<ILibraryStore>(LibraryStore)
             .AddSingleton<ILogSource>(LogSource)
+            .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
             .AddRunwindViewModels()
@@ -125,6 +128,8 @@ public sealed class SnapshotScene : IDisposable
     public InMemoryLibraryStore LibraryStore { get; }
 
     public InMemoryLogSource LogSource { get; }
+
+    public InMemoryViewSettingsStore ViewSettingsStore { get; }
 
     public ShellViewModel Shell { get; }
 

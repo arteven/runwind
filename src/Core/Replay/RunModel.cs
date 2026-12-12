@@ -25,8 +25,24 @@ public sealed record BuildWarning(string Message, int Count);
 /// Everything the Replay knows about a Run, derived from its facts and its Log. Immutable: a new one
 /// replaces the old whole, and it is never stored (ADR 0001).
 /// </summary>
-public sealed record RunModel(string Dungeon, int Level, RunResult Result, LogTime End, ImmutableArray<Pull> Pulls, ImmutableArray<BuildWarning> Warnings)
+/// <param name="Party">One lane for each member of the Run's roster, in roster order.</param>
+/// <param name="NearDeathAt">The threshold the Near-deaths in <paramref name="Party"/> were found with.</param>
+public sealed record RunModel(
+    string Dungeon,
+    int Level,
+    RunResult Result,
+    LogTime End,
+    ImmutableArray<Pull> Pulls,
+    ImmutableArray<PartyLane> Party,
+    NearDeathThreshold NearDeathAt,
+    ImmutableArray<BuildWarning> Warnings)
 {
+    /// <summary>
+    /// Damage this close together belongs to the same low stretch of health, which is one Near-death at its
+    /// lowest point. A death this soon after a hit makes that hit the run-up to it, not a Near-death.
+    /// </summary>
+    public static readonly TimeSpan LowStretchGap = TimeSpan.FromSeconds(5);
+
     /// <summary>
     /// The model of a Run. Pure: the same input always gives an equal model, and it reads no file,
     /// clock or setting, so it can run on any thread. Pulls come out in the order they began, with
@@ -34,8 +50,10 @@ public sealed record RunModel(string Dungeon, int Level, RunResult Result, LogTi
     /// and reported in <see cref="Warnings"/>.
     /// </summary>
     /// <param name="catalog">Game data, when it has been downloaded. Nothing in the model uses it yet.</param>
-    public static RunModel Build(RunFacts facts, CombatEvents events, GameDataCatalog? catalog)
+    /// <param name="nearDeathAt">How low health must fall to be a Near-death. The default when null. A model parameter, not a view filter: a new one needs a new model.</param>
+    public static RunModel Build(RunFacts facts, CombatEvents events, GameDataCatalog? catalog, NearDeathThreshold? nearDeathAt = null)
     {
+        var threshold = nearDeathAt ?? NearDeathThreshold.Default;
         var warnings = new List<BuildWarning>();
         var kept = new List<CombatPull>();
         var unusable = 0;
@@ -61,7 +79,100 @@ public sealed record RunModel(string Dungeon, int Level, RunResult Result, LogTi
             .Select((pull, index) => new Pull(index + 1, pull.IsBoss ? PullKind.Boss : PullKind.Trash, pull.Name, pull.Start, pull.End, pull.Actors))
             .ToImmutableArray();
 
-        return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, [.. warnings]);
+        var party = facts.Roster.Select(member => Lane(member, events, threshold)).ToImmutableArray();
+        var nameless = party.Count(lane => lane.Gap == LaneGap.NoPlayerNames);
+        if (nameless > 0)
+        {
+            warnings.Add(new BuildWarning("The Log holds no player names, so there are no deaths or Near-deaths", nameless));
+        }
+
+        var unnamed = party.Count(lane => lane.Gap == LaneGap.NotInLog);
+        if (unnamed > 0)
+        {
+            warnings.Add(new BuildWarning("Party members the Log does not name have no deaths or Near-deaths", unnamed));
+        }
+
+        return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, threshold, [.. warnings]);
+    }
+
+    // A player's deaths, and the Near-deaths that did not end in one. The Log names players; the roster says which are the party.
+    private static PartyLane Lane(RosterMember member, CombatEvents events, NearDeathThreshold threshold)
+    {
+        var ids = events.Players
+            .Where(player => string.Equals(player.Name, member.Name, StringComparison.OrdinalIgnoreCase))
+            .Select(player => player.Id)
+            .ToHashSet();
+        if (ids.Count == 0)
+        {
+            return new PartyLane(member, events.Players.IsEmpty ? LaneGap.NoPlayerNames : LaneGap.NotInLog, []);
+        }
+
+        var deaths = events.Deaths.Where(death => ids.Contains(death.PlayerId)).OrderBy(death => death.Time).ToList();
+        var found = new List<PartyEvent>(deaths.Select(death => new PartyEvent.Death(member.Name, death.Time, death.Source, death.Ability)));
+
+        var low = events.Hits
+            .Where(hit => ids.Contains(hit.PlayerId) && threshold.Reaches(hit.HitPoints, hit.MaxHitPoints))
+            .OrderBy(hit => hit.Time)
+            .ToList();
+        for (var index = 0; index < low.Count; index++)
+        {
+            var hit = low[index];
+            var dies = deaths.Any(death => death.Time >= hit.Time && death.Time <= hit.Time + LowStretchGap);
+            if (!dies && IsLowestOfItsStretch(low, index, deaths))
+            {
+                found.Add(new PartyEvent.NearDeath(member.Name, hit.Time, hit.Source, hit.Ability, Math.Round(100.0 * hit.HealthFraction, 1)));
+            }
+        }
+
+        return new PartyLane(member, LaneGap.None, [.. found.OrderBy(item => item.Time)]);
+    }
+
+    // The stretch of a hit is the damage around it that left health at or under its own, each within
+    // LowStretchGap of the next and with no death between. Only the lowest of it, the first of equals, is a
+    // moment of its own. The threshold has no part in this, so a higher one only ever adds Near-deaths.
+    private static bool IsLowestOfItsStretch(List<PlayerHit> low, int index, List<PlayerDeath> deaths)
+    {
+        var hit = low[index];
+        bool SameStretch(PlayerHit other, PlayerHit next) =>
+            (next.Time - other.Time).Duration() <= LowStretchGap
+            && !deaths.Any(death => death.Time >= LogTime.Min(other.Time, next.Time) && death.Time < LogTime.Max(other.Time, next.Time));
+
+        // Backwards, the nearest hit at least as low decides it: an earlier one of the stretch wins.
+        for (var before = index - 1; before >= 0; before--)
+        {
+            if (low[before].HealthFraction <= hit.HealthFraction)
+            {
+                if (SameStretch(low[before], hit))
+                {
+                    return false;
+                }
+
+                break;
+            }
+        }
+
+        var last = hit;
+        for (var after = index + 1; after < low.Count; after++)
+        {
+            if (low[after].HealthFraction > hit.HealthFraction)
+            {
+                continue;
+            }
+
+            if (!SameStretch(last, low[after]))
+            {
+                break;
+            }
+
+            if (low[after].HealthFraction < hit.HealthFraction)
+            {
+                return false;
+            }
+
+            last = low[after];
+        }
+
+        return true;
     }
 
     /// <summary>How long the Run lasts on the Replay's clock, counted from Key start.</summary>

@@ -126,10 +126,12 @@ public class TimelineTests
     [Fact]
     public void The_rows_share_one_layout_for_the_headers_and_the_plot()
     {
-        TimelineLayout.TopOf(TimelineRow.Axis).ShouldBe(0);
-        TimelineLayout.TopOf(TimelineRow.Pulls).ShouldBe(TimelineLayout.Of(TimelineRow.Axis).Height);
-        TimelineLayout.RowAt(TimelineLayout.TopOf(TimelineRow.Pulls) + 1)!.Row.ShouldBe(TimelineRow.Pulls);
-        TimelineLayout.RowAt(10_000).ShouldBeNull();
+        var layout = TimelineLayout.Empty;
+
+        layout.TopOf(TimelineRow.Axis).ShouldBe(0);
+        layout.TopOf(TimelineRow.Pulls).ShouldBe(layout.Of(TimelineRow.Axis).Height);
+        layout.RowAt(layout.TopOf(TimelineRow.Pulls) + 1)!.Row.ShouldBe(TimelineRow.Pulls);
+        layout.RowAt(10_000).ShouldBeNull();
     }
 
     [Fact]

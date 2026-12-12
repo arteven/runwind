@@ -14,6 +14,21 @@ public sealed class WarcraftLogsReportJson
 
     public IReadOnlyList<Fight> Fights { get; init; } = [];
 
+    /// <summary>The report's actors that are players: (actor id, name). Their ids are what the events refer to.</summary>
+    public IReadOnlyList<(int Id, string Name)> Players { get; init; } = [];
+
+    /// <summary>The report's enemy actors: (actor id, name).</summary>
+    public IReadOnlyList<(int Id, string Name)> Enemies { get; init; } = [];
+
+    /// <summary>The abilities the report names: (game id, name).</summary>
+    public IReadOnlyList<(int Id, string Name)> Abilities { get; init; } = [];
+
+    /// <summary>Damage players took, timed from the fight's start.</summary>
+    public IReadOnlyList<DamageTaken> Damage { get; init; } = [];
+
+    /// <summary>Deaths of players, timed from the fight's start.</summary>
+    public IReadOnlyList<Death> Deaths { get; init; } = [];
+
     public JsonObject FightsAnswer() => Report(new JsonObject
     {
         ["fights"] = new JsonArray([.. Fights.Select(fight => (JsonNode)fight.ToNode())]),
@@ -30,14 +45,50 @@ public sealed class WarcraftLogsReportJson
         })]),
     });
 
-    public static JsonObject AbilitiesAnswer() => Report(new JsonObject
+    public JsonObject AbilitiesAnswer() => Report(new JsonObject
     {
-        ["masterData"] = new JsonObject { ["abilities"] = new JsonArray(new JsonObject { ["gameID"] = 1, ["name"] = "Melee", ["icon"] = "ability_meleedamage.jpg", ["type"] = "1" }) },
+        ["masterData"] = new JsonObject
+        {
+            ["abilities"] = new JsonArray([
+                new JsonObject { ["gameID"] = 1, ["name"] = "Melee", ["icon"] = "ability_meleedamage.jpg", ["type"] = "1" },
+                .. Abilities.Select(ability => (JsonNode)new JsonObject { ["gameID"] = ability.Id, ["name"] = ability.Name, ["icon"] = "inv_misc_questionmark.jpg", ["type"] = "1" }),
+            ]),
+            ["actors"] = new JsonArray([
+                .. Players.Select(player => (JsonNode)new JsonObject { ["id"] = player.Id, ["name"] = player.Name, ["type"] = "Player", ["subType"] = "Priest" }),
+                .. Enemies.Select(enemy => (JsonNode)new JsonObject { ["id"] = enemy.Id, ["name"] = enemy.Name, ["type"] = "NPC", ["subType"] = "Boss" }),
+            ]),
+        },
     });
 
-    public static JsonObject EventsAnswer(long? nextPage) => Report(new JsonObject
+    /// <summary>One page of an event stream's answer: <paramref name="events"/> are the events in it, already in the host's shape.</summary>
+    public static JsonObject EventsAnswer(long? nextPage, IEnumerable<JsonNode>? events = null) => Report(new JsonObject
     {
-        ["events"] = new JsonObject { ["data"] = new JsonArray(), ["nextPageTimestamp"] = nextPage },
+        ["events"] = new JsonObject { ["data"] = new JsonArray([.. events ?? []]), ["nextPageTimestamp"] = nextPage },
+    });
+
+    /// <summary>The damage events of a fight (<c>damage</c>, with the target's health), with report-relative timestamps.</summary>
+    public IEnumerable<JsonNode> DamageEvents(Fight fight) => Damage.Select(hit => (JsonNode)new JsonObject
+    {
+        ["timestamp"] = fight.Start + hit.AtMs,
+        ["type"] = "damage",
+        ["sourceID"] = hit.SourceId,
+        ["targetID"] = hit.PlayerId,
+        ["abilityGameID"] = hit.AbilityId,
+        ["resourceActor"] = hit.ResourceActor,
+        ["hitPoints"] = hit.HitPoints,
+        ["maxHitPoints"] = hit.MaxHitPoints,
+    });
+
+    /// <summary>The death events of a fight, with report-relative timestamps.</summary>
+    public IEnumerable<JsonNode> DeathEvents(Fight fight) => Deaths.Select(death => (JsonNode)new JsonObject
+    {
+        ["timestamp"] = fight.Start + death.AtMs,
+        ["type"] = "death",
+        ["sourceID"] = death.SourceId,
+        ["targetID"] = death.PlayerId,
+        ["abilityGameID"] = 0,
+        ["killerID"] = death.SourceId,
+        ["killingAbilityGameID"] = death.AbilityId,
     });
 
     /// <summary>What Warcraft Logs answers (with a 200) to a private report.</summary>
@@ -62,6 +113,15 @@ public sealed class WarcraftLogsReportJson
         ["errors"] = new JsonArray(new JsonObject { ["message"] = message }),
         ["data"] = new JsonObject { ["reportData"] = null },
     };
+
+    /// <summary>
+    /// A player taking damage, <paramref name="AtMs"/> from the fight's start, left with <paramref name="HitPoints"/> of <paramref name="MaxHitPoints"/>.
+    /// <paramref name="ResourceActor"/> says whose health those are: 2 the target's (the player), 1 the source's.
+    /// </summary>
+    public sealed record DamageTaken(long AtMs, int PlayerId, int SourceId, int AbilityId, long HitPoints, long MaxHitPoints = 1_000_000, int ResourceActor = 2);
+
+    /// <summary>A player dying, <paramref name="AtMs"/> from the fight's start.</summary>
+    public sealed record Death(long AtMs, int PlayerId, int SourceId, int AbilityId);
 
     /// <summary>A fight of the report. The defaults are a Mythic+ fight of Den of Nalorakk +24 cleared in 28:27.</summary>
     public sealed record Fight(

@@ -5,6 +5,7 @@ using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
+using Runwind.Core.Settings;
 using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
@@ -30,6 +31,7 @@ internal sealed class Harness
         Origin = new InMemoryRunOriginSource();
         Store = new InMemoryLibraryStore();
         LogSource = new InMemoryLogSource();
+        ViewSettingsStore = new InMemoryViewSettingsStore();
         AttachLogger = new FakeLogger<AttachLogWorkflow>();
         OpenLogger = new FakeLogger<OpenRunWorkflow>();
         Library = Build();
@@ -49,6 +51,12 @@ internal sealed class Harness
     public InMemoryLibraryStore Store { get; }
 
     public InMemoryLogSource LogSource { get; }
+
+    /// <summary>The view settings file, which outlives a <see cref="Restart"/>.</summary>
+    public InMemoryViewSettingsStore ViewSettingsStore { get; }
+
+    /// <summary>The settings the running app goes by. A new one after a <see cref="Restart"/>.</summary>
+    public ViewSettingsSession ViewSettings { get; private set; } = null!;
 
     public FakeLogger<OpenRunWorkflow> OpenLogger { get; }
 
@@ -70,14 +78,15 @@ internal sealed class Harness
         var attach = new AttachLogWorkflow(library, logs, AttachLogger);
         var origins = new RunOriginRegistry([Origin]);
         var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), Time, NullLogger<LoadReplayWorkflow>.Instance);
-        Replays = new ReplayViewModelFactory(load, new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time)]), Time, NullLogger<ReplayViewModel>.Instance);
+        ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
+        Replays = new ReplayViewModelFactory(load, new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time)]), ViewSettings, Time, NullLogger<ReplayViewModel>.Instance);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), Time);
     }
 
     /// <summary>Makes Warcraft Logs know Run A's report, and returns the link to it, the Log of <paramref name="run"/>.</summary>
-    public string KnowLogOf(RaiderIoRunJson run)
+    public string KnowLogOf(RaiderIoRunJson run, bool playerNames = true)
     {
-        LogSource.Add(SampleLogs.RunA(run.Dungeon, run.Level, (long)run.ClearTime.TotalMilliseconds));
+        LogSource.Add(SampleLogs.RunA(run.Dungeon, run.Level, (long)run.ClearTime.TotalMilliseconds, playerNames));
         return $"https://www.warcraftlogs.com/reports/{SampleLogs.RunACode}#fight={SampleLogs.RunAFight}";
     }
 

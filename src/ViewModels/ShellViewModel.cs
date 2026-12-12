@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Runwind.Core.Library;
+using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
 using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
@@ -14,11 +15,16 @@ public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly WarcraftLogsSession _session;
     private readonly ReplayViewModelFactory _replays;
+    private readonly ViewSettingsSession _viewSettings;
+    private ReplayViewModel? _replay;
+    private object _behindSettings;
 
-    public ShellViewModel(WarcraftLogsSession session, LibraryViewModel library, SettingsViewModel settings, StatusBarViewModel statusBar, ReplayViewModelFactory replays)
+    public ShellViewModel(WarcraftLogsSession session, LibraryViewModel library, SettingsViewModel settings, StatusBarViewModel statusBar, ReplayViewModelFactory replays, ViewSettingsSession viewSettings)
     {
         _session = session;
         _replays = replays;
+        _viewSettings = viewSettings;
+        _behindSettings = library;
         Library = library;
         Settings = settings;
         StatusBar = statusBar;
@@ -26,7 +32,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
         library.SettingsRequested += (_, _) => ShowSettings();
         statusBar.SettingsRequested += (_, _) => ShowSettings();
-        settings.BackRequested += (_, _) => CurrentScreen = Library;
+        settings.BackRequested += (_, _) => CurrentScreen = _behindSettings;
         library.ReplayRequested += (_, run) => ShowReplay(run);
     }
 
@@ -40,9 +46,10 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty]
     public partial object CurrentScreen { get; private set; }
 
-    /// <summary>Starts the app: reads the Library from disk, then the saved Warcraft Logs client, and checks it.</summary>
+    /// <summary>Starts the app: reads the view settings and the Library from disk, then the saved Warcraft Logs client, and checks it.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        await _viewSettings.LoadAsync(cancellationToken);
         await Library.LoadAsync(cancellationToken);
         await _session.LoadSavedAsync(cancellationToken);
     }
@@ -50,13 +57,10 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>Opens a Run's Replay and starts building it. Back returns to the Library.</summary>
     public void ShowReplay(RunRecord run)
     {
-        if (CurrentScreen is ReplayViewModel open)
-        {
-            // One Replay at a time: the one on screen goes before the next opens.
-            open.Dispose();
-        }
+        // One Replay at a time: the open one goes before the next opens.
+        _replay?.Dispose();
 
-        var replay = _replays.Create(run);
+        var replay = _replay = _replays.Create(run);
         replay.BackRequested += (_, _) =>
         {
             replay.Dispose();
@@ -70,6 +74,10 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         if (CurrentScreen != Settings)
         {
+            // Back returns here. A Replay stays open behind Settings, so a timeline setting can be seen
+            // to apply; it is paused, as nobody is watching it.
+            _behindSettings = CurrentScreen;
+            (CurrentScreen as ReplayViewModel)?.Pause();
             Settings.Opened();
             CurrentScreen = Settings;
         }
