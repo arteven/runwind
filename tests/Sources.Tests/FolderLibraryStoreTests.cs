@@ -265,4 +265,70 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
 
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Information && record.Message.Contains("Kept the Log", StringComparison.Ordinal));
     }
+
+    // Replacing a Log
+
+    [Fact]
+    public async Task A_Log_replaced_in_place_reads_back_as_the_new_copy_with_no_old_one_left_beside_it()
+    {
+        var run = await AddedRunAsync();
+        var store = CreateStore();
+        await store.AttachLogAsync(run, [new LogFile("report", "{\"copy\":1}"u8.ToArray()), new LogFile("events-buffs-1", "{}"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        await store.AttachLogAsync(run, [new LogFile("report", "{\"copy\":2}"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        var files = await store.ReadLogAsync(run, TestContext.Current.CancellationToken);
+        files.Select(file => (file.Name, Encoding.UTF8.GetString(file.Body))).ShouldBe([("report", "{\"copy\":2}")]);
+        Directory.EnumerateDirectories(Path.Combine(FolderOf(run.Id), "log")).Select(Path.GetFileName).ShouldBe(["aBcDeFgH12345678-3"]);
+    }
+
+    [Fact]
+    public async Task A_replacement_that_fails_after_the_new_copy_is_in_place_puts_the_old_copy_back()
+    {
+        var run = await AddedRunAsync();
+        var store = CreateStore();
+        await store.AttachLogAsync(run, [new LogFile("report", "{\"copy\":1}"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        // run.json can't be replaced by a file when a non-empty folder stands in its place: the failure comes after the new copy is moved in.
+        var runFile = Path.Combine(FolderOf(run.Id), "run.json");
+        File.Delete(runFile);
+        Directory.CreateDirectory(runFile);
+        await File.WriteAllTextAsync(Path.Combine(runFile, "blocker"), "x", TestContext.Current.CancellationToken);
+
+        await Should.ThrowAsync<Exception>(() => store.AttachLogAsync(run, [new LogFile("report", "{\"copy\":2}"u8.ToArray())], TestContext.Current.CancellationToken));
+
+        var files = await store.ReadLogAsync(run, TestContext.Current.CancellationToken);
+        files.Select(file => (file.Name, Encoding.UTF8.GetString(file.Body))).ShouldBe([("report", "{\"copy\":1}")]);
+        Directory.EnumerateDirectories(Path.Combine(FolderOf(run.Id), "log")).Select(Path.GetFileName).ShouldBe(["aBcDeFgH12345678-3"]);
+    }
+
+    [Fact]
+    public async Task A_replacement_cut_short_between_setting_the_old_copy_aside_and_moving_the_new_one_in_is_recovered_by_the_next()
+    {
+        var run = await AddedRunAsync();
+        var store = CreateStore();
+        await store.AttachLogAsync(run, [new LogFile("report", "{\"copy\":1}"u8.ToArray())], TestContext.Current.CancellationToken);
+        var logFolder = Path.Combine(FolderOf(run.Id), "log", "aBcDeFgH12345678-3");
+        Directory.Move(logFolder, logFolder + ".old");
+
+        await store.AttachLogAsync(run, [new LogFile("report", "{\"copy\":2}"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        var files = await store.ReadLogAsync(run, TestContext.Current.CancellationToken);
+        files.Select(file => Encoding.UTF8.GetString(file.Body)).ShouldBe(["{\"copy\":2}"]);
+        Directory.EnumerateDirectories(Path.Combine(FolderOf(run.Id), "log")).Select(Path.GetFileName).ShouldBe(["aBcDeFgH12345678-3"]);
+    }
+
+    [Fact]
+    public async Task A_Log_replaced_by_one_of_another_report_leaves_only_the_new_folder()
+    {
+        var run = await AddedRunAsync();
+        var store = CreateStore();
+        await store.AttachLogAsync(run, [new LogFile("report", "{\"copy\":1}"u8.ToArray())], TestContext.Current.CancellationToken);
+        var other = run with { Log = new LogLocator.WarcraftLogs("zYxWvUtS87654321", 5) };
+
+        await store.AttachLogAsync(other, [new LogFile("report", "{\"copy\":2}"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        Directory.EnumerateDirectories(Path.Combine(FolderOf(run.Id), "log")).Select(Path.GetFileName).ShouldBe(["zYxWvUtS87654321-5"]);
+        (await store.ReadLogAsync(other, TestContext.Current.CancellationToken)).Single().Body.ShouldBe("{\"copy\":2}"u8.ToArray());
+    }
 }
