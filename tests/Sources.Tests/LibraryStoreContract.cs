@@ -81,7 +81,8 @@ public abstract class LibraryStoreContract
     {
         var store = CreateStore();
         var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"))
-            with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };
+            with
+        { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };
 
         await Should.ThrowAsync<IOException>(() => store.AttachLogAsync(run, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken));
 

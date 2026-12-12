@@ -32,10 +32,10 @@ public sealed class LogRegistry(IEnumerable<ILogFinder> finders, IEnumerable<ILo
         IProgress<LogProgress>? progress,
         ILogger logger,
         CancellationToken cancellationToken) => locator switch
-    {
-        LogLocator.WarcraftLogs warcraftLogs => WarcraftLogsDownload.RunAsync(warcraftLogs, run, SourceFor(locator), progress, logger, cancellationToken),
-        _ => throw new InvalidOperationException($"No Log download for {locator.GetType().Name} ({locator})."),
-    };
+        {
+            LogLocator.WarcraftLogs warcraftLogs => WarcraftLogsDownload.RunAsync(warcraftLogs, run, SourceFor(locator), progress, logger, cancellationToken),
+            _ => throw new InvalidOperationException($"No Log download for {locator.GetType().Name} ({locator})."),
+        };
 
     /// <summary>How many requests a download of <paramref name="locator"/> makes at least, for progress.</summary>
     public static int StepsOf(LogLocator locator) => locator switch
