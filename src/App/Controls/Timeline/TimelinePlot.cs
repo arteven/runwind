@@ -20,6 +20,9 @@ public sealed class TimelinePlot : Panel
     private readonly PlayheadVisual _playhead = new() { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, IsHitTestVisible = false };
     private readonly TranslateTransform _playheadTransform = new();
     private readonly TimelineGesture _gesture = new();
+
+    // The time under the pointer as it was pressed: a drag keeps it there.
+    private LogTime _grabbed;
     private ReplayViewModel? _replay;
     private MarkTooltip? _shownTip;
     private static readonly Cursor ChipCursor = new(StandardCursorType.Hand);
@@ -115,7 +118,9 @@ public sealed class TimelinePlot : Panel
             return;
         }
 
-        _gesture.Press(e.GetPosition(this).X);
+        var x = e.GetPosition(this).X;
+        _gesture.Press(x);
+        _grabbed = _layer.Viewport.TimeAt(x);
         e.Pointer.Capture(this);
         e.Handled = true;
     }
@@ -129,11 +134,12 @@ public sealed class TimelinePlot : Panel
         }
 
         var position = e.GetPosition(this);
-        var moved = _gesture.Move(position.X);
+        _gesture.Move(position.X);
         if (_gesture.IsDragging)
         {
-            // Dragging the plot right brings earlier time into view.
-            _replay.Pan(-_layer.Viewport.LengthOf(moved));
+            // Dragging the plot right brings earlier time into view. Measured from the grabbed time, not move by
+            // move: zoomed in, a move is a few milliseconds, and their roundings would add up.
+            _replay.Pan(_grabbed - _layer.Viewport.TimeAt(position.X));
             ShowTip(null);
             return;
         }

@@ -114,4 +114,31 @@ public partial class ReplayViewTests
         inView.ShouldBeTrue();
         playing.ShouldBeTrue();
     }
+
+    // A pixel of a 5 s view is only a few milliseconds: moves added up one by one would drift from the pointer.
+    [Fact]
+    public async Task A_slow_drag_at_the_narrowest_zoom_keeps_the_grabbed_time_under_the_pointer()
+    {
+        var (moved, expected) = await InReplayAsync((scene, replay, plot) =>
+        {
+            replay.Pan(TimeSpan.FromMinutes(5));
+            while (replay.ViewSpan > TimelineZoom.Narrowest)
+            {
+                replay.ZoomInCommand.Execute(null);
+            }
+
+            var start = replay.ViewStart;
+            var from = InPlot(scene, plot, 600, 80);
+            scene.Window.MouseDown(from, MouseButton.Left);
+            for (var step = 1; step <= 500; step++)
+            {
+                scene.Window.MouseMove(new Point(from.X - step, from.Y));
+            }
+
+            scene.Window.MouseUp(new Point(from.X - 500, from.Y), MouseButton.Left);
+            return Task.FromResult((replay.ViewStart - start, TimelineZoom.Narrowest * (500 / plot.Bounds.Width)));
+        });
+
+        (moved - expected).Duration().ShouldBeLessThan(TimeSpan.FromMilliseconds(3));
+    }
 }

@@ -11,7 +11,6 @@ public sealed class TimelineGesture
     public const double ClickThresholdPx = 4;
 
     private double _pressedAt;
-    private double _lastX;
     private bool _isPressed;
 
     public bool IsDragging { get; private set; }
@@ -19,35 +18,17 @@ public sealed class TimelineGesture
     public void Press(double x)
     {
         _pressedAt = x;
-        _lastX = x;
         _isPressed = true;
         IsDragging = false;
     }
 
-    /// <summary>How far to pan, in pixels, for this move: 0 until the press has become a drag.</summary>
-    public double Move(double x)
+    /// <summary>The pointer is at <paramref name="x"/>: a press that has moved far enough becomes a drag.</summary>
+    public void Move(double x)
     {
-        if (!_isPressed)
+        if (_isPressed && Math.Abs(x - _pressedAt) >= ClickThresholdPx)
         {
-            return 0;
-        }
-
-        if (!IsDragging)
-        {
-            if (Math.Abs(x - _pressedAt) < ClickThresholdPx)
-            {
-                return 0;
-            }
-
             IsDragging = true;
-
-            // The first pan catches up with everything moved since the press.
-            _lastX = _pressedAt;
         }
-
-        var moved = x - _lastX;
-        _lastX = x;
-        return moved;
     }
 
     /// <summary>Ends the press. True when it was a click.</summary>
