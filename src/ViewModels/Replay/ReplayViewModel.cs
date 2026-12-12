@@ -85,6 +85,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     // True while the screen itself moves the playhead: the view is then brought along by what asked, not by the clock.
     private bool _seeking;
 
+    // True while an edge of the Run overview's window is held: the drag has the view, and follow waits for its end.
+    private bool _holdsEdge;
+
     // The Tracked lanes the user has collapsed, by their place. Kept for this screen only.
     private readonly HashSet<int> _collapsedLanes = [];
 
@@ -1143,7 +1146,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         var zoomed = view.Span != ViewSpan;
-        View = _follow.Pinned(view, Position, model.End);
+        // Pinning each step of an edge drag would move the edge that isn't dragged.
+        View = _holdsEdge ? view : _follow.Pinned(view, Position, model.End);
         if (zoomed)
         {
             // The save outlives the screen: leaving it must not lose the zoom.
@@ -1302,17 +1306,35 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>A drag of the view window on the Run overview: the window pans, its edges zoom.</summary>
+    /// <summary>
+    /// A drag of the view window on the Run overview: the window pans, its edges zoom. A zoom keeps follow on,
+    /// which takes the view back at <see cref="EndDrag"/>.
+    /// </summary>
     public void DragView(OverviewDrag drag)
     {
         if (Model is { } model)
         {
+            _holdsEdge = drag.Part is OverviewPart.StartEdge or OverviewPart.EndEdge;
             var view = TimelineZoom.Drag(drag.Part, drag.From, drag.By, model.End);
             if (view != View)
             {
-                _follow.Panned();
+                if (drag.Part == OverviewPart.Window)
+                {
+                    _follow.Panned();
+                }
+
                 ShowZoomed(view);
             }
+        }
+    }
+
+    /// <summary>The press on the Run overview is over, however it ended.</summary>
+    public void EndDrag()
+    {
+        if (_holdsEdge && Model is { } model)
+        {
+            _holdsEdge = false;
+            View = _follow.Pinned(View, Position, model.End);
         }
     }
 
@@ -1386,7 +1408,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         IsPlaying = clock.IsPlaying;
 
         // A seek of the screen's own brings the view along itself.
-        if (_seeking || Position == was)
+        if (_seeking || _holdsEdge || Position == was)
         {
             return;
         }

@@ -148,6 +148,7 @@ public sealed class RunOverviewStrip : Control
         var seek = _gesture.Release(e.GetPosition(this).X);
         _pressed = false;
         e.Pointer.Capture(null);
+        _replay?.EndDrag();
         if (seek is { } time)
         {
             _replay?.SeekTo(time);
@@ -159,6 +160,7 @@ public sealed class RunOverviewStrip : Control
         base.OnPointerCaptureLost(e);
         _gesture.Cancel();
         _pressed = false;
+        _replay?.EndDrag();
     }
 
     private static Cursor? CursorOf(OverviewPart part) => part switch

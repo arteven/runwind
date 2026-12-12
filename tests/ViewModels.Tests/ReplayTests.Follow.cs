@@ -162,6 +162,31 @@ public partial class ReplayTests
     }
 
     [Theory]
+    [InlineData(OverviewPart.StartEdge)]
+    [InlineData(OverviewPart.EndEdge)]
+    public async Task Zooming_by_an_overview_edge_keeps_Scroll_following_once_the_drag_ends(OverviewPart edge)
+    {
+        var replay = await ReplayFollowingAsync(FollowMode.Scroll);
+        replay.SeekTo(new LogTime(600_000));
+        replay.TogglePlayCommand.Execute(null);
+        var pressed = replay.View;
+
+        replay.DragView(new OverviewDrag(edge, pressed, TimeSpan.FromSeconds(10)));
+        var dragged = replay.View;
+        Play(TimeSpan.FromSeconds(1));
+
+        // While the edge is held the drag has the view: the other edge stays where it was.
+        replay.View.ShouldBe(dragged);
+
+        replay.EndDrag();
+
+        replay.ViewSpan.ShouldBe(dragged.Span);
+        Across(replay, replay.Position).ShouldBe(0.3, 0.001);
+        Play(TimeSpan.FromSeconds(10));
+        Across(replay, replay.Position).ShouldBe(0.3, 0.001);
+    }
+
+    [Theory]
     [InlineData(FollowMode.Page, 0.1)]
     [InlineData(FollowMode.Scroll, 0.3)]
     [InlineData(FollowMode.EdgeScroll, 0.5)]
