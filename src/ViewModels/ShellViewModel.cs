@@ -1,20 +1,24 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Runwind.Core.Library;
 using Runwind.Core.WarcraftLogs;
+using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
 
 namespace Runwind.ViewModels;
 
 /// <summary>
-/// The one window: the current screen above the status bar. The Library is home; Settings is a
-/// page it opens and returns from.
+/// The one window: the current screen above the status bar. The Library is home; Settings and a
+/// Run's Replay are pages it opens and returns from.
 /// </summary>
 public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly WarcraftLogsSession _session;
+    private readonly ReplayViewModelFactory _replays;
 
-    public ShellViewModel(WarcraftLogsSession session, LibraryViewModel library, SettingsViewModel settings, StatusBarViewModel statusBar)
+    public ShellViewModel(WarcraftLogsSession session, LibraryViewModel library, SettingsViewModel settings, StatusBarViewModel statusBar, ReplayViewModelFactory replays)
     {
         _session = session;
+        _replays = replays;
         Library = library;
         Settings = settings;
         StatusBar = statusBar;
@@ -23,6 +27,7 @@ public sealed partial class ShellViewModel : ObservableObject
         library.SettingsRequested += (_, _) => ShowSettings();
         statusBar.SettingsRequested += (_, _) => ShowSettings();
         settings.BackRequested += (_, _) => CurrentScreen = Library;
+        library.ReplayRequested += (_, run) => ShowReplay(run);
     }
 
     public LibraryViewModel Library { get; }
@@ -31,7 +36,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public StatusBarViewModel StatusBar { get; }
 
-    /// <summary>The screen shown: <see cref="Library"/> or <see cref="Settings"/>.</summary>
+    /// <summary>The screen shown: <see cref="Library"/>, <see cref="Settings"/> or a <see cref="ReplayViewModel"/>.</summary>
     [ObservableProperty]
     public partial object CurrentScreen { get; private set; }
 
@@ -40,6 +45,25 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         await Library.LoadAsync(cancellationToken);
         await _session.LoadSavedAsync(cancellationToken);
+    }
+
+    /// <summary>Opens a Run's Replay and starts building it. Back returns to the Library.</summary>
+    public void ShowReplay(RunRecord run)
+    {
+        if (CurrentScreen is ReplayViewModel open)
+        {
+            // One Replay at a time: the one on screen goes before the next opens.
+            open.Dispose();
+        }
+
+        var replay = _replays.Create(run);
+        replay.BackRequested += (_, _) =>
+        {
+            replay.Dispose();
+            CurrentScreen = Library;
+        };
+        CurrentScreen = replay;
+        replay.StartLoading();
     }
 
     private void ShowSettings()

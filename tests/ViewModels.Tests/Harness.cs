@@ -3,9 +3,12 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
+using Runwind.Core.Replay;
 using Runwind.Core.Runs;
+using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
+using Runwind.ViewModels.Replay;
 
 namespace Runwind.ViewModels.Tests;
 
@@ -15,9 +18,13 @@ namespace Runwind.ViewModels.Tests;
 /// </summary>
 internal sealed class Harness
 {
-    public Harness(WarcraftLogsSession session)
+    /// <param name="parser">The Log parser the Replay uses. The real Warcraft Logs one when none.</param>
+    /// <param name="clocks">The playhead clock adapter the Replay uses. The internal clock on the fake time when none.</param>
+    public Harness(WarcraftLogsSession session, ILogParser? parser = null, IPlayheadClockFactory? clocks = null)
     {
         Session = session;
+        _parser = parser ?? new WarcraftLogsLogParser();
+        _clocks = clocks;
         Time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
         Budget = new WarcraftLogsBudget(Time, NullLogger<WarcraftLogsBudget>.Instance);
         Origin = new InMemoryRunOriginSource();
@@ -27,6 +34,9 @@ internal sealed class Harness
         OpenLogger = new FakeLogger<OpenRunWorkflow>();
         Library = Build();
     }
+
+    private readonly ILogParser _parser;
+    private readonly IPlayheadClockFactory? _clocks;
 
     public WarcraftLogsSession Session { get; }
 
@@ -46,6 +56,9 @@ internal sealed class Harness
 
     public LibraryViewModel Library { get; private set; }
 
+    /// <summary>Makes Replay screens over the same store, with the real Log parser.</summary>
+    public ReplayViewModelFactory Replays { get; private set; } = null!;
+
     /// <summary>A new Library screen over the same store, as after a restart.</summary>
     public LibraryViewModel Restart() => Library = Build();
 
@@ -55,7 +68,17 @@ internal sealed class Harness
         var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), library, Time, OpenLogger);
         var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], Budget, Time, NullLoggerFactory.Instance);
         var attach = new AttachLogWorkflow(library, logs, AttachLogger);
+        var origins = new RunOriginRegistry([Origin]);
+        var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), Time, NullLogger<LoadReplayWorkflow>.Instance);
+        Replays = new ReplayViewModelFactory(load, new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time)]), Time, NullLogger<ReplayViewModel>.Instance);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), Time);
+    }
+
+    /// <summary>Makes Warcraft Logs know Run A's report, and returns the link to it, the Log of <paramref name="run"/>.</summary>
+    public string KnowLogOf(RaiderIoRunJson run)
+    {
+        LogSource.Add(SampleLogs.RunA(run.Dungeon, run.Level, (long)run.ClearTime.TotalMilliseconds));
+        return $"https://www.warcraftlogs.com/reports/{SampleLogs.RunACode}#fight={SampleLogs.RunAFight}";
     }
 
     /// <summary>Makes Raider.IO know a Run.</summary>

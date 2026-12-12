@@ -22,6 +22,7 @@ public sealed class OpenRunWithLogWorkflow(OpenRunWorkflow openRun, AttachLogWor
         }
 
         RunRecord run;
+        var wasInLibrary = false;
         var attachesLog = wantsLog;
         switch (await openRun.OpenAsync(runLink, cancellationToken))
         {
@@ -30,6 +31,7 @@ public sealed class OpenRunWithLogWorkflow(OpenRunWorkflow openRun, AttachLogWor
                 break;
             case OpenRunOutcome.AlreadyInLibrary existing:
                 run = existing.Run;
+                wasInLibrary = true;
 
                 // A Run that has no Log yet takes the one given, so a Log that failed once can be tried again.
                 attachesLog = wantsLog && !run.Summary.HasLog;
@@ -41,12 +43,12 @@ public sealed class OpenRunWithLogWorkflow(OpenRunWorkflow openRun, AttachLogWor
         progress?.Report(new OpenRunWithLogProgress.RunOpened(run));
         if (!attachesLog)
         {
-            return new OpenRunWithLogOutcome.Opened(run, null);
+            return new OpenRunWithLogOutcome.Opened(run, null, wasInLibrary);
         }
 
         progress?.Report(new OpenRunWithLogProgress.LogDownloading(run, new LogProgress(0, 0)));
         var logProgress = new InlineProgress(value => progress?.Report(new OpenRunWithLogProgress.LogDownloading(run, value)));
-        return new OpenRunWithLogOutcome.Opened(run, await attachLog.AttachAsync(run, logLink!.Trim(), logProgress, cancellationToken));
+        return new OpenRunWithLogOutcome.Opened(run, await attachLog.AttachAsync(run, logLink!.Trim(), logProgress, cancellationToken), wasInLibrary);
     }
 
     // Progress<T> posts to the thread that made it; the caller's progress already runs where it should.
@@ -67,8 +69,11 @@ public abstract record OpenRunWithLogOutcome
     /// <summary>The Run did not open. <paramref name="Outcome"/> says why.</summary>
     public sealed record RunRefused(OpenRunOutcome Outcome) : OpenRunWithLogOutcome;
 
-    /// <summary>The Run is in the Library. <paramref name="Log"/> is what attaching its Log came to, or null when none was tried.</summary>
-    public sealed record Opened(RunRecord Run, AttachLogOutcome? Log) : OpenRunWithLogOutcome;
+    /// <summary>
+    /// The Run is in the Library. <paramref name="Log"/> is what attaching its Log came to, or null when
+    /// none was tried. <paramref name="WasInLibrary"/> is true when the link named a Run the Library already had.
+    /// </summary>
+    public sealed record Opened(RunRecord Run, AttachLogOutcome? Log, bool WasInLibrary = false) : OpenRunWithLogOutcome;
 }
 
 /// <summary>What happens while a Run opens with its Log. A closed type.</summary>

@@ -88,4 +88,31 @@ public abstract class LibraryStoreContract
 
         (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task A_Log_that_was_attached_reads_back_byte_for_byte_by_name()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        var withLog = run with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3), Summary = run.Summary with { HasLog = true } };
+        await store.AttachLogAsync(withLog, [new LogFile("fight", "{\"a\":1}"u8.ToArray()), new LogFile("events-deaths-1", "[]"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        var files = await store.ReadLogAsync(withLog, TestContext.Current.CancellationToken);
+
+        files.OrderBy(file => file.Name, StringComparer.Ordinal).Select(file => (file.Name, System.Text.Encoding.UTF8.GetString(file.Body)))
+            .ShouldBe([("events-deaths-1", "[]"), ("fight", "{\"a\":1}")]);
+    }
+
+    [Fact]
+    public async Task Reading_a_Log_that_was_never_attached_is_an_error()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")) with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+
+        await Should.ThrowAsync<IOException>(() => store.ReadLogAsync(run, TestContext.Current.CancellationToken));
+    }
 }

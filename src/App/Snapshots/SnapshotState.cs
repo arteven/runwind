@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Runwind.App.Controls;
+using Runwind.Core.Time;
 using Runwind.Testing;
 using Runwind.ViewModels;
 
@@ -191,6 +192,58 @@ public sealed record SnapshotState(
                 await scene.OpenDesignRunAsync(2);
                 await scene.OpenDesignRunAsync(1);
                 await scene.OpenDesignRunAsync(0, "https://example.com/reports/abc");
+            }),
+
+        // Open shows teal on the hovered row, and only on a row whose Log is in.
+        new("library-open-hover",
+            "The Library with the pointer on a Run whose Log is in: Open shows teal at the right end of its row",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            },
+            scene =>
+            {
+                SnapshotInput.MoveMouseOver(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Den of Nalorakk +24"));
+                return Task.CompletedTask;
+            }),
+
+        // The board's NoFootage, with the view where the Replay opens: at Key start, the playhead on it.
+        new("replay",
+            "A Run's Replay just opened from the Library, with no Footage: the Pull strip from Key start and the playhead at 0:00",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            }),
+
+        new("replay-playhead",
+            "The Replay with the playhead at 10:02.4, the view paged to hold it",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        // The ring shows only after the build has taken over 300 ms, so the state waits that long for real.
+        new("replay-loading",
+            "A Replay whose build is slow: a small teal ring where the timeline will appear",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync(logGate: new TaskCompletionSource().Task);
+                while (!replay.IsLoading)
+                {
+                    await Task.Delay(50);
+                    SnapshotInput.Settle();
+                }
             }),
 
         new("status-popover",

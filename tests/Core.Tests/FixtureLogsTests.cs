@@ -46,4 +46,21 @@ public class FixtureLogsTests
             FixtureRuns.ReadLogFile(run, $"events-{stream}-1").ShouldNotBeEmpty();
         }
     }
+
+    [Fact]
+    public void Run_A_builds_from_its_real_Log_to_three_boss_Pulls_and_nine_trash_Pulls()
+    {
+        Assert.SkipUnless(FixtureRuns.HasLogs, Missing);
+        var facts = RaiderIoRunParser.Parse(FixtureRuns.A.Origin, FixtureRuns.ReadSnapshot(FixtureRuns.A)).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
+        var files = Directory.EnumerateFiles(FixtureRuns.LogFolder(FixtureRuns.A), "*.json.gz", SearchOption.AllDirectories)
+            .Select(path => new Runwind.Core.Logs.LogFile(Path.GetFileName(path)[..^".json.gz".Length], FixtureRuns.ReadLogFile(FixtureRuns.A, Path.GetFileName(path)[..^".json.gz".Length])))
+            .ToList();
+
+        var events = new WarcraftLogsLogParser().Parse(files).ShouldBeOfType<Runwind.Core.Logs.LogParseResult.Parsed>().Events;
+        var model = Runwind.Core.Replay.RunModel.Build(facts, events, catalog: null);
+
+        model.Pulls.Count(pull => pull.Kind == Runwind.Core.Replay.PullKind.Boss).ShouldBe(3);
+        model.Pulls.Count(pull => pull.Kind == Runwind.Core.Replay.PullKind.Trash).ShouldBe(9);
+        model.Warnings.ShouldBeEmpty();
+    }
 }

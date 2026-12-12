@@ -2,7 +2,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
+using Runwind.Core.Replay;
 using Runwind.Core.Runs;
+using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
 
 namespace Runwind.App;
@@ -15,10 +17,15 @@ public static class ServiceCollectionExtensions
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ILogFinder, PastedLinkLogFinder>();
+        services.AddSingleton<ILogParser, WarcraftLogsLogParser>();
+        services.AddSingleton<IPlayheadClockFactory, InternalPlayheadClockFactory>();
         return services
             .AddSingleton<WarcraftLogsSession>()
             .AddSingleton<WarcraftLogsBudget>()
             .AddSingleton<LogRegistry>()
+            .AddSingleton<LogParserRegistry>()
+            .AddSingleton<PlayheadClockRegistry>()
+            .AddSingleton<LoadReplayWorkflow>()
             .AddSingleton<AttachLogWorkflow>()
             .AddSingleton<RunOriginRegistry>()
             .AddSingleton<RunLibrary>()

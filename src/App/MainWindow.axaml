@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Runwind.ViewModels"
+        xmlns:replay="using:Runwind.ViewModels.Replay"
         xmlns:views="using:Runwind.App.Views"
         x:Class="Runwind.App.MainWindow"
         x:DataType="vm:ShellViewModel"
@@ -20,6 +21,9 @@
         </DataTemplate>
         <DataTemplate DataType="vm:SettingsViewModel">
           <views:SettingsView />
+        </DataTemplate>
+        <DataTemplate DataType="replay:ReplayViewModel">
+          <views:ReplayView />
         </DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>

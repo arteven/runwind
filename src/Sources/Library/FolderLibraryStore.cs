@@ -76,7 +76,12 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
 
     public async Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken)
     {
-        var compressed = await File.ReadAllBytesAsync(Path.Combine(FolderOf(id), SnapshotFileName), cancellationToken);
+        return await ReadGzipAsync(Path.Combine(FolderOf(id), SnapshotFileName), cancellationToken);
+    }
+
+    private static async Task<byte[]> ReadGzipAsync(string path, CancellationToken cancellationToken)
+    {
+        var compressed = await File.ReadAllBytesAsync(path, cancellationToken);
         await using var input = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress);
         using var output = new MemoryStream();
         await input.CopyToAsync(output, cancellationToken);
@@ -133,6 +138,29 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
 
         logger.LogInformation("Kept the Log of Run {RunId} ({Log}): {FileCount} responses", run.Id, log, files.Count);
+    }
+
+    public async Task<IReadOnlyList<LogFile>> ReadLogAsync(RunRecord run, CancellationToken cancellationToken)
+    {
+        if (run.Log is not { } log)
+        {
+            throw new ArgumentException("The Run names no Log.", nameof(run));
+        }
+
+        var folder = Path.Combine(FolderOf(run.Id), LogFolderName, LogRegistry.FolderName(log));
+        if (!Directory.Exists(folder))
+        {
+            throw new DirectoryNotFoundException($"The Library has no Log folder for {run.Id}.");
+        }
+
+        var files = new List<LogFile>();
+        foreach (var path in Directory.EnumerateFiles(folder, "*.json.gz").Order(StringComparer.Ordinal))
+        {
+            files.Add(new LogFile(Path.GetFileName(path)[..^".json.gz".Length], await ReadGzipAsync(path, cancellationToken)));
+        }
+
+        logger.LogDebug("Read the Log of Run {RunId}: {FileCount} responses", run.Id, files.Count);
+        return files;
     }
 
     private string FolderOf(RunId id) => Path.Combine(libraryDirectory, id.Value);
