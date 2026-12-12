@@ -38,6 +38,9 @@ public sealed record PlayerPress(LogTime Time, string Ability)
     /// nothing is known to be a missed interrupt.
     /// </summary>
     public bool IsInterrupt { get; init; }
+
+    /// <summary>Whether it is an interrupt that stopped nothing.</summary>
+    public bool IsMissedInterrupt => IsInterrupt && Interrupted.IsEmpty;
 }
 
 /// <summary>A debuff on a party member, with why the ability behind it is dangerous in this Run, if it is.</summary>

@@ -132,7 +132,7 @@ public sealed class PartyTimeline
             when,
             .. press.Target.Length > 0 ? [$"{player} → {press.Target}"] : Array.Empty<string>(),
             .. press.Interrupted.Select(removal => $"Interrupted {Named(removal.What, "a cast")} on {Named(removal.From, "an unknown enemy")}").Distinct(),
-            .. press.IsInterrupt && press.Interrupted.IsEmpty ? ["Interrupted nothing"] : Array.Empty<string>(),
+            .. press.IsMissedInterrupt ? ["Interrupted nothing"] : Array.Empty<string>(),
             .. press.Dispelled.Select(removal => $"Removed {Named(removal.What, "an effect")} from {Named(removal.From, "an unknown actor")}").Distinct(),
         ];
         return new MarkTooltip(Named(press.Ability, "Unknown ability"), string.Join('\n', lines));

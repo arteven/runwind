@@ -294,7 +294,7 @@ public sealed class TimelineLayer : Control
             }
 
             var dispel = !press.Dispelled.IsEmpty;
-            TimelineMarks.DrawPress(context, dispel ? TimelinePalette.Dispel : TimelinePalette.Interrupt, x, TimelineMarks.CounterWidth, top, row.Height, faint: !dispel && press.Interrupted.IsEmpty);
+            TimelineMarks.DrawPress(context, dispel ? TimelinePalette.Dispel : TimelinePalette.Interrupt, x, TimelineMarks.CounterWidth, top, row.Height, faint: !dispel && press.IsMissedInterrupt);
         }
 
         return presses.Count > 0;
