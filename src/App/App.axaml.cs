@@ -4,6 +4,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Settings;
 using Runwind.ViewModels;
 
 namespace Runwind.App;
@@ -47,6 +48,8 @@ public partial class App : Application
         try
         {
             await Services.GetRequiredService<ShellViewModel>().StartAsync(CancellationToken.None);
+            // Now the view settings are read.
+            Services.GetRequiredService<MainWindow>().UseVideoRender(Services.GetRequiredService<ViewSettingsSession>().VideoRender);
         }
         catch (Exception ex)
         {

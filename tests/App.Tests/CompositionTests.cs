@@ -16,7 +16,7 @@ namespace Runwind.App.Tests;
 public class CompositionTests
 {
     [Fact]
-    public void The_container_can_build_the_shell_with_everything_it_needs()
+    public async Task The_container_can_build_the_shell_with_everything_it_needs()
     {
         var services = new ServiceCollection()
             .AddLogging()
@@ -27,7 +27,7 @@ public class CompositionTests
             .AddRunwindViewModels()
             .AddRunwindApp();
 
-        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = false, ValidateScopes = true });
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = false, ValidateScopes = true });
 
         provider.GetRequiredService<ShellViewModel>().ShouldNotBeNull();
         provider.GetRequiredService<WarcraftLogsSession>().ShouldBeSameAs(provider.GetRequiredService<WarcraftLogsSession>());

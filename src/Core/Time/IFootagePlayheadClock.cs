@@ -1,0 +1,19 @@
+using Runwind.Core.Footage;
+
+namespace Runwind.Core.Time;
+
+/// <summary>
+/// A playhead clock that follows Footage. Until the video is open, what is asked of it (play, seek,
+/// step) is remembered and happens once it is.
+/// </summary>
+public interface IFootagePlayheadClock : IPlayheadClock
+{
+    /// <summary>Pauses and shows the next frame.</summary>
+    void StepForward();
+
+    /// <summary>Pauses and shows the frame before.</summary>
+    void StepBack();
+
+    /// <summary>Raised, where <see cref="IPlayheadClock.Changed"/> is, when the open video stops working.</summary>
+    event EventHandler<FootageFailedEventArgs>? Failed;
+}

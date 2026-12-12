@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
@@ -11,11 +12,11 @@ using Runwind.Core.Time;
 namespace Runwind.ViewModels.Replay;
 
 /// <summary>
-/// The Replay screen of one Run: the run header, the timeline and the play bar. It builds the
-/// <see cref="RunModel"/> off the UI thread (a ring shows if that takes more than about 300 ms) and
-/// swaps it in whole, then follows the playhead clock. It has no Footage yet, so the internal clock
-/// drives it. A new Near-death threshold builds the model again and swaps it, leaving the playhead,
-/// the view and whether it is playing as they were.
+/// The Replay screen of one Run: the run header, the Footage, the timeline and the play bar. It builds
+/// the <see cref="RunModel"/> off the UI thread (a ring shows if that takes more than about 300 ms) and
+/// swaps it in whole, then follows the playhead clock: the one that follows the video, or the internal
+/// one when there is no Footage that can play. A new Near-death threshold builds the model again and
+/// swaps it, leaving the playhead, the view and whether it is playing as they were.
 /// </summary>
 public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 {
@@ -33,6 +34,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     private readonly RunRecord _run;
     private readonly LoadReplayWorkflow _workflow;
+    private readonly OpenFootageWorkflow _openFootage;
     private readonly PlayheadClockRegistry _clocks;
     private readonly ViewSettingsSession _viewSettings;
     private readonly TimeProvider _timeProvider;
@@ -40,12 +42,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private IPlayheadClock? _clock;
     private CancellationTokenSource? _load;
+    private CancellationTokenSource? _footageLoad;
     private bool _disposed;
 
-    public ReplayViewModel(RunRecord run, LoadReplayWorkflow workflow, PlayheadClockRegistry clocks, ViewSettingsSession viewSettings, TimeProvider timeProvider, ILogger<ReplayViewModel> logger)
+    public ReplayViewModel(RunRecord run, LoadReplayWorkflow workflow, OpenFootageWorkflow openFootage, PlayheadClockRegistry clocks, ViewSettingsSession viewSettings, TimeProvider timeProvider, ILogger<ReplayViewModel> logger)
     {
         _run = run;
         _workflow = workflow;
+        _openFootage = openFootage;
         _clocks = clocks;
         _viewSettings = viewSettings;
         _timeProvider = timeProvider;
@@ -66,6 +70,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         Position = LogTime.KeyStart;
         ViewStart = LogTime.KeyStart;
         LoadTask = Task.CompletedTask;
+        Footage = new ReplayFootage(run.Footage.Where(openFootage.CanOpen), run.Summary.Roster, SelectFootageCommand);
+        FootageTask = Task.CompletedTask;
     }
 
     /// <summary>Raised when the user presses the back arrow.</summary>
@@ -134,6 +140,28 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     /// <summary>The load that <see cref="StartLoading"/> began; completed when the model is in or the load has failed.</summary>
     public Task LoadTask { get; private set; }
+
+    /// <summary>The Footage bar.</summary>
+    public ReplayFootage Footage { get; }
+
+    /// <summary>The resolving and opening of the chosen Footage; completed when it is ready or has failed.</summary>
+    public Task FootageTask { get; private set; }
+
+    /// <summary>What the Sync status icon says, or null when the Replay follows no video.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsEstimatedSync))]
+    [NotifyPropertyChangedFor(nameof(ShowsSetSync))]
+    public partial SyncStatus? SyncStatus { get; private set; }
+
+    public bool ShowsEstimatedSync => SyncStatus is { IsEstimated: true };
+
+    public bool ShowsSetSync => SyncStatus is { IsEstimated: false };
+
+    /// <summary>True when the playhead follows video, which can step by frames.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StepFrameBackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StepFrameForwardCommand))]
+    public partial bool CanStepFrames { get; private set; }
 
     /// <summary>Where the playhead is.</summary>
     [ObservableProperty]
@@ -248,14 +276,6 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private void Swap(RunModel model)
     {
         var first = _clock is null;
-        if (first)
-        {
-            // There is no Footage yet, so the internal clock drives the Replay.
-            var clock = _clocks.Create(new PlayheadSource.Internal(), LogTime.KeyStart, model.End);
-            clock.Changed += OnClockChanged;
-            _clock = clock;
-        }
-
         Pulls = new PullStrip(model.Pulls);
         Party = new PartyTimeline(model.Party, model.NearDeathAt);
         Layout = new TimelineLayout(Party.Lanes);
@@ -266,13 +286,151 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         if (first)
         {
-            Position = _clock!.Position;
             ViewStart = ClampViewStart(LogTime.KeyStart, model);
+            if (Footage.Selected is { } footage)
+            {
+                Play(footage, model.End);
+            }
+            else
+            {
+                Follow(new PlayheadSource.Internal(), LogTime.KeyStart, playing: false, model.End);
+            }
+
+            Position = _clock!.Position;
         }
 
         ErrorMessage = null;
         RebuildError = null;
         Model = model;
+    }
+
+    // Opens the Footage and has the playhead follow it, from where the playhead is and as it was.
+    private void Play(FootageItem item, LogTime end)
+    {
+        // The video being left goes first, so that closing it can't close the one opened next.
+        var (position, playing) = Release();
+        CancelFootage();
+        Footage.Select(item);
+        if (item.Footage.Sync is not { } sync)
+        {
+            Footage.SetProblem(item, Unplayable(item, "Raider.IO gives no start time to sync by"));
+            Follow(new PlayheadSource.Internal(), position, playing, end);
+            return;
+        }
+
+        _footageLoad = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var opening = _openFootage.OpenAsync(item.Footage, _footageLoad.Token);
+        Footage.IsResolving = true;
+        SyncStatus = SyncStatus.Of(sync);
+        Follow(new PlayheadSource.Footage(sync, opening), position, playing, end);
+        FootageTask = AwaitFootageAsync(item, opening, end, _footageLoad.Token);
+    }
+
+    private async Task AwaitFootageAsync(FootageItem item, Task<FootageOpenOutcome> opening, LogTime end, CancellationToken cancellationToken)
+    {
+        string problem;
+        try
+        {
+            var outcome = await opening;
+            cancellationToken.ThrowIfCancellationRequested();
+            Footage.IsResolving = false;
+            if (outcome is FootageOpenOutcome.Ready)
+            {
+                return;
+            }
+
+            problem = outcome switch
+            {
+                FootageOpenOutcome.ToolMissing missing => $"{missing.Tool} not found",
+                FootageOpenOutcome.PlayerUnavailable unavailable => Unplayable(item, unavailable.Reason),
+                FootageOpenOutcome.Unavailable unavailable => Unplayable(item, unavailable.Reason),
+                _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            // Left the screen, or other Footage was chosen.
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Opening the Footage of {RunId} failed", _run.Id);
+            Footage.IsResolving = false;
+            problem = Unplayable(item, "something went wrong (details are in the log)");
+        }
+
+        // The Replay carries on along the timeline alone, playing if that was asked.
+        FallBack(item, problem, _clock?.IsPlaying ?? false, end);
+    }
+
+    private void OnFootageFailed(object? sender, FootageFailedEventArgs e)
+    {
+        if (ReferenceEquals(sender, _clock) && Footage.Selected is { } item && Model is { } model)
+        {
+            _logger.LogWarning("The Footage of {RunId} stopped working: {Reason}", _run.Id, e.Reason);
+            FallBack(item, $"{item.Platform}: {e.Reason.TrimEnd('.')}", playing: false, model.End);
+        }
+    }
+
+    private void FallBack(FootageItem item, string problem, bool playing, LogTime end)
+    {
+        Footage.SetProblem(item, problem);
+        var (position, _) = Release();
+        Follow(new PlayheadSource.Internal(), position, playing, end);
+    }
+
+    private static string Unplayable(FootageItem item, string reason) => $"{item.Platform}: {reason.TrimEnd('.')} · checked on open";
+
+    // Makes the clock for the source and follows it.
+    private void Follow(PlayheadSource source, LogTime position, bool playing, LogTime end)
+    {
+        var clock = _clocks.Create(source, position, end);
+        clock.Changed += OnClockChanged;
+        if (clock is IFootagePlayheadClock footage)
+        {
+            footage.Failed += OnFootageFailed;
+        }
+        else
+        {
+            SyncStatus = null;
+        }
+
+        _clock = clock;
+        CanStepFrames = clock is IFootagePlayheadClock;
+        if (playing)
+        {
+            clock.Play();
+        }
+
+        OnClockChanged(clock, EventArgs.Empty);
+    }
+
+    // Lets go of the clock, and says where it was.
+    private (LogTime Position, bool Playing) Release()
+    {
+        if (_clock is not { } clock)
+        {
+            return (LogTime.KeyStart, false);
+        }
+
+        var was = (clock.Position, clock.IsPlaying);
+        // A tick already posted to the UI context finds no clock and does nothing.
+        clock.Changed -= OnClockChanged;
+        if (clock is IFootagePlayheadClock footage)
+        {
+            footage.Failed -= OnFootageFailed;
+        }
+
+        _clock = null;
+        (clock as IDisposable)?.Dispose();
+        return was;
+    }
+
+    private void CancelFootage()
+    {
+        _footageLoad?.Cancel();
+        _footageLoad?.Dispose();
+        _footageLoad = null;
     }
 
     // With a timeline already on screen it stays, and the failure is said beside it.
@@ -317,6 +475,21 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             _clock.Play();
         }
     }
+
+    [RelayCommand]
+    private void SelectFootage(FootageItem item)
+    {
+        if (Model is { } model && !item.IsSelected && !item.IsUnavailable)
+        {
+            Play(item, model.End);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStepFrames))]
+    private void StepFrameBack() => (_clock as IFootagePlayheadClock)?.StepBack();
+
+    [RelayCommand(CanExecute = nameof(CanStepFrames))]
+    private void StepFrameForward() => (_clock as IFootagePlayheadClock)?.StepForward();
 
     [RelayCommand(CanExecute = nameof(ShowsTimeline))]
     private void SeekBack() => SeekTo(Position - SeekStep);
@@ -393,13 +566,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _lifetime.Cancel();
         CancelLoad();
         Note.Dispose();
-        if (_clock is { } clock)
-        {
-            // A tick already posted to the UI context finds no clock and does nothing.
-            clock.Changed -= OnClockChanged;
-            _clock = null;
-            (clock as IDisposable)?.Dispose();
-        }
+        CancelFootage();
+        Release();
 
         _lifetime.Dispose();
     }
@@ -413,11 +581,11 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         Position = clock.Position;
         IsPlaying = clock.IsPlaying;
-        ViewStart = Follow(Position, model);
+        ViewStart = PageTo(Position, model);
     }
 
     // Page by page: when the playhead runs past an edge, the view moves a whole span the way it went, so it is never out of view.
-    private LogTime Follow(LogTime playhead, RunModel model)
+    private LogTime PageTo(LogTime playhead, RunModel model)
     {
         var start = ViewStart;
         var end = start + ViewSpan;

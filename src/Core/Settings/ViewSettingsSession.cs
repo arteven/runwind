@@ -16,6 +16,9 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
     /// <summary>How low health must fall to be a Near-death.</summary>
     public NearDeathThreshold NearDeathAt { get; private set; } = NearDeathThreshold.Default;
 
+    /// <summary>How video is drawn. Only the settings file sets it, so it takes effect at start.</summary>
+    public VideoRenderMode VideoRender { get; private set; } = VideoRenderModes.Default;
+
     /// <summary>Raised when a setting takes a new value.</summary>
     public event EventHandler? Changed;
 
@@ -28,6 +31,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
             logger.LogWarning("The saved Near-death threshold of {Percent}% is not a choice, using the default", unknown);
         }
 
+        VideoRender = VideoRenderModes.Resolve(settings.VideoRender);
         Apply(threshold ?? NearDeathThreshold.Default);
     }
 

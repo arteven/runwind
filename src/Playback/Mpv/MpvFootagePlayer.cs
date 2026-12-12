@@ -79,8 +79,8 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         var (target, description) = source switch
         {
             FootageSource.LocalFile file => (file.Path, $"file {Path.GetFileName(file.Path)}"),
-            // A Footage has no id yet, so a remote one is logged by host alone (never the signed address).
-            FootageSource.Remote remote => (remote.Address.AbsoluteUri, $"from {remote.Address.Host}"),
+            // A stream is logged as its host and the Footage id, never the signed address.
+            FootageSource.Remote remote => (remote.Address.AbsoluteUri, $"{remote.FootageId} from {remote.Address.Host}"),
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Unknown Footage source."),
         };
 
@@ -110,6 +110,45 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         }
 
         return result;
+    }
+
+    public async Task<FootagePlayerResult> CloseAsync(CancellationToken cancellationToken)
+    {
+        await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (ShutDown() is { } shutDown)
+            {
+                return shutDown;
+            }
+
+            lock (_initGate)
+            {
+                // A player that never started has nothing to close, and is not started just for this.
+                if (_handle == 0)
+                {
+                    return new FootagePlayerResult.Done(new FootageTime(0));
+                }
+            }
+
+            _hasMedia = false;
+            var error = MpvNative.Command(_handle, "stop");
+            if (error < 0)
+            {
+                _logger.LogWarning("mpv could not close the Footage: {Reason}", MpvNative.ErrorText(error));
+                return new FootagePlayerResult.Failed(MpvNative.ErrorText(error));
+            }
+
+            _paused = true;
+            Interlocked.Exchange(ref _positionMs, 0);
+            Interlocked.Exchange(ref _durationMs, -1);
+            RaiseStateChanged();
+            return new FootagePlayerResult.Done(new FootageTime(0));
+        }
+        finally
+        {
+            _commandGate.Release();
+        }
     }
 
     public Task<FootagePlayerResult> PlayAsync(CancellationToken cancellationToken) => SetPausedAsync(false, cancellationToken);
@@ -389,6 +428,9 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         Set(handle, "idle", "yes");
         Set(handle, "pause", "yes");
         Set(handle, "hwdec", HardwareDecoding);
+
+        // Runwind resolves stream addresses itself: mpv's ytdl hook shifts Twitch timing by about 63 s.
+        Set(handle, "ytdl", "no");
 
         // The window is Runwind's: mpv draws no controls and reads no keys.
         Set(handle, "osc", "no");

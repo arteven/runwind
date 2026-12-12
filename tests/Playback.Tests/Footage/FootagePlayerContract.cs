@@ -125,6 +125,28 @@ public abstract class FootagePlayerContract : IAsyncLifetime
         (await Player.StepBackAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
     }
 
+    [Fact]
+    public async Task Closing_lets_go_of_the_Footage_and_it_can_be_opened_again()
+    {
+        await Player.OpenAsync(Sample, Cancel);
+        await Player.SeekAsync(new FootageTime(1000), Cancel);
+        await Player.PlayAsync(Cancel);
+
+        (await Player.CloseAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.Done>();
+
+        Player.IsPlaying.ShouldBeFalse();
+        Player.Position.ShouldBe(new FootageTime(0));
+        (await Player.PlayAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
+        (await Player.OpenAsync(Sample, Cancel)).ShouldBe(new FootagePlayerResult.Done(new FootageTime(0)));
+        (await Player.SeekAsync(new FootageTime(400), Cancel)).ShouldBe(new FootagePlayerResult.Done(new FootageTime(400)));
+    }
+
+    [Fact]
+    public async Task Closing_with_nothing_open_does_nothing()
+    {
+        (await Player.CloseAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.Done>();
+    }
+
     // mpv reports the duration through an observed property, a moment after the open finishes.
     private async Task<FootageTime?> WaitForDuration()
     {

@@ -1,0 +1,511 @@
+using Microsoft.Extensions.Logging;
+using Runwind.Core.Footage;
+using Runwind.Core.Time;
+
+namespace Runwind.Playback.Clock;
+
+/// <summary>
+/// The playhead clock that follows the video in the Footage player, through a <see cref="Sync"/>.
+/// The player reports its position now and then; in between, the playhead moves on from the last one
+/// by the time that has passed, at playback rate 1, so that it moves smoothly.
+/// </summary>
+/// <remarks>
+/// <para>
+/// What the user asks for shows at once: until the player has settled (or the video is even open),
+/// the playhead stays where it was put and <see cref="IsPlaying"/> says what was asked. Commands go to
+/// the player one after another, in the order asked.
+/// </para>
+/// <para>
+/// Its events arrive in the context it was made in, the UI thread's: the player raises its own on
+/// another thread.
+/// </para>
+/// </remarks>
+public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
+{
+    /// <summary>How often a playing clock raises <see cref="Changed"/>: about 60 times a second.</summary>
+    public static readonly TimeSpan TickInterval = TimeSpan.FromMilliseconds(16);
+
+    /// <summary>
+    /// How far the playhead runs on past the last position the player reported. A video that stops
+    /// (a stream buffering) stops the playhead with it.
+    /// </summary>
+    public static readonly TimeSpan MaxExtrapolation = TimeSpan.FromMilliseconds(500);
+
+    private readonly IFootagePlayer _player;
+    private readonly TimeProvider _timeProvider;
+    private readonly Sync _sync;
+    private readonly LogTime _end;
+    private readonly ILogger<FootagePlayheadClock> _logger;
+    private readonly SynchronizationContext? _context = SynchronizationContext.Current;
+    private readonly Lock _gate = new();
+
+    private bool _open;
+    private bool _failed;
+    private bool _disposed;
+    private bool _wantsPlaying;
+
+    // Where the playhead is put while it doesn't follow the video: before it is open, while commands
+    // are on their way, and after it failed.
+    private LogTime _held;
+
+    // The video as last reported.
+    private FootageTime _video;
+    private long _videoStamp;
+    private bool _videoPlaying;
+
+    private int _pending;
+    private int _latestSeek;
+    private int _stepsBeforeOpen;
+    private Task _commands = Task.CompletedTask;
+    private ITimer? _timer;
+
+    /// <param name="opened">Completes when the video is open in <paramref name="player"/>, or can't be.</param>
+    /// <param name="start">Where the playhead begins.</param>
+    /// <param name="end">The end of the Run. The playhead never goes past it.</param>
+    public FootagePlayheadClock(
+        IFootagePlayer player,
+        TimeProvider timeProvider,
+        Sync sync,
+        Task<FootageOpenOutcome> opened,
+        LogTime start,
+        LogTime end,
+        ILogger<FootagePlayheadClock> logger)
+    {
+        _player = player;
+        _timeProvider = timeProvider;
+        _sync = sync;
+        _end = end;
+        _logger = logger;
+        _held = start.Clamp(LogTime.Zero, end);
+        _player.StateChanged += OnPlayerStateChanged;
+        _player.FootageFailed += OnPlayerFootageFailed;
+        _ = StartWhenOpenAsync(opened);
+    }
+
+    public event EventHandler? Changed;
+
+    public event EventHandler<FootageFailedEventArgs>? Failed;
+
+    public LogTime Position
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return PositionLocked();
+            }
+        }
+    }
+
+    public bool IsPlaying
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return IsPlayingLocked();
+            }
+        }
+    }
+
+    public void Play()
+    {
+        bool restart;
+        lock (_gate)
+        {
+            if (_disposed || _failed || IsPlayingLocked())
+            {
+                return;
+            }
+
+            _held = PositionLocked();
+            _wantsPlaying = true;
+            // Playing from the end starts again from Key start.
+            restart = _held >= _end;
+            if (restart)
+            {
+                _held = LogTime.KeyStart.Clamp(LogTime.Zero, _end);
+            }
+        }
+
+        if (IsOpen)
+        {
+            if (restart)
+            {
+                SendSeek();
+            }
+
+            Send(token => _player.PlayAsync(token));
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void Pause()
+    {
+        lock (_gate)
+        {
+            if (_disposed || !IsPlayingLocked())
+            {
+                return;
+            }
+
+            _held = PositionLocked();
+            _wantsPlaying = false;
+        }
+
+        if (IsOpen)
+        {
+            Send(token => _player.PauseAsync(token));
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void Seek(LogTime position)
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _held = position.Clamp(LogTime.Zero, _end);
+        }
+
+        if (IsOpen)
+        {
+            SendSeek();
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void StepForward() => Step(+1);
+
+    public void StepBack() => Step(-1);
+
+    /// <summary>Lets go of the video: the player closes it.</summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            UpdateTimerLocked();
+        }
+
+        _player.StateChanged -= OnPlayerStateChanged;
+        _player.FootageFailed -= OnPlayerFootageFailed;
+
+        // Asked for at once, ahead of anything the next clock asks of the same player.
+        _ = CloseAsync();
+    }
+
+    private bool IsOpen
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _open && !_failed && !_disposed;
+            }
+        }
+    }
+
+    private async Task StartWhenOpenAsync(Task<FootageOpenOutcome> opened)
+    {
+        try
+        {
+            if (await opened is not FootageOpenOutcome.Ready)
+            {
+                return;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Left, or another video was chosen: there is nothing to follow.
+            return;
+        }
+
+        int steps;
+        bool play;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            play = _wantsPlaying;
+            _open = true;
+            steps = _stepsBeforeOpen;
+            _stepsBeforeOpen = 0;
+        }
+
+        SendSeek();
+        for (var i = 0; i < Math.Abs(steps); i++)
+        {
+            SendStep(Math.Sign(steps));
+        }
+
+        if (play)
+        {
+            Send(token => _player.PlayAsync(token));
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Step(int frames)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _failed)
+            {
+                return;
+            }
+
+            _held = PositionLocked();
+            _wantsPlaying = false;
+            if (!_open)
+            {
+                _stepsBeforeOpen += frames;
+            }
+        }
+
+        if (IsOpen)
+        {
+            SendStep(frames);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void SendStep(int frames) =>
+        Send(token => frames > 0 ? _player.StepForwardAsync(token) : _player.StepBackAsync(token));
+
+    // Sends the player to where the playhead is held. Of the seeks still waiting only the last is sent.
+    private void SendSeek()
+    {
+        FootageTime target;
+        int seek;
+        lock (_gate)
+        {
+            target = _sync.ToFootage(_held);
+            seek = ++_latestSeek;
+        }
+
+        Send(token => seek == _latestSeek
+            ? _player.SeekAsync(target, token)
+            : Task.FromResult<FootagePlayerResult>(new FootagePlayerResult.Done(target)));
+    }
+
+    // Counted at once, so that the playhead holds; then run after the commands before it.
+    private void Send(Func<CancellationToken, Task<FootagePlayerResult>> command)
+    {
+        Task previous;
+        var done = new TaskCompletionSource();
+        lock (_gate)
+        {
+            _pending++;
+            UpdateTimerLocked();
+            previous = _commands;
+            _commands = done.Task;
+        }
+
+        _ = RunAsync(previous, command, done);
+    }
+
+    private async Task RunAsync(Task previous, Func<CancellationToken, Task<FootagePlayerResult>> command, TaskCompletionSource done)
+    {
+        await previous;
+        try
+        {
+            if (IsOpen && await command(CancellationToken.None) is FootagePlayerResult.Failed failed)
+            {
+                _logger.LogWarning("The Footage player failed a command: {Reason}", failed.Reason);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "A command to the Footage player failed");
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (--_pending == 0 && _open && !_failed)
+                {
+                    FollowVideoLocked();
+                }
+
+                UpdateTimerLocked();
+            }
+
+            done.SetResult();
+        }
+
+        if (!_disposed)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private async Task CloseAsync()
+    {
+        try
+        {
+            await _player.CloseAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Closing the Footage failed");
+        }
+    }
+
+    // On the player's thread.
+    private void OnPlayerStateChanged(object? sender, EventArgs e)
+    {
+        bool pastTheEnd;
+        lock (_gate)
+        {
+            // While commands are on their way the playhead shows where it was asked to be.
+            if (_disposed || _failed || !_open || _pending > 0)
+            {
+                return;
+            }
+
+            FollowVideoLocked();
+            UpdateTimerLocked();
+            pastTheEnd = _videoPlaying && PositionLocked() >= _end;
+        }
+
+        Post(() =>
+        {
+            if (pastTheEnd)
+            {
+                Pause();
+            }
+
+            Changed?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    // On the player's thread.
+    private void OnPlayerFootageFailed(object? sender, FootageFailedEventArgs e)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _failed || !_open)
+            {
+                return;
+            }
+
+            _held = PositionLocked();
+            _failed = true;
+            _wantsPlaying = false;
+            UpdateTimerLocked();
+        }
+
+        Post(() =>
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+            Failed?.Invoke(this, e);
+        });
+    }
+
+    private void Tick()
+    {
+        bool atTheEnd;
+        lock (_gate)
+        {
+            if (_timer is null)
+            {
+                return;
+            }
+
+            atTheEnd = PositionLocked() >= _end;
+        }
+
+        Post(() =>
+        {
+            if (atTheEnd)
+            {
+                Pause();
+            }
+
+            Changed?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    private void Post(Action raise)
+    {
+        if (_context is null)
+        {
+            Raise();
+        }
+        else
+        {
+            _context.Post(_ => Raise(), null);
+        }
+
+        void Raise()
+        {
+            // A clock left behind says nothing more.
+            if (!_disposed)
+            {
+                raise();
+            }
+        }
+    }
+
+    private void FollowVideoLocked()
+    {
+        _video = _player.Position;
+        _videoStamp = _timeProvider.GetTimestamp();
+        _videoPlaying = _player.IsPlaying;
+        _wantsPlaying = _videoPlaying;
+    }
+
+    private bool Following => _open && !_failed && _pending == 0;
+
+    private bool IsPlayingLocked() => Following ? _videoPlaying : _wantsPlaying;
+
+    private LogTime PositionLocked()
+    {
+        if (!Following)
+        {
+            return _held;
+        }
+
+        var video = _video;
+        if (_videoPlaying)
+        {
+            var since = _timeProvider.GetElapsedTime(_videoStamp);
+            video = new FootageTime(video.Milliseconds + (long)Math.Min(since.TotalMilliseconds, MaxExtrapolation.TotalMilliseconds));
+        }
+
+        return _sync.ToLog(video).Clamp(LogTime.Zero, _end);
+    }
+
+    // Ticks only while the playhead can move by itself.
+    private void UpdateTimerLocked()
+    {
+        var moving = !_disposed && Following && _videoPlaying;
+        if (moving)
+        {
+            _timer ??= _timeProvider.CreateTimer(_ => Tick(), null, TickInterval, TickInterval);
+        }
+        else
+        {
+            _timer?.Dispose();
+            _timer = null;
+        }
+    }
+}

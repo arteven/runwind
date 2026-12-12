@@ -80,6 +80,15 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
         return Result(new FootagePlayerResult.Done(Position));
     }
 
+    public Task<FootagePlayerResult> CloseAsync(CancellationToken cancellationToken)
+    {
+        _open = null;
+        _playing = false;
+        _positionMs = 0;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+        return Result(new FootagePlayerResult.Done(Position));
+    }
+
     public Task<FootagePlayerResult> PlayAsync(CancellationToken cancellationToken) => Command(() => _playing = true);
 
     public Task<FootagePlayerResult> PauseAsync(CancellationToken cancellationToken) => Command(() => _playing = false);

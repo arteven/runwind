@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwind.Core.Footage;
+using Runwind.Core.Time;
+using Runwind.Playback.Clock;
 using Runwind.Playback.Mpv;
 
 namespace Runwind.Playback;
@@ -17,6 +19,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<MpvFootagePlayer>();
         // One adapter for now, so it is injected directly: a registry arrives with a second player.
         services.AddSingleton<IFootagePlayer>(provider => provider.GetRequiredService<MpvFootagePlayer>());
+        services.AddSingleton<IPlayheadClockFactory, FootagePlayheadClockFactory>();
         return services;
     }
 }

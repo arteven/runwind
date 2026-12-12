@@ -13,11 +13,12 @@ namespace Runwind.App.Controls.Video;
 /// </summary>
 public sealed class VideoSurface : Panel
 {
-    public static readonly StyledProperty<MpvFootagePlayer?> PlayerProperty =
-        AvaloniaProperty.Register<VideoSurface, MpvFootagePlayer?>(nameof(Player));
+    // Both are inherited, so that the window sets them once for every surface under it.
+    public static readonly AttachedProperty<MpvFootagePlayer?> PlayerProperty =
+        AvaloniaProperty.RegisterAttached<VideoSurface, Control, MpvFootagePlayer?>("Player", inherits: true);
 
-    public static readonly StyledProperty<VideoRenderMode> RenderModeProperty =
-        AvaloniaProperty.Register<VideoSurface, VideoRenderMode>(nameof(RenderMode), VideoRenderModes.Default);
+    public static readonly AttachedProperty<VideoRenderMode> RenderModeProperty =
+        AvaloniaProperty.RegisterAttached<VideoSurface, Control, VideoRenderMode>("RenderMode", VideoRenderModes.Default, inherits: true);
 
     /// <summary>The video band's colour, from the design boards.</summary>
     public static readonly Color PlaceholderColor = Color.Parse("#08090a");

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Runwind.App.Controls;
 using Runwind.App.Controls.Timeline;
+using Runwind.Core.Footage;
 using Runwind.Core.Time;
 using Runwind.Testing;
 using Runwind.ViewModels;
@@ -314,6 +315,85 @@ public sealed record SnapshotState(
                 ((ReplayViewModel)scene.Shell.CurrentScreen).PreviousEventCommand.Execute(null);
                 return Task.CompletedTask;
             }),
+
+        // The board's Main: video docked and synced by the estimate. The headless render draws no video, only its band.
+        new("replay-footage",
+            "A Run's Replay with its Twitch Footage at the estimated Sync: the Footage bar, the video band, frame steps and the amber Sync icon, the playhead at 10:02.4",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        // The board's Resolving: the resolve never finishes.
+        new("replay-resolving",
+            "The Replay while the stream resolves: a ring in the Footage bar, the video band empty, the timeline and play bar live",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.Gate = new TaskCompletionSource().Task;
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        new("replay-footage-picker",
+            "The Footage picker open: the chosen Footage ticked, and one that was tried and can't play struck through, with its tooltip",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.Set(new FootageLocator.Twitch(SnapshotScene.RemovedVideo), new FootageResolution.Unavailable("the video was removed"));
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+                var healer = replay.Footage.Selected!;
+                replay.SelectFootageCommand.Execute(replay.Footage.Items.Single(item => item.Pov == "Dps2"));
+                replay.SelectFootageCommand.Execute(healer);
+            },
+            async scene =>
+            {
+                var picker = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "FootagePicker");
+                picker.Flyout!.ShowAt(picker);
+                SnapshotInput.Settle();
+                await SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<Panel>().Single(panel => panel.DataContext is FootageItem { IsUnavailable: true } && ToolTip.GetTip(panel) is not null));
+            }),
+
+        // The board's FootageUnavailable: nothing to show, so the timeline alone under the Footage bar.
+        new("replay-footage-unavailable",
+            "The Replay when its Footage can't play: the Footage bar struck through with the reason open, and the timeline alone",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.Set(new FootageLocator.Twitch(SnapshotScene.HealerVideo), new FootageResolution.Unavailable("the video was removed"));
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            },
+            scene => SnapshotInput.HoverAsync(
+                scene.Window,
+                window => window.GetVisualDescendants().OfType<PathIcon>().Single(icon => icon.Name == "FootageProblem"))),
+
+        // The board's SyncIcons, the Estimated state.
+        new("replay-sync-tooltip",
+            "The Sync status icon's tooltip on an estimated Sync",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene => SnapshotInput.HoverAsync(
+                scene.Window,
+                window => window.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "SyncIcon"))),
 
         new("status-popover",
             "The Library with the status popover open: Warcraft Logs is fine",

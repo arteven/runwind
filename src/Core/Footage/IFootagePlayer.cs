@@ -39,6 +39,12 @@ public interface IFootagePlayer : IAsyncDisposable
     /// <summary>Opens Footage, paused at the start. Replaces any Footage already open.</summary>
     Task<FootagePlayerResult> OpenAsync(FootageSource source, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Lets go of the open Footage, so nothing plays or downloads. With nothing open it does nothing,
+    /// and it never starts a player that was not running.
+    /// </summary>
+    Task<FootagePlayerResult> CloseAsync(CancellationToken cancellationToken);
+
     Task<FootagePlayerResult> PlayAsync(CancellationToken cancellationToken);
 
     Task<FootagePlayerResult> PauseAsync(CancellationToken cancellationToken);

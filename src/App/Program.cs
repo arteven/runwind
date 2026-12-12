@@ -70,9 +70,17 @@ public static class Program
         // Avalonia owns the main thread, so the host is built for its container and configuration
         // but not started: there are no hosted services yet. The first hosted service must start
         // the host (and stop it on exit), or it will silently never run.
-        using var host = builder.Build();
-
-        return BuildAvaloniaApp(host.Services).StartWithClassicDesktopLifetime(args);
+        var host = builder.Build();
+        try
+        {
+            return BuildAvaloniaApp(host.Services).StartWithClassicDesktopLifetime(args);
+        }
+        finally
+        {
+            // The Footage player only disposes asynchronously. Like the wait on a running copy, this
+            // one is synchronous: the UI loop has ended and no async context is left.
+            ((IAsyncDisposable)host).DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 
     public static AppBuilder BuildAvaloniaApp(IServiceProvider services) =>

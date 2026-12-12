@@ -87,11 +87,18 @@ public class MpvFootagePlayerTests
         await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), logger, TimeProvider.System);
 
         // Nothing listens on port 9, so mpv fails to open it and says so in the log.
-        var result = await player.OpenAsync(new FootageSource.Remote(new Uri("http://127.0.0.1:9/video.m3u8?sig=SECRET-TOKEN")), Cancel);
+        var result = await player.OpenAsync(new FootageSource.Remote(new Uri("http://127.0.0.1:9/video.m3u8?sig=SECRET-TOKEN"), "2100000001"), Cancel);
 
         result.ShouldBeOfType<FootagePlayerResult.Failed>();
+        // mpv hands out its log messages after its other events, so they can trail the failed open.
+        static bool FromMpv(FakeLogRecord record) => record.Message.StartsWith("mpv ", StringComparison.Ordinal) && record.Level >= LogLevel.Warning;
+        for (var i = 0; i < 100 && !logger.Collector.GetSnapshot().Any(FromMpv); i++)
+        {
+            await Task.Delay(20, Cancel);
+        }
+
         var records = logger.Collector.GetSnapshot();
-        records.ShouldContain(record => record.Message.StartsWith("mpv ", StringComparison.Ordinal) && record.Level >= LogLevel.Warning);
+        records.ShouldContain(record => FromMpv(record));
         records.ShouldNotContain(record => record.Message.Contains("SECRET-TOKEN") || record.Message.Contains("video.m3u8"));
     }
 
