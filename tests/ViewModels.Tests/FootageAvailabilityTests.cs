@@ -82,7 +82,43 @@ public class FootageAvailabilityTests
             .ShouldBe([("Healer1 · Twitch", true, null), ("Dps1 · Twitch", true, null)]);
         Row.CanOpenReplay.ShouldBeTrue();
         Row.OpenCommand.CanExecute(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Open_shows_beside_the_lines_off_while_the_Log_downloads_and_on_once_it_is_in()
+    {
+        var checks = new TaskCompletionSource();
+        var download = new TaskCompletionSource();
+        Resolver.CheckGate = checks.Task;
+        _harness.LogSource.Gate = download.Task;
+        var logLink = _harness.KnowLogOf(Run);
+        await _shell.StartAsync(Cancel);
+        Library.Link = Run.Link;
+        Library.LogLink = logLink;
+
+        var opening = Library.OpenCommand.ExecuteAsync(null);
+
         Row.ShowsOpenWithoutHover.ShouldBeTrue();
+        Row.ShowsOpenButton.ShouldBeTrue();
+        Row.OpenCommand.CanExecute(null).ShouldBeFalse();
+
+        download.SetResult();
+        await opening;
+
+        Row.LogStatus.IsShown.ShouldBeFalse();
+        Row.ShowsOpenWithoutHover.ShouldBeTrue();
+        Row.OpenCommand.CanExecute(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_Run_without_a_Log_keeps_Open_for_the_pointer()
+    {
+        Resolver.CheckGate = new TaskCompletionSource().Task;
+
+        await OpenLinkAsync();
+
+        Row.ShowsOpenWithoutHover.ShouldBeFalse();
+        Row.ShowsOpenButton.ShouldBeTrue();
     }
 
     [Fact]
@@ -97,8 +133,9 @@ public class FootageAvailabilityTests
         await checks;
 
         Row.FootageLines.ShouldBeEmpty();
-        Row.ShowsOpenWithoutHover.ShouldBeFalse();
+        Row.ShowsStatusLines.ShouldBeFalse();
         Row.FootageCells.ShouldAllBe(cell => !cell.IsUnavailable);
+        Row.FootagePlatforms.ShouldBe("Twitch, YouTube");
     }
 
     [Theory]
@@ -114,10 +151,11 @@ public class FootageAvailabilityTests
         line.Name.ShouldBe("Healer1 · Twitch");
         line.IsChecking.ShouldBeFalse();
         line.Problem.ShouldBe($"Twitch: {reason} · checked on open");
-        Row.ShowsOpenWithoutHover.ShouldBeTrue();
-        Row.FootagePlatforms.ShouldBe("Twitch, YouTube, Twitch");
+        line.ShowsProblem.ShouldBeTrue();
+        // The healer's and the damage dealer's Twitch differ, so both show.
+        Row.FootagePlatforms.ShouldBe("Twitch, Twitch, YouTube");
         Row.FootageCells.Select(cell => (cell.Platform, cell.IsUnavailable))
-            .ShouldBe([("Twitch", true), ("YouTube", false), ("Twitch", false)]);
+            .ShouldBe([("Twitch", true), ("Twitch", false), ("YouTube", false)]);
         Row.FootageTooltip.ShouldBe(string.Join(
             Environment.NewLine,
             $"Healer1 · Twitch: {reason} · checked Dec 6",
@@ -146,7 +184,7 @@ public class FootageAvailabilityTests
         }
 
         Row.FootageLines.ShouldBeEmpty();
-        Row.ShowsOpenWithoutHover.ShouldBeFalse();
+        Row.ShowsStatusLines.ShouldBeFalse();
         Row.FootageCells[0].IsUnavailable.ShouldBeTrue();
     }
 

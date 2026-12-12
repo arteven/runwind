@@ -27,6 +27,7 @@ public sealed partial class FootageStatus : ObservableObject
 
     /// <summary>True while a check is under way. <see cref="Availability"/> is in by the time this turns false.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsProblem))]
     public partial bool IsChecking { get; private set; }
 
     /// <summary>What the last check found; null before the first answer.</summary>
@@ -34,6 +35,9 @@ public sealed partial class FootageStatus : ObservableObject
 
     /// <summary>Why the Footage can't play, one line for a tooltip; null when the last check found nothing wrong.</summary>
     public string? Problem => Availability is null ? null : FootageProblemText.Of(Platform, Availability);
+
+    /// <summary>True once a check has answered that the Footage can't play.</summary>
+    public bool ShowsProblem => !IsChecking && Problem is not null;
 
     /// <summary>The check under way, or the last one.</summary>
     public Task Check { get; private set; } = Task.CompletedTask;

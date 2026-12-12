@@ -49,6 +49,15 @@
       <!-- Hidden is not clickable: only the hovered row's Open takes the pointer. -->
       <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
+    <!-- A Run being opened shows its Open without the pointer on it: teal once it can be pressed. -->
+    <Style Selector="Button.openRow.pinned">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
+    </Style>
+    <Style Selector="Button.openRow:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
     <Style Selector="ListBoxItem:pointerover Button.openRow">
       <Setter Property="Opacity" Value="1" />
       <Setter Property="IsHitTestVisible" Value="True" />
@@ -170,19 +179,50 @@
                   <TextBlock Text="{Binding HealerName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <TextBlock Grid.Column="6" Text="{Binding Party}" Classes="muted" Margin="0,0,12,0" />
-                <TextBlock Grid.Column="7" Text="{Binding FootagePlatforms}" Classes="muted"
+                <TextBlock Grid.Column="7" Classes="muted footage"
+                           controls:FootageCellsText.Cells="{Binding FootageCells}"
                            ToolTip.Tip="{Binding FootageTooltip}" />
                 <TextBlock Grid.Column="8" Text="No Log" Foreground="{DynamicResource WarningBrush}"
                            IsVisible="{Binding ShowsNoLog}"
                            ToolTip.Tip="Open the Run to attach a Log" />
                 <Button Grid.Column="9" Classes="openRow" Content="Open" HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Command="{Binding OpenCommand}" IsVisible="{Binding CanOpenReplay}" ToolTip.Tip="Open the Replay" />
+                        Classes.pinned="{Binding ShowsOpenWithoutHover}"
+                        Command="{Binding OpenCommand}" IsVisible="{Binding ShowsOpenButton}" ToolTip.Tip="Open the Replay" />
               </Grid>
 
-              <Grid ColumnDefinitions="200,*" Margin="16,0,16,8" ColumnSpacing="8" IsVisible="{Binding LogStatus.IsShown}">
-                <TextBlock Text="Log" Classes="muted" VerticalAlignment="Center" />
-                <views:LogStatusLine Grid.Column="1" DataContext="{Binding LogStatus}" VerticalAlignment="Center" />
-              </Grid>
+              <!-- The status lines: the Log's, then while the Run is being opened one per Footage still being
+                   checked or with a problem. A line that has nothing to say is gone. -->
+              <StackPanel Margin="16,0,16,8" IsVisible="{Binding ShowsStatusLines}">
+                <Grid ColumnDefinitions="200,*" ColumnSpacing="8" MinHeight="22" IsVisible="{Binding LogStatus.IsShown}">
+                  <TextBlock Text="Log" Classes="muted" VerticalAlignment="Center" />
+                  <views:LogStatusLine Grid.Column="1" DataContext="{Binding LogStatus}" VerticalAlignment="Center" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding FootageLines}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FootageStatus">
+                      <Grid ColumnDefinitions="200,*" ColumnSpacing="8" Height="22">
+                        <TextBlock Text="{Binding Name}" Classes="muted" Classes.struck="{Binding ShowsProblem}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsChecking}">
+                          <controls:StatusIcon State="Busy" VerticalAlignment="Center" />
+                          <TextBlock Text="Checking…" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <!-- The panel carries the tooltip, so the icon need not be hit exactly. -->
+                        <Border Grid.Column="1" Classes="footageProblem" Background="Transparent" HorizontalAlignment="Left"
+                                IsVisible="{Binding ShowsProblem}">
+                          <ToolTip.Tip>
+                            <StackPanel Spacing="2">
+                              <TextBlock Text="Footage unavailable" />
+                              <TextBlock Text="{Binding Problem}" Classes="muted small" MaxWidth="360" TextWrapping="Wrap" />
+                            </StackPanel>
+                          </ToolTip.Tip>
+                          <PathIcon Width="14" Height="14" Data="{StaticResource Icon.ErrorCircle}" Foreground="{DynamicResource ErrorBrush}"
+                                    VerticalAlignment="Center" />
+                        </Border>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>

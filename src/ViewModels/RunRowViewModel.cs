@@ -110,10 +110,19 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>The other players, two spaces apart.</summary>
     public string Party { get; }
 
-    /// <summary>The Footage column: one platform name per Footage, none for a Run without.</summary>
-    public IReadOnlyList<FootageCell> FootageCells => [.. Run.Footage.Select(footage => new FootageCell(PlatformName(footage.Platform), footage.Check?.Problem is not null))];
+    /// <summary>
+    /// The Footage column, none for a Run without: each platform once, or twice when some of its Footage
+    /// can't play and some can, so that a struck name is never cut off the end of a long list.
+    /// </summary>
+    public IReadOnlyList<FootageCell> FootageCells =>
+    [
+        .. Run.Footage
+            .Select(footage => new FootageCell(PlatformName(footage.Platform), footage.Check?.Problem is not null))
+            .GroupBy(cell => cell.Platform)
+            .SelectMany(platform => platform.Distinct()),
+    ];
 
-    /// <summary>The Footage column as text: "Twitch, YouTube", or "—" for none.</summary>
+    /// <summary>The Footage column as text, for the filter: "Twitch, YouTube", or "—" for none.</summary>
     public string FootagePlatforms => Run.Footage.Length == 0 ? NoFootageText : string.Join(", ", FootageCells.Select(cell => cell.Platform));
 
     /// <summary>One line per Footage: "Healer1 · Twitch", with why and when for one that can't play.</summary>
@@ -125,8 +134,14 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>The Footage lines under a Run being opened: each goes once its Footage checks out.</summary>
     public ObservableCollection<FootageStatus> FootageLines { get; } = [];
 
-    /// <summary>True while a Run being opened has a line under it: Open then shows without the pointer on the row.</summary>
-    public bool ShowsOpenWithoutHover => _isOpening && (FootageLines.Count > 0 || LogStatus.IsShown);
+    /// <summary>
+    /// True while a Run being opened has Footage lines under it and its Log is in or on the way: Open then
+    /// shows without the pointer on the row, off until the Log is in.
+    /// </summary>
+    public bool ShowsOpenWithoutHover => _isOpening && FootageLines.Count > 0 && (HasLog || LogStatus.IsUnderWay);
+
+    /// <summary>True when there is any status line under the row.</summary>
+    public bool ShowsStatusLines => LogStatus.IsShown || FootageLines.Count > 0;
 
     /// <summary>True when the row has an Open button, on or off.</summary>
     public bool ShowsOpenButton => CanOpenReplay || ShowsOpenWithoutHover;
@@ -142,7 +157,7 @@ public sealed partial class RunRowViewModel : ObservableObject
             FootageLines.Add(status);
         }
 
-        RefreshOpenButton();
+        RefreshStatusLines();
     }
 
     /// <summary>The Run was opened or the Library left: its Footage lines go. Checks under way carry on.</summary>
@@ -155,13 +170,14 @@ public sealed partial class RunRowViewModel : ObservableObject
         }
 
         FootageLines.Clear();
-        RefreshOpenButton();
+        RefreshStatusLines();
     }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
     [NotifyPropertyChangedFor(nameof(CanOpenReplay))]
     [NotifyPropertyChangedFor(nameof(ShowsOpenButton))]
+    [NotifyPropertyChangedFor(nameof(ShowsOpenWithoutHover))]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     public partial bool HasLog { get; private set; }
 
@@ -195,11 +211,11 @@ public sealed partial class RunRowViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowsNoLog));
             OnPropertyChanged(nameof(CanOpenReplay));
             OpenCommand.NotifyCanExecuteChanged();
-            RefreshOpenButton();
+            RefreshStatusLines();
         }
         else if (e.PropertyName == nameof(LogStatus.IsShown))
         {
-            RefreshOpenButton();
+            RefreshStatusLines();
         }
     }
 
@@ -209,12 +225,13 @@ public sealed partial class RunRowViewModel : ObservableObject
         {
             status.PropertyChanged -= OnFootageStatusChanged;
             FootageLines.Remove(status);
-            RefreshOpenButton();
+            RefreshStatusLines();
         }
     }
 
-    private void RefreshOpenButton()
+    private void RefreshStatusLines()
     {
+        OnPropertyChanged(nameof(ShowsStatusLines));
         OnPropertyChanged(nameof(ShowsOpenWithoutHover));
         OnPropertyChanged(nameof(ShowsOpenButton));
     }
