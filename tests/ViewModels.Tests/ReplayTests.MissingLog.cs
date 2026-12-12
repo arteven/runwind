@@ -325,6 +325,26 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task A_Log_that_is_in_before_the_video_keeps_the_same_video_coming()
+    {
+        KnowVideos(HealerVideo);
+        _harness.Know(RunAWith(HealerTwitch));
+        var gate = new TaskCompletionSource();
+        _harness.Resolver.Gate = gate.Task;
+        var replay = await ReplayWithoutLogAsync();
+
+        await AttachAsync(replay, _runALogLink);
+        replay.ShowsTimeline.ShouldBeTrue();
+        replay.Footage.IsResolving.ShouldBeTrue();
+        gate.SetResult();
+        await replay.FootageTask;
+
+        _harness.Resolver.Resolved.Count.ShouldBe(1);
+        Player.Position.ShouldBe(HealerKeyStart);
+        replay.Footage.ShowsVideo.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Other_Footage_can_be_chosen_while_the_Log_is_awaited()
     {
         KnowVideos(HealerVideo, TankVideo);
