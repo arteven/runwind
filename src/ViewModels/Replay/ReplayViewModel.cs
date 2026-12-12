@@ -70,6 +70,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _load;
     private CancellationTokenSource? _footageLoad;
     private bool _disposed;
+    private readonly FootageStatuses _footageStatuses;
+    private readonly IReadOnlyList<FootageStatus> _checks;
+    private bool _checksStarted;
+
+    // True once the screen knows what it shows: from then, Footage found playable can be started.
+    private bool _canStartFootage;
     private bool _showAllCastsUnsaved;
     private int _zoomSaves;
 
@@ -80,6 +86,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         RunRecord run,
         LoadReplayWorkflow workflow,
         OpenFootageWorkflow openFootage,
+        FootageStatuses footageStatuses,
         AttachLogWorkflow attachLog,
         RunLibrary library,
         LogStatus logStatus,
@@ -92,6 +99,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _run = run;
         _workflow = workflow;
         _openFootage = openFootage;
+        _footageStatuses = footageStatuses;
         _attachLog = attachLog;
         _library = library;
         _session = session;
@@ -118,8 +126,18 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         Position = LogTime.KeyStart;
         View = new TimelineWindow(LogTime.KeyStart, viewSettings.ZoomSpan ?? DefaultSpan);
         LoadTask = Task.CompletedTask;
-        Footage = new ReplayFootage(run.Footage.Where(openFootage.CanOpen), run.Summary.Roster, SelectFootageCommand);
+        Footage = new ReplayFootage(
+            run.Footage.Where(openFootage.CanOpen),
+            run.Summary.Roster,
+            SelectFootageCommand,
+            footage => FootageProblemText.Kept(footage.Platform.ToString(), footage.Check, timeProvider));
         FootageTask = Task.CompletedTask;
+        ChecksTask = Task.CompletedTask;
+        _checks = footageStatuses.Of(run);
+        foreach (var check in _checks)
+        {
+            check.PropertyChanged += OnFootageChecked;
+        }
 
         // Opening the Run is what a failure line waited for. The attach block starts clean.
         logStatus.ClearFailure();
@@ -258,6 +276,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>The resolving and opening of the chosen Footage; completed when it is ready or has failed.</summary>
     public Task FootageTask { get; private set; }
 
+    /// <summary>The availability checks this opening of the Run started.</summary>
+    public Task ChecksTask { get; private set; }
+
     /// <summary>What the Sync status icon says, or null when the Replay follows no video.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsEstimatedSync))]
@@ -318,9 +339,69 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             return;
         }
 
+        CheckFootage();
         CancelLoad();
         _load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         LoadTask = LoadAsync(_load.Token);
+    }
+
+    // Once for each time the Run is opened, not for each build.
+    private void CheckFootage()
+    {
+        if (_checksStarted)
+        {
+            return;
+        }
+
+        _checksStarted = true;
+        _footageStatuses.Check(_run);
+
+        // One joined from the Library was under way already, and says nothing about it now.
+        RefreshChecking();
+        ChecksTask = Task.WhenAll(_checks.Select(check => check.Check));
+    }
+
+    private void RefreshChecking() => Footage.IsChecking = _checks.Any(check => check.IsChecking);
+
+    private void OnFootageChecked(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(FootageStatus.IsChecking))
+        {
+            return;
+        }
+
+        RefreshChecking();
+        if (sender is not FootageStatus { IsChecking: false, Availability: { } availability } status
+            || Footage.Items.FirstOrDefault(item => item.Footage.Locator == status.Locator) is not { } item)
+        {
+            return;
+        }
+
+        // A check that couldn't find out learnt nothing: the Footage stays as it was. And a video that was
+        // asked for speaks for itself.
+        if (availability is FootageAvailability.Unknown || (item == Footage.Selected && _footageLoad is not null))
+        {
+            return;
+        }
+
+        Footage.Checked(item, status.Problem);
+        if (_footageLoad is not null)
+        {
+            return;
+        }
+
+        // Nothing has been asked for yet, so the choice is still the screen's: if the chosen Footage
+        // can't play, another may.
+        if (!Footage.ShowsVideo)
+        {
+            Footage.SelectDefault();
+        }
+
+        // The video comes on now if the screen was waiting for one that can play.
+        if (_canStartFootage && Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } selected)
+        {
+            ShowFootage(selected, sync);
+        }
     }
 
     private void CancelLoad()
@@ -426,6 +507,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             }
 
             Position = _clock!.Position;
+            _canStartFootage = true;
         }
 
         ErrorMessage = null;
@@ -440,6 +522,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private void AwaitLog(ImmutableArray<LogSearchLink> findOn)
     {
         FindLinks = [.. findOn.Select(link => new FindLink(link.Name, link.Page.AbsoluteUri))];
+        _canStartFootage = true;
         if (_clock is null && Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } footage)
         {
             ShowFootage(footage, sync);
@@ -517,7 +600,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private void FallBack(FootageItem item, string problem, bool playing)
     {
         IsVideoReady = false;
-        Footage.SetProblem(item, problem);
+        Footage.Failed(item, problem);
         DropResync();
         var (position, _) = Release();
 
@@ -1081,6 +1164,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _library.Changed -= OnLibraryChanged;
         _session.StatusChanged -= OnSessionChanged;
         LogStatus.PropertyChanged -= OnLogStatusChanged;
+        foreach (var check in _checks)
+        {
+            check.PropertyChanged -= OnFootageChecked;
+        }
 
         // A refusal shown in the attach block has been seen.
         LogStatus.ClearFailure();

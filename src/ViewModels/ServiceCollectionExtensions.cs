@@ -10,11 +10,12 @@ public static class ServiceCollectionExtensions
     /// Registers this project's services. Needs <see cref="Runwind.Core.WarcraftLogs.WarcraftLogsSession"/>,
     /// <see cref="Runwind.Core.WarcraftLogs.WarcraftLogsBudget"/>,
     /// <see cref="Runwind.Core.Library.RunLibrary"/>, <see cref="Runwind.Core.Library.OpenRunWorkflow"/>, <see cref="Runwind.Core.Library.AttachLogWorkflow"/>,
-    /// <see cref="Runwind.Core.Replay.LoadReplayWorkflow"/>, <see cref="Runwind.Core.Footage.OpenFootageWorkflow"/>, <see cref="Runwind.Core.Time.PlayheadClockRegistry"/>, <see cref="Microsoft.Extensions.Logging.ILoggerFactory"/>,
+    /// <see cref="Runwind.Core.Replay.LoadReplayWorkflow"/>, <see cref="Runwind.Core.Footage.OpenFootageWorkflow"/>, <see cref="Runwind.Core.Footage.CheckFootageWorkflow"/>, <see cref="Runwind.Core.Time.PlayheadClockRegistry"/>, <see cref="Microsoft.Extensions.Logging.ILoggerFactory"/>,
     /// <see cref="TimeProvider"/> and <see cref="AppInfo"/> registered by the caller.
     /// </summary>
     public static IServiceCollection AddRunwindViewModels(this IServiceCollection services) => services
         .AddSingleton<LogStatuses>()
+        .AddSingleton<FootageStatuses>()
         .AddSingleton<StatusBarViewModel>()
         .AddSingleton<LibraryViewModel>()
         .AddSingleton<SettingsViewModel>()

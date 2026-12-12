@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -6,20 +7,31 @@ using Runwind.Core.Runs;
 
 namespace Runwind.ViewModels;
 
+/// <summary>One Footage in a row's Footage column.</summary>
+/// <param name="Platform">"Twitch" or "YouTube".</param>
+/// <param name="IsUnavailable">True when the last check found the video can't be played: it shows struck through.</param>
+public sealed record FootageCell(string Platform, bool IsUnavailable);
+
 /// <summary>
-/// One row of the Library table: a Run's summary as text, and the Log status line under it while
-/// the Log is downloading or has failed to attach (<see cref="LogStatus"/>).
+/// One row of the Library table: a Run's summary as text, and the status lines under it: the Log's
+/// while it is downloading or has failed to attach (<see cref="LogStatus"/>), and while the Run is
+/// being opened one per Footage still being checked or with a problem (<see cref="FootageLines"/>).
 /// </summary>
 public sealed partial class RunRowViewModel : ObservableObject
 {
     private const string NoFootageText = "—";
 
     private readonly Action<RunRecord> _open;
+    private readonly TimeProvider _timeProvider;
+
+    // True from the Run being opened from a link until it is opened or the Library is left.
+    private bool _isOpening;
 
     /// <param name="open">What Open does: the Library shows the Run's Replay.</param>
     public RunRowViewModel(RunRecord run, LogStatus logStatus, TimeProvider timeProvider, Action<RunRecord> open)
     {
         _open = open;
+        _timeProvider = timeProvider;
         LogStatus = logStatus;
         logStatus.PropertyChanged += OnLogStatusChanged;
         Run = run;
@@ -45,10 +57,6 @@ public sealed partial class RunRowViewModel : ObservableObject
         HealerTooltip = healer is null ? string.Empty : $"{healer.Spec} {healer.ClassName}".Trim();
         Party = string.Join("  ", summary.Roster.Where(member => member != healer).Select(member => member.Name));
 
-        FootagePlatforms = run.Footage.Length == 0
-            ? NoFootageText
-            : string.Join(", ", run.Footage.Select(offer => PlatformName(offer.Platform)).Distinct());
-        FootageTooltip = string.Join(Environment.NewLine, run.Footage.Select(offer => $"{offer.Pov} · {PlatformName(offer.Platform)}"));
         Update(run);
     }
 
@@ -65,6 +73,9 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Id))]
+    [NotifyPropertyChangedFor(nameof(FootageCells))]
+    [NotifyPropertyChangedFor(nameof(FootagePlatforms))]
+    [NotifyPropertyChangedFor(nameof(FootageTooltip))]
     public partial RunRecord Run { get; private set; }
 
     public RunId Id => Run.Id;
@@ -99,15 +110,75 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>The other players, two spaces apart.</summary>
     public string Party { get; }
 
-    /// <summary>"Twitch, YouTube", or "—" for none.</summary>
-    public string FootagePlatforms { get; }
+    /// <summary>
+    /// The Footage column, none for a Run without: each platform once, or twice when some of its Footage
+    /// can't play and some can, so that a struck name is never cut off the end of a long list.
+    /// </summary>
+    public IReadOnlyList<FootageCell> FootageCells =>
+    [
+        .. Run.Footage
+            .Select(footage => new FootageCell(PlatformName(footage.Platform), footage.Check?.Problem is not null))
+            .GroupBy(cell => cell.Platform)
+            .SelectMany(platform => platform.Distinct()),
+    ];
 
-    /// <summary>One line per Footage: "Healer1 · Twitch".</summary>
-    public string FootageTooltip { get; }
+    /// <summary>The Footage column as text, for the filter: "Twitch, YouTube", or "—" for none.</summary>
+    public string FootagePlatforms => Run.Footage.Length == 0 ? NoFootageText : string.Join(", ", FootageCells.Select(cell => cell.Platform));
+
+    /// <summary>One line per Footage: "Healer1 · Twitch", with why and when for one that can't play.</summary>
+    public string FootageTooltip => string.Join(Environment.NewLine, Run.Footage.Select(footage =>
+        FootageProblemText.Kept(PlatformName(footage.Platform), footage.Check, _timeProvider) is { } problem
+            ? $"{footage.Pov} · {problem}"
+            : $"{footage.Pov} · {PlatformName(footage.Platform)}"));
+
+    /// <summary>The Footage lines under a Run being opened: each goes once its Footage checks out.</summary>
+    public ObservableCollection<FootageStatus> FootageLines { get; } = [];
+
+    /// <summary>
+    /// True for a Run being opened whose Log is in or on the way: Open then shows without the pointer on the
+    /// row, off until the Log is in. Turning on is the only sign that it is, so the last line going
+    /// doesn't take it away.
+    /// </summary>
+    public bool ShowsOpenWithoutHover => _isOpening && (HasLog || LogStatus.IsUnderWay);
+
+    /// <summary>True when there is any status line under the row.</summary>
+    public bool ShowsStatusLines => LogStatus.IsShown || FootageLines.Count > 0;
+
+    /// <summary>True when the row has an Open button, on or off.</summary>
+    public bool ShowsOpenButton => CanOpenReplay || ShowsOpenWithoutHover;
+
+    /// <summary>The Run is being opened from a link: puts up a line per Footage, before its checks start.</summary>
+    public void ShowOpening(IReadOnlyList<FootageStatus> footage)
+    {
+        DismissOpening();
+        _isOpening = true;
+        foreach (var status in footage)
+        {
+            status.PropertyChanged += OnFootageStatusChanged;
+            FootageLines.Add(status);
+        }
+
+        RefreshStatusLines();
+    }
+
+    /// <summary>The Run was opened or the Library left: its Footage lines go. Checks under way carry on.</summary>
+    public void DismissOpening()
+    {
+        _isOpening = false;
+        foreach (var status in FootageLines)
+        {
+            status.PropertyChanged -= OnFootageStatusChanged;
+        }
+
+        FootageLines.Clear();
+        RefreshStatusLines();
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
     [NotifyPropertyChangedFor(nameof(CanOpenReplay))]
+    [NotifyPropertyChangedFor(nameof(ShowsOpenButton))]
+    [NotifyPropertyChangedFor(nameof(ShowsOpenWithoutHover))]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     public partial bool HasLog { get; private set; }
 
@@ -141,7 +212,29 @@ public sealed partial class RunRowViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowsNoLog));
             OnPropertyChanged(nameof(CanOpenReplay));
             OpenCommand.NotifyCanExecuteChanged();
+            RefreshStatusLines();
         }
+        else if (e.PropertyName == nameof(LogStatus.IsShown))
+        {
+            RefreshStatusLines();
+        }
+    }
+
+    private void OnFootageStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(FootageStatus.IsChecking) && sender is FootageStatus { IsChecking: false, Problem: null } status)
+        {
+            status.PropertyChanged -= OnFootageStatusChanged;
+            FootageLines.Remove(status);
+            RefreshStatusLines();
+        }
+    }
+
+    private void RefreshStatusLines()
+    {
+        OnPropertyChanged(nameof(ShowsStatusLines));
+        OnPropertyChanged(nameof(ShowsOpenWithoutHover));
+        OnPropertyChanged(nameof(ShowsOpenButton));
     }
 
     private static string PlatformName(FootagePlatform platform) => platform switch

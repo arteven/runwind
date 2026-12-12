@@ -120,6 +120,30 @@ public class RunFileCodecTests
         RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>().Run.Summary.Result.ShouldBeOfType<RunResult.Depleted>();
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("the video was removed")]
+    public void The_last_availability_check_of_each_Footage_survives(string? problem)
+    {
+        var run = Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] });
+        var check = new FootageCheck(new DateTimeOffset(2026, 12, 9, 18, 30, 0, TimeSpan.Zero), problem);
+        run = run with { Footage = [run.Footage[0] with { Check = check }] };
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>().Run;
+
+        read.Footage[0].Check.ShouldBe(check);
+    }
+
+    [Fact]
+    public void Footage_from_before_checks_were_kept_has_none()
+    {
+        var run = Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] });
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>().Run;
+
+        read.Footage[0].Check.ShouldBeNull();
+    }
+
     [Fact]
     public void The_file_names_its_schema_version()
     {

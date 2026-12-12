@@ -192,6 +192,11 @@ public sealed class RunFileCodec
             node["sync"] = EncodeSync(sync);
         }
 
+        if (footage.Check is { } check)
+        {
+            node["check"] = EncodeCheck(check);
+        }
+
         return node;
     }
 
@@ -209,8 +214,28 @@ public sealed class RunFileCodec
             Str(footage, "pov")));
 
         // A file from before Syncs were saved has none: the Footage keeps the one it starts with.
-        return footage["sync"] is JsonObject sync ? read with { Sync = DecodeSync(sync) } : read;
+        if (footage["sync"] is JsonObject sync)
+        {
+            read = read with { Sync = DecodeSync(sync) };
+        }
+
+        return footage["check"] is JsonObject check ? read with { Check = DecodeCheck(check) } : read;
     }
+
+    private static JsonObject EncodeCheck(FootageCheck check)
+    {
+        var node = new JsonObject { ["at"] = check.At.ToString("O", CultureInfo.InvariantCulture) };
+        if (check.Problem is { } problem)
+        {
+            node["problem"] = problem;
+        }
+
+        return node;
+    }
+
+    private static FootageCheck DecodeCheck(JsonObject check) => new(
+        DateTimeOffset.Parse(Str(check, "at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+        check["problem"] is null ? null : Str(check, "problem"));
 
     // The Anchors are a list so that a Sync can gain more of them without changing the file's shape. There is one for now.
     // How the user set it is left out of an estimate, and of a file from before it was kept.

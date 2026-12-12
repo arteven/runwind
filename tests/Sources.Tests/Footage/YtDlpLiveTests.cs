@@ -27,6 +27,16 @@ public class YtDlpLiveTests
         logger.Collector.GetSnapshot().ShouldNotContain(record => record.Message.Contains(stream.AbsolutePath));
     }
 
+    [Fact]
+    public async Task A_real_Twitch_video_checks_out_and_one_that_never_was_is_gone()
+    {
+        var resolver = new YtDlpFootageResolver(new YtDlpOptions(), new SystemProcessRunner(), TimeProvider.System, new FakeLogger<YtDlpFootageResolver>());
+        var video = await NewestVideoOfAsync("warcraft");
+
+        (await resolver.CheckAsync(new FootageLocator.Twitch(video), Cancel)).ShouldBe(new FootageAvailability.Available());
+        (await resolver.CheckAsync(new FootageLocator.Twitch("1"), Cancel)).ShouldBe(new FootageAvailability.Gone("the video was removed"));
+    }
+
     // Twitch videos expire, so the test takes whatever a large channel has now instead of a fixed id.
     private static async Task<string> NewestVideoOfAsync(string channel)
     {

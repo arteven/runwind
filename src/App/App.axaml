@@ -51,6 +51,11 @@
     <Style Selector="TextBlock.small">
       <Setter Property="FontSize" Value="12" />
     </Style>
+    <!-- Unavailable: it can be seen to exist, and that it doesn't work. -->
+    <Style Selector="TextBlock.struck">
+      <Setter Property="TextDecorations" Value="Strikethrough" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
     <Style Selector="TextBlock.title">
       <Setter Property="FontSize" Value="15" />
       <Setter Property="FontWeight" Value="SemiBold" />

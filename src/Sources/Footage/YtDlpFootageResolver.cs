@@ -33,7 +33,25 @@ public sealed partial class YtDlpFootageResolver(
 
     public bool Handles(FootageLocator locator) => locator is FootageLocator.Twitch;
 
-    public async Task<FootageResolution> ResolveAsync(FootageLocator locator, CancellationToken cancellationToken)
+    public async Task<FootageResolution> ResolveAsync(FootageLocator locator, CancellationToken cancellationToken) =>
+        (await RunAsync(locator, cancellationToken)).Resolution;
+
+    // yt-dlp has no lighter question than the one playing asks, so a check is a resolve whose stream is dropped.
+    public async Task<FootageAvailability> CheckAsync(FootageLocator locator, CancellationToken cancellationToken)
+    {
+        var (resolution, aboutTheVideo) = await RunAsync(locator, cancellationToken);
+        return resolution switch
+        {
+            FootageResolution.Resolved => new FootageAvailability.Available(),
+            FootageResolution.ToolMissing missing => new FootageAvailability.ToolMissing(missing.Tool),
+            FootageResolution.Unavailable unavailable when aboutTheVideo => new FootageAvailability.Gone(unavailable.Reason),
+            FootageResolution.Unavailable unavailable => new FootageAvailability.Unknown(unavailable.Reason),
+            _ => throw new InvalidOperationException($"Unhandled resolution {resolution.GetType().Name}"),
+        };
+    }
+
+    // What the run came to, and whether a failure is about the video itself rather than about getting to it.
+    private async Task<(FootageResolution Resolution, bool AboutTheVideo)> RunAsync(FootageLocator locator, CancellationToken cancellationToken)
     {
         var id = ((FootageLocator.Twitch)locator).VideoId;
         // Twitch writes a video's id with or without a "v" before the number.
@@ -41,7 +59,7 @@ public sealed partial class YtDlpFootageResolver(
         if (number.Length == 0 || !number.All(char.IsAsciiDigit))
         {
             logger.LogWarning("Twitch Footage {VideoId} is not a video id", id);
-            return new FootageResolution.Unavailable("this is not a Twitch video id");
+            return (new FootageResolution.Unavailable("this is not a Twitch video id"), true);
         }
 
         // The user's own yt-dlp configuration could change what comes out. "b" is the best single stream with picture and sound.
@@ -58,22 +76,22 @@ public sealed partial class YtDlpFootageResolver(
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("yt-dlp for Twitch Footage {VideoId} was stopped after {ElapsedMs} ms", id, ElapsedMs(started));
-            return new FootageResolution.Unavailable("yt-dlp took too long");
+            return (new FootageResolution.Unavailable("yt-dlp took too long"), false);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         {
             logger.LogError(ex, "yt-dlp for Twitch Footage {VideoId} could not be run", id);
-            return new FootageResolution.Unavailable("yt-dlp could not be run");
+            return (new FootageResolution.Unavailable("yt-dlp could not be run"), false);
         }
 
         if (run is not ProcessRun.Exited exited)
         {
             logger.LogWarning("yt-dlp was not found, so Twitch Footage {VideoId} can't be resolved", id);
-            return new FootageResolution.ToolMissing(Tool);
+            return (new FootageResolution.ToolMissing(Tool), false);
         }
 
         logger.LogInformation("yt-dlp for Twitch Footage {VideoId} exited with {ExitCode} in {ElapsedMs} ms", id, exited.ExitCode, ElapsedMs(started));
-        return exited.ExitCode == 0 ? ReadStream(id, exited.Output) : Failure(id, exited.Error);
+        return exited.ExitCode == 0 ? (ReadStream(id, exited.Output), false) : Failure(id, exited.Error);
     }
 
     private FootageResolution ReadStream(string id, string output)
@@ -102,7 +120,7 @@ public sealed partial class YtDlpFootageResolver(
         return new FootageResolution.Unavailable("yt-dlp gave no stream to play");
     }
 
-    private FootageResolution Failure(string id, string error)
+    private (FootageResolution Resolution, bool AboutTheVideo) Failure(string id, string error)
     {
         var line = error.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .LastOrDefault(text => text.StartsWith("ERROR:", StringComparison.Ordinal)) ?? "ERROR: no reason given";
@@ -111,15 +129,20 @@ public sealed partial class YtDlpFootageResolver(
 
         if (message.Contains("does not exist", StringComparison.OrdinalIgnoreCase))
         {
-            return new FootageResolution.Unavailable("the video was removed");
+            return (new FootageResolution.Unavailable("the video was removed"), true);
         }
 
         if (message.Contains("subscriber", StringComparison.OrdinalIgnoreCase))
         {
-            return new FootageResolution.Unavailable("the video is for subscribers only");
+            return (new FootageResolution.Unavailable("the video is for subscribers only"), true);
         }
 
-        return new FootageResolution.Unavailable($"yt-dlp failed: {(message.Length > 160 ? message[..160] + "…" : message)}");
+        if (message.Contains("private video", StringComparison.OrdinalIgnoreCase))
+        {
+            return (new FootageResolution.Unavailable("the video is private"), true);
+        }
+
+        return (new FootageResolution.Unavailable($"yt-dlp failed: {(message.Length > 160 ? message[..160] + "…" : message)}"), false);
     }
 
     private long ElapsedMs(long started) => (long)timeProvider.GetElapsedTime(started).TotalMilliseconds;

@@ -222,6 +222,8 @@ public partial class ReplayTests
     public async Task Footage_that_cannot_play_says_why_and_the_timeline_carries_on_alone(string cause, string expected)
     {
         var locator = new FootageLocator.Twitch(HealerVideo);
+        // The check passes, so that it is opening the video that fails.
+        _harness.Resolver.SetCheck(locator, new FootageAvailability.Available());
         switch (cause)
         {
             case "tool":
@@ -258,6 +260,7 @@ public partial class ReplayTests
         var gate = new TaskCompletionSource();
         _harness.Resolver.Gate = gate.Task;
         _harness.Resolver.Set(new FootageLocator.Twitch(HealerVideo), new FootageResolution.Unavailable("the video was removed"));
+        _harness.Resolver.SetCheck(new FootageLocator.Twitch(HealerVideo), new FootageAvailability.Available());
         var replay = await ReplayWithAsync(HealerTwitch);
         replay.TogglePlayCommand.Execute(null);
 

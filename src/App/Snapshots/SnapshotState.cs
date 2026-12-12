@@ -117,6 +117,53 @@ public sealed record SnapshotState(
                 _ = scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
             }),
 
+        // The board's Opening: the checks and the Log's third request never answer.
+        new("opening",
+            "A Run just opened with both links: under the top row a line for the Log and one per Footage being checked, Open off",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.CheckGate = new TaskCompletionSource().Task;
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.Gate = new TaskCompletionSource().Task;
+                scene.LogSource.RequestsBeforeGate = 2;
+                _ = scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
+
+        // Opening as amended: what checked out has gone, what can't play stays, and Open is teal.
+        new("opening-footage-unavailable",
+            "A Run opened with its Log in and one Footage removed: only that Footage's line under the row, its reason open, Open teal and the name struck through in the Footage column",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.Set(new FootageLocator.Twitch(SnapshotScene.RemovedVideo), new FootageResolution.Unavailable("the video was removed"));
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            },
+            scene => SnapshotInput.HoverAsync(
+                scene.Window,
+                window => window.GetVisualDescendants().OfType<Border>().Single(border => border.Classes.Contains("footageProblem") && border.IsEffectivelyVisible))),
+
+        // The board's Library: the problem line is not kept, the strike-through in the column is.
+        new("library-footage-unavailable",
+            "The Library after a removed Footage was found and the Library left: no line under the row, the name struck through in the Footage column",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.Set(new FootageLocator.Twitch(SnapshotScene.RemovedVideo), new FootageResolution.Unavailable("the video was removed"));
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+                scene.Shell.Settings.BackCommand.Execute(null);
+            }),
+
         // The board's RateLimited: the budget runs out part-way; the download waits and resumes by itself.
         new("log-rate-limited",
             "A Run opened with its Log while the Warcraft Logs points run out: the Log's line turns amber with the time it resumes, and the status bar icon is amber",
@@ -577,7 +624,7 @@ public sealed record SnapshotState(
             }),
 
         new("replay-footage-picker",
-            "The Footage picker open: the chosen Footage ticked, and one that was tried and can't play struck through, with its tooltip",
+            "The Footage picker open: the chosen Footage ticked, and one the check found removed struck through, with its tooltip",
             async scene =>
             {
                 scene.SaveValidClient();
@@ -586,9 +633,6 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 var replay = await scene.OpenDesignReplayAsync();
                 replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
-                var healer = replay.Footage.Selected!;
-                replay.SelectFootageCommand.Execute(replay.Footage.Items.Single(item => item.Pov == "Dps2"));
-                replay.SelectFootageCommand.Execute(healer);
             },
             async scene =>
             {
@@ -600,14 +644,31 @@ public sealed record SnapshotState(
                     window => window.GetVisualDescendants().OfType<Panel>().Single(panel => panel.DataContext is FootageItem { IsUnavailable: true } && ToolTip.GetTip(panel) is not null));
             }),
 
-        // The board's FootageUnavailable: nothing to show, so the timeline alone under the Footage bar.
-        new("replay-footage-unavailable",
-            "The Replay when its Footage can't play: the Footage bar struck through with the reason open, and the timeline alone",
+        // The check that carries on in the Replay: it never answers.
+        new("replay-footage-checking",
+            "A Run's Replay while its Footage is still being checked: the video on, and the ring in the Footage bar",
             async scene =>
             {
                 scene.SaveValidClient();
                 scene.EnableFootage();
-                scene.Resolver.Set(new FootageLocator.Twitch(SnapshotScene.HealerVideo), new FootageResolution.Unavailable("the video was removed"));
+                scene.Resolver.CheckGate = new TaskCompletionSource().Task;
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        // The board's FootageUnavailable: nothing to show, so the timeline alone under the Footage bar.
+        new("replay-footage-unavailable",
+            "The Replay when no Footage can play: the Footage bar struck through with the reason open, and the timeline alone",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                foreach (var video in new[] { SnapshotScene.HealerVideo, SnapshotScene.DpsVideo, SnapshotScene.RemovedVideo })
+                {
+                    scene.Resolver.Set(new FootageLocator.Twitch(video), new FootageResolution.Unavailable("the video was removed"));
+                }
+
                 await scene.Shell.StartAsync(CancellationToken.None);
                 var replay = await scene.OpenDesignReplayAsync();
                 replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
