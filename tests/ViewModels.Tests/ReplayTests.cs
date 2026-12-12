@@ -291,6 +291,10 @@ public partial class ReplayTests
     {
         await StartAsync();
         await OpenRunAsync(RunA, _runALogLink);
+
+        // The build runs off this thread: hold it until the test is listening.
+        var gate = new TaskCompletionSource();
+        _harness.Store.ReadLogGate = gate.Task;
         Library.Runs.Single().OpenCommand.Execute(null);
         var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
         var seen = new List<(bool Model, int Visible)>();
@@ -302,6 +306,7 @@ public partial class ReplayTests
             }
         };
 
+        gate.SetResult();
         await replay.LoadTask;
 
         seen.ShouldBe([(true, 12)]);
