@@ -149,7 +149,7 @@ public partial class ReplayTests
 
         riptide.Time.ShouldBe(Seconds(40));
         riptide.Casts.ShouldBe(2);
-        replay.HitTest(TimelineRow.Casts, Seconds(40), MarkSlack, HealerLane).ShouldNotBeNull().Detail.ShouldBe("0:31.0 · 2 presses\nHealer1 → Tank1");
+        replay.HitTest(TimelineRow.Casts, Plot(replay), Seconds(40), HealerLane).ShouldNotBeNull().Detail.ShouldBe("0:31.0 · 2 presses\nHealer1 → Tank1");
     }
 
     // Mana
@@ -173,10 +173,10 @@ public partial class ReplayTests
     {
         var replay = await ReplayOfRunAAsync();
 
-        var tip = replay.HitTest(TimelineRow.Mana, Seconds(42.5), MarkSlack, HealerLane).ShouldNotBeNull();
+        var tip = replay.HitTest(TimelineRow.Mana, Plot(replay), Seconds(42.5), HealerLane).ShouldNotBeNull();
 
         tip.ShouldBe(new MarkTooltip("Mana 98%", "0:33.5"));
-        replay.HitTest(TimelineRow.Mana, Seconds(10), MarkSlack, HealerLane).ShouldBeNull();
+        replay.HitTest(TimelineRow.Mana, Plot(replay), Seconds(10), HealerLane).ShouldBeNull();
     }
 
     // Debuffs
@@ -198,7 +198,7 @@ public partial class ReplayTests
         var replay = await ReplayOfRunAAsync();
         var debuff = replay.Party.Debuffs(HealerLane, LogTime.Zero, EndOf(replay))[0].Debuff;
 
-        var tip = replay.HitTest(TimelineRow.Debuffs, debuff.Start + TimeSpan.FromSeconds(3), MarkSlack, HealerLane).ShouldNotBeNull();
+        var tip = replay.HitTest(TimelineRow.Debuffs, Plot(replay), debuff.Start + TimeSpan.FromSeconds(3), HealerLane).ShouldNotBeNull();
 
         tip.Title.ShouldBe("Savage Rend");
         tip.Detail.ShouldBe($"{ReplayTime.Clock(debuff.Start)} · 5.0 s\nTerritorial Matriarch → Healer1\nDangerous: caused a Near-death in this Run");
@@ -212,7 +212,7 @@ public partial class ReplayTests
         var replay = await ReplayOfRunAAsync();
         var interrupt = Presses(replay, TimelineRow.DispelsAndInterrupts).First(press => press.Interrupted.Length > 0);
 
-        var tip = replay.HitTest(TimelineRow.DispelsAndInterrupts, interrupt.Time, MarkSlack, HealerLane).ShouldNotBeNull();
+        var tip = replay.HitTest(TimelineRow.DispelsAndInterrupts, Plot(replay), interrupt.Time, HealerLane).ShouldNotBeNull();
 
         tip.Title.ShouldBe("Wind Shear");
         tip.Detail.ShouldBe($"{ReplayTime.Clock(interrupt.Time)}\nHealer1 → Earthwhisper Tender\nInterrupted Healing Breeze on Earthwhisper Tender");
@@ -223,7 +223,7 @@ public partial class ReplayTests
     {
         var replay = await ReplayOfRunAAsync();
 
-        var tip = replay.HitTest(TimelineRow.DispelsAndInterrupts, Seconds(425), MarkSlack, HealerLane).ShouldNotBeNull();
+        var tip = replay.HitTest(TimelineRow.DispelsAndInterrupts, Plot(replay), Seconds(425), HealerLane).ShouldNotBeNull();
 
         tip.Detail.ShouldBe("6:56.0\nHealer1 → Earthwhisper Tender\nInterrupted nothing");
     }
@@ -233,8 +233,8 @@ public partial class ReplayTests
     {
         var replay = await ReplayOfRunAAsync();
 
-        var own = replay.HitTest(TimelineRow.DispelsAndInterrupts, Seconds(440), MarkSlack, HealerLane).ShouldNotBeNull();
-        var totem = replay.HitTest(TimelineRow.DispelsAndInterrupts, Seconds(659), MarkSlack, HealerLane).ShouldNotBeNull();
+        var own = replay.HitTest(TimelineRow.DispelsAndInterrupts, Plot(replay), Seconds(440), HealerLane).ShouldNotBeNull();
+        var totem = replay.HitTest(TimelineRow.DispelsAndInterrupts, Plot(replay), Seconds(659), HealerLane).ShouldNotBeNull();
 
         own.ShouldBe(new MarkTooltip("Purify Spirit", "7:11.0\nHealer1 → Tank1\nRemoved Hex of Frailty from Tank1"));
         totem.ShouldBe(new MarkTooltip("Poison Cleansing Totem", "10:50.0\nRemoved Toxic Spores from Healer1"));

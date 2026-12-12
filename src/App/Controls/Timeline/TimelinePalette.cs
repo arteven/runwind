@@ -1,5 +1,6 @@
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
+using Runwind.ViewModels.Replay;
 
 namespace Runwind.App.Controls.Timeline;
 
@@ -68,6 +69,18 @@ internal static class TimelinePalette
     public static readonly IPen SubRowPen = new Pen(Brush("#1d2327"), 1);
     public static readonly IPen ManaPen = new Pen(Mana, 1.5);
     public static readonly IPen ManaMiddlePen = new Pen(Tick, 1);
+
+    /// <summary>The colour of a kind of mark, as of a merged bar or a column of them.</summary>
+    public static IBrush Of(MarkKind kind) => kind switch
+    {
+        MarkKind.Cast => CastTick,
+        MarkKind.EnemyCast or MarkKind.DangerousEnemyCast => EnemyCast,
+        MarkKind.Interrupt => Interrupt,
+        MarkKind.Dispel => Dispel,
+        MarkKind.NearDeath => NearDeath,
+        MarkKind.Death => Death,
+        _ => throw new InvalidOperationException($"Unhandled mark kind {kind}"),
+    };
 
     private static SolidColorBrush Brush(string hex) => SolidColorBrush.Parse(hex);
 }

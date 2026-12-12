@@ -12,6 +12,8 @@ namespace Runwind.Core.Settings;
 /// <param name="ZoomSpanMs">How much of a Run the timeline shows, in milliseconds: the last zoom used; null for none yet.</param>
 /// <param name="FollowMode">How the timeline tracks the playhead: <c>page</c>, <c>scroll</c>, <c>edgescroll</c> or <c>stayput</c> (see <see cref="Settings.FollowMode"/>); null for the default.</param>
 /// <param name="Speed">How fast the Replay plays, as a rate (see <see cref="Time.PlaybackSpeed.FromRate"/>); null for the default.</param>
+/// <param name="ZoomedOut">What overlapping marks on the timeline become: <c>merge</c>, <c>bin</c> or <c>thin</c> (see <see cref="ZoomedOutLook"/>); null for the default.</param>
+/// <param name="IconsUpToSeconds">The widest window that draws marks as icons, in seconds (see <see cref="IconThreshold.FromSeconds"/>); null for the default.</param>
 public sealed record ViewSettings(
     [property: JsonPropertyName("logLevel")] string? LogLevel = null,
     [property: JsonPropertyName("videoRender")] string? VideoRender = null,
@@ -20,7 +22,9 @@ public sealed record ViewSettings(
     [property: JsonPropertyName("mouseWheel")] string? MouseWheel = null,
     [property: JsonPropertyName("zoomSpanMs")] long? ZoomSpanMs = null,
     [property: JsonPropertyName("followMode")] string? FollowMode = null,
-    [property: JsonPropertyName("speed")] double? Speed = null)
+    [property: JsonPropertyName("speed")] double? Speed = null,
+    [property: JsonPropertyName("zoomedOut")] string? ZoomedOut = null,
+    [property: JsonPropertyName("iconsUpToSeconds")] int? IconsUpToSeconds = null)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

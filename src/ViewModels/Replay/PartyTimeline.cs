@@ -31,10 +31,6 @@ public sealed class PartyTimeline
     /// <summary>One for each party member, top to bottom.</summary>
     public ImmutableArray<PartyLane> Lanes { get; }
 
-    /// <summary>The events of a lane from <paramref name="from"/> to <paramref name="to"/>. Only these are drawn.</summary>
-    public IReadOnlyList<PartyEvent> Visible(int lane, LogTime from, LogTime to) =>
-        [.. Lanes[lane].Events.Where(item => item.Time >= from && item.Time <= to)];
-
     /// <summary>When the party's deaths in the window happened: each is a line across all the lanes.</summary>
     public IReadOnlyList<LogTime> DeathTimes(LogTime from, LogTime to) => [.. _deaths.Where(time => time >= from && time <= to)];
 
@@ -75,17 +71,16 @@ public sealed class PartyTimeline
     public IReadOnlyList<PlayerPress> Presses(int lane, TimelineRow row, LogTime from, LogTime to) =>
         [.. PressesOn(lane, row).Where(press => press.Time >= from && press.Time <= to)];
 
-    /// <summary>The press on a lane's row nearest <paramref name="time"/>, within <paramref name="tolerance"/> of it, or null.</summary>
-    public PlayerPress? PressAt(int lane, TimelineRow row, LogTime time, TimeSpan tolerance) =>
-        PressesOn(lane, row)
-            .Where(press => (press.Time - time).Duration() <= tolerance)
-            .MinBy(press => (press.Time - time).Duration());
+    /// <summary>All the presses a lane's <paramref name="row"/> draws.</summary>
+    public IEnumerable<PlayerPress> Presses(int lane, TimelineRow row) => PressesOn(lane, row);
+
+    /// <summary>All the debuffs a lane's Debuffs row shows.</summary>
+    public IEnumerable<LaneDebuff> Debuffs(int lane) =>
+        lane < 0 || lane >= Lanes.Length ? [] : Lanes[lane].Debuffs.Where(debuff => debuff.ShowsByDefault);
 
     /// <summary>The debuffs a lane's Debuffs row shows that are on at any time from <paramref name="from"/> to <paramref name="to"/>.</summary>
     public IReadOnlyList<LaneDebuff> Debuffs(int lane, LogTime from, LogTime to) =>
-        lane < 0 || lane >= Lanes.Length
-            ? []
-            : [.. Lanes[lane].Debuffs.Where(debuff => debuff.ShowsByDefault && debuff.Debuff.Start <= to && debuff.Debuff.End >= from)];
+        [.. Debuffs(lane).Where(debuff => debuff.Debuff.Start <= to && debuff.Debuff.End >= from)];
 
     /// <summary>The debuff drawn at <paramref name="time"/> on a lane's Debuffs row: the one on top, or null.</summary>
     public LaneDebuff? DebuffAt(int lane, LogTime time, TimeSpan tolerance) =>

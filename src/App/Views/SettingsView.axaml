@@ -48,11 +48,29 @@
             </controls:StatusIcon>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Zoomed out" Classes="muted" Width="104" VerticalAlignment="Center" />
+            <ComboBox x:Name="ZoomedOut" ItemsSource="{Binding ZoomedOutChoices}" SelectedItem="{Binding ZoomedOut, Mode=TwoWay}" MinWidth="168" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsZoomedOutSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding ZoomedOutSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
             <TextBlock Text="Mouse wheel" Classes="muted" Width="104" VerticalAlignment="Center" />
             <ComboBox x:Name="MouseWheel" ItemsSource="{Binding MouseWheelChoices}" SelectedItem="{Binding MouseWheel, Mode=TwoWay}" MinWidth="168" />
             <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsMouseWheelSaveError}">
               <ToolTip.Tip>
                 <TextBlock Text="{Binding MouseWheelSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Icons up to" Classes="muted" Width="104" VerticalAlignment="Center" />
+            <ComboBox x:Name="IconsUpTo" ItemsSource="{Binding IconsUpToChoices}" SelectedItem="{Binding IconsUpTo, Mode=TwoWay}" MinWidth="168" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsIconsUpToSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding IconsUpToSaveError}" />
               </ToolTip.Tip>
             </controls:StatusIcon>
           </StackPanel>

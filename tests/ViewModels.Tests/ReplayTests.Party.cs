@@ -60,7 +60,6 @@ public partial class ReplayTests
         replay.Party.Lanes[HealerLane].Events.OfType<PartyEvent.Death>().Select(death => death.Time).ShouldBe([Seconds(481), Seconds(961)]);
         replay.Party.DeathTimes(LogTime.Zero, replay.Model.ShouldNotBeNull().End).ShouldBe([Seconds(481), Seconds(961)]);
         replay.Party.DeathTimes(Seconds(900), Seconds(1000)).ShouldBe([Seconds(961)]);
-        replay.Party.Visible(HealerLane, Seconds(470), Seconds(490)).ShouldHaveSingleItem().Time.ShouldBe(Seconds(481));
     }
 
     [Fact]
@@ -105,11 +104,11 @@ public partial class ReplayTests
     {
         var replay = await ReplayOfRunAAsync();
 
-        var tip = replay.HitTest(TimelineRow.Lane, Seconds(482), TimeSpan.FromSeconds(2), HealerLane).ShouldNotBeNull();
+        var tip = replay.HitTest(TimelineRow.Lane, Plot(replay), Seconds(482), HealerLane).ShouldNotBeNull();
 
         tip.Title.ShouldBe("Death");
         tip.Detail.ShouldBe("Crushing Smash · 7:52.0\nTerritorial Matriarch → Healer1");
-        replay.HitTest(TimelineRow.Lane, Seconds(482), TimeSpan.FromSeconds(2), TankLane).ShouldBeNull();
+        replay.HitTest(TimelineRow.Lane, Plot(replay), Seconds(482), TankLane).ShouldBeNull();
     }
 
     [Fact]
@@ -117,7 +116,7 @@ public partial class ReplayTests
     {
         var replay = await ReplayOfRunAAsync();
 
-        var tip = replay.HitTest(TimelineRow.Lane, Seconds(1371), TimeSpan.FromSeconds(2), HealerLane).ShouldNotBeNull();
+        var tip = replay.HitTest(TimelineRow.Lane, Plot(replay), Seconds(1371), HealerLane).ShouldNotBeNull();
 
         tip.Title.ShouldBe("Near-death: 6.5% health (threshold 10%)");
         tip.Detail.ShouldBe("Primal Roar · 22:42.0\nNalorakk → Healer1");
@@ -281,7 +280,7 @@ public partial class ReplayTests
         replay.NextEventCommand.Execute(null);
 
         replay.Position.ShouldBe(Seconds(1407));
-        replay.HitTest(TimelineRow.Lane, Seconds(1410), TimeSpan.FromSeconds(2), HealerLane).ShouldNotBeNull().Title.ShouldBe("Near-death: 4% health (threshold 5%)");
+        replay.HitTest(TimelineRow.Lane, Plot(replay), Seconds(1410), HealerLane).ShouldNotBeNull().Title.ShouldBe("Near-death: 4% health (threshold 5%)");
     }
 
     [Fact]

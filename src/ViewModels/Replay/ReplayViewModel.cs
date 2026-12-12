@@ -124,6 +124,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         viewSettings.FiltersChanged += OnViewFiltersChanged;
         viewSettings.FollowModeChanged += OnFollowModeChanged;
         viewSettings.SpeedChanged += OnSpeedChanged;
+        viewSettings.MarkLookChanged += OnMarkLookChanged;
+        ZoomedOutChoices = [.. ZoomedOutChoice.All.Select(choice => new ZoomedOutOption(choice, choice.Look == viewSettings.ZoomedOut))];
         SpeedChoices = [.. PlaybackSpeed.Choices.Select(speed => new SpeedOption(speed, speed == viewSettings.Speed))];
         _follow.Use(viewSettings.FollowMode);
         FollowChoices = [.. FollowChoice.All.Select(choice => new FollowOption(choice, choice.Mode == viewSettings.FollowMode))];
@@ -201,6 +203,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(NextSpikeCommand))]
     [NotifyCanExecuteChangedFor(nameof(JumpToPlayheadCommand))]
     [NotifyCanExecuteChangedFor(nameof(NextFollowModeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextZoomedOutLookCommand))]
     [NotifyCanExecuteChangedFor(nameof(SpeedUpCommand))]
     [NotifyCanExecuteChangedFor(nameof(SlowDownCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResetSpeedCommand))]
@@ -1345,19 +1348,17 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.
-    /// <paramref name="tolerance"/> is how much time a mark's width covers, and <paramref name="lane"/> which lane
-    /// or ability row, or which stacked line of the Enemy row.
+    /// <paramref name="viewport"/> is the plot at its width, which says how much time a mark takes, and
+    /// <paramref name="lane"/> which lane or ability row.
     /// </summary>
-    public MarkTooltip? HitTest(TimelineRow row, LogTime time, TimeSpan tolerance, int lane = 0) => row switch
+    public MarkTooltip? HitTest(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0) => row switch
     {
-        TimelineRow.Axis when Spikes.SpikeAt(time, tolerance) is { } spike => SpikeTimeline.TooltipOf(spike),
-        TimelineRow.Pulls when Pulls.PullAt(time, tolerance) is { } pull => PullStrip.TooltipOf(pull),
-        TimelineRow.Enemy when Enemies.CastAt(time, tolerance, lane) is { } cast => EnemyRow.TooltipOf(cast),
-        TimelineRow.EnemyAbility when Enemies.CastAt(Layout.Of(row, lane).Ability, time, tolerance) is { } cast => EnemyRow.TooltipOf(cast),
-        TimelineRow.Lane when Party.EventAt(lane, time, tolerance) is { } item => Party.TooltipOf(item),
-        TimelineRow.DispelsAndInterrupts or TimelineRow.Casts when Party.PressAt(lane, row, time, tolerance) is { } press => Party.TooltipOf(press, lane),
-        TimelineRow.Debuffs when Party.DebuffAt(lane, time, tolerance) is { } debuff => Party.TooltipOf(debuff, lane),
+        TimelineRow.Axis when Spikes.SpikeAt(time, viewport.LengthOf(MarkSizes.Chip)) is { } spike => SpikeTimeline.TooltipOf(spike),
+        TimelineRow.Pulls when Pulls.PullAt(time, viewport.LengthOf(PressSlack)) is { } pull => PullStrip.TooltipOf(pull),
+        TimelineRow.Lane when Party.EventAt(lane, time, viewport.LengthOf(MarkSizes.Reach)) is { } item => Party.TooltipOf(item),
+        TimelineRow.Debuffs when Party.DebuffAt(lane, time, viewport.LengthOf(PressSlack)) is { } debuff => Party.TooltipOf(debuff, lane),
         TimelineRow.Mana when Party.ManaAt(lane, time) is { } mana => PartyTimeline.TooltipOf(mana, time),
+        TimelineRow.Enemy or TimelineRow.EnemyAbility or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts => TooltipAt(Layout.Of(row, lane), viewport, time),
         _ => null,
     };
 
@@ -1373,6 +1374,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _viewSettings.FiltersChanged -= OnViewFiltersChanged;
         _viewSettings.FollowModeChanged -= OnFollowModeChanged;
         _viewSettings.SpeedChanged -= OnSpeedChanged;
+        _viewSettings.MarkLookChanged -= OnMarkLookChanged;
         _library.Changed -= OnLibraryChanged;
         _library.LogReplaced -= OnLogReplaced;
         _session.StatusChanged -= OnSessionChanged;

@@ -5,6 +5,7 @@ using Runwind.App.Controls;
 using Runwind.App.Controls.Timeline;
 using Runwind.Core.Footage;
 using Runwind.Core.Replay;
+using Runwind.Core.Settings;
 using Runwind.Core.Time;
 using Runwind.Testing;
 using Runwind.ViewModels;
@@ -445,6 +446,55 @@ public sealed record SnapshotState(
                 await replay.SaveTask;
             }),
 
+        // The boards draw no other zoomed-out look than the stacked marks Merge replaced; the prototype's shots show these.
+        new("replay-whole-run-bin",
+            "The Replay zoomed out to the whole Run with the Bin look: marks that would overlap counted in columns",
+            scene => WholeRunAsync(scene, ZoomedOutLook.Bin)),
+
+        new("replay-whole-run-thin",
+            "The Replay zoomed out to the whole Run with the Thin look, every cast on: the marks that matter most, the rest counted at the rows' right ends",
+            async scene =>
+            {
+                await WholeRunAsync(scene, ZoomedOutLook.Thin);
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                replay.ToggleShowAllCastsCommand.Execute(null);
+                await replay.SaveTask;
+            }),
+
+        new("replay-merged-tooltip",
+            "The Replay on the whole Run with the tooltip of a merged bar on the Enemy row open: how many casts, from when to when, and the abilities",
+            scene => WholeRunAsync(scene, ZoomedOutLook.Merge),
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        var row = replay.Layout.Of(TimelineRow.Enemy);
+                        var bar = replay.MarksOn(row, viewport).Items.OfType<RowItem.Group>().MaxBy(group => group.Marks.Select(mark => mark.Name).Distinct().Count())!;
+                        return new Point((viewport.XOf(bar.Start) + viewport.XOf(bar.End)) / 2, replay.Layout.TopOf(TimelineRow.Enemy) + (row.Height / 2));
+                    });
+            }),
+
+        // The note fades after a second and a half, so the key is pressed once the window is up.
+        new("replay-look-note",
+            "M in the Replay: the muted note beside the View settings icon says which zoomed-out look it is now",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            async scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                replay.NextZoomedOutLookCommand.Execute(null);
+                await replay.SaveTask;
+            }),
+
         // The board's NoGameData.
         new("replay-no-game-data",
             "The Replay at 10:02.4 with no game data: the healer's lane expanded, its category rows reading Needs game data, and the dispels, debuffs, casts and mana from the Log",
@@ -549,8 +599,7 @@ public sealed record SnapshotState(
                     plot =>
                     {
                         var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
-                        var track = replay.Enemies.Stacked(cast.Time, cast.Time, viewport.LengthOf(TimelineMarks.CastIcon)).Single(mark => mark.Cast == cast).Track;
-                        return new Point(viewport.XOf(cast.Time) + (TimelineMarks.CastIcon / 2), replay.Layout.TopOf(TimelineRow.Enemy) + TimelineMarks.StackTop + (track * TimelineMarks.StackStep) + (TimelineMarks.CastIcon / 2));
+                        return new Point(viewport.XOf(cast.Time) + (MarkSizes.Icon / 2), replay.Layout.TopOf(TimelineRow.Enemy) + (TimelineLayout.EnemyHeight / 2));
                     });
             }),
 
@@ -967,6 +1016,17 @@ public sealed record SnapshotState(
             },
             scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => ToolTip.GetTip(icon) is not null))),
     ];
+
+    // The design Replay zoomed out to the whole Run, its marks drawn with this look.
+    private static async Task WholeRunAsync(SnapshotScene scene, ZoomedOutLook look)
+    {
+        scene.SaveValidClient();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        var replay = await scene.OpenDesignReplayAsync();
+        replay.SetZoomedOutCommand.Execute(look);
+        replay.WholeRunCommand.Execute(null);
+        await replay.SaveTask;
+    }
 
     // The design Replay with its video on, unlinked at 10:02.4 on the timeline.
     private static async Task ResyncAsync(SnapshotScene scene)
