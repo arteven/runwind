@@ -17,6 +17,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILogFinder, PastedLinkLogFinder>();
         return services
             .AddSingleton<WarcraftLogsSession>()
+            .AddSingleton<WarcraftLogsBudget>()
             .AddSingleton<LogRegistry>()
             .AddSingleton<AttachLogWorkflow>()
             .AddSingleton<RunOriginRegistry>()

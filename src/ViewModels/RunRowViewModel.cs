@@ -15,8 +15,11 @@ public sealed partial class RunRowViewModel : ObservableObject
 {
     private const string NoFootageText = "—";
 
+    private readonly TimeProvider _timeProvider;
+
     public RunRowViewModel(RunRecord run, TimeProvider timeProvider)
     {
+        _timeProvider = timeProvider;
         Run = run;
         var summary = run.Summary;
 
@@ -107,20 +110,25 @@ public sealed partial class RunRowViewModel : ObservableObject
         return terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>True when the Log column shows its amber "No Log". A Log that is downloading is not missing.</summary>
-    public bool ShowsNoLog => !HasLog && !ShowsLogProgress;
+    /// <summary>True when the Log column shows its amber "No Log". A Log that is downloading, or waiting for points to download, is not missing.</summary>
+    public bool ShowsNoLog => !HasLog && !ShowsLogProgress && !ShowsLogWait;
 
     /// <summary>The Log status line's words, or null when there is no line. Only a download in progress or a failure has one.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsLogStatus))]
     [NotifyPropertyChangedFor(nameof(ShowsLogProgress))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogWait))]
     [NotifyPropertyChangedFor(nameof(ShowsLogFailure))]
     [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
     public partial string? LogStatusText { get; private set; }
 
-    /// <summary><see cref="StatusState.Busy"/> (the ring) while downloading, <see cref="StatusState.Error"/> when the Log failed to attach.</summary>
+    /// <summary>
+    /// <see cref="StatusState.Busy"/> (the ring) while downloading, <see cref="StatusState.Warning"/> (the amber clock)
+    /// while it waits for Warcraft Logs points, <see cref="StatusState.Error"/> when the Log failed to attach.
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsLogProgress))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogWait))]
     [NotifyPropertyChangedFor(nameof(ShowsLogFailure))]
     [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
     public partial StatusState LogStatusState { get; private set; }
@@ -133,6 +141,9 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     public bool ShowsLogProgress => ShowsLogStatus && LogStatusState == StatusState.Busy;
 
+    /// <summary>True while the download waits for Warcraft Logs points: an amber line with the time it resumes. It goes by itself.</summary>
+    public bool ShowsLogWait => ShowsLogStatus && LogStatusState == StatusState.Warning;
+
     /// <summary>True when the status line is a red failure, which stays on screen until the Library is left.</summary>
     public bool ShowsLogFailure => ShowsLogStatus && LogStatusState == StatusState.Error;
 
@@ -143,11 +154,18 @@ public sealed partial class RunRowViewModel : ObservableObject
         HasLog = run.Summary.HasLog;
     }
 
-    /// <summary>The Log is downloading: the ring, how far it is and a short line.</summary>
+    /// <summary>The Log is downloading: the ring, how far it is and a short line. While it waits for Warcraft Logs points: the amber clock and the time it resumes.</summary>
     public void ShowLogDownloading(LogProgress progress)
     {
-        LogStatusState = StatusState.Busy;
         LogProgressFraction = progress.Total == 0 ? 0 : (double)progress.Done / progress.Total;
+        if (progress.ResumesAt is { } resumesAt)
+        {
+            LogStatusState = StatusState.Warning;
+            LogStatusText = ClockText.PointsUsedUp(resumesAt, _timeProvider);
+            return;
+        }
+
+        LogStatusState = StatusState.Busy;
         LogStatusText = progress.Done == 0 ? "Downloading Log…" : $"Downloading {Math.Min(progress.Done + 1, progress.Total)} of {progress.Total}…";
     }
 

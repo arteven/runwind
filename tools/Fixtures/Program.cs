@@ -40,7 +40,7 @@ var session = new WarcraftLogsSession(
     NullLogger<WarcraftLogsSession>.Instance);
 await session.LoadSavedAsync(CancellationToken.None);
 var logSource = new HttpWarcraftLogsLogSource(http, session, TimeProvider.System, "Runwind-fixtures/0", NullLogger<HttpWarcraftLogsLogSource>.Instance);
-var logs = new LogRegistry([], [logSource], NullLoggerFactory.Instance);
+var logs = new LogRegistry([], [logSource], new WarcraftLogsBudget(TimeProvider.System, NullLogger<WarcraftLogsBudget>.Instance), TimeProvider.System, NullLoggerFactory.Instance);
 
 var denied = new SortedSet<string>(StringComparer.Ordinal);
 var written = new List<(FixtureRun Run, byte[] Body)>();

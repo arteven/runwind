@@ -23,7 +23,7 @@ internal static class LogFailureText
         AttachLogOutcome.Private => Private,
         AttachLogOutcome.NotFound => CannotRead,
         AttachLogOutcome.Unreadable => CannotRead,
-        AttachLogOutcome.RateLimited => "Warcraft Logs points used up.",
+        AttachLogOutcome.RateLimited => "Warcraft Logs is still limiting requests. Try again later.",
         AttachLogOutcome.CredentialsRejected => "Warcraft Logs rejected the API client. Check it in Settings.",
         AttachLogOutcome.Unavailable unavailable => $"{unavailable.Reason}. Try again later.",
         AttachLogOutcome.NotSaved => "Couldn't save the Log to the Library. Details are in the log.",

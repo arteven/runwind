@@ -1,4 +1,5 @@
 using Runwind.Core.Logs;
+using Runwind.Core.WarcraftLogs;
 
 namespace Runwind.Testing;
 
@@ -11,6 +12,8 @@ public sealed class InMemoryLogSource : ILogSource
 {
     private readonly Dictionary<string, WarcraftLogsReportJson> _reports = [];
     private readonly HashSet<string> _private = [];
+    private readonly List<(int Answered, TimeSpan? ResetsIn)> _limits = [];
+    private int _answered;
 
     /// <summary>While set, every request answers this (rate limited, unavailable, …).</summary>
     public LogResponse? Forced { get; set; }
@@ -27,8 +30,20 @@ public sealed class InMemoryLogSource : ILogSource
     /// <summary>How many pages each event stream is answered in: all but the last point to the next.</summary>
     public int PagesPerStream { get; set; } = 1;
 
-    /// <summary>The requests answered, in order.</summary>
+    /// <summary>Points one answered request costs, as the budget it reports counts them.</summary>
+    public double PointsPerRequest { get; set; } = 1;
+
+    /// <summary>The hourly points limit the answers report.</summary>
+    public double PointsLimit { get; set; } = 3600;
+
+    /// <summary>The requests asked, in order, including the ones refused for points.</summary>
     public List<LogRequest> Requests { get; } = [];
+
+    /// <summary>
+    /// Uses the hour's points up once <paramref name="answered"/> requests have been answered: the next request is
+    /// refused (Warcraft Logs' "points used up"), and the one after it answers again. Call more than once for more waits.
+    /// </summary>
+    public void UsePointsUpAfter(int answered, TimeSpan? resetsIn) => _limits.Add((answered, resetsIn));
 
     public void Add(WarcraftLogsReportJson report) => _reports[report.Code] = report;
 
@@ -53,6 +68,13 @@ public sealed class InMemoryLogSource : ILogSource
         if (Forced is not null)
         {
             return Forced;
+        }
+
+        if (_limits.FindIndex(limit => limit.Answered == _answered) is var due and >= 0)
+        {
+            var resetsIn = _limits[due].ResetsIn;
+            _limits.RemoveAt(due);
+            return new LogResponse.RateLimited(resetsIn);
         }
 
         var code = request switch
@@ -82,7 +104,8 @@ public sealed class InMemoryLogSource : ILogSource
             LogRequest.Events events => WarcraftLogsReportJson.EventsAnswer(NextPage(events)),
             _ => throw new InvalidOperationException($"Unhandled log request {request.GetType().Name}"),
         };
-        return new LogResponse.Fetched(WarcraftLogsReportJson.Bytes(body));
+        _answered++;
+        return new LogResponse.Fetched(WarcraftLogsReportJson.Bytes(body), new RateLimit(_answered * PointsPerRequest, PointsLimit, ResetsIn: TimeSpan.FromHours(1)));
     }
 
     // Pages are a minute of the fight long, so the page a request is on is how far it is from the fight's start.

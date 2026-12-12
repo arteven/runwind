@@ -36,7 +36,7 @@ public class WarcraftLogsLogLiveTests
             NullLogger<WarcraftLogsSession>.Instance);
         await session.LoadSavedAsync(TestContext.Current.CancellationToken);
         var source = new HttpWarcraftLogsLogSource(http, session, TimeProvider.System, "Runwind-tests/0", NullLogger<HttpWarcraftLogsLogSource>.Instance);
-        var logs = new LogRegistry([], [source], NullLoggerFactory.Instance);
+        var logs = new LogRegistry([], [source], new WarcraftLogsBudget(TimeProvider.System, NullLogger<WarcraftLogsBudget>.Instance), TimeProvider.System, NullLoggerFactory.Instance);
 
         // The link names no fight: the report is searched, as for a pasted report link.
         var result = await logs.DownloadAsync(

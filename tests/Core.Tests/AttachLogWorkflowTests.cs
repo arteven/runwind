@@ -42,7 +42,7 @@ public class AttachLogWorkflowTests : IAsyncLifetime
         _logSource.Add(new WarcraftLogsReportJson { Code = Other, Fights = [new WarcraftLogsReportJson.Fight(4, KeystoneLevel: 23, KeystoneTime: 1707217)] });
         _library = new RunLibrary(_store, NullLogger<RunLibrary>.Instance);
         var loggerFactory = new LoggerFactory([_loggers]);
-        var logs = new LogRegistry([new PastedLinkLogFinder()], [_logSource], loggerFactory);
+        var logs = new LogRegistry([new PastedLinkLogFinder()], [_logSource], new WarcraftLogsBudget(TimeProvider.System, NullLogger<WarcraftLogsBudget>.Instance), TimeProvider.System, loggerFactory);
         _attach = new AttachLogWorkflow(_library, logs, loggerFactory.CreateLogger<AttachLogWorkflow>());
         var open = new OpenRunWorkflow(new RunOriginRegistry([origin]), _library, new FakeTimeProvider(), NullLogger<OpenRunWorkflow>.Instance);
         _open = new OpenRunWithLogWorkflow(open, _attach);

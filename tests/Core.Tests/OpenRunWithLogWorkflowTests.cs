@@ -40,7 +40,7 @@ public class OpenRunWithLogWorkflowTests
         _logSource.Add(new WarcraftLogsReportJson { Code = Code, Fights = [new WarcraftLogsReportJson.Fight(3, KeystoneTime: 1707217)] });
         _library = new RunLibrary(_store, NullLogger<RunLibrary>.Instance);
         var loggerFactory = new LoggerFactory([_loggers]);
-        var logs = new LogRegistry([new PastedLinkLogFinder()], [_logSource], loggerFactory);
+        var logs = new LogRegistry([new PastedLinkLogFinder()], [_logSource], new WarcraftLogsBudget(TimeProvider.System, NullLogger<WarcraftLogsBudget>.Instance), TimeProvider.System, loggerFactory);
         var open = new OpenRunWorkflow(new RunOriginRegistry([_origin]), _library, new FakeTimeProvider(), NullLogger<OpenRunWorkflow>.Instance);
         var attach = new AttachLogWorkflow(_library, logs, loggerFactory.CreateLogger<AttachLogWorkflow>());
         _workflow = new OpenRunWithLogWorkflow(open, attach);
