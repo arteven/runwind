@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Runwind.ViewModels.Replay"
+             xmlns:settings="using:Runwind.ViewModels"
              xmlns:controls="using:Runwind.App.Controls"
              xmlns:timeline="using:Runwind.App.Controls.Timeline"
              xmlns:video="using:Runwind.App.Controls.Video"
@@ -20,6 +21,12 @@
     <KeyBinding Gesture="PageDown" Command="{Binding NextSpikeCommand}" />
     <KeyBinding Gesture="Shift+PageUp" Command="{Binding PreviousEventCommand}" />
     <KeyBinding Gesture="Shift+PageDown" Command="{Binding NextEventCommand}" />
+    <!-- + with and without Shift, as one key has both on many layouts. The number pad's + and − count as these. -->
+    <KeyBinding Gesture="OemPlus" Command="{Binding ZoomInCommand}" />
+    <KeyBinding Gesture="Shift+OemPlus" Command="{Binding ZoomInCommand}" />
+    <KeyBinding Gesture="OemMinus" Command="{Binding ZoomOutCommand}" />
+    <KeyBinding Gesture="D0" Command="{Binding WholeRunCommand}" />
+    <KeyBinding Gesture="NumPad0" Command="{Binding WholeRunCommand}" />
   </UserControl.KeyBindings>
 
   <UserControl.Styles>
@@ -222,9 +229,9 @@
       </Border>
     </Panel>
 
-    <!-- The play bar: play or pause (between the two frame steps when there is video), then where the
-         playhead is out of how long the Run lasts. At its right end the Sync status, and before it what a
-         key had to say. -->
+    <!-- The play bar: play or pause (between the two frame steps when there is video), where the playhead is
+         out of how long the Run lasts, then the Run overview. At its right end the Sync status. What a key
+         had to say shows over the overview's end, so that nothing moves to make room for it. -->
     <Border x:Name="PlayBar" DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline" Background="{DynamicResource SurfaceBrush}"
             IsVisible="{Binding !IsAwaitingLog}">
       <DockPanel Margin="12,0,16,0">
@@ -249,9 +256,13 @@
           <TextBlock Text="{Binding RebuildError}" />
         </ToolTip.Tip>
       </controls:StatusIcon>
-      <controls:FadingNoteText DockPanel.Dock="Right" Classes="muted small" VerticalAlignment="Center"
-                               Text="{Binding Note.Text}" IsShown="{Binding Note.IsShown}" />
-      <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+      <controls:StatusIcon x:Name="ZoomUnsaved" DockPanel.Dock="Right" State="Error" VerticalAlignment="Center" Margin="12,0,0,0"
+                           IsVisible="{Binding ShowsZoomUnsaved}">
+        <ToolTip.Tip>
+          <TextBlock Text="{x:Static settings:SettingsViewModel.CouldNotSave}" />
+        </ToolTip.Tip>
+      </controls:StatusIcon>
+      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
         <Button x:Name="FrameBack" Classes="plain step" Command="{Binding StepFrameBackCommand}" IsVisible="{Binding CanStepFrames}" Focusable="False" VerticalAlignment="Center">
           <PathIcon Width="14" Height="14" Data="{StaticResource Icon.FrameBack}" />
           <ToolTip.Tip>
@@ -278,6 +289,11 @@
           <TextBlock Text="{Binding DurationText}" Classes="muted" VerticalAlignment="Bottom" />
         </StackPanel>
       </StackPanel>
+      <Panel Margin="18,0,0,0" VerticalAlignment="Center">
+        <timeline:RunOverviewStrip x:Name="Overview" IsVisible="{Binding ShowsTimeline}" />
+        <controls:FadingNoteText Classes="muted small" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="8,2"
+                                 Background="{DynamicResource SurfaceBrush}" Text="{Binding Note.Text}" IsShown="{Binding Note.IsShown}" />
+      </Panel>
       </DockPanel>
     </Border>
 

@@ -261,6 +261,34 @@ public sealed record SnapshotState(
                 replay.NextEventCommand.Execute(null);
             }),
 
+        // Timeline zoom and follow (#25): the narrowest view, with frame ticks, and the widest.
+        new("replay-zoomed-in",
+            "The Replay zoomed all the way in to 5 seconds around the healer's death: frame ticks on the axis, times with tenths, the view window a sliver on the Run overview",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(480_000));
+                while (replay.ViewSpan > TimelineZoom.Narrowest)
+                {
+                    replay.ZoomInCommand.Execute(null);
+                }
+
+                await replay.SaveTask;
+            }),
+
+        new("replay-whole-run",
+            "The Replay zoomed all the way out: the whole Run and a little besides, the view window over the whole Run overview",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.WholeRunCommand.Execute(null);
+                await replay.SaveTask;
+            }),
+
         new("replay-near-death-tooltip",
             "The healer's Near-deaths on Nalorakk, with the tooltip of one open: the health reached and the threshold",
             async scene =>

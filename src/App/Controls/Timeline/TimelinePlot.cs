@@ -10,8 +10,8 @@ namespace Runwind.App.Controls.Timeline;
 
 /// <summary>
 /// The plot of the timeline: the static <see cref="TimelineLayer"/> with the <see cref="PlayheadVisual"/>
-/// over it, and the pointer. A click (under 4 px of movement) seeks, selecting the mark under it, and a drag pans; the one tooltip
-/// follows the mark under the pointer. What a pixel means and what a mark says come from the
+/// over it, and the pointer. A click (under 4 px of movement) seeks, selecting the mark under it, a drag pans and the wheel
+/// zooms or pans; the one tooltip follows the mark under the pointer. What a pixel means and what a mark says come from the
 /// ViewModels' pure queries; this class only turns pointer events into calls on them.
 /// </summary>
 public sealed class TimelinePlot : Panel
@@ -67,7 +67,7 @@ public sealed class TimelinePlot : Panel
     {
         switch (e.PropertyName)
         {
-            case nameof(ReplayViewModel.ViewStart):
+            case nameof(ReplayViewModel.View):
                 _layer.InvalidateVisual();
                 UpdatePlayhead();
                 break;
@@ -168,6 +168,23 @@ public sealed class TimelinePlot : Panel
 
             _replay.Click(viewport.TimeAt(position.X), row?.Row, IndexIn(row, position), viewport.LengthOf(SlackOn(row)));
         }
+    }
+
+    // The wheel over the plot is the timeline's, also when rows that don't fit would scroll with it.
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (_replay is not { ShowsTimeline: true })
+        {
+            return;
+        }
+
+        var at = _layer.Viewport.TimeAt(e.GetPosition(this).X);
+        _replay.Wheel(at, e.Delta.X, e.Delta.Y, e.KeyModifiers.HasFlag(KeyModifiers.Shift), e.KeyModifiers.HasFlag(KeyModifiers.Control));
+
+        // What was under the pointer has moved.
+        ShowTip(null);
+        e.Handled = true;
     }
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)

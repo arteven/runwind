@@ -39,7 +39,17 @@
         <StackPanel Spacing="12">
           <TextBlock Text="Timeline" Classes="title" />
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="Near-death at" Classes="muted" VerticalAlignment="Center" />
+            <TextBlock Text="Mouse wheel" Classes="muted" Width="96" VerticalAlignment="Center" />
+            <ComboBox x:Name="MouseWheel" ItemsSource="{Binding MouseWheelChoices}" SelectedItem="{Binding MouseWheel, Mode=TwoWay}" MinWidth="168" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsMouseWheelSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding MouseWheelSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <Border BorderThickness="0,1,0,0" Classes="hairline" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Near-death at" Classes="muted" Width="96" VerticalAlignment="Center" />
             <ComboBox ItemsSource="{Binding NearDeathChoices}" SelectedItem="{Binding NearDeathAt, Mode=TwoWay}" MinWidth="96" />
             <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsSaveError}">
               <ToolTip.Tip>

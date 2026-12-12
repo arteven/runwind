@@ -92,9 +92,17 @@ public sealed class TimelineLayer : Control
         }
     }
 
-    // Ticks are a hairline from the axis down through every row, with the time beside it.
+    // Ticks are a hairline from the axis down through every row, with the time beside it. Zoomed in far enough,
+    // the axis also has a short faint tick for each frame of 60 fps video.
     private void DrawAxis(DrawingContext context, Typeface typeface, TimelineViewport viewport)
     {
+        var bottom = Layout.Of(TimelineRow.Axis).Height - 1;
+        foreach (var frame in TimelineAxis.FrameTicks(viewport))
+        {
+            var x = Math.Round(viewport.XOf(frame)) + 0.5;
+            context.DrawLine(TimelinePalette.FrameTickPen, new Point(x, bottom - 4), new Point(x, bottom));
+        }
+
         foreach (var tick in TimelineAxis.Ticks(viewport))
         {
             var x = Math.Round(viewport.XOf(tick.Time)) + 0.5;
