@@ -63,4 +63,23 @@ public class FixtureLogsTests
         model.Pulls.Count(pull => pull.Kind == Runwind.Core.Replay.PullKind.Trash).ShouldBe(9);
         model.Warnings.ShouldBeEmpty();
     }
+
+    // The rule of the lanes prototype, on the real Log of Run A: 27 Spikes that merge into 20, and neither healer death in one.
+    [Fact]
+    public void Run_A_s_real_Log_has_27_detected_Spikes_that_merge_into_20_and_neither_healer_death_is_in_one()
+    {
+        Assert.SkipUnless(FixtureRuns.HasLogs, Missing);
+        var files = Directory.EnumerateFiles(FixtureRuns.LogFolder(FixtureRuns.A), "*.json.gz", SearchOption.AllDirectories)
+            .Select(path => Path.GetFileName(path)[..^".json.gz".Length])
+            .Select(name => new Runwind.Core.Logs.LogFile(name, FixtureRuns.ReadLogFile(FixtureRuns.A, name)))
+            .ToList();
+
+        var events = new WarcraftLogsLogParser().Parse(files).ShouldBeOfType<Runwind.Core.Logs.LogParseResult.Parsed>().Events;
+        var spikes = Runwind.Core.Replay.SpikeRule.Find(events);
+
+        Runwind.Core.Replay.SpikeRule.Detect(events).Length.ShouldBe(27);
+        spikes.Length.ShouldBe(20);
+        events.Deaths.Length.ShouldBe(2);
+        events.Deaths.ShouldAllBe(death => !spikes.Any(spike => death.Time >= spike.Start && death.Time <= spike.End));
+    }
 }
