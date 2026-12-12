@@ -36,6 +36,9 @@ public sealed class OverviewGesture
 
     private (double X, TimelineViewport Run, TimelineWindow View, OverviewPart Part)? _press;
 
+    // Whether the press has moved far enough to be a drag, as on the timeline.
+    private bool _isDragging;
+
     public static OverviewPart PartAt(double x, TimelineViewport run, TimelineWindow view)
     {
         var left = Math.Clamp(run.XOf(view.Start), 0, run.WidthPx);
@@ -63,22 +66,39 @@ public sealed class OverviewGesture
         return view.Span >= run.Span ? OverviewPart.Outside : OverviewPart.Window;
     }
 
-    public void Press(double x, TimelineViewport run, TimelineWindow view) => _press = (x, run, view, PartAt(x, run, view));
+    public void Press(double x, TimelineViewport run, TimelineWindow view)
+    {
+        _press = (x, run, view, PartAt(x, run, view));
+        _isDragging = false;
+    }
 
-    /// <summary>The drag this move makes of the press, or null when there is no press on the window.</summary>
-    public OverviewDrag? Move(double x) =>
-        _press is { Part: not OverviewPart.Outside } press
-            ? new OverviewDrag(press.Part, press.View, press.Run.LengthOf(x - press.X))
-            : null;
+    /// <summary>The drag this move makes of the press, or null when there is no press on the window, or not yet a drag of it.</summary>
+    public OverviewDrag? Move(double x)
+    {
+        if (_press is not { Part: not OverviewPart.Outside } press)
+        {
+            return null;
+        }
 
-    /// <summary>Ends the press. Where to seek when it was a press outside the window, otherwise null.</summary>
+        _isDragging |= Math.Abs(x - press.X) >= TimelineGesture.ClickThresholdPx;
+        return _isDragging ? new OverviewDrag(press.Part, press.View, press.Run.LengthOf(x - press.X)) : null;
+    }
+
+    /// <summary>
+    /// Ends the press. Where to seek when it was a press outside the window, otherwise null. A window over the
+    /// whole Run leaves nowhere outside it, so there a click on an edge seeks too.
+    /// </summary>
     public LogTime? Release(double x)
     {
         var press = _press;
         _press = null;
-        return press is { Part: OverviewPart.Outside } outside
-            ? outside.Run.TimeAt(x).Clamp(outside.Run.Start, outside.Run.End)
-            : null;
+        if (press is not { } pressed)
+        {
+            return null;
+        }
+
+        var seeks = pressed.Part == OverviewPart.Outside || (!_isDragging && pressed.View.Span >= pressed.Run.Span);
+        return seeks ? pressed.Run.TimeAt(x).Clamp(pressed.Run.Start, pressed.Run.End) : null;
     }
 
     public void Cancel() => _press = null;

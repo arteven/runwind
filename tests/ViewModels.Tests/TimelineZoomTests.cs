@@ -77,6 +77,21 @@ public class TimelineZoomTests
     }
 
     [Fact]
+    public void An_edge_dragged_past_an_end_of_the_Run_stops_there_and_the_other_edge_stays()
+    {
+        TimelineZoom.Drag(OverviewPart.EndEdge, Window(100_000, 200_000), TimeSpan.FromSeconds(5000), End)
+            .ShouldBe(Window(100_000, 900_000));
+        TimelineZoom.Drag(OverviewPart.StartEdge, Window(700_000, 200_000), TimeSpan.FromSeconds(-5000), End)
+            .ShouldBe(Window(0, 900_000));
+
+        // The widest view is already past both ends: pulling outwards changes nothing.
+        TimelineZoom.Drag(OverviewPart.EndEdge, Window(-10_000, 1_020_000), TimeSpan.FromSeconds(50), End)
+            .ShouldBe(Window(-10_000, 1_020_000));
+        TimelineZoom.Drag(OverviewPart.StartEdge, Window(-10_000, 1_020_000), TimeSpan.FromSeconds(-50), End)
+            .ShouldBe(Window(-10_000, 1_020_000));
+    }
+
+    [Fact]
     public void Dragging_the_window_moves_it_and_keeps_its_span()
     {
         TimelineZoom.Drag(OverviewPart.Window, Window(100_000, 200_000), TimeSpan.FromSeconds(50), End)
@@ -164,6 +179,36 @@ public class TimelineZoomTests
 
         gesture.Move(710).ShouldBeNull();
         gesture.Release(710).ShouldBe(new LogTime(710_000));
+    }
+
+    [Theory]
+    [InlineData(1, 1_000)]
+    [InlineData(999, 999_000)]
+    public void With_the_whole_Run_in_view_a_click_on_an_edge_seeks_and_a_drag_of_it_zooms(double x, long expected)
+    {
+        var gesture = new OverviewGesture();
+        var whole = Window(-10_000, 1_020_000);
+
+        gesture.Press(x, Strip, whole);
+        gesture.Move(x + 2).ShouldBeNull();
+        gesture.Release(x).ShouldBe(new LogTime(expected));
+
+        gesture.Press(x, Strip, whole);
+        gesture.Move(x + 20).ShouldNotBeNull();
+        gesture.Release(x + 20).ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_click_on_the_window_or_its_edge_does_nothing()
+    {
+        var gesture = new OverviewGesture();
+
+        gesture.Press(300, Strip, Window(200_000, 200_000));
+        gesture.Move(302).ShouldBeNull();
+        gesture.Release(302).ShouldBeNull();
+
+        gesture.Press(200, Strip, Window(200_000, 200_000));
+        gesture.Release(200).ShouldBeNull();
     }
 
     [Fact]

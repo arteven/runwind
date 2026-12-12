@@ -72,14 +72,18 @@ public static class TimelineZoom
             case OverviewPart.Window:
                 return Clamp(pressed with { Start = pressed.Start + by }, runEnd);
             case OverviewPart.StartEdge:
-                var span = ClampSpan(pressed.Span - by, runEnd);
+                // As far as the Run's start: further, and the other edge would have to move to make the room.
+                var span = ClampSpan(Shorter(pressed.Span - by, pressed.End - LogTime.Min(LogTime.Zero, pressed.Start)), runEnd);
                 return Clamp(new TimelineWindow(pressed.End - span, span), runEnd);
             case OverviewPart.EndEdge:
-                return Clamp(pressed with { Span = ClampSpan(pressed.Span + by, runEnd) }, runEnd);
+                var longer = ClampSpan(Shorter(pressed.Span + by, LogTime.Max(runEnd, pressed.End) - pressed.Start), runEnd);
+                return Clamp(pressed with { Span = longer }, runEnd);
             default:
                 return Clamp(pressed, runEnd);
         }
     }
+
+    private static TimeSpan Shorter(TimeSpan a, TimeSpan b) => a < b ? a : b;
 
     // Spans are whole milliseconds, as LogTime counts.
     private static TimeSpan Milliseconds(double milliseconds) => TimeSpan.FromMilliseconds((long)Math.Round(milliseconds));
