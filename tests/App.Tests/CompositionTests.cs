@@ -34,6 +34,7 @@ public class CompositionTests
         provider.GetRequiredService<IWarcraftLogsAuthSource>().ShouldNotBeNull();
         provider.GetRequiredService<ICredentialsStore>().ShouldNotBeNull();
         provider.GetRequiredService<ILibraryStore>().ShouldNotBeNull();
+        provider.GetRequiredService<IFolderOpener>().ShouldNotBeNull();
         provider.GetRequiredService<OpenRunWorkflow>().ShouldBeSameAs(provider.GetRequiredService<OpenRunWorkflow>());
         provider.GetRequiredService<RunOriginRegistry>().SourceFor(new RunOrigin.RaiderIo("season-x", 1)).ShouldNotBeNull();
     }
