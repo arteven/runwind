@@ -28,7 +28,7 @@ public partial class ReplayTests
     }
 
     [Fact]
-    public async Task Two_bursts_2_seconds_apart_are_one_Spike_as_long_as_both()
+    public async Task Two_Spikes_2_seconds_apart_count_as_one_as_long_as_both()
     {
         var replay = await ReplayOfRunAAsync();
 

@@ -64,7 +64,7 @@ public static class SampleLogs
 
     /// <summary>
     /// Where Run A's party is hit hard, in seconds from <c>dungeonstart</c>: twenty places, 80 s apart from 0:51 on. At seven of
-    /// them (the odd ones up to the thirteenth) the damage comes twice, 2 s apart, so there are 27 bursts that make 20 Spikes.
+    /// them (the odd ones up to the thirteenth) the damage comes twice, 2 s apart, so 27 detected Spikes merge into 20.
     /// Neither healer death (481 s and 961 s) is in one.
     /// </summary>
     public static IReadOnlyList<double> RunASpikePlaces { get; } = [.. Enumerable.Range(0, 20).Select(index => 60.0 + (80 * index))];
@@ -73,13 +73,13 @@ public static class SampleLogs
     public static IReadOnlyList<int> RunASpikesHitTwice { get; } = [1, 3, 5, 7, 9, 11, 13];
 
     /// <summary>
-    /// The damage behind <see cref="RunASpikePlaces"/>: each burst takes 20% of every player's health a second for 5 s, which is
-    /// 500 in a window against the threshold's 450. It leaves them at 90%, so it makes no Near-death.
+    /// The damage behind <see cref="RunASpikePlaces"/>: at each place every player loses 20% of their health a second for 5 s,
+    /// which is 500 in a window against the threshold's 450. It leaves them at 90%, so it makes no Near-death.
     /// </summary>
     public static IReadOnlyList<WarcraftLogsReportJson.DamageTaken> RunASpikeDamage { get; } =
     [
-        .. RunASpikePlaces.SelectMany((place, index) => Burst(place, index, 0)),
-        .. RunASpikesHitTwice.SelectMany(index => Burst(RunASpikePlaces[index] + 7, index, 1)),
+        .. RunASpikePlaces.SelectMany((place, index) => PartyDamage(place, index, 0)),
+        .. RunASpikesHitTwice.SelectMany(index => PartyDamage(RunASpikePlaces[index] + 7, index, 1)),
     ];
 
     /// <summary>The deaths in Run A, timed like <see cref="RunADamage"/>: both are the healer's.</summary>
@@ -113,7 +113,7 @@ public static class SampleLogs
     };
 
     // Five seconds of every player losing a fifth of their health a second, to one of the three abilities.
-    private static IEnumerable<WarcraftLogsReportJson.DamageTaken> Burst(double fromSeconds, int place, int again) =>
+    private static IEnumerable<WarcraftLogsReportJson.DamageTaken> PartyDamage(double fromSeconds, int place, int again) =>
         from second in Enumerable.Range(0, 5)
         from player in Enumerable.Range(1, 5)
         select new WarcraftLogsReportJson.DamageTaken(

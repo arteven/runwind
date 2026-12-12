@@ -40,7 +40,7 @@ public static class SpikeRule
 
     /// <summary>
     /// Every stretch where a window of the party's damage reaches the threshold, before any are merged. Damage
-    /// is counted a whole second at a time, each second from the start of the fight, and a stretch runs from its
+    /// is counted a whole second at a time, each second from Log time zero, and a stretch runs from its
     /// first second of damage to the end of its last.
     /// </summary>
     public static ImmutableArray<SpikeSpan> Detect(CombatEvents events)
