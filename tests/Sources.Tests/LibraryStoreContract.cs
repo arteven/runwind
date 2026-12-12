@@ -1,0 +1,61 @@
+using Runwind.Core.Library;
+using Runwind.Core.Runs;
+using Runwind.Testing;
+using Shouldly;
+
+namespace Runwind.Sources.Tests;
+
+/// <summary>What every <see cref="ILibraryStore"/> must do. A subclass makes the store under test.</summary>
+public abstract class LibraryStoreContract
+{
+    protected abstract ILibraryStore CreateStore();
+
+    protected static RunRecord NewRun(RaiderIoRunJson json, RunId id)
+    {
+        var facts = RaiderIoRunParser.Parse(json.Origin, json.ToBytes()).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
+        return RunRecord.From(id, facts);
+    }
+
+    [Fact]
+    public async Task An_empty_store_scans_to_no_Runs()
+    {
+        (await CreateStore().ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_Run_that_was_added_is_scanned_back_with_its_snapshot()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5, Videos = [new("youtube", "abcDEF12345", "Healer1")], Loggers = ["Tank1"] };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+
+        var scanned = (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        scanned.Id.ShouldBe(run.Id);
+        scanned.Origin.ShouldBe(run.Origin);
+        scanned.Summary.Dungeon.ShouldBe(run.Summary.Dungeon);
+        scanned.Summary.Roster.ShouldBe(run.Summary.Roster);
+        scanned.Footage.ShouldBe(run.Footage);
+        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(json.ToBytes());
+    }
+
+    [Fact]
+    public async Task Several_Runs_are_all_scanned_back()
+    {
+        var store = CreateStore();
+        var first = new RaiderIoRunJson { Id = 1 };
+        var second = new RaiderIoRunJson { Id = 2 };
+        await store.AddAsync(NewRun(first, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")), first.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(NewRun(second, RunId.Parse("01J0KEYBBBBBBBBBBBBBBBBBBB")), second.ToBytes(), TestContext.Current.CancellationToken);
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).Select(run => run.Origin).ShouldBe(
+            [first.Origin, second.Origin], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task The_snapshot_of_a_Run_that_was_never_added_is_an_error()
+    {
+        await Should.ThrowAsync<IOException>(() => CreateStore().ReadSnapshotAsync(RunId.Parse("01J0KEYCCCCCCCCCCCCCCCCCCC"), TestContext.Current.CancellationToken));
+    }
+}

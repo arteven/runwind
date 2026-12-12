@@ -5,20 +5,79 @@
              xmlns:controls="using:Runwind.App.Controls"
              x:Class="Runwind.App.Views.LibraryView"
              x:DataType="vm:LibraryViewModel">
+  <UserControl.Styles>
+    <!-- The paste field with a red line under it. -->
+    <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="TextBox.invalid:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="TextBox.invalid:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+
+    <!-- The table: plain rows with a hairline under each. -->
+    <Style Selector="ListBox.runs">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.runs ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="31" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="ListBox.runs ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    </Style>
+    <Style Selector="ListBox.runs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    </Style>
+    <Style Selector="ListBox.runs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    </Style>
+    <Style Selector="Grid.row > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+  </UserControl.Styles>
+
   <DockPanel>
-    <!-- The Library bar: title and count, then the gear. The paste field and filter arrive with the tickets that make them work. -->
+    <!-- The Library bar: title and count, the paste field with Open, then the gear. The filter arrives with the ticket that makes it work. -->
     <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline">
-      <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,0,8,0">
+      <Grid ColumnDefinitions="160,Auto,Auto,*,Auto" Margin="16,0,8,0" ColumnSpacing="12">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <TextBlock Text="Library" Classes="title" />
           <TextBlock Text="{Binding RunCount}" Classes="muted small" VerticalAlignment="Center" />
         </StackPanel>
-        <Button Grid.Column="2" Classes="plain" Command="{Binding OpenSettingsCommand}"
+        <TextBox Grid.Column="1" Width="420" VerticalAlignment="Center"
+                 Text="{Binding Link, Mode=TwoWay}"
+                 PlaceholderText="{Binding Placeholder}"
+                 IsEnabled="{Binding CanPaste}"
+                 Classes.invalid="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding OpenCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+        <Button Grid.Column="2" Content="Open" MinHeight="28" VerticalAlignment="Center" Command="{Binding OpenCommand}" />
+        <Button Grid.Column="4" Classes="plain" Command="{Binding OpenSettingsCommand}"
                 ToolTip.Tip="Settings" VerticalAlignment="Center">
           <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Settings}" />
         </Button>
       </Grid>
     </Border>
+
+    <!-- One red line under the paste field, whatever went wrong. -->
+    <TextBlock DockPanel.Dock="Top" Classes="error small" Margin="188,6,16,0"
+               Text="{Binding ErrorMessage}"
+               IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <TextBlock DockPanel.Dock="Top" Classes="error small" Margin="188,6,16,0"
+               Text="{Binding LoadErrorMessage}"
+               IsVisible="{Binding LoadErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
     <StackPanel Margin="16,32,16,0" Spacing="12" IsVisible="{Binding ShowsConnectForm}">
       <StackPanel Spacing="4">
@@ -30,5 +89,50 @@
       </StackPanel>
       <views:ClientFormView DataContext="{Binding ConnectForm}" ButtonText="Connect" />
     </StackPanel>
+
+    <!-- The table. Every row shares the column widths of the header. -->
+    <DockPanel IsVisible="{Binding HasRuns}" Margin="0,8,0,0">
+      <Border DockPanel.Dock="Top" Height="28" BorderThickness="0,0,0,1" Classes="hairline" Padding="16,0,16,0">
+        <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60" Classes="row">
+          <TextBlock Grid.Column="0" Text="Dungeon" Classes="muted small" />
+          <TextBlock Grid.Column="1" Text="Region" Classes="muted small" />
+          <TextBlock Grid.Column="2" Text="Date" Classes="muted small" />
+          <TextBlock Grid.Column="3" Text="Clear" Classes="muted small" />
+          <TextBlock Grid.Column="4" Text="Result" Classes="muted small" />
+          <TextBlock Grid.Column="5" Text="Healer" Classes="muted small" />
+          <TextBlock Grid.Column="6" Text="Party" Classes="muted small" />
+          <TextBlock Grid.Column="7" Text="Footage" Classes="muted small" />
+          <TextBlock Grid.Column="8" Text="Log" Classes="muted small" />
+        </Grid>
+      </Border>
+      <ListBox Classes="runs" ItemsSource="{Binding Runs}" SelectedItem="{Binding SelectedRun, Mode=TwoWay}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:RunRowViewModel">
+            <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60" Classes="row" Margin="16,0,16,0">
+              <TextBlock Grid.Column="0" Text="{Binding DungeonLevel}" />
+              <TextBlock Grid.Column="1" Text="{Binding Region}" Classes="muted" />
+              <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
+              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Clear}" />
+                <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" />
+              </StackPanel>
+              <TextBlock Grid.Column="4" Text="{Binding Result}"
+                         Classes.muted="{Binding IsDepleted}" />
+              <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                          ToolTip.Tip="{Binding HealerTooltip}">
+                <Border Width="3" Height="12" Background="{Binding HealerClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
+                <TextBlock Text="{Binding HealerName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <TextBlock Grid.Column="6" Text="{Binding Party}" Classes="muted" Margin="0,0,12,0" />
+              <TextBlock Grid.Column="7" Text="{Binding FootagePlatforms}" Classes="muted"
+                         ToolTip.Tip="{Binding FootageTooltip}" />
+              <TextBlock Grid.Column="8" Text="No Log" Foreground="{DynamicResource WarningBrush}"
+                         IsVisible="{Binding ShowsNoLog}"
+                         ToolTip.Tip="Replay is off until a Log is attached" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
   </DockPanel>
 </UserControl>

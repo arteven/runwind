@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
+using Runwind.Core.Library;
 using Runwind.Core.Locations;
+using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Playback;
 using Runwind.Playback.Mpv;
@@ -31,6 +33,9 @@ public class CompositionTests
         provider.GetRequiredService<WarcraftLogsSession>().ShouldBeSameAs(provider.GetRequiredService<WarcraftLogsSession>());
         provider.GetRequiredService<IWarcraftLogsAuthSource>().ShouldNotBeNull();
         provider.GetRequiredService<ICredentialsStore>().ShouldNotBeNull();
+        provider.GetRequiredService<ILibraryStore>().ShouldNotBeNull();
+        provider.GetRequiredService<OpenRunWorkflow>().ShouldBeSameAs(provider.GetRequiredService<OpenRunWorkflow>());
+        provider.GetRequiredService<RunOriginRegistry>().SourceFor(new RunOrigin.RaiderIo("season-x", 1)).ShouldNotBeNull();
     }
 
     [Fact]

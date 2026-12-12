@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "01J0KEYBBBBBBBBBBBBBBBBBBB",
+  "origin": {
+    "type": "raiderio",
+    "season": "season-tww-2",
+    "id": 1
+  },
+  "summary": {
+    "dungeon": "Darkflame Cleft",
+    "level": 12,
+    "region": "US",
+    "completedAt": "2025-01-18T20:29:29.0000000\u002B00:00",
+    "clearTimeMs": 3433841,
+    "timerMs": 1860999,
+    "result": {
+      "kind": "depleted"
+    },
+    "roster": [
+      {
+        "name": "Tank1",
+        "role": "tank",
+        "spec": "Protection",
+        "className": "Paladin",
+        "classSlug": "paladin"
+      },
+      {
+        "name": "Healer1",
+        "role": "healer",
+        "spec": "Mistweaver",
+        "className": "Monk",
+        "classSlug": "monk"
+      },
+      {
+        "name": "Dps1",
+        "role": "dps",
+        "spec": "Beast Mastery",
+        "className": "Hunter",
+        "classSlug": "hunter"
+      },
+      {
+        "name": "Dps2",
+        "role": "dps",
+        "spec": "Balance",
+        "className": "Druid",
+        "classSlug": "druid"
+      },
+      {
+        "name": "Dps3",
+        "role": "dps",
+        "spec": "Retribution",
+        "className": "Paladin",
+        "classSlug": "paladin"
+      }
+    ],
+    "hasLog": false
+  },
+  "footage": []
+}

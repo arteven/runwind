@@ -1,0 +1,173 @@
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
+using Runwind.Core.Library;
+using Runwind.Core.Runs;
+using Runwind.Sources.Library;
+using Runwind.Testing;
+using Shouldly;
+
+namespace Runwind.Sources.Tests;
+
+// The folder store: the shared contract, then what is particular to folders on disk, against the
+// committed fixture Library (tests/fixtures/runs).
+public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
+{
+    private readonly string _library = Path.Combine(Path.GetTempPath(), "runwind-tests-" + Guid.NewGuid().ToString("N"), "library");
+    private readonly FakeLogger<FolderLibraryStore> _logger = new();
+
+    protected override ILibraryStore CreateStore() => Store(RunFileCodec.Current);
+
+    private FolderLibraryStore Store(RunFileCodec codec) => new(_library, codec, _logger);
+
+    public void Dispose()
+    {
+        var root = Path.GetDirectoryName(_library)!;
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private string FolderOf(RunId id) => Path.Combine(_library, id.Value);
+
+    [Fact]
+    public async Task The_fixture_Runs_are_read()
+    {
+        FixtureRuns.CopyTo(_library);
+
+        var runs = await CreateStore().ScanAsync(TestContext.Current.CancellationToken);
+
+        runs.Select(run => run.Id).ShouldBe([FixtureRuns.A.Id, FixtureRuns.B.Id], ignoreOrder: true);
+        var a = runs.Single(run => run.Id == FixtureRuns.A.Id);
+        a.Origin.ShouldBe(FixtureRuns.A.Origin);
+        a.Summary.Roster.Single(member => member.Role == PartyRole.Healer).Name.ShouldBe("Healer1");
+        a.Footage.Select(offer => offer.Platform).ShouldBe([FootagePlatform.YouTube, FootagePlatform.YouTube]);
+        runs.Single(run => run.Id == FixtureRuns.B.Id).Summary.Result.ShouldBeOfType<RunResult.Depleted>();
+    }
+
+    [Fact]
+    public async Task What_the_run_file_keeps_matches_what_the_snapshot_says()
+    {
+        FixtureRuns.CopyTo(_library);
+        var store = CreateStore();
+
+        foreach (var run in await store.ScanAsync(TestContext.Current.CancellationToken))
+        {
+            var snapshot = await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken);
+            var facts = RaiderIoRunParser.Parse((RunOrigin.RaiderIo)run.Origin, snapshot).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
+            RunRecord.From(run.Id, facts).Summary.ShouldBe(run.Summary with { Roster = run.Summary.Roster }, new SummaryComparer(facts));
+        }
+    }
+
+    [Fact]
+    public async Task A_Run_is_one_folder_named_by_its_id_with_the_run_file_and_the_gzipped_snapshot()
+    {
+        var json = new RaiderIoRunJson();
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+
+        await CreateStore().AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+
+        Directory.GetFiles(FolderOf(run.Id)).Select(Path.GetFileName).Order().ShouldBe(["rio.json.gz", "run.json"]);
+        await using var gzip = new GZipStream(File.OpenRead(Path.Combine(FolderOf(run.Id), "rio.json.gz")), CompressionMode.Decompress);
+        using var text = new MemoryStream();
+        await gzip.CopyToAsync(text, TestContext.Current.CancellationToken);
+        text.ToArray().ShouldBe(json.ToBytes());
+    }
+
+    [Fact]
+    public async Task Files_are_written_to_a_temporary_file_and_renamed_so_none_is_left_behind()
+    {
+        var json = new RaiderIoRunJson();
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+
+        await CreateStore().AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+
+        Directory.GetFiles(_library, "*.tmp", SearchOption.AllDirectories).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_Run_that_fails_to_write_leaves_no_folder_behind()
+    {
+        var json = new RaiderIoRunJson();
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        // A cancelled token fails the first write, after the folder was made.
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => CreateStore().AddAsync(run, json.ToBytes(), cancelled.Token));
+
+        Directory.Exists(FolderOf(run.Id)).ShouldBeFalse();
+        (await CreateStore().ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_Run_is_never_added_over_an_existing_folder()
+    {
+        var json = new RaiderIoRunJson();
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        var store = CreateStore();
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+
+        await Should.ThrowAsync<IOException>(() => store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_run_file_of_an_older_schema_is_upgraded_when_read_and_kept_upgraded()
+    {
+        FixtureRuns.CopyTo(_library);
+        var codec = new RunFileCodec(2, [new RunFileUpgrade(1, file => { file["summary"]!["dungeon"] = "Upgraded"; return file; })]);
+
+        var runs = await Store(codec).ScanAsync(TestContext.Current.CancellationToken);
+
+        runs.Select(run => run.Summary.Dungeon).ShouldBe(["Upgraded", "Upgraded"]);
+        var onDisk = JsonNode.Parse(await File.ReadAllBytesAsync(Path.Combine(FolderOf(FixtureRuns.A.Id), "run.json"), TestContext.Current.CancellationToken))!;
+        ((int)onDisk["schemaVersion"]!).ShouldBe(2);
+        onDisk["summary"]!["dungeon"]!.GetValue<string>().ShouldBe("Upgraded");
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Information && record.Message.Contains("Upgraded Run", StringComparison.Ordinal));
+        Directory.GetFiles(_library, "*.tmp", SearchOption.AllDirectories).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Folders_that_are_not_Runs_are_skipped_and_the_rest_still_load()
+    {
+        FixtureRuns.CopyTo(_library);
+        Directory.CreateDirectory(Path.Combine(_library, "not-a-run"));
+        Directory.CreateDirectory(FolderOf(RunId.Parse("01J0KEYDDDDDDDDDDDDDDDDDDD")));
+        var garbled = FolderOf(RunId.Parse("01J0KEYEEEEEEEEEEEEEEEEEEE"));
+        Directory.CreateDirectory(garbled);
+        await File.WriteAllTextAsync(Path.Combine(garbled, "run.json"), "{ not json", TestContext.Current.CancellationToken);
+        var newer = FolderOf(RunId.Parse("01J0KEYFFFFFFFFFFFFFFFFFFF"));
+        Directory.CreateDirectory(newer);
+        await File.WriteAllTextAsync(Path.Combine(newer, "run.json"), """{"schemaVersion":99}""", TestContext.Current.CancellationToken);
+        var misnamed = FolderOf(RunId.Parse("01J0KEYGGGGGGGGGGGGGGGGGGG"));
+        File.Copy(Path.Combine(FolderOf(FixtureRuns.A.Id), "run.json"), Path.Combine(Directory.CreateDirectory(misnamed).FullName, "run.json"));
+
+        var runs = await CreateStore().ScanAsync(TestContext.Current.CancellationToken);
+
+        runs.Select(run => run.Id).ShouldBe([FixtureRuns.A.Id, FixtureRuns.B.Id], ignoreOrder: true);
+        _logger.Collector.GetSnapshot().Count(record => record.Level == LogLevel.Warning).ShouldBe(4);
+    }
+
+    [Fact]
+    public async Task A_Library_folder_that_does_not_exist_yet_is_empty()
+    {
+        Directory.Exists(_library).ShouldBeFalse();
+
+        (await CreateStore().ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+        Directory.Exists(_library).ShouldBeFalse();
+    }
+
+    private sealed class SummaryComparer(RunFacts facts) : IEqualityComparer<RunSummary>
+    {
+        public bool Equals(RunSummary? stored, RunSummary? fromSnapshot) =>
+            stored is not null && fromSnapshot is not null
+            && stored.Dungeon == facts.Dungeon && stored.Level == facts.Level && stored.Region == facts.Region
+            && stored.CompletedAt == facts.CompletedAt && stored.ClearTime == facts.ClearTime && stored.Timer == facts.Timer
+            && stored.Result == facts.Result && stored.Roster.SequenceEqual(facts.Roster);
+
+        public int GetHashCode(RunSummary obj) => 0;
+    }
+}
