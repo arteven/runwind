@@ -21,6 +21,9 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
     /// <summary>The folder of a Run that holds its Logs, one folder per report and fight.</summary>
     public const string LogFolderName = "log";
 
+    // What a Log folder is renamed to while a new copy takes its place.
+    private const string ReplacedSuffix = ".old";
+
     public async Task<IReadOnlyList<RunRecord>> ScanAsync(CancellationToken cancellationToken)
     {
         if (!Directory.Exists(libraryDirectory))
@@ -115,11 +118,14 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         var logsFolder = Path.Combine(FolderOf(run.Id), LogFolderName);
         var target = Path.Combine(logsFolder, LogRegistry.FolderName(log));
         var staging = target + ".tmp";
+        var replaced = target + ReplacedSuffix;
+        var movedAside = false;
         var moved = false;
         try
         {
             // The files go into a staging folder that is renamed into place whole, and the Run is
-            // rewritten last, so a failure leaves the Run without a Log and nothing of one beside it.
+            // rewritten last. A copy already in place is set aside, not deleted, until the new one is in and the
+            // Run names it: a failure at any point puts it back, so the Run always has a Log that reads.
             if (Directory.Exists(staging))
             {
                 Directory.Delete(staging, recursive: true);
@@ -131,10 +137,24 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
                 await WriteAtomicallyAsync(Path.Combine(staging, file.Name + ".json.gz"), Gzip(file.Body), cancellationToken);
             }
 
+            if (Directory.Exists(replaced))
+            {
+                // Left by a replacement that was cut short. If the copy in place is there, it is the Run's and this one
+                // is stale. If it is not, this one is the Run's Log and goes back.
+                if (Directory.Exists(target))
+                {
+                    Directory.Delete(replaced, recursive: true);
+                }
+                else
+                {
+                    Directory.Move(replaced, target);
+                }
+            }
+
             if (Directory.Exists(target))
             {
-                // Left by an attach that never reached run.json: the Run has no Log, so it is not one.
-                Directory.Delete(target, recursive: true);
+                Directory.Move(target, replaced);
+                movedAside = true;
             }
 
             Directory.Move(staging, target);
@@ -145,8 +165,26 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         {
             // After the move there is no staging folder any more, only the Log folder it became.
             TryDelete(moved ? target : staging);
+            if (movedAside)
+            {
+                try
+                {
+                    Directory.Move(replaced, target);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogError(ex, "Could not put back the Log of Run {RunId} after a replacement failed", run.Id);
+                }
+            }
 
             throw;
+        }
+
+        // The Run names the new copy now. What it replaced, and the folder of any other Log it had, are no longer its own.
+        TryDelete(replaced);
+        foreach (var other in Directory.EnumerateDirectories(logsFolder).Where(folder => !string.Equals(folder, target, StringComparison.Ordinal)))
+        {
+            TryDelete(other);
         }
 
         logger.LogInformation("Kept the Log of Run {RunId} ({Log}): {FileCount} responses", run.Id, log, files.Count);
@@ -160,6 +198,14 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
 
         var folder = Path.Combine(FolderOf(run.Id), LogFolderName, LogRegistry.FolderName(log));
+        var replaced = folder + ReplacedSuffix;
+        if (!Directory.Exists(folder) && Directory.Exists(replaced))
+        {
+            // A replacement was cut short after it set the Run's copy aside and before the new one was in.
+            Directory.Move(replaced, folder);
+            logger.LogWarning("Put back the Log of Run {RunId}, which a replacement that was cut short had set aside", run.Id);
+        }
+
         if (!Directory.Exists(folder))
         {
             throw new DirectoryNotFoundException($"The Library has no Log folder for {run.Id}.");
@@ -259,7 +305,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(ex, "Could not clean up the half-written folder {Folder}", Path.GetFileName(folder));
+            logger.LogWarning(ex, "Could not clean up the folder {Folder}", Path.GetFileName(folder));
         }
     }
 }

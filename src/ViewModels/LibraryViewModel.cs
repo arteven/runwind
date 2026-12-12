@@ -25,16 +25,18 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly RunLibrary _library;
     private readonly OpenRunWithLogWorkflow _openRun;
     private readonly LogStatuses _logStatuses;
+    private readonly LogActions _logActions;
     private readonly FootageStatuses _footageStatuses;
     private readonly TimeProvider _timeProvider;
     private List<RunRowViewModel> _rows = [];
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, FootageStatuses footageStatuses, TimeProvider timeProvider)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, TimeProvider timeProvider)
     {
         _session = session;
         _library = library;
         _openRun = openRun;
         _logStatuses = logStatuses;
+        _logActions = logActions;
         _footageStatuses = footageStatuses;
         _timeProvider = timeProvider;
         ConnectForm = new ClientFormViewModel(session, changesSavedClient: false);
@@ -260,7 +262,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (row is null)
         {
-            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _timeProvider, OpenReplay);
+            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _logActions, _timeProvider, OpenReplay);
         }
 
         row.Update(run);

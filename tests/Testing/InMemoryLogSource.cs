@@ -51,6 +51,9 @@ public sealed class InMemoryLogSource : ILogSource
     /// <summary>Makes a report private: Warcraft Logs answers it with a permission error.</summary>
     public void MakePrivate(string reportCode) => _private.Add(reportCode);
 
+    /// <summary>Makes a private report readable again.</summary>
+    public void MakePublic(string reportCode) => _private.Remove(reportCode);
+
     public bool Handles(LogLocator locator) => locator is LogLocator.WarcraftLogs;
 
     public async Task<LogResponse> FetchAsync(LogRequest request, CancellationToken cancellationToken)
@@ -58,7 +61,7 @@ public sealed class InMemoryLogSource : ILogSource
         Requests.Add(request);
         if (Gate is not null && Requests.Count > RequestsBeforeGate)
         {
-            await Gate;
+            await Gate.WaitAsync(cancellationToken);
         }
 
         if (Failure is not null)

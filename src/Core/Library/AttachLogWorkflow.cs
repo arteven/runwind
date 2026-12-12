@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Logs;
+using Runwind.Core.Replay;
 using Runwind.Core.WarcraftLogs;
 
 namespace Runwind.Core.Library;
@@ -9,7 +10,11 @@ namespace Runwind.Core.Library;
 /// this Run and keeps it with the Run. Every way it can fail is an <see cref="AttachLogOutcome"/>
 /// and leaves the Run exactly as it was: a Log is kept whole or not at all.
 /// </summary>
-public sealed class AttachLogWorkflow(RunLibrary library, LogRegistry logs, ILogger<AttachLogWorkflow> logger)
+/// <remarks>
+/// A Run that has a Log is given a new one the same way, and the old copy goes only when the new one
+/// is whole, is this Run's and has built: the Library keeps whichever copy is complete.
+/// </remarks>
+public sealed class AttachLogWorkflow(RunLibrary library, LogRegistry logs, LoadReplayWorkflow replays, ILogger<AttachLogWorkflow> logger)
 {
     public async Task<AttachLogOutcome> AttachAsync(RunRecord run, string link, IProgress<LogProgress>? progress, CancellationToken cancellationToken)
     {
@@ -39,11 +44,46 @@ public sealed class AttachLogWorkflow(RunLibrary library, LogRegistry logs, ILog
         }
 
         logger.LogInformation("Attaching {Log} to {RunId}", locator, run.Id);
+        return await KeepAsync(run, locator, progress, cancellationToken);
+    }
+
+    /// <summary>
+    /// Downloads <paramref name="locator"/> beside whatever Log the Run has and keeps it in its place once it is
+    /// complete, matches the Run and builds. Every other end leaves the Run and its Log as they were.
+    /// </summary>
+    internal async Task<AttachLogOutcome> AttachLocatedAsync(RunRecord run, LogLocator locator, IProgress<LogProgress>? progress, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await KeepAsync(run, locator, progress, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Keeping a new copy of the Log of {RunId} failed", run.Id);
+            return new AttachLogOutcome.NotAttached();
+        }
+    }
+
+    private async Task<AttachLogOutcome> KeepAsync(RunRecord run, LogLocator locator, IProgress<LogProgress>? progress, CancellationToken cancellationToken)
+    {
         var key = new LogRunKey(run.Summary.Dungeon, run.Summary.Level, run.Summary.ClearTime);
         var result = await logs.DownloadAsync(locator, key, progress, cancellationToken);
         switch (result)
         {
             case LogDownloadResult.Downloaded downloaded:
+                // The copy is whole and matches. A copy that takes a Log's place also has to build, or it would
+                // replace a working Log with one the Replay can't open. A first Log has no copy to protect:
+                // opening the Replay builds it, and says so if it can't.
+                if (run.Log is not null && await replays.BuildAsync(run, downloaded.Resolved, downloaded.Files, NearDeathThreshold.Default, cancellationToken) is not ReplayLoadOutcome.Loaded)
+                {
+                    logger.LogError("{Log} downloaded for {RunId} but did not build, so it is not kept", downloaded.Resolved, run.Id);
+                    return new AttachLogOutcome.NotBuilt();
+                }
+
                 try
                 {
                     var kept = await library.AttachLogAsync(run, downloaded.Resolved, downloaded.Files, cancellationToken);
@@ -108,6 +148,9 @@ public abstract record AttachLogOutcome
 
     /// <summary>The host answered with something Runwind can't read.</summary>
     public sealed record Unreadable : AttachLogOutcome;
+
+    /// <summary>A Log that would replace the Run's downloaded and matched, but no timeline could be built with it.</summary>
+    public sealed record NotBuilt : AttachLogOutcome;
 
     /// <summary>The Log is fine but couldn't be written to disk.</summary>
     public sealed record NotSaved : AttachLogOutcome;

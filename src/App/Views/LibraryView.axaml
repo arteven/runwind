@@ -58,6 +58,11 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
+    <!-- The ⋯ stays while its menu is open, though the pointer is on the menu. -->
+    <Style Selector="Button.openRow:flyout-open">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
+    </Style>
     <Style Selector="ListBoxItem:pointerover Button.openRow">
       <Setter Property="Opacity" Value="1" />
       <Setter Property="IsHitTestVisible" Value="True" />
@@ -144,7 +149,7 @@
     <!-- The table. Every row shares the column widths of the header. -->
     <DockPanel IsVisible="{Binding HasLibraryRuns}" Margin="0,8,0,0">
       <Border DockPanel.Dock="Top" Height="28" BorderThickness="0,0,0,1" Classes="hairline" Padding="16,0,16,0">
-        <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60,64" Classes="row">
+        <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60,64,28" Classes="row">
           <TextBlock Grid.Column="0" Text="Dungeon" Classes="muted small" />
           <TextBlock Grid.Column="1" Text="Region" Classes="muted small" />
           <TextBlock Grid.Column="2" Text="Date" Classes="muted small" />
@@ -163,7 +168,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:RunRowViewModel">
             <StackPanel>
-              <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60,64" Classes="row" Margin="16,0,16,0" Height="30">
+              <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60,64,28" Classes="row" Margin="16,0,16,0" Height="30">
                 <TextBlock Grid.Column="0" Text="{Binding DungeonLevel}" />
                 <TextBlock Grid.Column="1" Text="{Binding Region}" Classes="muted" />
                 <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
@@ -185,16 +190,53 @@
                 <TextBlock Grid.Column="8" Text="No Log" Foreground="{DynamicResource WarningBrush}"
                            IsVisible="{Binding ShowsNoLog}"
                            ToolTip.Tip="Open the Run to attach a Log" />
+                <!-- A Run that has its Log shows nothing here, except while a Log action runs (the ring), waits (the amber
+                     clock) or has failed (the red !, with the reason). The panel carries the tooltip, so the icon need not be hit exactly. -->
+                <Border x:Name="LogIcon" Grid.Column="8" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        IsVisible="{Binding ShowsLogIcon}" ToolTip.Tip="{Binding LogStatus.Tooltip}">
+                  <controls:StatusIcon State="{Binding LogStatus.State}" />
+                </Border>
                 <Button Grid.Column="9" Classes="openRow" Content="Open" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Classes.pinned="{Binding ShowsOpenWithoutHover}"
                         Command="{Binding OpenCommand}" IsVisible="{Binding ShowsOpenButton}" ToolTip.Tip="Open the Replay" />
+                <!-- The Run's menu, on the hovered row like Open. Hidden for a Run without a Log, which has nothing in it yet. -->
+                <Button x:Name="RunMenu" Grid.Column="10" Classes="plain openRow" Padding="4" MinHeight="22" Focusable="False"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding ShowsRunMenu}" ToolTip.Tip="More">
+                  <PathIcon Width="16" Height="16" Data="{StaticResource Icon.More}" Foreground="{DynamicResource MutedBrush}" />
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu" Opened="OnMenuOpened">
+                      <StackPanel Width="160">
+                        <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False"
+                                Command="{Binding RedownloadLogCommand}" Click="OnMenuChosen" />
+                        <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False"
+                                Command="{Binding ReplaceLogCommand}" Click="OnMenuChosen" />
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
               </Grid>
 
               <!-- The status lines: the Log's, then while the Run is being opened one per Footage still being
                    checked or with a problem. A line that has nothing to say is gone. -->
               <StackPanel Margin="16,0,16,8" IsVisible="{Binding ShowsStatusLines}">
-                <Grid ColumnDefinitions="200,*" ColumnSpacing="8" IsVisible="{Binding LogStatus.IsShown}">
-                  <TextBlock Text="Log" Classes="muted" VerticalAlignment="Center" />
+                <!-- Replace Log…: the field for the new link, next to the row, with the refusal under it. -->
+                <Grid ColumnDefinitions="200,*" ColumnSpacing="8" Margin="0,0,0,4" IsVisible="{Binding IsReplacing}">
+                  <TextBlock Text="Replace Log" Classes="muted" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <TextBox x:Name="ReplaceField" Width="453" FontSize="12" Text="{Binding ReplaceLink}" controls:FocusOnShow.Enabled="True"
+                             PlaceholderText="https://www.warcraftlogs.com/reports/…"
+                             Classes.invalid="{Binding ShowsRefusal}">
+                      <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding ReplaceCommand}" />
+                        <KeyBinding Gesture="Escape" Command="{Binding CancelReplaceCommand}" />
+                      </TextBox.KeyBindings>
+                    </TextBox>
+                    <Button x:Name="Replace" Classes="primary" Content="Replace" FontSize="12" Command="{Binding ReplaceCommand}" Focusable="False" VerticalAlignment="Center" />
+                    <Button x:Name="ReplaceCancel" Classes="plain" Content="Cancel" FontSize="12" Command="{Binding CancelReplaceCommand}" Focusable="False" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="200,*" ColumnSpacing="8" IsVisible="{Binding ShowsLogLine}">
+                  <TextBlock Text="Log" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding !IsReplacing}" />
                   <views:LogStatusLine Grid.Column="1" DataContext="{Binding LogStatus}" VerticalAlignment="Center" />
                 </Grid>
                 <!-- The margin keeps the Log line as far from the first of these as they are from each other. -->

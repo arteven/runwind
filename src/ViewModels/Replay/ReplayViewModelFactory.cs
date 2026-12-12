@@ -13,7 +13,7 @@ public sealed class ReplayViewModelFactory(
     LoadReplayWorkflow workflow,
     OpenFootageWorkflow footage,
     FootageStatuses footageStatuses,
-    AttachLogWorkflow attachLog,
+    LogActions logActions,
     RunLibrary library,
     LogStatuses logStatuses,
     WarcraftLogsSession session,
@@ -23,5 +23,5 @@ public sealed class ReplayViewModelFactory(
     ILogger<ReplayViewModel> logger)
 {
     public ReplayViewModel Create(RunRecord run) =>
-        new(run, workflow, footage, footageStatuses, attachLog, library, logStatuses.Of(run.Id), session, clocks, viewSettings, timeProvider, logger);
+        new(run, workflow, footage, footageStatuses, logActions, library, logStatuses.Of(run.Id), session, clocks, viewSettings, timeProvider, logger);
 }

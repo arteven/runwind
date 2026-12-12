@@ -262,6 +262,114 @@ public sealed record SnapshotState(
                 return Task.CompletedTask;
             }),
 
+        // The row's ⋯ menu (board LibraryRowMenu), as far as this change fills it: Remove from Library and Refresh from Raider.IO join it later.
+        new("library-row-menu",
+            "The Library with the pointer on a Run whose Log is in and its ⋯ menu open: Re-download Log and Replace Log…",
+            LibraryWithLogAsync,
+            async scene =>
+            {
+                HoverTopRow(scene);
+                await OpenFlyoutAsync(scene, VisibleNamed<Button>(scene, "RunMenu"));
+            }),
+
+        new("library-log-redownloading",
+            "A Log being downloaded again: a ring in the Log column of the Run's row, its tooltip \"Re-downloading Log\"",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                HoldDownload(scene);
+                _ = scene.Shell.Library.Runs[0].RedownloadLogCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("library-log-redownload-failed",
+            "A Log that couldn't be downloaded again: a red ! in the Log column with the reason in its tooltip, the old copy kept",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                scene.LogSource.MakePrivate(SnapshotScene.DesignReportCode);
+                await scene.Shell.Library.Runs[0].RedownloadLogCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("library-replace-log",
+            "Replace Log… chosen on a Run's row: the field for the new link next to the row",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                scene.Shell.Library.Runs[0].ReplaceLogCommand.Execute(null);
+            }),
+
+        new("library-replace-log-mismatch",
+            "Another key's Log pasted into a row's replace field: the red line under it names what differs, and the field stays",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                KnowOtherKeyLog(scene);
+                var row = scene.Shell.Library.Runs[0];
+                row.ReplaceLogCommand.Execute(null);
+                row.ReplaceLink = $"https://www.warcraftlogs.com/reports/{SnapshotScene.OtherKeyReportCode}#fight=2";
+                await row.ReplaceCommand.ExecuteAsync(null);
+            }),
+
+        // The run header's ⋯ menu, the same as the row's.
+        new("replay-run-menu",
+            "The Replay with the Run's ⋯ menu open at the right end of the run header: Re-download Log and Replace Log…",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene => OpenFlyoutAsync(scene, VisibleNamed<Button>(scene, "RunMenu"))),
+
+        new("replay-log-redownloading",
+            "A Log being downloaded again with the Replay open: a ring next to ⋯, its tooltip \"Re-downloading Log\", the timeline as it was",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                HoldDownload(scene);
+                _ = replay.RedownloadLogCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("replay-log-redownload-failed",
+            "A Log that couldn't be downloaded again, with the Replay open: a red ! next to ⋯ with the reason in its tooltip, the timeline as it was",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                scene.LogSource.MakePrivate(SnapshotScene.DesignReportCode);
+                await replay.RedownloadLogCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("replay-replace-log",
+            "Replace Log… chosen in the Replay: the field for the new link above the timeline, which stays",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.ReplaceLogCommand.Execute(null);
+            }),
+
+        new("replay-replace-log-mismatch",
+            "Another key's Log pasted into the replace field: the red line under it names what differs, and the timeline stays",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                KnowOtherKeyLog(scene);
+                replay.ReplaceLogCommand.Execute(null);
+                replay.AttachLink = $"https://www.warcraftlogs.com/reports/{SnapshotScene.OtherKeyReportCode}#fight=2";
+                await replay.AttachCommand.ExecuteAsync(null);
+            }),
+
         // The board's NoFootage, with the view where the Replay opens: at Key start, the playhead on it.
         new("replay",
             "A Run's Replay just opened from the Library, with no Footage: the Pull strip from Key start and the playhead at 0:00",
@@ -817,6 +925,47 @@ public sealed record SnapshotState(
 
     private static Task HoverSyncIconAsync(SnapshotScene scene, string name) =>
         SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name));
+
+    // The Library with three Runs, the top one with its Log.
+    private static async Task LibraryWithLogAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        await scene.OpenDesignRunAsync(2);
+        await scene.OpenDesignRunAsync(1);
+        await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+    }
+
+    private static void HoverTopRow(SnapshotScene scene) =>
+        SnapshotInput.MoveMouseOver(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Den of Nalorakk +24"));
+
+    // The control of that name that is on screen: every row has one, and most are hidden.
+    private static T VisibleNamed<T>(SnapshotScene scene, string name)
+        where T : Control => VisibleNamed<T>(scene.Window, name);
+
+    private static T VisibleNamed<T>(Window window, string name)
+        where T : Control => window.GetVisualDescendants().OfType<T>().Single(control => control.Name == name && control.IsEffectivelyVisible);
+
+    // The next Log download stops after two requests and never finishes, so that its ring stays.
+    private static void HoldDownload(SnapshotScene scene)
+    {
+        scene.LogSource.RequestsBeforeGate = scene.LogSource.Requests.Count + 2;
+        scene.LogSource.Gate = new TaskCompletionSource().Task;
+    }
+
+    // A report of another key level, for a Log that doesn't match.
+    private static void KnowOtherKeyLog(SnapshotScene scene) => scene.LogSource.Add(new WarcraftLogsReportJson
+    {
+        Code = SnapshotScene.OtherKeyReportCode,
+        Fights = [new WarcraftLogsReportJson.Fight(2, KeystoneLevel: 23, KeystoneTime: 1862000, Zone: SnapshotScene.DesignRuns[0].Dungeon)],
+    });
+
+    private static Task OpenFlyoutAsync(SnapshotScene scene, Button button)
+    {
+        button.Flyout!.ShowAt(button);
+        SnapshotInput.Settle();
+        return Task.CompletedTask;
+    }
 
     private static Task OpenFlyoutAsync(SnapshotScene scene, string name)
     {
