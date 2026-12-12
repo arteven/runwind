@@ -62,6 +62,26 @@ public static class SampleLogs
         Hit(1430, Tank, Nalorakk, Smash, 40),
     ];
 
+    /// <summary>
+    /// Where Run A's party is hit hard, in seconds from <c>dungeonstart</c>: twenty places, 80 s apart from 0:51 on. At seven of
+    /// them (the odd ones up to the thirteenth) the damage comes twice, 2 s apart, so there are 27 bursts that make 20 Spikes.
+    /// Neither healer death (481 s and 961 s) is in one.
+    /// </summary>
+    public static IReadOnlyList<double> RunASpikePlaces { get; } = [.. Enumerable.Range(0, 20).Select(index => 60.0 + (80 * index))];
+
+    /// <summary>The places of <see cref="RunASpikePlaces"/> where the damage comes twice.</summary>
+    public static IReadOnlyList<int> RunASpikesHitTwice { get; } = [1, 3, 5, 7, 9, 11, 13];
+
+    /// <summary>
+    /// The damage behind <see cref="RunASpikePlaces"/>: each burst takes 20% of every player's health a second for 5 s, which is
+    /// 500 in a window against the threshold's 450. It leaves them at 90%, so it makes no Near-death.
+    /// </summary>
+    public static IReadOnlyList<WarcraftLogsReportJson.DamageTaken> RunASpikeDamage { get; } =
+    [
+        .. RunASpikePlaces.SelectMany((place, index) => Burst(place, index, 0)),
+        .. RunASpikesHitTwice.SelectMany(index => Burst(RunASpikePlaces[index] + 7, index, 1)),
+    ];
+
     /// <summary>The deaths in Run A, timed like <see cref="RunADamage"/>: both are the healer's.</summary>
     public static IReadOnlyList<WarcraftLogsReportJson.Death> RunADeaths { get; } =
     [
@@ -77,7 +97,7 @@ public static class SampleLogs
         Players = playerNames ? [(Tank, "Tank1"), (Healer, "Healer1"), (3, "Dps1"), (Dps2, "Dps2"), (5, "Dps3")] : [],
         Enemies = [(Matriarch, "Territorial Matriarch"), (Nalorakk, "Nalorakk")],
         Abilities = [(Smash, "Crushing Smash"), (Roar, "Primal Roar"), (Rend, "Savage Rend")],
-        Damage = RunADamage,
+        Damage = [.. RunADamage, .. RunASpikeDamage],
         Deaths = RunADeaths,
         Fights =
         [
@@ -91,6 +111,18 @@ public static class SampleLogs
                 Pulls: RunAPulls),
         ],
     };
+
+    // Five seconds of every player losing a fifth of their health a second, to one of the three abilities.
+    private static IEnumerable<WarcraftLogsReportJson.DamageTaken> Burst(double fromSeconds, int place, int again) =>
+        from second in Enumerable.Range(0, 5)
+        from player in Enumerable.Range(1, 5)
+        select new WarcraftLogsReportJson.DamageTaken(
+            (long)(((fromSeconds + second) * 1000) + 500),
+            player,
+            place < 10 ? Matriarch : Nalorakk,
+            new[] { Smash, Roar, Rend }[(place + again) % 3],
+            HitPoints: 900_000,
+            Amount: 200_000);
 
     private static WarcraftLogsReportJson.DamageTaken Hit(int seconds, int player, int source, int ability, double percentLeft) =>
         new(seconds * 1000L, player, source, ability, (long)(percentLeft * 10_000));

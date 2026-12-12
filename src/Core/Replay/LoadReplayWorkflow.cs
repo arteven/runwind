@@ -45,9 +45,10 @@ public sealed class LoadReplayWorkflow(
                     }
 
                     logger.LogInformation(
-                        "Built the Replay of {RunId}: {PullCount} Pulls, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}% in {ElapsedMs} ms",
+                        "Built the Replay of {RunId}: {PullCount} Pulls, {SpikeCount} Spikes, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}% in {ElapsedMs} ms",
                         run.Id,
                         loaded.Model.Pulls.Length,
+                        loaded.Model.Spikes.Length,
                         loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.Death)),
                         loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.NearDeath)),
                         nearDeathAt.Percent,
