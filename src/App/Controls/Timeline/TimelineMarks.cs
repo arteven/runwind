@@ -13,6 +13,15 @@ internal static class TimelineMarks
     /// <summary>Half the width of the widest mark with its ring: how close the pointer must be, and how far past the view a mark can still show.</summary>
     public const double HalfWidth = 12;
 
+    /// <summary>How tall a Spike's chip is, hanging from the top of the axis row.</summary>
+    public const double ChipHeight = 5;
+
+    /// <summary>How narrow a chip is drawn, however short its Spike or far zoomed out: wide enough to point at.</summary>
+    public const double ChipMinWidth = 8;
+
+    /// <summary>How far down the axis row a chip is under the pointer: more than it is tall, so it is easy to hit. Below this the axis is an ordinary seek.</summary>
+    public const double ChipBand = 12;
+
     private const double DiscRadius = 8;
 
     // The surface-coloured gap around a disc, so marks and lines behind it don't run into it.
@@ -24,6 +33,10 @@ internal static class TimelineMarks
         "M6 1C3.5 1 1.6 2.8 1.6 5.1c0 1.4.7 2.5 1.7 3.2v1.3c0 .5.4.9.9.9h3.6c.5 0 .9-.4.9-.9V8.3c1-.7 1.7-1.8 1.7-3.2C10.4 2.8 8.5 1 6 1z");
 
     private static readonly Geometry Triangle = Geometry.Parse("M0 -5 L6 5 L-6 5 Z");
+
+    /// <summary>A Spike's chip on the axis, <paramref name="width"/> wide from <paramref name="left"/>, at least <see cref="ChipMinWidth"/>.</summary>
+    public static void DrawSpikeChip(DrawingContext context, double left, double width) =>
+        context.DrawRectangle(TimelinePalette.SpikeChip, null, new Rect(left, -2, Math.Max(width, ChipMinWidth), ChipHeight + 2), 2, 2);
 
     public static void DrawDeath(DrawingContext context, Point centre)
     {

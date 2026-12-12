@@ -26,6 +26,9 @@ public sealed class WarcraftLogsLogParser : ILogParser
     /// <inheritdoc cref="DamageTakenFilePrefix"/>
     public const string DeathsFilePrefix = "events-deaths-";
 
+    // Warcraft Logs' ability id for a plain melee swing.
+    private const int MeleeAbilityId = 1;
+
     public bool Handles(LogLocator locator) => locator is LogLocator.WarcraftLogs;
 
     public LogParseResult Parse(IReadOnlyList<LogFile> files)
@@ -77,10 +80,12 @@ public sealed class WarcraftLogsLogParser : ILogParser
             }
 
             var names = ReadNames(files);
+            var taken = ReadDamageTaken(files, start, names);
             var events = new CombatEvents(new LogTime(end - start), pulls.ToImmutable())
             {
-                Players = names.Players,
-                Hits = ReadHits(files, start, names),
+                Players = [.. names.Players.Select(player => taken.MaxHealth.TryGetValue(player.Id, out var health) ? player with { MaxHitPoints = health } : player)],
+                Hits = taken.Hits,
+                Damage = taken.Damage,
                 Deaths = ReadDeaths(files, start, names),
             };
             return new LogParseResult.Parsed(events);
@@ -97,9 +102,10 @@ public sealed class WarcraftLogsLogParser : ILogParser
         var players = ImmutableArray.CreateBuilder<LogPlayer>();
         var actors = new Dictionary<int, string>();
         var abilities = new Dictionary<int, string>();
+        var enemies = new HashSet<int>();
         if (files.FirstOrDefault(file => file.Name == AbilitiesFileName) is not { } file)
         {
-            return new Names(players.ToImmutable(), actors, abilities);
+            return new Names(players.ToImmutable(), actors, abilities, enemies);
         }
 
         using var document = JsonDocument.Parse(file.Body);
@@ -113,9 +119,14 @@ public sealed class WarcraftLogsLogParser : ILogParser
                 }
 
                 actors[(int)id] = name;
-                if (Text(actor, "type") == "Player")
+                switch (Text(actor, "type"))
                 {
-                    players.Add(new LogPlayer((int)id, name));
+                    case "Player":
+                        players.Add(new LogPlayer((int)id, name));
+                        break;
+                    case "NPC":
+                        enemies.Add((int)id);
+                        break;
                 }
             }
         }
@@ -131,38 +142,65 @@ public sealed class WarcraftLogsLogParser : ILogParser
             }
         }
 
-        return new Names(players.ToImmutable(), actors, abilities);
+        return new Names(players.ToImmutable(), actors, abilities, enemies);
     }
 
-    // Every damage event that says how much health the target had left. An event's health values belong to
-    // one of its two actors (`resourceActor`: 1 the source, 2 the target), and only the target's count.
-    private static ImmutableArray<PlayerHit> ReadHits(IReadOnlyList<LogFile> files, long fightStart, Names names)
+    // The damage players took, read two ways. Every event that says how much health the target had left is a hit, for
+    // Near-deaths: an event's health values belong to one of its two actors (`resourceActor`: 1 the source, 2 the
+    // target), and only the target's count. Every event where an enemy took health or shield off a player is damage,
+    // for Spikes, with or without health values. The target's health values also say how much health a player has.
+    private static DamageRead ReadDamageTaken(IReadOnlyList<LogFile> files, long fightStart, Names names)
     {
         var hits = ImmutableArray.CreateBuilder<PlayerHit>();
+        var damage = ImmutableArray.CreateBuilder<PlayerDamage>();
+        var samples = new Dictionary<int, List<long>>();
         ForEachEvent(files, DamageTakenFilePrefix, item =>
         {
             if (Text(item, "type") != "damage"
                 || Number(item, "timestamp") is not { } at
                 || Number(item, "targetID") is not { } target
-                || Number(item, "hitPoints") is not { } hitPoints
-                || Number(item, "maxHitPoints") is not { } maxHitPoints
-                || Number(item, "resourceActor") == 1
                 || !names.IsPlayer((int)target))
             {
                 return;
             }
 
-            hits.Add(new PlayerHit(
-                new LogTime(at - fightStart),
-                (int)target,
-                names.Actor(Number(item, "sourceID")),
-                names.Ability(Number(item, "abilityGameID")),
-                hitPoints,
-                maxHitPoints));
+            var time = new LogTime(at - fightStart);
+            var source = Number(item, "sourceID");
+            var ability = Number(item, "abilityGameID");
+            var targets = Number(item, "resourceActor") != 1;
+            if (targets && Number(item, "maxHitPoints") is { } sampled and > 0)
+            {
+                if (!samples.TryGetValue((int)target, out var list))
+                {
+                    samples[(int)target] = list = [];
+                }
+
+                list.Add(sampled);
+            }
+
+            if (source is { } by && names.IsEnemy((int)by) && (Number(item, "amount") ?? 0) + (Number(item, "absorbed") ?? 0) is > 0 and var taken)
+            {
+                damage.Add(new PlayerDamage(time, (int)target, names.Ability(ability), taken) { IsAutoAttack = ability == MeleeAbilityId });
+            }
+
+            if (targets && Number(item, "hitPoints") is { } hitPoints && Number(item, "maxHitPoints") is { } maxHitPoints)
+            {
+                hits.Add(new PlayerHit(time, (int)target, names.Actor(source), names.Ability(ability), hitPoints, maxHitPoints));
+            }
         });
 
-        return hits.ToImmutable();
+        return new DamageRead(hits.ToImmutable(), damage.ToImmutable(), samples.ToDictionary(pair => pair.Key, pair => MiddleOf(pair.Value)));
     }
+
+    // The middle of the samples, the mean of the two in the middle when there is an even number.
+    private static long MiddleOf(List<long> samples)
+    {
+        samples.Sort();
+        var middle = samples.Count / 2;
+        return samples.Count % 2 == 1 ? samples[middle] : (samples[middle - 1] + samples[middle]) / 2;
+    }
+
+    private sealed record DamageRead(ImmutableArray<PlayerHit> Hits, ImmutableArray<PlayerDamage> Damage, Dictionary<int, long> MaxHealth);
 
     private static ImmutableArray<PlayerDeath> ReadDeaths(IReadOnlyList<LogFile> files, long fightStart, Names names)
     {
@@ -204,11 +242,14 @@ public sealed class WarcraftLogsLogParser : ILogParser
     }
 
     // What the report calls its actors and abilities, by id. An id it doesn't know reads as an empty name.
-    private sealed record Names(ImmutableArray<LogPlayer> Players, Dictionary<int, string> Actors, Dictionary<int, string> Abilities)
+    private sealed record Names(ImmutableArray<LogPlayer> Players, Dictionary<int, string> Actors, Dictionary<int, string> Abilities, HashSet<int> Enemies)
     {
         private readonly HashSet<int> _playerIds = [.. Players.Select(player => player.Id)];
 
         public bool IsPlayer(int id) => _playerIds.Contains(id);
+
+        // An enemy is an NPC of the Log; a player's pets and guardians are not.
+        public bool IsEnemy(int id) => Enemies.Contains(id);
 
         public string Actor(long? id) => id is { } known && Actors.TryGetValue((int)known, out var name) ? name : string.Empty;
 

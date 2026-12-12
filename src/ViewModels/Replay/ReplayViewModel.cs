@@ -135,6 +135,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(SeekForwardCommand))]
     [NotifyCanExecuteChangedFor(nameof(PreviousEventCommand))]
     [NotifyCanExecuteChangedFor(nameof(NextEventCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviousSpikeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextSpikeCommand))]
     public partial RunModel? Model { get; private set; }
 
     /// <summary>The Pull strip's queries over <see cref="Model"/>.</summary>
@@ -144,6 +146,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>The party lanes' queries over <see cref="Model"/>.</summary>
     [ObservableProperty]
     public partial PartyTimeline Party { get; private set; } = PartyTimeline.Empty;
+
+    /// <summary>The Spike chips' and band's queries over <see cref="Model"/>.</summary>
+    [ObservableProperty]
+    public partial SpikeTimeline Spikes { get; private set; } = SpikeTimeline.Empty;
 
     /// <summary>The timeline's rows for <see cref="Model"/>.</summary>
     [ObservableProperty]
@@ -347,6 +353,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _end = model.End;
         Pulls = new PullStrip(model.Pulls);
         Party = new PartyTimeline(model.Party, model.NearDeathAt);
+        Spikes = new SpikeTimeline(model.Spikes);
         Layout = new TimelineLayout(Party.Lanes);
         if (Selected is { } selected && !Party.Contains(selected))
         {
@@ -643,10 +650,33 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private void SeekForward() => SeekTo(Position + SeekStep);
 
     [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void PreviousSpike() => StepToSpike(Spikes.Previous, "No earlier Spike");
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void NextSpike() => StepToSpike(Spikes.Next, "No later Spike");
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
     private void PreviousEvent() => Step(Party.Previous, "No earlier death or Near-death");
 
     [RelayCommand(CanExecute = nameof(ShowsTimeline))]
     private void NextEvent() => Step(Party.Next, "No later death or Near-death");
+
+    // A step to a Spike is a seek like any step. The death or Near-death selected stays as it was.
+    private void StepToSpike(Func<LogTime, Spike?> find, string atTheEnd)
+    {
+        if (_clock is null)
+        {
+            return;
+        }
+
+        if (find(_clock.Position) is not { } spike)
+        {
+            Note.Show(atTheEnd);
+            return;
+        }
+
+        SeekTo(SpikeTimeline.LandingOf(spike));
+    }
 
     // A step is a seek: it leaves play or pause as it was, and the view follows.
     private void Step(Func<LogTime, PartyEvent?> find, string atTheEnd)
@@ -682,6 +712,22 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         SeekTo(time);
     }
 
+    /// <summary>
+    /// A click on the time axis at <paramref name="time"/>. When a Spike's chip is under it, the playhead goes to the
+    /// Spike's landing point and this is true. Otherwise nothing moves and this is false, for the caller to treat it as the
+    /// ordinary click it is. <paramref name="chipLength"/> is how long the narrowest chip is on screen.
+    /// </summary>
+    public bool ClickSpikeChip(LogTime time, TimeSpan chipLength)
+    {
+        if (Spikes.SpikeAt(time, chipLength) is not { } spike)
+        {
+            return false;
+        }
+
+        SeekTo(SpikeTimeline.LandingOf(spike));
+        return true;
+    }
+
     /// <summary>Slides the view later (positive) or earlier (negative), kept inside the Run.</summary>
     public void Pan(TimeSpan by)
     {
@@ -694,6 +740,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.</summary>
     public MarkTooltip? HitTest(TimelineRow row, LogTime time, TimeSpan tolerance, int lane = 0) => row switch
     {
+        TimelineRow.Axis when Spikes.SpikeAt(time, tolerance) is { } spike => SpikeTimeline.TooltipOf(spike),
         TimelineRow.Pulls when Pulls.PullAt(time, tolerance) is { } pull => PullStrip.TooltipOf(pull),
         TimelineRow.Lane when Party.EventAt(lane, time, tolerance) is { } item => Party.TooltipOf(item),
         _ => null,

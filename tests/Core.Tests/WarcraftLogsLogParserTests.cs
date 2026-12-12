@@ -1,8 +1,11 @@
 using System.Text;
 using Runwind.Core.Logs;
+using Runwind.Core.Replay;
+using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Shouldly;
+using Hit = Runwind.Testing.WarcraftLogsReportJson.DamageTaken;
 
 namespace Runwind.Core.Tests;
 
@@ -92,6 +95,95 @@ public class WarcraftLogsLogParserTests
         var events = Parser.Parse([new LogFile(WarcraftLogsLogParser.FightFileName, Encoding.UTF8.GetBytes(body))]).ShouldBeOfType<LogParseResult.Parsed>().Events;
 
         events.Pulls.Select(pull => pull.Name).ShouldBe(["y"]);
+    }
+
+    // The party is Tank (1) and Healer (2); enemy 40, the player's pet 60, and the player's own spell 9100.
+    private static CombatEvents ParseDamage(params Hit[] damage)
+    {
+        var report = new WarcraftLogsReportJson
+        {
+            Players = [(1, "Tank1"), (2, "Healer1")],
+            Enemies = [(40, "Territorial Matriarch")],
+            Pets = [(60, "Imp")],
+            Abilities = [(9001, "Crushing Smash"), (9100, "Spirit Link")],
+            Damage = damage,
+            Fights = [new(1)],
+        };
+        var fight = report.Fights[0];
+        return Parser.Parse(
+        [
+            FightFile(report),
+            new(WarcraftLogsLogParser.AbilitiesFileName, WarcraftLogsReportJson.Bytes(report.AbilitiesAnswer())),
+            new($"{WarcraftLogsLogParser.DamageTakenFilePrefix}1", WarcraftLogsReportJson.Bytes(WarcraftLogsReportJson.EventsAnswer(null, report.DamageEvents(fight)))),
+        ]).ShouldBeOfType<LogParseResult.Parsed>().Events;
+    }
+
+    [Fact]
+    public void Damage_an_enemy_did_counts_with_what_the_shields_took_whether_or_not_the_event_says_the_health_left()
+    {
+        var events = ParseDamage(
+            new Hit(5000, 1, 40, 9001, HitPoints: 700_000, Amount: 250_000, Absorbed: 50_000),
+            new Hit(6000, 2, 40, 9001, HitPoints: null, Amount: 100_000));
+
+        events.Damage.ShouldBe(
+        [
+            new PlayerDamage(new LogTime(5000), 1, "Crushing Smash", 300_000),
+            new PlayerDamage(new LogTime(6000), 2, "Crushing Smash", 100_000),
+        ]);
+        events.Hits.ShouldHaveSingleItem().Time.ShouldBe(new LogTime(5000));
+    }
+
+    [Fact]
+    public void Damage_that_took_nothing_or_that_a_friend_did_is_not_enemy_damage()
+    {
+        var events = ParseDamage(
+            new Hit(1000, 1, 40, 9001, HitPoints: 900_000, Amount: 0),
+            new Hit(2000, 1, 2, 9100, HitPoints: 800_000, Amount: 90_000), // another player: Spirit Link spreading damage
+            new Hit(3000, 1, 60, 9001, HitPoints: 700_000, Amount: 90_000), // a pet
+            new Hit(4000, 99, 40, 9001, HitPoints: 700_000, Amount: 90_000)); // someone who is not a player of the Log
+
+        events.Damage.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Damage_to_a_player_is_counted_even_when_the_event_carries_the_source_s_health()
+    {
+        var events = ParseDamage(new Hit(1000, 1, 40, 9001, HitPoints: 30_000, ResourceActor: 1, Amount: 90_000));
+
+        events.Damage.ShouldHaveSingleItem().Amount.ShouldBe(90_000);
+        events.Hits.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_player_s_health_is_the_middle_of_the_maximums_the_Log_gave_for_them()
+    {
+        var events = ParseDamage(
+            new Hit(1000, 1, 40, 9001, HitPoints: 1, MaxHitPoints: 900_000),
+            new Hit(2000, 1, 40, 9001, HitPoints: 1, MaxHitPoints: 1_000_000),
+            new Hit(3000, 1, 40, 9001, HitPoints: 1, MaxHitPoints: 1_100_000),
+            new Hit(4000, 1, 40, 9001, HitPoints: 1, MaxHitPoints: 7_000_000, ResourceActor: 1), // the enemy's, not theirs
+            new Hit(5000, 2, 40, 9001, HitPoints: null, Amount: 5));
+
+        events.Players.Single(player => player.Id == 1).MaxHitPoints.ShouldBe(1_000_000);
+        events.Players.Single(player => player.Id == 2).MaxHitPoints.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Plain_swings_are_marked_as_auto_attacks()
+    {
+        var report = new WarcraftLogsReportJson { Players = [(1, "Tank1")], Enemies = [(40, "Matriarch")], Damage = [new(1000, 1, 40, 1, null, Amount: 5)], Fights = [new(1)] };
+        var fight = report.Fights[0];
+
+        var events = Parser.Parse(
+        [
+            FightFile(report),
+            new(WarcraftLogsLogParser.AbilitiesFileName, WarcraftLogsReportJson.Bytes(report.AbilitiesAnswer())),
+            new($"{WarcraftLogsLogParser.DamageTakenFilePrefix}1", WarcraftLogsReportJson.Bytes(WarcraftLogsReportJson.EventsAnswer(null, report.DamageEvents(fight)))),
+        ]).ShouldBeOfType<LogParseResult.Parsed>().Events;
+
+        var swing = events.Damage.ShouldHaveSingleItem();
+        swing.Ability.ShouldBe("Melee");
+        swing.IsAutoAttack.ShouldBeTrue();
     }
 
     [Fact]

@@ -195,6 +195,54 @@ public class ReplayViewTests
     }
 
     [Fact]
+    public async Task Page_Down_and_Page_Up_step_between_the_Spikes_and_Shift_does_not_take_them()
+    {
+        var (next, further, back, shifted) = await InReplayAsync((scene, replay, _) =>
+        {
+            scene.Window.KeyPress(Key.PageDown, RawInputModifiers.None, PhysicalKey.PageDown, null);
+            var first = replay.Position;
+            scene.Window.KeyPress(Key.PageDown, RawInputModifiers.None, PhysicalKey.PageDown, null);
+            var second = replay.Position;
+            scene.Window.KeyPress(Key.PageUp, RawInputModifiers.None, PhysicalKey.PageUp, null);
+            var previous = replay.Position;
+            scene.Window.KeyPress(Key.PageDown, RawInputModifiers.Shift, PhysicalKey.PageDown, null);
+            return Task.FromResult((first, second, previous, replay.Position));
+        });
+
+        // The Spikes at 60 s and 140 s, each 3 s early.
+        next.ShouldBe(new LogTime(57_000));
+        further.ShouldBe(new LogTime(137_000));
+        back.ShouldBe(next);
+
+        // Shift steps between the deaths and Near-deaths instead: the first of them is 3 s before 450 s.
+        shifted.ShouldBe(new LogTime(447_000));
+    }
+
+    [Fact]
+    public async Task A_click_on_a_Spike_chip_seeks_3_seconds_before_it_and_a_click_just_under_it_seeks_where_it_lands()
+    {
+        var (chip, under) = await InReplayAsync((scene, replay, plot) =>
+        {
+            var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+            var onChip = InPlot(scene, plot, viewport.XOf(new LogTime(145_000)), 3);
+            scene.Window.MouseMove(onChip);
+            scene.Window.MouseDown(onChip, MouseButton.Left);
+            scene.Window.MouseUp(onChip, MouseButton.Left);
+            var landed = replay.Position;
+
+            // Below the chip band (12 px) the axis is an ordinary place to seek.
+            var below = InPlot(scene, plot, viewport.XOf(new LogTime(145_000)), 14);
+            scene.Window.MouseMove(below);
+            scene.Window.MouseDown(below, MouseButton.Left);
+            scene.Window.MouseUp(below, MouseButton.Left);
+            return Task.FromResult((landed, replay.Position));
+        });
+
+        chip.ShouldBe(new LogTime(137_000));
+        under.Milliseconds.ShouldBeInRange(144_000, 146_000);
+    }
+
+    [Fact]
     public async Task A_click_on_a_mark_of_a_party_lane_selects_it()
     {
         var selected = await InReplayAsync((scene, replay, plot) =>

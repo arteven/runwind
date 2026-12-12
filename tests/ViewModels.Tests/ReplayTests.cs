@@ -480,7 +480,7 @@ public partial class ReplayTests
         trash.Title.ShouldBe("Pull 1");
         trash.Detail.ShouldBe("Trash Pull 1 · 0:31 – 1:31 · 1:00");
         replay.HitTest(TimelineRow.Pulls, new LogTime(200_000), TimeSpan.Zero).ShouldBeNull();
-        replay.HitTest(TimelineRow.Axis, new LogTime(300_000), TimeSpan.Zero).ShouldBeNull();
+        replay.HitTest(TimelineRow.Axis, new LogTime(250_000), TimeSpan.Zero).ShouldBeNull();
     }
 
     [Fact]

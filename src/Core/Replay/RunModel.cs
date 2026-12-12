@@ -26,6 +26,7 @@ public sealed record BuildWarning(string Message, int Count);
 /// replaces the old whole, and it is never stored (ADR 0001).
 /// </summary>
 /// <param name="Party">One lane for each member of the Run's roster, in roster order.</param>
+/// <param name="Spikes">When the party took heavy damage all at once, in time order, near ones merged.</param>
 /// <param name="NearDeathAt">The threshold the Near-deaths in <paramref name="Party"/> were found with.</param>
 public sealed record RunModel(
     string Dungeon,
@@ -34,6 +35,7 @@ public sealed record RunModel(
     LogTime End,
     ImmutableArray<Pull> Pulls,
     ImmutableArray<PartyLane> Party,
+    ImmutableArray<Spike> Spikes,
     NearDeathThreshold NearDeathAt,
     ImmutableArray<BuildWarning> Warnings)
 {
@@ -92,7 +94,7 @@ public sealed record RunModel(
             warnings.Add(new BuildWarning("Party members the Log does not name have no deaths or Near-deaths", unnamed));
         }
 
-        return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, threshold, [.. warnings]);
+        return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, SpikeRule.Find(events), threshold, [.. warnings]);
     }
 
     // A player's deaths, and the Near-deaths that did not end in one. The Log names players; the roster says which are the party.

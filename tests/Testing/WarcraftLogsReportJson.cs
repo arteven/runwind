@@ -20,6 +20,9 @@ public sealed class WarcraftLogsReportJson
     /// <summary>The report's enemy actors: (actor id, name).</summary>
     public IReadOnlyList<(int Id, string Name)> Enemies { get; init; } = [];
 
+    /// <summary>The report's actors that are players' pets and guardians: (actor id, name).</summary>
+    public IReadOnlyList<(int Id, string Name)> Pets { get; init; } = [];
+
     /// <summary>The abilities the report names: (game id, name).</summary>
     public IReadOnlyList<(int Id, string Name)> Abilities { get; init; } = [];
 
@@ -56,6 +59,7 @@ public sealed class WarcraftLogsReportJson
             ["actors"] = new JsonArray([
                 .. Players.Select(player => (JsonNode)new JsonObject { ["id"] = player.Id, ["name"] = player.Name, ["type"] = "Player", ["subType"] = "Priest" }),
                 .. Enemies.Select(enemy => (JsonNode)new JsonObject { ["id"] = enemy.Id, ["name"] = enemy.Name, ["type"] = "NPC", ["subType"] = "Boss" }),
+                .. Pets.Select(pet => (JsonNode)new JsonObject { ["id"] = pet.Id, ["name"] = pet.Name, ["type"] = "Pet", ["subType"] = "Pet" }),
             ]),
         },
     });
@@ -66,17 +70,31 @@ public sealed class WarcraftLogsReportJson
         ["events"] = new JsonObject { ["data"] = new JsonArray([.. events ?? []]), ["nextPageTimestamp"] = nextPage },
     });
 
-    /// <summary>The damage events of a fight (<c>damage</c>, with the target's health), with report-relative timestamps.</summary>
-    public IEnumerable<JsonNode> DamageEvents(Fight fight) => Damage.Select(hit => (JsonNode)new JsonObject
+    /// <summary>The damage events of a fight (<c>damage</c>), with report-relative timestamps.</summary>
+    public IEnumerable<JsonNode> DamageEvents(Fight fight) => Damage.Select(hit =>
     {
-        ["timestamp"] = fight.Start + hit.AtMs,
-        ["type"] = "damage",
-        ["sourceID"] = hit.SourceId,
-        ["targetID"] = hit.PlayerId,
-        ["abilityGameID"] = hit.AbilityId,
-        ["resourceActor"] = hit.ResourceActor,
-        ["hitPoints"] = hit.HitPoints,
-        ["maxHitPoints"] = hit.MaxHitPoints,
+        var node = new JsonObject
+        {
+            ["timestamp"] = fight.Start + hit.AtMs,
+            ["type"] = "damage",
+            ["sourceID"] = hit.SourceId,
+            ["targetID"] = hit.PlayerId,
+            ["abilityGameID"] = hit.AbilityId,
+            ["amount"] = hit.Amount,
+        };
+        if (hit.Absorbed > 0)
+        {
+            node["absorbed"] = hit.Absorbed;
+        }
+
+        if (hit.HitPoints is { } hitPoints)
+        {
+            node["resourceActor"] = hit.ResourceActor;
+            node["hitPoints"] = hitPoints;
+            node["maxHitPoints"] = hit.MaxHitPoints;
+        }
+
+        return (JsonNode)node;
     });
 
     /// <summary>The death events of a fight, with report-relative timestamps.</summary>
@@ -115,10 +133,12 @@ public sealed class WarcraftLogsReportJson
     };
 
     /// <summary>
-    /// A player taking damage, <paramref name="AtMs"/> from the fight's start, left with <paramref name="HitPoints"/> of <paramref name="MaxHitPoints"/>.
+    /// A player taking damage, <paramref name="AtMs"/> from the fight's start: <paramref name="Amount"/> off their health and
+    /// <paramref name="Absorbed"/> off their shields, which left them with <paramref name="HitPoints"/> of
+    /// <paramref name="MaxHitPoints"/>. No <paramref name="HitPoints"/> is an event that carries no health, as some don't.
     /// <paramref name="ResourceActor"/> says whose health those are: 2 the target's (the player), 1 the source's.
     /// </summary>
-    public sealed record DamageTaken(long AtMs, int PlayerId, int SourceId, int AbilityId, long HitPoints, long MaxHitPoints = 1_000_000, int ResourceActor = 2);
+    public sealed record DamageTaken(long AtMs, int PlayerId, int SourceId, int AbilityId, long? HitPoints, long MaxHitPoints = 1_000_000, int ResourceActor = 2, long Amount = 0, long Absorbed = 0);
 
     /// <summary>A player dying, <paramref name="AtMs"/> from the fight's start.</summary>
     public sealed record Death(long AtMs, int PlayerId, int SourceId, int AbilityId);

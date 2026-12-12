@@ -16,6 +16,8 @@
     <KeyBinding Gesture="Right" Command="{Binding SeekForwardCommand}" />
     <KeyBinding Gesture="OemComma" Command="{Binding StepFrameBackCommand}" />
     <KeyBinding Gesture="OemPeriod" Command="{Binding StepFrameForwardCommand}" />
+    <KeyBinding Gesture="PageUp" Command="{Binding PreviousSpikeCommand}" />
+    <KeyBinding Gesture="PageDown" Command="{Binding NextSpikeCommand}" />
     <KeyBinding Gesture="Shift+PageUp" Command="{Binding PreviousEventCommand}" />
     <KeyBinding Gesture="Shift+PageDown" Command="{Binding NextEventCommand}" />
   </UserControl.KeyBindings>
