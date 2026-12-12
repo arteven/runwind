@@ -74,6 +74,7 @@ public sealed class WarcraftLogsReportJson
         ["sourceID"] = hit.SourceId,
         ["targetID"] = hit.PlayerId,
         ["abilityGameID"] = hit.AbilityId,
+        ["resourceActor"] = hit.ResourceActor,
         ["hitPoints"] = hit.HitPoints,
         ["maxHitPoints"] = hit.MaxHitPoints,
     });
@@ -113,8 +114,11 @@ public sealed class WarcraftLogsReportJson
         ["data"] = new JsonObject { ["reportData"] = null },
     };
 
-    /// <summary>A player taking damage, <paramref name="AtMs"/> from the fight's start, left with <paramref name="HitPoints"/> of <paramref name="MaxHitPoints"/>.</summary>
-    public sealed record DamageTaken(long AtMs, int PlayerId, int SourceId, int AbilityId, long HitPoints, long MaxHitPoints = 1_000_000);
+    /// <summary>
+    /// A player taking damage, <paramref name="AtMs"/> from the fight's start, left with <paramref name="HitPoints"/> of <paramref name="MaxHitPoints"/>.
+    /// <paramref name="ResourceActor"/> says whose health those are: 2 the target's (the player), 1 the source's.
+    /// </summary>
+    public sealed record DamageTaken(long AtMs, int PlayerId, int SourceId, int AbilityId, long HitPoints, long MaxHitPoints = 1_000_000, int ResourceActor = 2);
 
     /// <summary>A player dying, <paramref name="AtMs"/> from the fight's start.</summary>
     public sealed record Death(long AtMs, int PlayerId, int SourceId, int AbilityId);

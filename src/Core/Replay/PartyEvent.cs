@@ -5,9 +5,10 @@ namespace Runwind.Core.Replay;
 
 /// <summary>
 /// One party member's lane of the model: who they are, and the deaths and Near-deaths the Log shows
-/// for them, in time order.
+/// for them, in time order. <see cref="InLog"/> is false when the Log names no such player, so an
+/// empty lane then means "unknown", not "nothing happened".
 /// </summary>
-public sealed record PartyLane(RosterMember Member, IReadOnlyList<PartyEvent> Events);
+public sealed record PartyLane(RosterMember Member, bool InLog, IReadOnlyList<PartyEvent> Events);
 
 /// <summary>
 /// A moment on a party member's lane that matters most: a death or a Near-death. Neither is ever

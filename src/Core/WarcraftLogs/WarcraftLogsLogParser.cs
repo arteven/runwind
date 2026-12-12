@@ -87,7 +87,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
         }
         catch (JsonException ex)
         {
-            return new LogParseResult.Unreadable($"The fight header is not valid JSON: {ex.Message}");
+            return new LogParseResult.Unreadable($"A stored response is not valid JSON: {ex.Message}");
         }
     }
 
@@ -134,7 +134,8 @@ public sealed class WarcraftLogsLogParser : ILogParser
         return new Names(players.ToImmutable(), actors, abilities);
     }
 
-    // Every damage event that says how much health the target had left.
+    // Every damage event that says how much health the target had left. An event's health values belong to
+    // one of its two actors (`resourceActor`: 1 the source, 2 the target), and only the target's count.
     private static ImmutableArray<PlayerHit> ReadHits(IReadOnlyList<LogFile> files, long fightStart, Names names)
     {
         var hits = ImmutableArray.CreateBuilder<PlayerHit>();
@@ -145,6 +146,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
                 || Number(item, "targetID") is not { } target
                 || Number(item, "hitPoints") is not { } hitPoints
                 || Number(item, "maxHitPoints") is not { } maxHitPoints
+                || Number(item, "resourceActor") == 1
                 || !names.IsPlayer((int)target))
             {
                 return;

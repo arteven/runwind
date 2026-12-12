@@ -79,12 +79,18 @@ public sealed record RunModel(
             .Select((pull, index) => new Pull(index + 1, pull.IsBoss ? PullKind.Boss : PullKind.Trash, pull.Name, pull.Start, pull.End, pull.Actors))
             .ToImmutableArray();
 
-        var party = facts.Roster.Select(member => new PartyLane(member, PartyEvents(member, events, threshold))).ToImmutableArray();
+        var party = facts.Roster.Select(member => Lane(member, events, threshold)).ToImmutableArray();
+        var unnamed = party.Count(lane => !lane.InLog);
+        if (unnamed > 0)
+        {
+            warnings.Add(new BuildWarning("Party members the Log does not name have no deaths or Near-deaths", unnamed));
+        }
+
         return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, threshold, [.. warnings]);
     }
 
     // A player's deaths, and the Near-deaths that did not end in one. The Log names players; the roster says which are the party.
-    private static IReadOnlyList<PartyEvent> PartyEvents(RosterMember member, CombatEvents events, NearDeathThreshold threshold)
+    private static PartyLane Lane(RosterMember member, CombatEvents events, NearDeathThreshold threshold)
     {
         var ids = events.Players
             .Where(player => string.Equals(player.Name, member.Name, StringComparison.OrdinalIgnoreCase))
@@ -92,7 +98,7 @@ public sealed record RunModel(
             .ToHashSet();
         if (ids.Count == 0)
         {
-            return [];
+            return new PartyLane(member, InLog: false, []);
         }
 
         var deaths = events.Deaths.Where(death => ids.Contains(death.PlayerId)).OrderBy(death => death.Time).ToList();
@@ -124,7 +130,7 @@ public sealed record RunModel(
             found.Add(new PartyEvent.NearDeath(member.Name, lowest.Time, lowest.Source, lowest.Ability, Math.Round(100.0 * lowest.HitPoints / lowest.MaxHitPoints, 1)));
         }
 
-        return [.. found.OrderBy(item => item.Time)];
+        return new PartyLane(member, InLog: true, [.. found.OrderBy(item => item.Time)]);
     }
 
     /// <summary>How long the Run lasts on the Replay's clock, counted from Key start.</summary>
