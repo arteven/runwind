@@ -115,7 +115,7 @@ public sealed record RunModel(
         var dangers = new DangerousAbilities(dangerRules ?? [], new DangerContext(events, party, catalog));
         var casts = events.EnemyCasts
             .OrderBy(cast => cast.Time)
-            .Select(cast => new EnemyAbilityCast(cast, PullOf(pulls, cast.Time), dangers.ReasonsFor(cast)))
+            .Select(cast => new EnemyAbilityCast(cast, PullOf(pulls, cast), dangers.ReasonsFor(cast)))
             .ToImmutableArray();
 
         return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, SpikeRule.Find(events), threshold, [.. warnings])
@@ -125,9 +125,16 @@ public sealed record RunModel(
         };
     }
 
-    // The first Pull, in order, that a cast begun at `time` falls in, its edges widened.
-    private static Pull? PullOf(ImmutableArray<Pull> pulls, LogTime time) =>
-        pulls.FirstOrDefault(pull => time >= pull.Start - PullEdgeSlack && time <= pull.End + PullEdgeSlack);
+    // The Pull a cast belongs to, of those it falls in with their edges widened: one it is inside before any it is
+    // only near. A boss's cast that is inside none is a boss Pull's, begun as the boss is engaged. Then the nearest,
+    // the first of equals.
+    private static Pull? PullOf(ImmutableArray<Pull> pulls, EnemyCast cast) =>
+        pulls.Where(pull => Outside(pull, cast.Time) <= PullEdgeSlack)
+            .MinBy(pull => (Outside(pull, cast.Time) > TimeSpan.Zero, !(cast.ByBoss && pull.Kind == PullKind.Boss), Outside(pull, cast.Time)));
+
+    // How far before a Pull's start or after its end a time is; zero within the Pull.
+    private static TimeSpan Outside(Pull pull, LogTime time) =>
+        time < pull.Start ? pull.Start - time : time > pull.End ? time - pull.End : TimeSpan.Zero;
 
     // A player's deaths, and the Near-deaths that did not end in one. The Log names players; the roster says which are the party.
     private static PartyLane Lane(RosterMember member, CombatEvents events, NearDeathThreshold threshold)

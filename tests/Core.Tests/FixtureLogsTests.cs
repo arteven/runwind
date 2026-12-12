@@ -87,7 +87,7 @@ public class FixtureLogsTests
     // The counts of the Enemy row on Run A's real Log, and what promotion by the Log finds in it: damage ids that killed
     // or nearly killed someone stand for casts with other ids (#56).
     [Fact]
-    public void Run_A_s_real_Log_has_769_enemy_casts_288_on_boss_Pulls_and_479_on_trash_and_promotes_the_casts_behind_split_damage_ids()
+    public void Run_A_s_real_Log_has_769_enemy_casts_290_on_boss_Pulls_and_477_on_trash_and_promotes_the_casts_behind_split_damage_ids()
     {
         Assert.SkipUnless(FixtureRuns.HasLogs, Missing);
         var facts = RaiderIoRunParser.Parse(FixtureRuns.A.Origin, FixtureRuns.ReadSnapshot(FixtureRuns.A)).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
@@ -104,8 +104,8 @@ public class FixtureLogsTests
         var model = Runwind.Core.Replay.RunModel.Build(facts with { Roster = party }, events, catalog: null, dangerRules: [new Runwind.Core.Replay.LogPromotionRule()]);
 
         model.EnemyCasts.Length.ShouldBe(769);
-        model.EnemyCasts.Count(cast => cast.Pull?.Kind == Runwind.Core.Replay.PullKind.Boss).ShouldBe(288);
-        model.EnemyCasts.Count(cast => cast.Pull?.Kind == Runwind.Core.Replay.PullKind.Trash).ShouldBe(479);
+        model.EnemyCasts.Count(cast => cast.Pull?.Kind == Runwind.Core.Replay.PullKind.Boss).ShouldBe(290);
+        model.EnemyCasts.Count(cast => cast.Pull?.Kind == Runwind.Core.Replay.PullKind.Trash).ShouldBe(477);
         // Razor Dive and Echoing Maul are cast as 1238440 and 1242860 and damage as 1238439 and 1242887.
         var dangerous = model.EnemyCasts.Where(cast => cast.IsDangerous).Select(cast => cast.AbilityId).ToHashSet();
         dangerous.ShouldContain(1238440);
