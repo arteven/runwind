@@ -78,6 +78,16 @@ public partial class ReplayView : UserControl
         Focus();
     });
 
+    // Choosing from the Run's menu closes it, and the keys go on working, unless the choice put up a field to type in.
+    private void OnRunMenuChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
+    {
+        RunMenu.Flyout?.Hide();
+        if (!ReplaceBlock.IsVisible)
+        {
+            Focus();
+        }
+    });
+
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
