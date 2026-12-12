@@ -78,6 +78,8 @@ public sealed partial class FootageItem : ObservableObject
 /// <summary>The Footage bar: the Run's Footage that Runwind can play, and the one that is chosen.</summary>
 public sealed partial class ReplayFootage : ObservableObject
 {
+    private readonly string? _healer;
+
     internal ReplayFootage(IEnumerable<RunFootage> footage, ImmutableArray<RosterMember> roster, ICommand selectCommand, Func<RunFootage, string?> keptProblem)
     {
         Items =
@@ -89,12 +91,8 @@ public sealed partial class ReplayFootage : ObservableObject
                 keptProblem(item))),
         ];
 
-        // Footage that can play before Footage that can't, and then the healer's view first: it is what the Replay is for.
-        var healer = roster.FirstOrDefault(member => member.Role == PartyRole.Healer)?.Name;
-        Select(Items
-            .OrderBy(item => item.IsUnavailable)
-            .ThenBy(item => !string.Equals(item.Pov, healer, StringComparison.OrdinalIgnoreCase))
-            .FirstOrDefault());
+        _healer = roster.FirstOrDefault(member => member.Role == PartyRole.Healer)?.Name;
+        SelectDefault();
     }
 
     public IReadOnlyList<FootageItem> Items { get; }
@@ -129,6 +127,15 @@ public sealed partial class ReplayFootage : ObservableObject
         Selected = item;
         OnShowsVideoChanged();
     }
+
+    /// <summary>
+    /// Chooses as the screen does by itself: Footage that can play before Footage that can't, and then the
+    /// healer's view first, as it is what the Replay is for.
+    /// </summary>
+    internal void SelectDefault() => Select(Items
+        .OrderBy(item => item.IsUnavailable)
+        .ThenBy(item => !string.Equals(item.Pov, _healer, StringComparison.OrdinalIgnoreCase))
+        .FirstOrDefault());
 
     internal void Checked(FootageItem item, string? problem)
     {

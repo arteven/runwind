@@ -174,6 +174,50 @@ public partial class ReplayTests
         Player.Position.ShouldBe(new FootageTime(HealerKeyStart.Milliseconds + 60_000));
     }
 
+    [Fact]
+    public async Task Chosen_Footage_found_gone_before_its_video_was_asked_for_gives_way_to_one_that_can_play()
+    {
+        var checks = new TaskCompletionSource();
+        var log = new TaskCompletionSource();
+        _harness.Resolver.CheckGate = checks.Task;
+        _harness.Resolver.Set(HealersFootage, Removed);
+        KnowVideos(HealerVideo, TankVideo);
+        _harness.Know(RunAWith(HealerTwitch, TankTwitch));
+        await StartAsync();
+        await OpenRunAsync(RunA, _runALogLink);
+        _harness.Store.ReadLogGate = log.Task;
+        Library.Runs.Single().OpenCommand.Execute(null);
+        var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
+
+        // The answer is in while the model is still being built.
+        checks.SetResult();
+        await replay.ChecksTask;
+        log.SetResult();
+        await replay.LoadTask;
+        await replay.FootageTask;
+
+        replay.Footage.Selected.ShouldNotBeNull().Pov.ShouldBe("Tank1");
+        replay.Footage.ShowsVideo.ShouldBeTrue();
+        _harness.Resolver.Resolved.ShouldBe([TanksFootage]);
+    }
+
+    [Fact]
+    public async Task With_all_thought_gone_the_one_found_back_comes_on_though_it_was_not_the_one_chosen()
+    {
+        var gate = new TaskCompletionSource();
+        _harness.Resolver.CheckGate = gate.Task;
+        _harness.Resolver.Set(HealersFootage, Removed);
+        var replay = await ReplayOfRunKeptAsUnavailableAsync(HealerVideo, TankVideo);
+        replay.Footage.Selected.ShouldNotBeNull().Pov.ShouldBe("Healer1");
+
+        gate.SetResult();
+        await replay.ChecksTask;
+        await replay.FootageTask;
+
+        replay.Footage.Selected.Pov.ShouldBe("Tank1");
+        replay.Footage.ShowsVideo.ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

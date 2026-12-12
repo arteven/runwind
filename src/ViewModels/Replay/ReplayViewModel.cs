@@ -375,9 +375,20 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         Footage.Checked(item, status.Problem);
+        if (_footageLoad is not null)
+        {
+            return;
+        }
 
-        // The chosen Footage was thought gone, so nothing was opened: it is back.
-        if (_canStartFootage && _footageLoad is null && Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } selected)
+        // Nothing has been asked for yet, so the choice is still the screen's: if the chosen Footage
+        // can't play, another may.
+        if (!Footage.ShowsVideo)
+        {
+            Footage.SelectDefault();
+        }
+
+        // The video comes on now if the screen was waiting for one that can play.
+        if (_canStartFootage && Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } selected)
         {
             ShowFootage(selected, sync);
         }
