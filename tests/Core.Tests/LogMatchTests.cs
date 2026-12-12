@@ -64,26 +64,40 @@ public class LogMatchTests
     {
         var result = LogMatch.Find(Run, [Fight(1, time: time)], named: 1);
 
-        result.ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([LogDifference.ClearTime]);
+        result.ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([new LogDifference.ClearTime(TimeSpan.FromMilliseconds(time), Run.ClearTime)]);
+    }
+
+    [Fact]
+    public void A_Log_with_no_dungeon_or_clear_time_says_what_it_lacks()
+    {
+        LogMatch.Differences(Run, Fight(1, time: null, zone: null)).ShouldBe(
+        [
+            new LogDifference.Dungeon(null, "Den of Nalorakk"),
+            new LogDifference.ClearTime(null, Run.ClearTime),
+        ]);
     }
 
     [Fact]
     public void A_different_key_level_is_named()
     {
-        LogMatch.Find(Run, [Fight(1, level: 25)], named: 1).ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([LogDifference.KeyLevel]);
+        LogMatch.Find(Run, [Fight(1, level: 25)], named: 1).ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([new LogDifference.KeyLevel(25, 24)]);
     }
 
     [Fact]
     public void A_different_dungeon_is_named()
     {
-        LogMatch.Find(Run, [Fight(1, zone: "Blinding Vale")], named: 1).ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([LogDifference.Dungeon]);
+        LogMatch.Find(Run, [Fight(1, zone: "Blinding Vale")], named: 1).ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([new LogDifference.Dungeon("Blinding Vale", "Den of Nalorakk")]);
     }
 
     [Fact]
     public void Several_differences_are_all_named()
     {
         LogMatch.Find(Run, [Fight(1, level: 20, time: 1, zone: "Blinding Vale")], named: 1)
-            .ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([LogDifference.Dungeon, LogDifference.KeyLevel, LogDifference.ClearTime]);
+            .ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([
+                new LogDifference.Dungeon("Blinding Vale", "Den of Nalorakk"),
+                new LogDifference.KeyLevel(20, 24),
+                new LogDifference.ClearTime(TimeSpan.FromMilliseconds(1), Run.ClearTime),
+            ]);
     }
 
     [Theory]
@@ -92,20 +106,20 @@ public class LogMatchTests
     [InlineData(3)]
     public void A_fight_that_is_not_Mythic_plus_does_not_match(int difficulty)
     {
-        LogMatch.Find(Run, [Fight(1, difficulty: difficulty)], named: 1).ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([LogDifference.NotMythicPlus]);
+        LogMatch.Find(Run, [Fight(1, difficulty: difficulty)], named: 1).ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([new LogDifference.NotMythicPlus()]);
     }
 
     [Fact]
     public void A_report_with_no_Mythic_plus_fight_says_so()
     {
         LogMatch.Find(Run, [Fight(1, difficulty: 5, level: null, time: null)], named: null)
-            .ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([LogDifference.NotMythicPlus]);
+            .ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([new LogDifference.NotMythicPlus()]);
     }
 
     [Fact]
     public void An_empty_report_does_not_match()
     {
-        LogMatch.Find(Run, [], named: null).ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([LogDifference.NotMythicPlus]);
+        LogMatch.Find(Run, [], named: null).ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([new LogDifference.NotMythicPlus()]);
     }
 
     [Fact]
@@ -113,7 +127,7 @@ public class LogMatchTests
     {
         var result = LogMatch.Find(Run, [Fight(1, level: 20, time: 1), Fight(2, time: 5)], named: null);
 
-        result.ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([LogDifference.ClearTime]);
+        result.ShouldBeOfType<LogMatchResult.Mismatched>().Differences.ShouldBe([new LogDifference.ClearTime(TimeSpan.FromMilliseconds(5), Run.ClearTime)]);
     }
 
     [Theory]

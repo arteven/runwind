@@ -287,9 +287,65 @@ public class AttachLogTests
         row.HasLog.ShouldBeFalse();
         row.ShowsNoLog.ShouldBeTrue();
         row.LogStatusState.ShouldBe(StatusState.Error);
-        row.LogStatusText.ShouldBe("This Log doesn't match the Run: different key level.");
+        row.LogStatusText.ShouldBe("This Log doesn't match the Run: key level 23 in the Log, 24 on Raider.IO.");
         _harness.Store.LogFiles.ShouldBeEmpty();
         _harness.Store.Runs.Single().Log.ShouldBeNull();
+    }
+
+    // Each reason alone, then together: the user learns whether it is the wrong report or the wrong key.
+    // The Log's key is the Run's (Den of Nalorakk +24, 28:27.217) with one field altered.
+    [Theory]
+    [InlineData("Blinding Vale", 24, 1707217L, "dungeon Blinding Vale in the Log, Den of Nalorakk on Raider.IO")]
+    [InlineData("Den of Nalorakk", 23, 1707217L, "key level 23 in the Log, 24 on Raider.IO")]
+    [InlineData("Den of Nalorakk", 24, 1862000L, "clear time 31:02 in the Log, 28:27 on Raider.IO")]
+    public async Task Each_mismatch_reason_alone_is_named_with_both_values(string zone, int level, long time, string reason)
+    {
+        Report(new WarcraftLogsReportJson.Fight(3, Zone: zone, KeystoneLevel: level, KeystoneTime: time));
+        await ConnectedAsync();
+
+        await OpenAsync(LinkTo(Code, "#fight=3"));
+
+        Library.Runs.Single().LogStatusText.ShouldBe($"This Log doesn't match the Run: {reason}.");
+    }
+
+    [Fact]
+    public async Task Several_mismatch_reasons_are_all_named_in_one_line()
+    {
+        Report(new WarcraftLogsReportJson.Fight(3, Zone: "Blinding Vale", KeystoneLevel: 23, KeystoneTime: 1862000));
+        await ConnectedAsync();
+
+        await OpenAsync(LinkTo(Code, "#fight=3"));
+
+        var row = Library.Runs.Single();
+        row.LogStatusText.ShouldBe(
+            "This Log doesn't match the Run: dungeon Blinding Vale in the Log, Den of Nalorakk on Raider.IO. "
+            + "Key level 23 in the Log, 24 on Raider.IO. Clear time 31:02 in the Log, 28:27 on Raider.IO.");
+        row.LogStatusState.ShouldBe(StatusState.Error);
+        row.HasLog.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_fight_that_is_not_Mythic_plus_says_so()
+    {
+        Report(new WarcraftLogsReportJson.Fight(3, Difficulty: 5, KeystoneLevel: null, KeystoneTime: null));
+        await ConnectedAsync();
+
+        await OpenAsync(LinkTo(Code, "#fight=3"));
+
+        Library.Runs.Single().LogStatusText.ShouldBe("This Log doesn't match the Run: this fight isn't a Mythic+ run.");
+    }
+
+    [Fact]
+    public async Task A_mismatched_Log_is_not_kept_even_when_the_download_was_complete()
+    {
+        Report(new WarcraftLogsReportJson.Fight(3, KeystoneLevel: 23, KeystoneTime: 1707217));
+        await ConnectedAsync();
+
+        await OpenAsync(LinkTo(Code));
+
+        _harness.Store.LogFiles.ShouldBeEmpty();
+        _harness.Store.Runs.Single().Log.ShouldBeNull();
+        Library.Runs.Single().ShowsNoLog.ShouldBeTrue();
     }
 
     [Fact]
@@ -300,7 +356,7 @@ public class AttachLogTests
 
         await OpenAsync(LinkTo(Code));
 
-        Library.Runs.Single().LogStatusText.ShouldBe("This Log doesn't match the Run: different clear time.");
+        Library.Runs.Single().LogStatusText.ShouldBe("This Log doesn't match the Run: clear time 28:27.218 in the Log, 28:27.217 on Raider.IO.");
     }
 
     [Fact]
@@ -325,8 +381,23 @@ public class AttachLogTests
 
         await OpenAsync(LinkTo("ZzZzZzZz99999999"));
 
-        Library.Runs.Single().LogStatusText.ShouldBe("Warcraft Logs doesn't know this report. Check the link.");
+        Library.Runs.Single().LogStatusText.ShouldBe("Can't read this Log — it may be private or deleted.");
         Library.Runs.Single().HasLog.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_answer_that_cannot_be_read_gets_the_same_words_as_a_deleted_Log()
+    {
+        _harness.LogSource.Forced = new LogResponse.Fetched("<html>not json</html>"u8.ToArray());
+        await ConnectedAsync();
+
+        await OpenAsync(LinkTo(Code));
+
+        var row = Library.Runs.Single();
+        row.HasLog.ShouldBeFalse();
+        row.LogStatusState.ShouldBe(StatusState.Error);
+        row.LogStatusText.ShouldBe("Can't read this Log — it may be private or deleted.");
+        _harness.Store.LogFiles.ShouldBeEmpty();
     }
 
     [Theory]

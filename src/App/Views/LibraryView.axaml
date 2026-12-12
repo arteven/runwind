@@ -157,11 +157,12 @@
                 <controls:StatusIcon Grid.Column="1" State="{Binding LogStatusState}" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                   <TextBlock Text="{Binding LogStatusText}" IsVisible="{Binding ShowsLogProgress}" />
-                  <TextBlock Text="{Binding LogStatusText}" Classes="error" IsVisible="{Binding ShowsLogFailure}" />
                   <ProgressBar Width="160" Height="2" MinHeight="2" Minimum="0" Maximum="1" Value="{Binding LogProgressFraction}"
                                Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource LineBrush}"
                                VerticalAlignment="Center" IsVisible="{Binding ShowsLogProgress}" />
                 </StackPanel>
+                <!-- Outside the progress panel so a long reason (a mismatch naming three fields) wraps instead of running off the row. -->
+                <TextBlock Grid.Column="2" Text="{Binding LogStatusText}" Classes="error" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding ShowsLogFailure}" />
               </Grid>
             </StackPanel>
           </DataTemplate>

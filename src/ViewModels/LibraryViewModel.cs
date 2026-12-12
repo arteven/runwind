@@ -146,7 +146,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                     }
                     else
                     {
-                        row.ShowLogFailure(LogFailureText(log));
+                        row.ShowLogFailure(LogFailureText.Of(log));
                     }
 
                     break;
@@ -231,30 +231,6 @@ public sealed partial class LibraryViewModel : ObservableObject
         OpenRunOutcome.NotSaved => "Couldn't save the Run to the Library. Details are in the log.",
         OpenRunOutcome.NotOpened => "Something went wrong. Details are in the log.",
         _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
-    };
-
-    private static string LogFailureText(AttachLogOutcome outcome) => outcome switch
-    {
-        AttachLogOutcome.BadLink => BadLogLinkText,
-        AttachLogOutcome.Mismatched mismatched => $"This Log doesn't match the Run: {string.Join(", ", mismatched.Differences.Select(DifferenceText))}.",
-        AttachLogOutcome.Private => "This Log is private. Make it unlisted or public on Warcraft Logs.",
-        AttachLogOutcome.NotFound => "Warcraft Logs doesn't know this report. Check the link.",
-        AttachLogOutcome.RateLimited => "Warcraft Logs points used up.",
-        AttachLogOutcome.CredentialsRejected => "Warcraft Logs rejected the API client. Check it in Settings.",
-        AttachLogOutcome.Unavailable unavailable => $"{unavailable.Reason}. Try again later.",
-        AttachLogOutcome.Unreadable => "Warcraft Logs sent something Runwind can't read. Details are in the log.",
-        AttachLogOutcome.NotSaved => "Couldn't save the Log to the Library. Details are in the log.",
-        AttachLogOutcome.NotAttached => "Something went wrong. Details are in the log.",
-        _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
-    };
-
-    private static string DifferenceText(LogDifference difference) => difference switch
-    {
-        LogDifference.NotMythicPlus => "not a Mythic+ run",
-        LogDifference.Dungeon => "different dungeon",
-        LogDifference.KeyLevel => "different key level",
-        LogDifference.ClearTime => "different clear time",
-        _ => throw new InvalidOperationException($"Unhandled difference {difference}"),
     };
 
     // Progress<T> posts to the thread that made it; this reports where the download is, which is already the UI thread.

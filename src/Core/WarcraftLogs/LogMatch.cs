@@ -6,14 +6,25 @@ namespace Runwind.Core.WarcraftLogs;
 /// <summary>What a Run is, as far as matching a Log to it goes.</summary>
 public sealed record LogRunKey(string Dungeon, int Level, TimeSpan ClearTime);
 
-/// <summary>How a fight differs from the Run. A closed type.</summary>
-public enum LogDifference
+/// <summary>
+/// One field in which a fight differs from the Run, with both values so a refusal can say what the
+/// Log has and what Raider.IO has. A closed type.
+/// </summary>
+public abstract record LogDifference
 {
+    private LogDifference() { }
+
     /// <summary>Not a Mythic+ fight (difficulty 10 with a key level).</summary>
-    NotMythicPlus,
-    Dungeon,
-    KeyLevel,
-    ClearTime,
+    public sealed record NotMythicPlus : LogDifference;
+
+    /// <summary><paramref name="InLog"/> is null when the Log names no dungeon.</summary>
+    public sealed record Dungeon(string? InLog, string OnRun) : LogDifference;
+
+    /// <summary><paramref name="InLog"/> is null when the Log has no key level.</summary>
+    public sealed record KeyLevel(int? InLog, int OnRun) : LogDifference;
+
+    /// <summary><paramref name="InLog"/> is null when the Log has no clear time.</summary>
+    public sealed record ClearTime(TimeSpan? InLog, TimeSpan OnRun) : LogDifference;
 }
 
 /// <summary>What looking for the Run's fight in a report came to.</summary>
@@ -57,7 +68,7 @@ public static class LogMatch
 
         var reference = fights.FirstOrDefault(fight => fight.Id == named)
             ?? fights.Where(IsMythicPlus).OrderBy(fight => Differences(run, fight).Count).FirstOrDefault();
-        var differences = reference is null ? [LogDifference.NotMythicPlus] : Differences(run, reference);
+        var differences = reference is null ? [new LogDifference.NotMythicPlus()] : Differences(run, reference);
         return new LogMatchResult.Mismatched(differences);
     }
 
@@ -65,23 +76,23 @@ public static class LogMatch
     {
         if (!IsMythicPlus(fight))
         {
-            return [LogDifference.NotMythicPlus];
+            return [new LogDifference.NotMythicPlus()];
         }
 
         var differences = new List<LogDifference>();
         if (fight.Zone is null || Normalise(fight.Zone) != Normalise(run.Dungeon))
         {
-            differences.Add(LogDifference.Dungeon);
+            differences.Add(new LogDifference.Dungeon(fight.Zone, run.Dungeon));
         }
 
         if (fight.KeystoneLevel != run.Level)
         {
-            differences.Add(LogDifference.KeyLevel);
+            differences.Add(new LogDifference.KeyLevel(fight.KeystoneLevel, run.Level));
         }
 
         if (fight.KeystoneTime != (long)run.ClearTime.TotalMilliseconds)
         {
-            differences.Add(LogDifference.ClearTime);
+            differences.Add(new LogDifference.ClearTime(fight.KeystoneTime is { } time ? TimeSpan.FromMilliseconds(time) : null, run.ClearTime));
         }
 
         return differences;
