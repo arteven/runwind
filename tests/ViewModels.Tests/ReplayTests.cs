@@ -57,7 +57,7 @@ public class ReplayTests
         _harness.Know(RunA);
         _harness.Know(RunB);
         _runALogLink = _harness.KnowLogOf(RunA);
-        _shell = new ShellViewModel(session, _harness.Library, new SettingsViewModel(session), new StatusBarViewModel(session, new AppInfo("0.1.0")), _harness.Replays);
+        _shell = new ShellViewModel(session, _harness.Library, new SettingsViewModel(session), new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0")), _harness.Replays);
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

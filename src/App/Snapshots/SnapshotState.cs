@@ -113,6 +113,19 @@ public sealed record SnapshotState(
                 _ = scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
             }),
 
+        // The board's RateLimited: the budget runs out part-way; the download waits and resumes by itself.
+        new("log-rate-limited",
+            "A Run opened with its Log while the Warcraft Logs points run out: the Log's line turns amber with the time it resumes, and the status bar icon is amber",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.UsePointsUpAfter(4, TimeSpan.FromMinutes(32));
+                _ = scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
+
         new("log-private",
             "A Run opened with a private Log's link: the Run is kept without a Log, with a red line under its row",
             async scene =>
@@ -239,6 +252,35 @@ public sealed record SnapshotState(
             {
                 scene.SaveValidClient();
                 await scene.Shell.StartAsync(CancellationToken.None);
+            },
+            scene =>
+            {
+                scene.Shell.StatusBar.IsOpen = true;
+                return Task.CompletedTask;
+            }),
+
+        new("status-popover-points",
+            "The status popover after a Log download: Warcraft Logs is connected, with the points spent this hour",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            },
+            scene =>
+            {
+                scene.Shell.StatusBar.IsOpen = true;
+                return Task.CompletedTask;
+            }),
+
+        new("status-popover-rate-limited",
+            "The status popover while the Warcraft Logs points are used up: amber icon, \"Points used up · resumes hh:mm\" and the points underneath",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.LogSource.UsePointsUpAfter(4, TimeSpan.FromMinutes(32));
+                _ = scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
             },
             scene =>
             {

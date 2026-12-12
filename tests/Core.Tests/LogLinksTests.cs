@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Logs;
+using Runwind.Core.WarcraftLogs;
 using Shouldly;
 
 namespace Runwind.Core.Tests;
@@ -55,7 +56,7 @@ public class LogLinksTests
     [Fact]
     public void A_search_nobody_handles_is_a_clear_error()
     {
-        var registry = new LogRegistry([], [], NullLoggerFactory.Instance);
+        var registry = new LogRegistry([], [], new WarcraftLogsBudget(TimeProvider.System, NullLogger<WarcraftLogsBudget>.Instance), TimeProvider.System, NullLoggerFactory.Instance);
 
         Should.Throw<InvalidOperationException>(() => registry.FinderFor(new LogSearch.PastedLink("x"))).Message.ShouldContain("No Log finder");
         Should.Throw<InvalidOperationException>(() => registry.SourceFor(new LogLocator.WarcraftLogs("aBcDeFgH12345678", 1))).Message.ShouldContain("No Log source");

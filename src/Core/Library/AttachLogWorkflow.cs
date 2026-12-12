@@ -65,7 +65,7 @@ public sealed class AttachLogWorkflow(RunLibrary library, LogRegistry logs, ILog
                 logger.LogInformation("{Log} does not exist", locator);
                 return new AttachLogOutcome.NotFound();
             case LogDownloadResult.RateLimited limited:
-                logger.LogWarning("Warcraft Logs is limiting requests, resets in {ResetsIn}", limited.ResetsIn);
+                logger.LogWarning("Warcraft Logs is still limiting requests after waiting, resets in {ResetsIn}", limited.ResetsIn);
                 return new AttachLogOutcome.RateLimited(limited.ResetsIn);
             case LogDownloadResult.CredentialsRejected:
                 logger.LogWarning("Warcraft Logs rejected the API client");

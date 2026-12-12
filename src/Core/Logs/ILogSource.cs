@@ -1,3 +1,5 @@
+using Runwind.Core.WarcraftLogs;
+
 namespace Runwind.Core.Logs;
 
 /// <summary>
@@ -53,8 +55,8 @@ public abstract record LogResponse
 {
     private LogResponse() { }
 
-    /// <summary>The raw body of a successful answer.</summary>
-    public sealed record Fetched(byte[] Body) : LogResponse;
+    /// <summary>The raw body of a successful answer, and the points budget the answer reported, when it did.</summary>
+    public sealed record Fetched(byte[] Body, RateLimit? Budget = null) : LogResponse;
 
     /// <summary>The host is limiting requests. <paramref name="ResetsIn"/> is how long until it lets us on, when it said.</summary>
     public sealed record RateLimited(TimeSpan? ResetsIn) : LogResponse;

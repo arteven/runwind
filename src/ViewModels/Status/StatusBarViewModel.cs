@@ -10,15 +10,20 @@ namespace Runwind.ViewModels.Status;
 public sealed partial class StatusBarViewModel : ObservableObject
 {
     private readonly WarcraftLogsSession _session;
+    private readonly WarcraftLogsBudget _budget;
+    private readonly TimeProvider _timeProvider;
 
-    public StatusBarViewModel(WarcraftLogsSession session, AppInfo appInfo)
+    public StatusBarViewModel(WarcraftLogsSession session, WarcraftLogsBudget budget, TimeProvider timeProvider, AppInfo appInfo)
     {
         _session = session;
+        _budget = budget;
+        _timeProvider = timeProvider;
         AppVersion = appInfo.Version;
         WarcraftLogs = new StatusComponentViewModel("Warcraft Logs");
         Components = [WarcraftLogs];
 
         session.StatusChanged += (_, _) => Refresh();
+        budget.Changed += (_, _) => Refresh();
         Refresh();
     }
 
@@ -51,7 +56,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
     private void Refresh()
     {
-        WarcraftLogs.Show(StatusDescription.Of(_session.Status));
+        WarcraftLogs.Show(StatusDescription.Of(_session.Status, _budget, _timeProvider));
         Overall = Worst(Components.Select(component => component.State));
     }
 

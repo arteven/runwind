@@ -186,6 +186,13 @@
                                Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource LineBrush}"
                                VerticalAlignment="Center" IsVisible="{Binding ShowsLogProgress}" />
                 </StackPanel>
+                <!-- Waiting for Warcraft Logs points: amber text, the bar dimmed. It resumes by itself. -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding ShowsLogWait}">
+                  <TextBlock Text="{Binding LogStatusText}" Foreground="{DynamicResource WarningBrush}" />
+                  <ProgressBar Width="160" Height="2" MinHeight="2" Minimum="0" Maximum="1" Value="{Binding LogProgressFraction}" Opacity="0.4"
+                               Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource LineBrush}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
                 <!-- Outside the progress panel so a long reason (a mismatch naming three fields) wraps instead of running off the row. -->
                 <TextBlock Grid.Column="2" Text="{Binding LogStatusText}" Classes="error" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding ShowsLogFailure}" />
               </Grid>

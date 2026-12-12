@@ -191,5 +191,10 @@ public sealed class SnapshotScene : IDisposable
 /// <summary>The system clock, with the time zone fixed to UTC so a date on screen is the same on every machine.</summary>
 internal sealed class DesignTimeProvider : TimeProvider
 {
+    /// <summary>Fixed, so a time of day computed from "now" (when the Warcraft Logs points come back) never changes a golden image.</summary>
+    public static readonly DateTimeOffset Now = new(2026, 12, 6, 14, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow() => Now;
+
     public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 }

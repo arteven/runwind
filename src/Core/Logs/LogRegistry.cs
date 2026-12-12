@@ -10,9 +10,14 @@ namespace Runwind.Core.Logs;
 /// knows how each kind of Log is downloaded, and how a locator is written to and read from
 /// <c>run.json</c>. The one place that switches on the locator type.
 /// </summary>
-public sealed class LogRegistry(IEnumerable<ILogFinder> finders, IEnumerable<ILogSource> sources, ILoggerFactory loggerFactory)
+public sealed class LogRegistry(
+    IEnumerable<ILogFinder> finders,
+    IEnumerable<ILogSource> sources,
+    WarcraftLogsBudget budget,
+    TimeProvider timeProvider,
+    ILoggerFactory loggerFactory)
 {
-    private readonly WarcraftLogsDownload _warcraftLogsDownload = new(loggerFactory.CreateLogger<WarcraftLogsDownload>());
+    private readonly WarcraftLogsDownload _warcraftLogsDownload = new(budget, timeProvider, loggerFactory.CreateLogger<WarcraftLogsDownload>());
     private readonly ILogFinder[] _finders = [.. finders];
     private readonly ILogSource[] _sources = [.. sources];
 

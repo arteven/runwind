@@ -2,8 +2,11 @@ using Runwind.Core.WarcraftLogs;
 
 namespace Runwind.Core.Logs;
 
-/// <summary>How far a Log download is: <paramref name="Done"/> of <paramref name="Total"/> requests answered.</summary>
-public readonly record struct LogProgress(int Done, int Total);
+/// <summary>
+/// How far a Log download is: <paramref name="Done"/> of <paramref name="Total"/> requests answered.
+/// <paramref name="ResumesAt"/> is set while the download waits for the Warcraft Logs points budget, and says when it carries on.
+/// </summary>
+public readonly record struct LogProgress(int Done, int Total, DateTimeOffset? ResumesAt = null);
 
 /// <summary>What downloading a Log came to. A closed type; nothing is kept unless it is <see cref="Downloaded"/>.</summary>
 public abstract record LogDownloadResult
@@ -22,7 +25,7 @@ public abstract record LogDownloadResult
     /// <summary>The host knows no such report.</summary>
     public sealed record NotFound : LogDownloadResult;
 
-    /// <summary>The host is limiting requests. <paramref name="ResetsIn"/> is how long until it lets us on, when it said.</summary>
+    /// <summary>The host kept limiting requests after the download had waited for it several times. <paramref name="ResetsIn"/> is how long it last said, when it said.</summary>
     public sealed record RateLimited(TimeSpan? ResetsIn) : LogDownloadResult;
 
     /// <summary>The host refused Runwind's API client.</summary>

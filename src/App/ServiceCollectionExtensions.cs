@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILogParser, WarcraftLogsLogParser>();
         return services
             .AddSingleton<WarcraftLogsSession>()
+            .AddSingleton<WarcraftLogsBudget>()
             .AddSingleton<LogRegistry>()
             .AddSingleton<LogParserRegistry>()
             .AddSingleton<LoadReplayWorkflow>()

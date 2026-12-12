@@ -21,6 +21,7 @@ internal sealed class Harness
     {
         Session = session;
         Time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
+        Budget = new WarcraftLogsBudget(Time, NullLogger<WarcraftLogsBudget>.Instance);
         Origin = new InMemoryRunOriginSource();
         Store = new InMemoryLibraryStore();
         LogSource = new InMemoryLogSource();
@@ -32,6 +33,8 @@ internal sealed class Harness
     public WarcraftLogsSession Session { get; }
 
     public FakeTimeProvider Time { get; }
+
+    public WarcraftLogsBudget Budget { get; }
 
     public InMemoryRunOriginSource Origin { get; }
 
@@ -55,7 +58,7 @@ internal sealed class Harness
     {
         var library = new RunLibrary(Store, NullLogger<RunLibrary>.Instance);
         var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), library, Time, OpenLogger);
-        var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], NullLoggerFactory.Instance);
+        var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], Budget, Time, NullLoggerFactory.Instance);
         var attach = new AttachLogWorkflow(library, logs, AttachLogger);
         var origins = new RunOriginRegistry([Origin]);
         var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([new Runwind.Core.WarcraftLogs.WarcraftLogsLogParser()]), Time, NullLogger<LoadReplayWorkflow>.Instance);
