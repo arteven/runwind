@@ -26,6 +26,7 @@ internal static class LogFailureText
         AttachLogOutcome.RateLimited => "Warcraft Logs is still limiting requests. Try again later.",
         AttachLogOutcome.CredentialsRejected => "Warcraft Logs rejected the API client. Check it in Settings.",
         AttachLogOutcome.Unavailable unavailable => $"{unavailable.Reason}. Try again later.",
+        AttachLogOutcome.NotBuilt => "Couldn't build a timeline from this Log. Keeping your copy. Details are in the log.",
         AttachLogOutcome.NotSaved => "Couldn't save the Log to the Library. Details are in the log.",
         AttachLogOutcome.NotAttached => "Something went wrong. Details are in the log.",
         _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
@@ -43,6 +44,7 @@ internal static class LogFailureText
         AttachLogOutcome.RateLimited => "Can't re-download: Warcraft Logs is still limiting requests. Keeping your copy.",
         AttachLogOutcome.CredentialsRejected => "Can't re-download: Warcraft Logs rejected the API client. Check it in Settings. Keeping your copy.",
         AttachLogOutcome.Unavailable unavailable => $"Can't re-download: {unavailable.Reason}. Keeping your copy.",
+        AttachLogOutcome.NotBuilt => "Can't re-download: the new copy doesn't build a timeline. Keeping your copy.",
         AttachLogOutcome.NotSaved => "Can't re-download: the new copy couldn't be saved. Keeping your copy.",
         _ => "Can't re-download: something went wrong. Details are in the log. Keeping your copy.",
     };

@@ -140,6 +140,27 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task A_new_copy_that_downloads_and_matches_but_does_not_build_is_not_blamed_on_the_Log_being_private()
+    {
+        var row = await RowOfRunAAsync();
+        var filesBefore = KeptFiles();
+
+        // Nothing builds for a Run whose Raider.IO snapshot can't be read.
+        _harness.Store.Seed(_harness.Store.Runs.Single(), "not json"u8.ToArray());
+
+        await row.RedownloadLogCommand.ExecuteAsync(null);
+
+        row.LogStatus.Tooltip.ShouldBe("Can't re-download: the new copy doesn't build a timeline. Keeping your copy.");
+
+        row.ReplaceLogCommand.Execute(null);
+        row.ReplaceLink = _runALogLink;
+        await row.ReplaceCommand.ExecuteAsync(null);
+
+        row.LogStatus.Text.ShouldBe("Couldn't build a timeline from this Log. Keeping your copy. Details are in the log.");
+        KeptFiles().ShouldBeSameAs(filesBefore);
+    }
+
+    [Fact]
     public async Task The_red_icon_lasts_until_the_next_attempt_or_a_restart_and_is_never_written_to_the_Run()
     {
         var row = await RowOfRunAAsync();

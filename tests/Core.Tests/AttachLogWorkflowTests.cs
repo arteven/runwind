@@ -179,7 +179,7 @@ public class AttachLogWorkflowTests : IAsyncLifetime
 
         var outcome = await _redownload.RedownloadAsync(before, null, Cancel);
 
-        outcome.ShouldBeOfType<AttachLogOutcome.Unreadable>();
+        outcome.ShouldBeOfType<AttachLogOutcome.NotBuilt>();
         _library.Runs.Single().ShouldBeSameAs(before);
         _store.LogFiles[before.Id].ShouldBeSameAs(filesBefore);
         _loggers.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Error && record.Message.Contains("did not build", StringComparison.Ordinal));

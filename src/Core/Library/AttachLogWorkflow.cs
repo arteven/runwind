@@ -81,7 +81,7 @@ public sealed class AttachLogWorkflow(RunLibrary library, LogRegistry logs, Load
                 if (run.Log is not null && await replays.BuildAsync(run, downloaded.Resolved, downloaded.Files, NearDeathThreshold.Default, cancellationToken) is not ReplayLoadOutcome.Loaded)
                 {
                     logger.LogError("{Log} downloaded for {RunId} but did not build, so it is not kept", downloaded.Resolved, run.Id);
-                    return new AttachLogOutcome.Unreadable();
+                    return new AttachLogOutcome.NotBuilt();
                 }
 
                 try
@@ -148,6 +148,9 @@ public abstract record AttachLogOutcome
 
     /// <summary>The host answered with something Runwind can't read.</summary>
     public sealed record Unreadable : AttachLogOutcome;
+
+    /// <summary>A Log that would replace the Run's downloaded and matched, but no timeline could be built with it.</summary>
+    public sealed record NotBuilt : AttachLogOutcome;
 
     /// <summary>The Log is fine but couldn't be written to disk.</summary>
     public sealed record NotSaved : AttachLogOutcome;
