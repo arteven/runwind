@@ -28,16 +28,18 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     private readonly RunRecord _run;
     private readonly LoadReplayWorkflow _workflow;
+    private readonly PlayheadClockRegistry _clocks;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ReplayViewModel> _logger;
     private readonly CancellationTokenSource _lifetime = new();
     private IPlayheadClock? _clock;
     private bool _disposed;
 
-    public ReplayViewModel(RunRecord run, LoadReplayWorkflow workflow, TimeProvider timeProvider, ILogger<ReplayViewModel> logger)
+    public ReplayViewModel(RunRecord run, LoadReplayWorkflow workflow, PlayheadClockRegistry clocks, TimeProvider timeProvider, ILogger<ReplayViewModel> logger)
     {
         _run = run;
         _workflow = workflow;
+        _clocks = clocks;
         _timeProvider = timeProvider;
         _logger = logger;
 
@@ -146,6 +148,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
                 IsLoading = false;
             }
 
+            // The build can finish after the screen was left (a started build isn't stopped): then there is nothing to show.
+            cancellationToken.ThrowIfCancellationRequested();
             Show(outcome);
         }
         catch (OperationCanceledException)
@@ -166,7 +170,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         switch (outcome)
         {
             case ReplayLoadOutcome.Loaded loaded:
-                var clock = new InternalPlayheadClock(_timeProvider, LogTime.KeyStart, loaded.Model.End);
+                // This ticket's Replay has no Footage, so the internal clock drives it.
+                var clock = _clocks.Create(new PlayheadSource.Internal(), LogTime.KeyStart, loaded.Model.End);
                 clock.Changed += OnClockChanged;
                 _clock = clock;
 
@@ -243,9 +248,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _lifetime.Cancel();
-        if (_clock is IDisposable clock)
+        if (_clock is { } clock)
         {
-            clock.Dispose();
+            // A tick already posted to the UI context finds no clock and does nothing.
+            clock.Changed -= OnClockChanged;
+            _clock = null;
+            (clock as IDisposable)?.Dispose();
         }
 
         _lifetime.Dispose();

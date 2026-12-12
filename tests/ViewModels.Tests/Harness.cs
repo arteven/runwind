@@ -5,6 +5,7 @@ using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
+using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
@@ -17,9 +18,13 @@ namespace Runwind.ViewModels.Tests;
 /// </summary>
 internal sealed class Harness
 {
-    public Harness(WarcraftLogsSession session)
+    /// <param name="parser">The Log parser the Replay uses. The real Warcraft Logs one when none.</param>
+    /// <param name="clocks">The playhead clock adapter the Replay uses. The internal clock on the fake time when none.</param>
+    public Harness(WarcraftLogsSession session, ILogParser? parser = null, IPlayheadClockFactory? clocks = null)
     {
         Session = session;
+        _parser = parser ?? new WarcraftLogsLogParser();
+        _clocks = clocks;
         Time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
         Budget = new WarcraftLogsBudget(Time, NullLogger<WarcraftLogsBudget>.Instance);
         Origin = new InMemoryRunOriginSource();
@@ -29,6 +34,9 @@ internal sealed class Harness
         OpenLogger = new FakeLogger<OpenRunWorkflow>();
         Library = Build();
     }
+
+    private readonly ILogParser _parser;
+    private readonly IPlayheadClockFactory? _clocks;
 
     public WarcraftLogsSession Session { get; }
 
@@ -61,8 +69,8 @@ internal sealed class Harness
         var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], Budget, Time, NullLoggerFactory.Instance);
         var attach = new AttachLogWorkflow(library, logs, AttachLogger);
         var origins = new RunOriginRegistry([Origin]);
-        var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([new Runwind.Core.WarcraftLogs.WarcraftLogsLogParser()]), Time, NullLogger<LoadReplayWorkflow>.Instance);
-        Replays = new ReplayViewModelFactory(load, Time, NullLoggerFactory.Instance);
+        var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), Time, NullLogger<LoadReplayWorkflow>.Instance);
+        Replays = new ReplayViewModelFactory(load, new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time)]), Time, NullLogger<ReplayViewModel>.Instance);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), Time);
     }
 

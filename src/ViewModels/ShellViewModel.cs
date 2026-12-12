@@ -53,20 +53,18 @@ public sealed partial class ShellViewModel : ObservableObject
         if (CurrentScreen is ReplayViewModel open)
         {
             // One Replay at a time: the one on screen goes before the next opens.
-            CloseReplay(open);
+            open.Dispose();
         }
 
         var replay = _replays.Create(run);
         replay.BackRequested += (_, _) =>
         {
-            CloseReplay(replay);
+            replay.Dispose();
             CurrentScreen = Library;
         };
         CurrentScreen = replay;
         replay.StartLoading();
     }
-
-    private static void CloseReplay(ReplayViewModel replay) => replay.Dispose();
 
     private void ShowSettings()
     {
