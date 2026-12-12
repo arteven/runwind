@@ -60,7 +60,6 @@ public partial class ReplayTests
         replay.Party.Lanes[HealerLane].Events.OfType<PartyEvent.Death>().Select(death => death.Time).ShouldBe([Seconds(481), Seconds(961)]);
         replay.Party.DeathTimes(LogTime.Zero, replay.Model.ShouldNotBeNull().End).ShouldBe([Seconds(481), Seconds(961)]);
         replay.Party.DeathTimes(Seconds(900), Seconds(1000)).ShouldBe([Seconds(961)]);
-        replay.Party.Visible(HealerLane, Seconds(470), Seconds(490)).ShouldHaveSingleItem().Time.ShouldBe(Seconds(481));
     }
 
     [Fact]

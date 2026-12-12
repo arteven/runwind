@@ -150,14 +150,14 @@ public sealed partial class ReplayViewModel
 
     // How far a thing can be pointed at: a cast on its own also by its cast bar.
     private static LogTime ReachOf(RowItem item) =>
-        item is RowItem.Single { Mark.Source: EnemyAbilityCast { End: { } end } } ? LogTime.Max(item.End, end) : item.End;
+        item is RowItem.Single { Mark.Subject: EnemyAbilityCast { End: { } end } } ? LogTime.Max(item.End, end) : item.End;
 
-    private MarkTooltip TooltipOf(PointMark mark, int lane) => mark.Source switch
+    private MarkTooltip TooltipOf(PointMark mark, int lane) => mark.Subject switch
     {
         EnemyAbilityCast cast => EnemyRow.TooltipOf(cast),
         PlayerPress press => Party.TooltipOf(press, lane),
         PartyEvent item => Party.TooltipOf(item),
-        _ => throw new InvalidOperationException($"Unhandled mark source {mark.Source.GetType().Name}"),
+        _ => throw new InvalidOperationException($"Unhandled mark subject {mark.Subject.GetType().Name}"),
     };
 
     // "3 casts · 8:00–8:03", then the abilities behind them, the most cast first.

@@ -105,7 +105,7 @@ public sealed class TimelineLayer : Control
     private void DrawSpikeChips(DrawingContext context, TimelineViewport viewport)
     {
         // A chip is never narrower than it can be pointed at, so one just past the left edge still reaches in.
-        var margin = viewport.LengthOf(TimelineMarks.ChipMinWidth);
+        var margin = viewport.LengthOf(MarkSizes.Chip);
         foreach (var spike in _replay!.Spikes.Visible(viewport.Start - margin, viewport.End))
         {
             var left = Math.Round(viewport.XOf(spike.Start));
@@ -176,53 +176,84 @@ public sealed class TimelineLayer : Control
         }
     }
 
-    // Compact, the casts are stacked on the Enemy row itself; expanded, those of the Pull in view are on a row per
-    // ability below it, and the rest stay stacked on it.
+    // Compact, every cast is on the Enemy row itself; expanded, those of the Pull in view are on a row per ability
+    // below it, and the rest stay on it.
     private void DrawEnemies(DrawingContext context, Typeface typeface, TimelineViewport viewport)
     {
-        var markWidth = viewport.LengthOf(TimelineMarks.CastIcon);
         var top = 0.0;
         foreach (var row in Layout.Rows)
         {
-            if (row.Row == TimelineRow.Enemy)
+            if (row.Row is TimelineRow.Enemy or TimelineRow.EnemyAbility)
             {
-                var drawn = false;
-                foreach (var mark in _replay!.Enemies.Stacked(viewport.Start, viewport.End, markWidth))
+                // The marks a little above the middle, so their cast bars fit under them.
+                var marksTop = top + Math.Floor((row.Height - TimelineMarks.IconHeight) / 2) - (row.Row == TimelineRow.Enemy ? 2 : 1);
+                var marks = _replay!.MarksOn(row, viewport);
+                foreach (var bar in marks.Bars)
                 {
-                    DrawCast(context, viewport, mark.Cast, top + TimelineMarks.StackTop + (mark.Track * TimelineMarks.StackStep));
-                    drawn = true;
+                    TimelineMarks.DrawCastBar(context, Math.Round(viewport.XOf(bar.Start)), Math.Round(viewport.XOf(bar.End)), marksTop + TimelineMarks.IconHeight + 1, bar.IsFaint);
                 }
 
+                DrawItems(context, typeface, viewport, marks, marksTop, TimelineMarks.IconHeight);
+
                 // Expanded with no ability rows and nothing on the row itself, it would look broken blank.
-                if (!drawn && _replay.IsEnemyRowExpanded && _replay.Enemies.Abilities.IsEmpty)
+                if (row.Row == TimelineRow.Enemy && marks.Items.IsEmpty && marks.Bars.IsEmpty && _replay.IsEnemyRowExpanded && _replay.Enemies.Abilities.IsEmpty)
                 {
                     var none = new FormattedText("None in view", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted);
                     context.DrawText(none, new Point(6, top + ((row.Height - none.Height) / 2)));
                 }
-            }
-            else if (row.Row == TimelineRow.EnemyAbility)
-            {
-                foreach (var cast in _replay!.Enemies.Visible(row.Ability, viewport.Start, viewport.End, markWidth))
-                {
-                    DrawCast(context, viewport, cast, top + Math.Floor((row.Height - TimelineMarks.CastIcon) / 2));
-                }
+
+                DrawHidden(context, typeface, marks, top, row.Height);
             }
 
             top += row.Height;
         }
     }
 
-    private static void DrawCast(DrawingContext context, TimelineViewport viewport, EnemyAbilityCast cast, double top)
+    // A row's point marks as the look has them, in a line `height` tall from `top`.
+    private void DrawItems(DrawingContext context, Typeface typeface, TimelineViewport viewport, RowMarks marks, double top, double height)
     {
-        var left = Math.Round(viewport.XOf(cast.Time));
-        var right = cast.End is { } end ? Math.Round(viewport.XOf(end)) : left;
-        TimelineMarks.DrawCast(context, left, right, top, cast.IsInterrupted);
+        foreach (var item in marks.Items)
+        {
+            var left = Math.Round(viewport.XOf(item.Start));
+            var width = Math.Max(Math.Round(viewport.XOf(item.End) - viewport.XOf(item.Start)), 1);
+            var line = new Rect(left, top, width, height);
+            switch (item)
+            {
+                case RowItem.Single { Mark: { Subject: PlayerPress } mark }:
+                    TimelineMarks.DrawPress(context, TimelinePalette.Of(mark.Kind), line, mark.IsFaint);
+                    break;
+                case RowItem.Single { Mark: var mark }:
+                    TimelineMarks.DrawCast(context, line, marks.AsIcons, mark.IsFaint);
+                    break;
+                case RowItem.Group group:
+                    TimelineMarks.DrawGroup(context, typeface, TimelinePalette.Of(group.Kind), line, group.Casts);
+                    break;
+                case RowItem.Column column:
+                    var tall = Math.Max(3, Math.Round(height * column.Fill));
+                    context.FillRectangle(TimelinePalette.Of(column.Kind), new Rect(left, top + Math.Floor((height - tall) / 2), width, tall));
+                    break;
+                default:
+                    throw new InvalidOperationException($"Unhandled row item {item.GetType().Name}");
+            }
+        }
+    }
+
+    // What the Thin look left out, said at the row's right end over its marks.
+    private void DrawHidden(DrawingContext context, Typeface typeface, RowMarks marks, double top, double height)
+    {
+        if (marks.Hidden == 0)
+        {
+            return;
+        }
+
+        var text = new FormattedText(string.Create(CultureInfo.InvariantCulture, $"+{marks.Hidden} hidden"), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 10, TimelinePalette.Muted);
+        var ground = new Rect(Bounds.Width - text.Width - 8, top + 1, text.Width + 8, height - 2);
+        context.FillRectangle(TimelinePalette.Surface, ground);
+        context.DrawText(text, new Point(ground.X + 4, top + ((height - text.Height) / 2)));
     }
 
     private void DrawLanes(DrawingContext context, TimelineViewport viewport)
     {
-        // A mark just past an edge still shows the half of it that is inside.
-        var margin = viewport.LengthOf(TimelineMarks.HalfWidth);
         var top = 0.0;
         foreach (var row in Layout.Rows)
         {
@@ -233,11 +264,16 @@ public sealed class TimelineLayer : Control
                 continue;
             }
 
-            // Deaths last, so one is never hidden under a Near-death beside it.
-            foreach (var item in _replay!.Party.Visible(row.Lane, viewport.Start - margin, viewport.End + margin).OrderBy(item => item is PartyEvent.Death))
+            // Deaths and Near-deaths are each drawn whatever the look, centred on their moment.
+            foreach (var item in _replay!.MarksOn(row, viewport).Items)
             {
-                var centre = new Point(Math.Round(viewport.XOf(item.Time)) + 0.5, middle);
-                if (item is PartyEvent.Death)
+                if (item is not RowItem.Single { Mark: { Subject: PartyEvent happened } mark })
+                {
+                    throw new InvalidOperationException($"A lane draws only its party events, not a {item.GetType().Name}");
+                }
+
+                var centre = new Point(Math.Round(viewport.XOf(mark.Time)) + 0.5, middle);
+                if (mark.Kind == MarkKind.Death)
                 {
                     TimelineMarks.DrawDeath(context, centre);
                 }
@@ -246,7 +282,7 @@ public sealed class TimelineLayer : Control
                     TimelineMarks.DrawNearDeath(context, centre);
                 }
 
-                if (item.Equals(_replay.Selected))
+                if (happened.Equals(_replay.Selected))
                 {
                     TimelineMarks.DrawSelection(context, centre);
                 }
@@ -270,9 +306,23 @@ public sealed class TimelineLayer : Control
                 {
                     DrawMana(context, viewport, row, top);
                 }
-                else if (!(row.Row == TimelineRow.Debuffs ? DrawDebuffs(context, typeface, viewport, row, top) : DrawPresses(context, viewport, row, top)))
+                else
                 {
-                    DrawNote(context, typeface, "None in view", top, row.Height);
+                    var marks = _replay!.MarksOn(row, viewport);
+                    foreach (var bar in marks.Bars)
+                    {
+                        var left = Math.Max(Math.Round(viewport.XOf(bar.Start)), 0);
+                        var right = Math.Min(Math.Round(viewport.XOf(bar.End)), Bounds.Width);
+                        TimelineMarks.DrawDebuff(context, typeface, bar.Name, left, right, top, row.Height);
+                    }
+
+                    DrawItems(context, typeface, viewport, marks, top + TimelineMarks.RowMarkInset, row.Height - (2 * TimelineMarks.RowMarkInset));
+                    if (marks.Items.IsEmpty && marks.Bars.IsEmpty)
+                    {
+                        DrawNote(context, typeface, "None in view", top, row.Height);
+                    }
+
+                    DrawHidden(context, typeface, marks, top, row.Height);
                 }
             }
 
@@ -286,39 +336,6 @@ public sealed class TimelineLayer : Control
         var text = new FormattedText(note, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Note);
         context.FillRectangle(TimelinePalette.TrackedGround, new Rect(2, top + 1, text.Width + 8, height - 2));
         context.DrawText(text, new Point(6, top + ((height - text.Height) / 2)));
-    }
-
-    private bool DrawPresses(DrawingContext context, TimelineViewport viewport, TimelineRowLayout row, double top)
-    {
-        var margin = viewport.LengthOf(TimelineMarks.CounterWidth);
-        var presses = _replay!.Party.Presses(row.Lane, row.Row, viewport.Start - margin, viewport.End + margin);
-        foreach (var press in presses)
-        {
-            var x = Math.Round(viewport.XOf(press.Time)) + 0.5;
-            if (row.Row != TimelineRow.DispelsAndInterrupts)
-            {
-                TimelineMarks.DrawPress(context, TimelinePalette.CastTick, x, TimelineMarks.CastTickWidth, top, row.Height);
-                continue;
-            }
-
-            var dispel = !press.Dispelled.IsEmpty;
-            TimelineMarks.DrawPress(context, dispel ? TimelinePalette.Dispel : TimelinePalette.Interrupt, x, TimelineMarks.CounterWidth, top, row.Height, faint: !dispel && press.IsMissedInterrupt);
-        }
-
-        return presses.Count > 0;
-    }
-
-    private bool DrawDebuffs(DrawingContext context, Typeface typeface, TimelineViewport viewport, TimelineRowLayout row, double top)
-    {
-        var debuffs = _replay!.Party.Debuffs(row.Lane, viewport.Start, viewport.End);
-        foreach (var debuff in debuffs)
-        {
-            var left = Math.Max(Math.Round(viewport.XOf(debuff.Debuff.Start)), 0);
-            var right = Math.Min(Math.Round(viewport.XOf(debuff.Debuff.End)), Bounds.Width);
-            TimelineMarks.DrawDebuff(context, typeface, debuff.Debuff.Ability, left, right, top, row.Height);
-        }
-
-        return debuffs.Count > 0;
     }
 
     // Full mana at the top of the row, none at the bottom, with a hairline at half.

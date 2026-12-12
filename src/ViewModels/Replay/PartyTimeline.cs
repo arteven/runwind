@@ -31,10 +31,6 @@ public sealed class PartyTimeline
     /// <summary>One for each party member, top to bottom.</summary>
     public ImmutableArray<PartyLane> Lanes { get; }
 
-    /// <summary>The events of a lane from <paramref name="from"/> to <paramref name="to"/>. Only these are drawn.</summary>
-    public IReadOnlyList<PartyEvent> Visible(int lane, LogTime from, LogTime to) =>
-        [.. Lanes[lane].Events.Where(item => item.Time >= from && item.Time <= to)];
-
     /// <summary>When the party's deaths in the window happened: each is a line across all the lanes.</summary>
     public IReadOnlyList<LogTime> DeathTimes(LogTime from, LogTime to) => [.. _deaths.Where(time => time >= from && time <= to)];
 

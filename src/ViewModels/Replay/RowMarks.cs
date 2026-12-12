@@ -29,8 +29,8 @@ public enum MarkKind
 
 /// <summary>One moment a row draws.</summary>
 /// <param name="Name">The ability, or what happened.</param>
-/// <param name="Source">The thing of the model it stands for: an Enemy ability cast, a press or a party event.</param>
-public sealed record PointMark(LogTime Time, MarkKind Kind, string Name, object Source)
+/// <param name="Subject">The thing of the model it stands for: an Enemy ability cast, a press or a party event.</param>
+public sealed record PointMark(LogTime Time, MarkKind Kind, string Name, object Subject)
 {
     /// <summary>A cast that was interrupted, or an interrupt that stopped nothing: drawn dimmed.</summary>
     public bool IsFaint { get; init; }

@@ -86,6 +86,8 @@ public sealed class TimelinePlot : Panel
                 _layer.InvalidateVisual();
                 UpdatePlayhead();
                 break;
+            case nameof(ReplayViewModel.ZoomedOut):
+            case nameof(ReplayViewModel.IconsUpTo):
             case nameof(ReplayViewModel.Selected):
                 _layer.InvalidateVisual();
                 break;
@@ -169,12 +171,13 @@ public sealed class TimelinePlot : Panel
             var position = e.GetPosition(this);
             var row = _replay.Layout.RowAt(position.Y);
             var viewport = _layer.Viewport;
-            if (OnChipBand(row, position) && _replay.ClickSpikeChip(viewport.TimeAt(position.X), viewport.LengthOf(SlackOn(row))))
+            if (OnChipBand(row, position) && _replay.ClickSpikeChip(viewport.TimeAt(position.X), viewport.LengthOf(MarkSizes.Chip)))
             {
                 return;
             }
 
-            _replay.Click(viewport.TimeAt(position.X), row?.Row, IndexIn(row, position), viewport.LengthOf(SlackOn(row)));
+            // Only a lane's marks can be selected, so the slack is theirs.
+            _replay.Click(viewport.TimeAt(position.X), row?.Row, row?.Lane ?? 0, viewport.LengthOf(MarkSizes.Reach));
         }
     }
 
@@ -208,34 +211,6 @@ public sealed class TimelinePlot : Panel
         Cursor = null;
     }
 
-    // How far from the pointer a mark is still under it: a few pixels for a thin Pull or a press, a mark's width on a
-    // lane or the Enemy rows, and on the axis the narrowest a Spike's chip is drawn.
-    private static double SlackOn(TimelineRowLayout? row) => row?.Row switch
-    {
-        TimelineRow.Lane => TimelineMarks.HalfWidth,
-        TimelineRow.Enemy or TimelineRow.EnemyAbility => TimelineMarks.CastIcon,
-        TimelineRow.Axis => TimelineMarks.ChipMinWidth,
-        TimelineRow.DispelsAndInterrupts => TimelineMarks.CounterWidth,
-        _ => 3,
-    };
-
-    // Which lane or ability row the pointer is on, and on the Enemy row which of its stacked lines.
-    private int IndexIn(TimelineRowLayout? row, Point position)
-    {
-        if (row is null || _replay is null)
-        {
-            return 0;
-        }
-
-        if (row.Row != TimelineRow.Enemy)
-        {
-            return row.Lane;
-        }
-
-        var within = position.Y - _replay.Layout.TopOf(TimelineRow.Enemy) - TimelineMarks.StackTop;
-        return Math.Clamp((int)Math.Floor(within / TimelineMarks.StackStep), 0, EnemyRow.Tracks - 1);
-    }
-
     // Only the top of the axis row is Spike chips. Under it the axis is an ordinary place to seek.
     private static bool OnChipBand(TimelineRowLayout? row, Point position) => row?.Row == TimelineRow.Axis && position.Y < TimelineMarks.ChipBand;
 
@@ -247,7 +222,7 @@ public sealed class TimelinePlot : Panel
         }
 
         var viewport = _layer.Viewport;
-        return _replay.HitTest(row.Row, viewport.TimeAt(position.X), viewport.LengthOf(SlackOn(row)), IndexIn(row, position));
+        return _replay.HitTest(row.Row, viewport, viewport.TimeAt(position.X), row.Lane);
     }
 
     // One tooltip for the whole plot: its words change with the mark, and it closes when there is none.

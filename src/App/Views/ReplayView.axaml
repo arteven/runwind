@@ -30,6 +30,7 @@
     <KeyBinding Gesture="NumPad0" Command="{Binding WholeRunCommand}" />
     <KeyBinding Gesture="F" Command="{Binding JumpToPlayheadCommand}" />
     <KeyBinding Gesture="Shift+F" Command="{Binding NextFollowModeCommand}" />
+    <KeyBinding Gesture="M" Command="{Binding NextZoomedOutLookCommand}" />
     <!-- mpv's speed keys. -->
     <KeyBinding Gesture="OemOpenBrackets" Command="{Binding SlowDownCommand}" />
     <KeyBinding Gesture="OemCloseBrackets" Command="{Binding SpeedUpCommand}" />
@@ -128,7 +129,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
-    <!-- The View settings menu: a row of segments, the one in use tinted teal, and the follow modes, the one in use dotted. -->
+    <!-- The View settings menu: a row of segments, the one in use tinted teal, and the follow modes and zoomed-out looks, the one in use dotted. -->
     <Style Selector="Border.segments">
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
@@ -150,6 +151,20 @@
     <Style Selector="Button.segment.on /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#12302b" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <!-- Its lines are tighter than other menus', so that it fits above or below its icon over a video, in a 720 px window. -->
+    <Style Selector="StackPanel.view-menu Button.menu-item">
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Height" Value="24" />
+    </Style>
+    <Style Selector="StackPanel.view-menu > DockPanel.stepped">
+      <Setter Property="Height" Value="26" />
+    </Style>
+    <Style Selector="StackPanel.view-menu > DockPanel.heading">
+      <Setter Property="Height" Value="22" />
+    </Style>
+    <Style Selector="StackPanel.view-menu > Border">
+      <Setter Property="Margin" Value="6,2" />
     </Style>
     <Style Selector="Ellipse.chosen">
       <Setter Property="Width" Value="6" />
@@ -406,8 +421,8 @@
         <Button.Flyout>
           <!-- Above the icon where there is room, else below it, over the timeline. -->
           <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="menu" Closed="OnViewMenuClosed">
-            <StackPanel x:Name="ViewMenu" Width="236">
-              <DockPanel Height="30" Margin="10,0,4,0" Background="Transparent" ToolTip.Tip="How fast the Replay plays (Backspace: 1×)">
+            <StackPanel x:Name="ViewMenu" Classes="view-menu" Width="236">
+              <DockPanel Classes="stepped" Margin="10,0,4,0" Background="Transparent" ToolTip.Tip="How fast the Replay plays (Backspace: 1×)">
                 <Border DockPanel.Dock="Right" Classes="segments" VerticalAlignment="Center">
                   <ItemsControl ItemsSource="{Binding SpeedChoices}">
                     <ItemsControl.ItemsPanel>
@@ -428,7 +443,7 @@
                   <TextBlock Text="[ ]" Classes="muted small" />
                 </StackPanel>
               </DockPanel>
-              <DockPanel Height="30" Margin="10,0,4,0" Background="Transparent" ToolTip.Tip="How much of the Run the timeline shows">
+              <DockPanel Classes="stepped" Margin="10,0,4,0" Background="Transparent" ToolTip.Tip="How much of the Run the timeline shows">
                 <Border DockPanel.Dock="Right" Classes="segments" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal">
                     <Button x:Name="ZoomOutStep" Classes="segment" Content="−" Focusable="False" Command="{Binding ZoomOutCommand}" />
@@ -447,8 +462,8 @@
                   <TextBlock Text="Whole Run" Classes="small" VerticalAlignment="Center" />
                 </DockPanel>
               </Button>
-              <Border Height="1" Margin="6,4" Background="{DynamicResource LineBrush}" />
-              <DockPanel Height="24" Margin="10,0">
+              <Border Height="1" Background="{DynamicResource LineBrush}" />
+              <DockPanel Classes="heading" Margin="10,0">
                 <TextBlock DockPanel.Dock="Right" Text="⇧F" Classes="muted small" VerticalAlignment="Center" />
                 <TextBlock Text="Follow" Classes="muted small" VerticalAlignment="Center" />
               </DockPanel>
@@ -467,7 +482,27 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <Border Height="1" Margin="6,4" Background="{DynamicResource LineBrush}" />
+              <Border Height="1" Background="{DynamicResource LineBrush}" />
+              <DockPanel Classes="heading" Margin="10,0">
+                <TextBlock DockPanel.Dock="Right" Text="M" Classes="muted small" VerticalAlignment="Center" />
+                <TextBlock Text="Zoomed out" Classes="muted small" VerticalAlignment="Center" />
+              </DockPanel>
+              <ItemsControl ItemsSource="{Binding ZoomedOutChoices}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ZoomedOutOption">
+                    <Button Classes="plain menu-item" Tag="{Binding Label}" Focusable="False" ToolTip.Tip="{Binding Tip}"
+                            Command="{Binding $parent[ItemsControl].((vm:ReplayViewModel)DataContext).SetZoomedOutCommand}" CommandParameter="{Binding Look}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Panel Width="6" VerticalAlignment="Center">
+                          <Ellipse Classes="chosen" IsVisible="{Binding IsSelected}" />
+                        </Panel>
+                        <TextBlock Text="{Binding Label}" Classes="small" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Height="1" Background="{DynamicResource LineBrush}" />
               <Button x:Name="TimelineSettings" Classes="plain menu-item" Focusable="False" Click="OnTimelineSettingsChosen"
                       Command="{Binding OpenTimelineSettingsCommand}" ToolTip.Tip="Open Settings → Timeline">
                 <TextBlock Text="Timeline settings…" Classes="muted small" VerticalAlignment="Center" />
