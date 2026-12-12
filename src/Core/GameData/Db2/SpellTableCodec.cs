@@ -9,7 +9,7 @@ namespace Runwind.Core.GameData.Db2;
 internal static class SpellTableCodec
 {
     /// <summary>Changes with the layout, or with what goes into it: an older copy is then downloaded again.</summary>
-    public const int Format = 1;
+    public const int Format = 2;
 
     private const int Magic = 0x31505352; // "RSP1"
 

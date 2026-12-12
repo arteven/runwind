@@ -37,6 +37,11 @@ public sealed class Db2DescriptionTemplateTests
         spell.Description.Length.ShouldBeLessThan(40);
     }
 
+    // Effect 31 is a share of the weapon's damage: its points are not what the game deals.
+    [Fact]
+    public void Weapon_percent_damage_is_an_amount() =>
+        Spell(Tables("$s1 damage", effects: "1,0,0,31,0,120")).Description.ShouldBe("X damage");
+
     [Fact]
     public void The_row_a_Mythic_Keystone_is_played_on_is_the_one_read()
     {

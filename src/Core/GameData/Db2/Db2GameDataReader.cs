@@ -16,7 +16,7 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
 
     // The effects and auras whose base points are an amount of health: damage, healing and absorbs.
     // What the game deals is worked out as it happens, so the number in the table is not it.
-    private static readonly HashSet<int> AmountEffects = [2, 7, 9, 10, 17, 58, 75, 121];
+    private static readonly HashSet<int> AmountEffects = [2, 7, 9, 10, 17, 31, 58, 75, 121];
     private static readonly HashSet<int> AmountAuras = [3, 8, 15, 53, 69, 97, 162, 301];
 
     // The types the Debuffs row and the tooltips go by. The tables must still number them so.
