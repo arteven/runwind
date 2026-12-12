@@ -187,10 +187,10 @@ public sealed record TimelineRowLayout(TimelineRow Row, string Label, double Hei
     /// <summary>What the row holds and which filters apply to it; null for the axis, which has no header of its own.</summary>
     public MarkTooltip? Help { get; init; }
 
-    /// <summary>The header's tooltip: what is wrong with the row, if anything, then what it holds.</summary>
+    /// <summary>The header's tooltip: what is wrong with the row, if anything, then how the row is explained.</summary>
     public MarkTooltip? Tip => (Warning, Help) switch
     {
-        ({ } warning, { } help) => new MarkTooltip(warning.Title, $"{warning.Detail}\n{help.Title}\n{help.Detail}"),
+        ({ } warning, { } help) => new MarkTooltip(warning.Title, $"{warning.Detail}\n{help.Detail}"),
         _ => Warning ?? Help,
     };
 
