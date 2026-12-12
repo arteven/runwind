@@ -84,6 +84,17 @@ public sealed class FolderGameDataStoreTests : IDisposable
         copy.Content.ShouldBe([1]);
     }
 
+    [Fact]
+    public async Task Noting_a_check_over_a_damaged_manifest_only_says_so_in_the_log()
+    {
+        await Store.SaveAsync(GameDataSourceId.Db2, Copy("12.1.7.1", [1]), Cancel);
+        await File.WriteAllTextAsync(Path.Combine(_folder, "db2", "manifest.json"), "not json", Cancel);
+
+        await Store.MarkCheckedAsync(GameDataSourceId.Db2, new GameDataCopyInfo("12.1.7.1", 1, At, At.AddDays(9)), Cancel);
+
+        _logger.Collector.LatestRecord.Level.ShouldBe(LogLevel.Warning);
+    }
+
     [Theory]
     [InlineData("manifest.json", "not json")]
     [InlineData("manifest.json", "{}")]

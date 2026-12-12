@@ -83,9 +83,17 @@ public sealed class FolderGameDataStore(string directory, ILogger<FolderGameData
     public async Task MarkCheckedAsync(GameDataSourceId source, GameDataCopyInfo info, CancellationToken cancellationToken)
     {
         var folder = FolderOf(source);
-        if (await ReadManifestAsync(folder, cancellationToken).ConfigureAwait(false) is { } manifest)
+        try
         {
-            await WriteManifestAsync(folder, Of(info, manifest.Content), cancellationToken).ConfigureAwait(false);
+            if (await ReadManifestAsync(folder, cancellationToken).ConfigureAwait(false) is { } manifest)
+            {
+                await WriteManifestAsync(folder, Of(info, manifest.Content), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (JsonException ex)
+        {
+            // A damaged cache is no copy at the next start, which then downloads one again.
+            logger.LogWarning(ex, "The cached {Source} game data in {Directory} can't be read", source, folder);
         }
     }
 
