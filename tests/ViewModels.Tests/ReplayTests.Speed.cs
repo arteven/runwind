@@ -196,4 +196,61 @@ public partial class ReplayTests
 
         Player.Speed.Rate.ShouldBe(4);
     }
+
+    [Fact]
+    public async Task A_speed_the_video_refuses_is_said_on_the_play_bar_until_one_it_takes()
+    {
+        var replay = await ReplayWithAsync(HealerTwitch);
+        replay.ShowsSpeedError.ShouldBeFalse();
+        Player.SpeedFailureReason = "mpv could not set the speed";
+
+        replay.SetSpeedCommand.Execute(SpeedOf(2));
+
+        replay.SpeedError.ShouldBe("The video couldn't play at 2×.");
+        replay.ShowsSpeedError.ShouldBeTrue();
+
+        Player.SpeedFailureReason = null;
+        replay.SetSpeedCommand.Execute(SpeedOf(4));
+
+        replay.ShowsSpeedError.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_saved_speed_the_video_refuses_as_it_opens_is_said_too()
+    {
+        _harness.ViewSettingsStore.Saved = new ViewSettings(Speed: 2);
+        Player.SpeedFailureReason = "mpv could not set the speed";
+
+        var replay = await ReplayWithAsync(HealerTwitch);
+
+        replay.SpeedError.ShouldBe("The video couldn't play at 2×.");
+    }
+
+    [Fact]
+    public async Task A_speed_the_video_refuses_during_a_Resync_is_said_and_stays_said_after_it()
+    {
+        var replay = await ReplayWithAsync(HealerTwitch);
+        replay.ResyncCommand.Execute(null);
+        Player.SpeedFailureReason = "mpv could not set the speed";
+
+        replay.SetSpeedCommand.Execute(SpeedOf(2));
+
+        replay.SpeedError.ShouldBe("The video couldn't play at 2×.");
+
+        replay.RestorePreviousSyncCommand.Execute(null);
+
+        replay.SpeedError.ShouldBe("The video couldn't play at 2×.");
+    }
+
+    [Fact]
+    public async Task A_refused_speed_is_no_longer_said_once_the_video_is_gone()
+    {
+        var replay = await ReplayWithAsync(HealerTwitch);
+        Player.SpeedFailureReason = "mpv could not set the speed";
+        replay.SetSpeedCommand.Execute(SpeedOf(2));
+
+        Player.FailFootage("The stream dropped.");
+
+        replay.ShowsSpeedError.ShouldBeFalse();
+    }
 }

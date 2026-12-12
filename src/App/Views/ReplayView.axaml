@@ -498,6 +498,12 @@
           <TextBlock Text="{x:Static settings:SettingsViewModel.CouldNotSave}" />
         </ToolTip.Tip>
       </controls:StatusIcon>
+      <controls:StatusIcon x:Name="SpeedRefused" DockPanel.Dock="Right" State="Error" VerticalAlignment="Center" Margin="12,0,0,0"
+                           IsVisible="{Binding ShowsSpeedError}">
+        <ToolTip.Tip>
+          <TextBlock Text="{Binding SpeedError}" />
+        </ToolTip.Tip>
+      </controls:StatusIcon>
       <controls:StatusIcon x:Name="SyncUnsaved" DockPanel.Dock="Right" State="Error" VerticalAlignment="Center" Margin="12,0,0,0"
                            IsVisible="{Binding ShowsSyncUnsaved}">
         <ToolTip.Tip>

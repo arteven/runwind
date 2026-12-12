@@ -748,6 +748,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         _clock = null;
+        RefreshSpeedError();
         (clock as IDisposable)?.Dispose();
         RefreshStepping();
         return was;
@@ -1372,6 +1373,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     private void OnClockChanged(object? sender, EventArgs e)
     {
+        // Before the Run has its model too: a video can be open by then.
+        RefreshSpeedError();
         if (_clock is not { } clock || Model is not { } model)
         {
             return;

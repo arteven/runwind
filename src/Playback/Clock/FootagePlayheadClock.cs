@@ -49,6 +49,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
     private bool _disposed;
     private bool _wantsPlaying;
     private PlaybackSpeed _speed = PlaybackSpeed.Default;
+    private bool _speedRefused;
 
     // Where the playhead is put while it doesn't follow the video: before it is open, while commands
     // are on their way, and after it failed.
@@ -138,11 +139,23 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
                 _held = PositionLocked();
                 _wantsPlaying = IsPlayingLocked();
                 _speed = value;
+                _speedRefused = false;
             }
 
             if (IsOpen)
             {
                 SendSpeed();
+            }
+        }
+    }
+
+    public bool IsSpeedRefused
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _speedRefused;
             }
         }
     }
@@ -376,7 +389,23 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
     private void SendSpeed()
     {
         var speed = Speed;
-        Send(token => _player.SetSpeedAsync(speed, token));
+        Send(async token =>
+        {
+            var taken = false;
+            try
+            {
+                var result = await _player.SetSpeedAsync(speed, token);
+                taken = result is not FootagePlayerResult.Failed;
+                return result;
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _speedRefused = !taken;
+                }
+            }
+        });
     }
 
     private void SendStep(int frames) =>

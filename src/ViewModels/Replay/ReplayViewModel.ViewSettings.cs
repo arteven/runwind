@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
@@ -16,6 +18,13 @@ public sealed partial class ReplayViewModel
 
     /// <summary>"2×" for the play bar, or null at 1×, where it says nothing.</summary>
     public string? SpeedText => _viewSettings.Speed == PlaybackSpeed.Default ? null : _viewSettings.Speed.ToString();
+
+    /// <summary>Why the video isn't playing at the chosen speed, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsSpeedError))]
+    public partial string? SpeedError { get; private set; }
+
+    public bool ShowsSpeedError => SpeedError is not null;
 
     /// <summary>"3:00": how much of the Run the view shows, between the menu's zoom steps.</summary>
     public string ZoomText => ReplayTime.Length(ViewSpan);
@@ -109,6 +118,37 @@ public sealed partial class ReplayViewModel
         }
 
         OnPropertyChanged(nameof(SpeedText));
+        RefreshSpeedError();
+    }
+
+    // Of a Resync's two clocks only the video's talks to the player.
+    private void RefreshSpeedError()
+    {
+        var refused = Unlinked?.IsSpeedRefused ?? (_clock as IFootagePlayheadClock)?.IsSpeedRefused ?? false;
+        SpeedError = refused ? $"The video couldn't play at {_viewSettings.Speed}." : null;
+    }
+
+    partial void OnUnlinkedChanged(UnlinkedVideo? oldValue, UnlinkedVideo? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.PropertyChanged -= OnUnlinkedSpeedChanged;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.PropertyChanged += OnUnlinkedSpeedChanged;
+        }
+
+        RefreshSpeedError();
+    }
+
+    private void OnUnlinkedSpeedChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(UnlinkedVideo.IsSpeedRefused))
+        {
+            RefreshSpeedError();
+        }
     }
 
     private void SaveViewSetting(Task<bool> save) => SaveTask = SaveViewSettingAsync(save);

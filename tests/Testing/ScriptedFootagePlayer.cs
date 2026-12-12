@@ -22,6 +22,9 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
     /// <summary>How far from the target a seek lands: a stream's timestamps can put a frame a millisecond early.</summary>
     public TimeSpan SeekError { get; set; }
 
+    /// <summary>While set, setting a speed fails with this and the video keeps the speed it had.</summary>
+    public string? SpeedFailureReason { get; set; }
+
     public FootageTime Position => new(_positionMs);
 
     public FootageTime? Duration => _open?.Duration;
@@ -99,7 +102,10 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
 
     public Task<FootagePlayerResult> PauseAsync(CancellationToken cancellationToken) => Command(() => _playing = false);
 
-    public Task<FootagePlayerResult> SetSpeedAsync(PlaybackSpeed speed, CancellationToken cancellationToken) => Command(() => Speed = speed);
+    public Task<FootagePlayerResult> SetSpeedAsync(PlaybackSpeed speed, CancellationToken cancellationToken) =>
+        SpeedFailureReason is { } reason && UnavailableReason is null && _open is not null
+            ? Result(new FootagePlayerResult.Failed(reason))
+            : Command(() => Speed = speed);
 
     public Task<FootagePlayerResult> SeekAsync(FootageTime target, CancellationToken cancellationToken) =>
         Command(() => _positionMs = Math.Clamp(target.Milliseconds + (long)SeekError.TotalMilliseconds, 0, _open!.Value.Duration.Milliseconds));
