@@ -124,12 +124,11 @@ public sealed partial class ReplayViewModel
         var nearest = TimeSpan.MaxValue;
         foreach (var item in LaidOut(row, viewport).Points.Items)
         {
-            if (time < item.Start - slack || time > ReachOf(item) + slack)
+            if (time < item.Start - slack || time > item.End + slack)
             {
                 continue;
             }
 
-            // On the mark itself beats on the cast bar that runs on from another.
             var away = time < item.Start ? item.Start - time : time > item.End ? time - item.End : TimeSpan.Zero;
             if (away <= nearest)
             {
@@ -139,7 +138,8 @@ public sealed partial class ReplayViewModel
 
         return under switch
         {
-            null => null,
+            // On a mark beats on a cast bar, which may run on from another's.
+            null => CastBarTooltipAt(row, time, slack),
             RowItem.Single single => TooltipOf(single.Mark, row.Lane),
             RowItem.Group group => SummaryOf(group.Marks),
             RowItem.Column { Marks: [var only] } => TooltipOf(only, row.Lane),
@@ -148,9 +148,17 @@ public sealed partial class ReplayViewModel
         };
     }
 
-    // How far a thing can be pointed at: a cast on its own also by its cast bar.
-    private static LogTime ReachOf(RowItem item) =>
-        item is RowItem.Single { Mark.Subject: EnemyAbilityCast { End: { } end } } ? LogTime.Max(item.End, end) : item.End;
+    // A cast bar is drawn whatever the look made of its cast's mark, so it is asked of the casts, not of the marks.
+    private MarkTooltip? CastBarTooltipAt(TimelineRowLayout row, LogTime time, TimeSpan slack)
+    {
+        var casting = CastsOn(row).Where(cast => cast.End is { } end && time >= cast.Time - slack && time <= end + slack).ToList();
+        return casting switch
+        {
+            [] => null,
+            [var only] => EnemyRow.TooltipOf(only),
+            _ => SummaryOf([.. casting.Select(MarkOf)]),
+        };
+    }
 
     private MarkTooltip TooltipOf(PointMark mark, int lane) => mark.Subject switch
     {

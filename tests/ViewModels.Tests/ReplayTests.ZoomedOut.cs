@@ -131,6 +131,48 @@ public partial class ReplayTests
         }
     }
 
+    // The second cast's mark is merged, counted in a column or hidden, but its bar is drawn whatever became of it.
+    [Theory]
+    [InlineData(ZoomedOutLook.Merge)]
+    [InlineData(ZoomedOutLook.Bin)]
+    [InlineData(ZoomedOutLook.Thin)]
+    public async Task A_cast_bar_says_its_cast_under_every_look_though_the_cast_s_mark_is_not_drawn_on_its_own(ZoomedOutLook look)
+    {
+        var replay = await ReplayOfRunAWithAsync(report => report with
+        {
+            EnemyCasts = [new Casting(489_000, 40, 9001), new Casting(489_500, 40, 9002) { CastMs = 5000 }],
+        });
+        replay.SetZoomedOutCommand.Execute(look);
+        replay.SeekTo(Seconds(489));
+
+        var tip = replay.HitTest(TimelineRow.Enemy, Plot(replay), Seconds(493)).ShouldNotBeNull();
+
+        tip.Title.ShouldBe("Primal Roar");
+    }
+
+    [Theory]
+    [InlineData(ZoomedOutLook.Merge)]
+    [InlineData(ZoomedOutLook.Bin)]
+    [InlineData(ZoomedOutLook.Thin)]
+    public async Task Where_the_cast_bars_of_several_casts_overlap_the_tooltip_sums_them_up(ZoomedOutLook look)
+    {
+        var replay = await ReplayOfRunAWithAsync(report => report with
+        {
+            EnemyCasts =
+            [
+                new Casting(489_000, 40, 9001) { CastMs = 5000 },
+                new Casting(490_500, 40, 9002) { CastMs = 5000 },
+            ],
+        });
+        replay.SetZoomedOutCommand.Execute(look);
+        replay.SeekTo(Seconds(489));
+
+        var tip = replay.HitTest(TimelineRow.Enemy, Plot(replay), Seconds(493)).ShouldNotBeNull();
+
+        tip.Title.ShouldBe("2 casts · 8:00–8:01");
+        tip.Detail.ShouldBe("Crushing Smash ×1\nPrimal Roar ×1");
+    }
+
     [Fact]
     public async Task Debuffs_that_overlap_are_one_bar_named_only_when_they_share_a_name()
     {
