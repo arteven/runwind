@@ -21,12 +21,16 @@ namespace Runwind.ViewModels.Replay;
 /// one when there is no Footage that can play. A new Near-death threshold builds the model again and
 /// swaps it, leaving the playhead, the view and whether it is playing as they were.
 ///
+/// The view is the stretch of the Run the timeline shows. It is zoomed by key, by wheel and by the Run
+/// overview, and the last span zoomed to is the one every Run opens with. It follows a playhead that is
+/// sought or plays out of it, and otherwise stays where it was put.
+///
 /// A Run without a Log has no timeline yet: the screen shows its Footage, still, and an attach block.
 /// Once the Log is in, however it got there, the model is built and takes the block's place.
 /// </summary>
 public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 {
-    /// <summary>How much of the Run the view shows when it opens.</summary>
+    /// <summary>How much of the Run the view shows when it opens and it has never been zoomed.</summary>
     public static readonly TimeSpan DefaultSpan = TimeSpan.FromMinutes(3);
 
     /// <summary>How far ← and → move the playhead.</summary>
@@ -37,6 +41,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     /// <summary>How long a rebuild may take before the ring shows over the timeline it will replace.</summary>
     public static readonly TimeSpan RebuildRingDelay = TimeSpan.FromSeconds(1);
+
+    // One notch of the wheel: how much it changes the span by, and how much of the span it pans.
+    private const double WheelZoom = 1.25;
+    private const double WheelPan = 0.1;
 
     /// <summary>What the attach block's empty field says.</summary>
     public const string AttachLinkPlaceholder = "https://www.warcraftlogs.com/reports/…";
@@ -60,6 +68,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _footageLoad;
     private bool _disposed;
     private bool _showAllCastsUnsaved;
+    private int _zoomSaves;
 
     public ReplayViewModel(
         RunRecord run,
@@ -101,7 +110,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         };
         IsDepleted = summary.Result is RunResult.Depleted;
         Position = LogTime.KeyStart;
-        ViewStart = LogTime.KeyStart;
+        View = new TimelineWindow(LogTime.KeyStart, viewSettings.ZoomSpan ?? DefaultSpan);
         LoadTask = Task.CompletedTask;
         Footage = new ReplayFootage(run.Footage.Where(openFootage.CanOpen), run.Summary.Roster, SelectFootageCommand);
         FootageTask = Task.CompletedTask;
@@ -135,6 +144,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand))]
     [NotifyCanExecuteChangedFor(nameof(SeekBackCommand))]
     [NotifyCanExecuteChangedFor(nameof(SeekForwardCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ZoomInCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ZoomOutCommand))]
+    [NotifyCanExecuteChangedFor(nameof(WholeRunCommand))]
     [NotifyCanExecuteChangedFor(nameof(PreviousEventCommand))]
     [NotifyCanExecuteChangedFor(nameof(NextEventCommand))]
     [NotifyCanExecuteChangedFor(nameof(PreviousSpikeCommand))]
@@ -164,7 +176,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>Whether the Enemy row shows every cast, not only the ones that show by default. A view setting, saved globally.</summary>
     public bool ShowAllCasts => _viewSettings.ShowAllCasts;
 
-    /// <summary>The save that the last "Show all casts" toggle began.</summary>
+    /// <summary>The save that the last change of a view setting on this screen began.</summary>
     public Task SaveTask { get; private set; } = Task.CompletedTask;
 
     /// <summary>The timeline's rows for <see cref="Model"/>.</summary>
@@ -267,12 +279,21 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsPlaying { get; private set; }
 
-    /// <summary>The left edge of the view.</summary>
+    /// <summary>The stretch of the Run the timeline shows.</summary>
     [ObservableProperty]
-    public partial LogTime ViewStart { get; private set; }
+    [NotifyPropertyChangedFor(nameof(ViewStart))]
+    [NotifyPropertyChangedFor(nameof(ViewSpan))]
+    public partial TimelineWindow View { get; private set; }
 
-    /// <summary>How much of the Run the view shows. Fixed for now: zoom comes later.</summary>
-    public TimeSpan ViewSpan { get; } = DefaultSpan;
+    /// <summary>The left edge of the view.</summary>
+    public LogTime ViewStart => View.Start;
+
+    /// <summary>How much of the Run the view shows.</summary>
+    public TimeSpan ViewSpan => View.Span;
+
+    /// <summary>True when the last zoom could not be saved.</summary>
+    [ObservableProperty]
+    public partial bool ShowsZoomUnsaved { get; private set; }
 
     /// <summary>
     /// Starts building the model, dropping a build still running. Returns at once;
@@ -375,9 +396,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             Selected = null;
         }
 
+        View = TimelineZoom.Clamp(first ? View with { Start = LogTime.KeyStart } : View, model.End);
         if (first)
         {
-            ViewStart = ClampViewStart(LogTime.KeyStart, model);
             if (_clock is IFootagePlayheadClock onScreen)
             {
                 // The video that was on while the Log was awaited stays as it is.
@@ -617,7 +638,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     partial void OnPositionChanged(LogTime value) => RefreshExpandedRows();
 
-    partial void OnViewStartChanged(LogTime value) => RefreshExpandedRows();
+    partial void OnViewChanged(TimelineWindow value) => RefreshExpandedRows();
 
     partial void OnIsEnemyRowExpandedChanged(bool value) => RefreshLayout();
 
@@ -741,10 +762,70 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanStepFrames))]
-    private void StepFrameBack() => (_clock as IFootagePlayheadClock)?.StepBack();
+    private void StepFrameBack() => StepFrame(clock => clock.StepBack());
 
     [RelayCommand(CanExecute = nameof(CanStepFrames))]
-    private void StepFrameForward() => (_clock as IFootagePlayheadClock)?.StepForward();
+    private void StepFrameForward() => StepFrame(clock => clock.StepForward());
+
+    // Stepping is for looking at the playhead, so a view that was elsewhere comes to it.
+    private void StepFrame(Action<IFootagePlayheadClock> step)
+    {
+        if (_clock is IFootagePlayheadClock clock)
+        {
+            Reveal(clock.Position);
+            step(clock);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void ZoomIn() => Zoom(1 / TimelineZoom.KeyStep, ZoomAnchor);
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void ZoomOut() => Zoom(TimelineZoom.KeyStep, ZoomAnchor);
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void WholeRun()
+    {
+        if (Model is { } model)
+        {
+            ShowZoomed(TimelineZoom.Clamp(View with { Span = TimelineZoom.Widest(model.End) }, model.End));
+        }
+    }
+
+    // The keys zoom about the playhead, or about the middle of a view that hasn't got it.
+    private LogTime ZoomAnchor => View.Contains(Position) ? Position : ViewStart + (ViewSpan / 2);
+
+    private void Zoom(double factor, LogTime anchor)
+    {
+        if (Model is { } model)
+        {
+            ShowZoomed(TimelineZoom.Zoom(View, factor, anchor, model.End));
+        }
+    }
+
+    // Where the user's zooms end: shown at once, and the span kept for the next Run.
+    private void ShowZoomed(TimelineWindow view)
+    {
+        var zoomed = view.Span != ViewSpan;
+        View = view;
+        if (zoomed)
+        {
+            SaveTask = SaveZoomAsync(view.Span);
+        }
+    }
+
+    // The save outlives the screen: leaving it must not lose the zoom.
+    private async Task SaveZoomAsync(TimeSpan span)
+    {
+        var save = ++_zoomSaves;
+        var saved = await _viewSettings.SetZoomSpanAsync(span, CancellationToken.None);
+
+        // Only the last zoom's save says whether the zoom on screen is kept.
+        if (!_disposed && save == _zoomSaves)
+        {
+            ShowsZoomUnsaved = !saved;
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(ShowsTimeline))]
     private void SeekBack() => SeekTo(Position - SeekStep);
@@ -800,7 +881,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Moves the playhead. The view follows it.</summary>
-    public void SeekTo(LogTime time) => _clock?.Seek(time);
+    public void SeekTo(LogTime time)
+    {
+        if (_clock is { } clock)
+        {
+            clock.Seek(time);
+            Reveal(clock.Position);
+        }
+    }
 
     /// <summary>Pauses the playhead, as when the screen is left for a while.</summary>
     public void Pause() => _clock?.Pause();
@@ -836,7 +924,33 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         if (Model is { } model)
         {
-            ViewStart = ClampViewStart(ViewStart + by, model);
+            View = TimelineZoom.Clamp(View with { Start = ViewStart + by }, model.End);
+        }
+    }
+
+    /// <summary>
+    /// A turn of the mouse wheel over the timeline, the pointer at <paramref name="at"/>. Whether it zooms
+    /// there or pans is the "Mouse wheel" setting's to say. A positive delta is a turn up or left.
+    /// </summary>
+    public void Wheel(LogTime at, double deltaX, double deltaY, bool shift, bool ctrl)
+    {
+        var step = TimelineWheel.Read(deltaX, deltaY, shift, ctrl, _viewSettings.MouseWheel);
+        if (step.Zooms)
+        {
+            Zoom(Math.Pow(WheelZoom, -step.Notches), at);
+        }
+        else
+        {
+            Pan(ViewSpan * (-step.Notches * WheelPan));
+        }
+    }
+
+    /// <summary>A drag of the view window on the Run overview: the window pans, its edges zoom.</summary>
+    public void DragView(OverviewDrag drag)
+    {
+        if (Model is { } model)
+        {
+            ShowZoomed(TimelineZoom.Drag(drag.Part, drag.From, drag.By, model.End));
         }
     }
 
@@ -887,33 +1001,29 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var was = Position;
         Position = clock.Position;
         IsPlaying = clock.IsPlaying;
-        ViewStart = PageTo(Position, model);
+
+        // The view goes with a playhead that runs out of it. One already elsewhere, after a pan or a zoom, leaves it be.
+        if (View.Contains(was))
+        {
+            Reveal(Position);
+        }
     }
 
-    // Page by page: when the playhead runs past an edge, the view moves a whole span the way it went, so it is never out of view.
-    private LogTime PageTo(LogTime playhead, RunModel model)
+    // Page by page: the view moves whole spans towards a time outside it, until it holds it.
+    private void Reveal(LogTime time)
     {
-        var start = ViewStart;
-        var end = start + ViewSpan;
-        if (playhead > end)
+        if (Model is not { } model || View.Contains(time))
         {
-            var pages = (long)Math.Ceiling((playhead - end).TotalMilliseconds / ViewSpan.TotalMilliseconds);
-            return ClampViewStart(start + TimeSpan.FromTicks(ViewSpan.Ticks * pages), model);
+            return;
         }
 
-        if (playhead < start)
-        {
-            var pages = (long)Math.Ceiling((start - playhead).TotalMilliseconds / ViewSpan.TotalMilliseconds);
-            return ClampViewStart(start - TimeSpan.FromTicks(ViewSpan.Ticks * pages), model);
-        }
-
-        return start;
+        var past = time > View.End ? time - View.End : time - ViewStart;
+        var pages = Math.Sign(past.Ticks) * (long)Math.Ceiling(Math.Abs(past / ViewSpan));
+        View = TimelineZoom.Clamp(View with { Start = ViewStart + TimeSpan.FromTicks(ViewSpan.Ticks * pages) }, model.End);
     }
-
-    private LogTime ClampViewStart(LogTime start, RunModel model) =>
-        start.Clamp(LogTime.Zero, LogTime.Max(LogTime.Zero, model.End - ViewSpan));
 }
 
 /// <summary>A character's page on Warcraft Logs, as the attach block links to it.</summary>

@@ -10,8 +10,14 @@ namespace Runwind.Core.Settings;
 /// </summary>
 public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSettingsSession> logger)
 {
+    // No Run is anywhere near a day long: a saved span beyond it is a damaged file.
+    private static readonly long LongestSpanMs = (long)TimeSpan.FromDays(1).TotalMilliseconds;
+
     // One save at a time: each writes the whole file.
     private readonly SemaphoreSlim _saving = new(1, 1);
+
+    // How many times the zoom span has changed, so a save waiting its turn knows a later one will say more.
+    private int _zoomChanges;
 
     /// <summary>How low health must fall to be a Near-death.</summary>
     public NearDeathThreshold NearDeathAt { get; private set; } = NearDeathThreshold.Default;
@@ -21,6 +27,12 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
     /// <summary>Whether the Enemy row shows every cast, not only the ones that show by default.</summary>
     public bool ShowAllCasts { get; private set; }
+
+    /// <summary>What the mouse wheel does on the timeline. It is read at each turn of the wheel.</summary>
+    public MouseWheelMode MouseWheel { get; private set; } = MouseWheelMode.Zooms;
+
+    /// <summary>How much of a Run the timeline shows, as last zoomed; null before the first zoom.</summary>
+    public TimeSpan? ZoomSpan { get; private set; }
 
     /// <summary>Raised when a setting that goes into the model takes a new value: an open Run needs building again.</summary>
     public event EventHandler? Changed;
@@ -38,6 +50,8 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         }
 
         VideoRender = VideoRenderModes.Resolve(settings.VideoRender);
+        MouseWheel = MouseWheelOf(settings.MouseWheel);
+        ZoomSpan = ZoomSpanOf(settings.ZoomSpanMs);
         Apply(threshold ?? NearDeathThreshold.Default);
         ApplyShowAllCasts(settings.ShowAllCasts ?? false);
     }
@@ -68,11 +82,50 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         return await SaveAsync(settings => settings with { ShowAllCasts = ShowAllCasts }, cancellationToken);
     }
 
-    private async Task<bool> SaveAsync(Func<ViewSettings, ViewSettings> change, CancellationToken cancellationToken)
+    /// <summary>Changes what the mouse wheel does and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
+    public async Task<bool> SetMouseWheelAsync(MouseWheelMode mode, CancellationToken cancellationToken)
+    {
+        if (mode == MouseWheel)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Mouse wheel set to {MouseWheel}", mode);
+        MouseWheel = mode;
+        return await SaveAsync(settings => settings with { MouseWheel = NameOf(MouseWheel) }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Keeps the timeline's zoom span and saves it. A turn of the wheel changes it many times over, so a
+    /// save that a later change has overtaken writes nothing. False when it could not be saved: it then
+    /// lasts until the app closes.
+    /// </summary>
+    public async Task<bool> SetZoomSpanAsync(TimeSpan span, CancellationToken cancellationToken)
+    {
+        if (span == ZoomSpan)
+        {
+            return true;
+        }
+
+        logger.LogDebug("Zoom span set to {ZoomSpanMs} ms", (long)span.TotalMilliseconds);
+        ZoomSpan = span;
+        var change = ++_zoomChanges;
+        return await SaveAsync(
+            settings => settings with { ZoomSpanMs = (long)span.TotalMilliseconds },
+            cancellationToken,
+            overtaken: () => change != _zoomChanges);
+    }
+
+    private async Task<bool> SaveAsync(Func<ViewSettings, ViewSettings> change, CancellationToken cancellationToken, Func<bool>? overtaken = null)
     {
         await _saving.WaitAsync(cancellationToken);
         try
         {
+            if (overtaken?.Invoke() == true)
+            {
+                return true;
+            }
+
             // Read again, so a setting edited in the file since the start is kept.
             var settings = await store.LoadAsync(cancellationToken);
             await store.SaveAsync(change(settings), cancellationToken);
@@ -88,6 +141,40 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
             _saving.Release();
         }
     }
+
+    private MouseWheelMode MouseWheelOf(string? saved)
+    {
+        if (Enum.GetValues<MouseWheelMode>().Where(mode => NameOf(mode).Equals(saved, StringComparison.OrdinalIgnoreCase)).ToArray() is [var known])
+        {
+            return known;
+        }
+
+        if (saved is not null)
+        {
+            logger.LogWarning("The saved mouse wheel choice {MouseWheel} is not one, using the default", saved);
+        }
+
+        return MouseWheelMode.Zooms;
+    }
+
+    private TimeSpan? ZoomSpanOf(long? milliseconds)
+    {
+        if (milliseconds is null)
+        {
+            return null;
+        }
+
+        if (milliseconds > 0 && milliseconds <= LongestSpanMs)
+        {
+            return TimeSpan.FromMilliseconds(milliseconds.Value);
+        }
+
+        logger.LogWarning("The saved zoom span of {ZoomSpanMs} ms makes no sense, using the default", milliseconds);
+        return null;
+    }
+
+    // As the settings file writes it.
+    private static string NameOf(MouseWheelMode mode) => mode.ToString().ToLowerInvariant();
 
     private void Apply(NearDeathThreshold threshold)
     {
