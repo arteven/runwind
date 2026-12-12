@@ -1382,6 +1382,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _ => [],
     };
 
+    /// <summary>The spells a right-click on the name of an Enemy ability's row offers to hide.</summary>
+    public ImmutableArray<SpellKey> SpellsOfAbility(string ability) =>
+        SpellsOf(Enemies.OnAbilityRow(ability).Select(cast => ((SpellKey?)SpellKeys.Of(cast), 1)));
+
     /// <summary>
     /// What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.
     /// <paramref name="viewport"/> is the plot at its width, which says how much time a mark takes, and

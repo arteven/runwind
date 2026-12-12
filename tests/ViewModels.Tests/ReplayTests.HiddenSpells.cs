@@ -156,6 +156,16 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task The_name_of_an_ability_s_row_offers_its_spell()
+    {
+        var replay = await ReplayOfRunAAsync();
+        replay.ToggleEnemyRowCommand.Execute(null);
+
+        replay.SpellsOfAbility("Savage Rend").ShouldBe([EnemySpell("Savage Rend")]);
+        replay.SpellsOfAbility("No such ability").ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_death_from_a_hidden_spell_is_still_on_the_lane()
     {
         var replay = await ReplayOfRunAAsync();
