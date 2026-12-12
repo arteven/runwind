@@ -3,8 +3,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
-using Runwind.Core.Time;
 using Runwind.Core.Runs;
+using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
 
 namespace Runwind.App;
