@@ -55,24 +55,11 @@ public sealed class OpenRunWorkflow(
         }
 
         var response = await origins.SourceFor(origin).FetchAsync(origin, cancellationToken);
-        switch (response)
+        if (response is not RunOriginResponse.Fetched { Body: var body })
         {
-            case RunOriginResponse.Fetched fetched:
-                break;
-            case RunOriginResponse.NotFound:
-                logger.LogInformation("{Origin} does not exist", origin);
-                return new OpenRunOutcome.UnknownRun();
-            case RunOriginResponse.RateLimited limited:
-                logger.LogWarning("{Origin} is rate limited, retry after {RetryAfter}", origin, limited.RetryAfter);
-                return new OpenRunOutcome.RateLimited(limited.RetryAfter);
-            case RunOriginResponse.Unavailable unavailable:
-                logger.LogWarning("{Origin} could not be fetched: {Reason}", origin, unavailable.Reason);
-                return new OpenRunOutcome.NetworkError(unavailable.Reason);
-            default:
-                throw new InvalidOperationException($"Unhandled origin response {response.GetType().Name}");
+            return Unanswered(origin, response);
         }
 
-        var body = ((RunOriginResponse.Fetched)response).Body;
         var parsed = origins.Parse(origin, body);
         if (parsed is not RunFactsResult.Parsed { Facts: var facts })
         {
@@ -93,6 +80,24 @@ public sealed class OpenRunWorkflow(
 
         logger.LogInformation("Opened {Origin} as {RunId}: {Dungeon} +{Level}", origin, run.Id, run.Summary.Dungeon, run.Summary.Level);
         return new OpenRunOutcome.Created(run);
+    }
+
+    private OpenRunOutcome Unanswered(RunOrigin origin, RunOriginResponse response)
+    {
+        switch (response)
+        {
+            case RunOriginResponse.NotFound:
+                logger.LogInformation("{Origin} does not exist", origin);
+                return new OpenRunOutcome.UnknownRun();
+            case RunOriginResponse.RateLimited limited:
+                logger.LogWarning("{Origin} is rate limited, retry after {RetryAfter}", origin, limited.RetryAfter);
+                return new OpenRunOutcome.RateLimited(limited.RetryAfter);
+            case RunOriginResponse.Unavailable unavailable:
+                logger.LogWarning("{Origin} could not be fetched: {Reason}", origin, unavailable.Reason);
+                return new OpenRunOutcome.NetworkError(unavailable.Reason);
+            default:
+                throw new InvalidOperationException($"Unhandled origin response {response.GetType().Name}");
+        }
     }
 }
 
