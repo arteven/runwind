@@ -66,7 +66,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
         logger.LogInformation("Near-death threshold set to {Percent}%", threshold.Percent);
         Apply(threshold);
-        return await SaveAsync(settings => settings with { NearDeathAt = NearDeathAt.Percent }, cancellationToken);
+        return await SaveAsync(settings => settings with { NearDeathAt = NearDeathAt.Percent }, overtaken: null, cancellationToken);
     }
 
     /// <summary>Turns "Show all casts" on or off and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
@@ -79,7 +79,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
         logger.LogInformation("Show all casts set to {ShowAllCasts}", showAllCasts);
         ApplyShowAllCasts(showAllCasts);
-        return await SaveAsync(settings => settings with { ShowAllCasts = ShowAllCasts }, cancellationToken);
+        return await SaveAsync(settings => settings with { ShowAllCasts = ShowAllCasts }, overtaken: null, cancellationToken);
     }
 
     /// <summary>Changes what the mouse wheel does and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
@@ -92,7 +92,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
         logger.LogInformation("Mouse wheel set to {MouseWheel}", mode);
         MouseWheel = mode;
-        return await SaveAsync(settings => settings with { MouseWheel = NameOf(MouseWheel) }, cancellationToken);
+        return await SaveAsync(settings => settings with { MouseWheel = NameOf(MouseWheel) }, overtaken: null, cancellationToken);
     }
 
     /// <summary>
@@ -112,11 +112,11 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         var change = ++_zoomChanges;
         return await SaveAsync(
             settings => settings with { ZoomSpanMs = (long)span.TotalMilliseconds },
-            cancellationToken,
-            overtaken: () => change != _zoomChanges);
+            overtaken: () => change != _zoomChanges,
+            cancellationToken);
     }
 
-    private async Task<bool> SaveAsync(Func<ViewSettings, ViewSettings> change, CancellationToken cancellationToken, Func<bool>? overtaken = null)
+    private async Task<bool> SaveAsync(Func<ViewSettings, ViewSettings> change, Func<bool>? overtaken, CancellationToken cancellationToken)
     {
         await _saving.WaitAsync(cancellationToken);
         try
