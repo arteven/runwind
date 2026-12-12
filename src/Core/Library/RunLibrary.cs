@@ -20,6 +20,12 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
 
     public event EventHandler? Changed;
 
+    /// <summary>
+    /// Raised, after <see cref="Changed"/>, with the Run's id when a Run that had a Log has been given another
+    /// (or the same one downloaded again): whatever was built from the old copy is out of date.
+    /// </summary>
+    public event EventHandler<RunId>? LogReplaced;
+
     /// <summary>Every Run, newest first.</summary>
     public IReadOnlyList<RunRecord> Runs => _runs;
 
@@ -60,7 +66,11 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Keeps a Run's Log, and the Run as the Library lists it from now on: with its Log, in the same row.</summary>
+    /// <summary>
+    /// Keeps a Run's Log, and the Run as the Library lists it from now on: with its Log, in the same row.
+    /// A Run that has a Log has it replaced, the Footage and their Syncs untouched: a Sync is tied to the Log's own
+    /// clock (<c>dungeonstart</c>), which every upload of the same key shares.
+    /// </summary>
     /// <returns>The Run as it is now.</returns>
     public async Task<RunRecord> AttachLogAsync(RunRecord run, LogLocator resolved, IReadOnlyList<LogFile> files, CancellationToken cancellationToken)
     {
@@ -68,6 +78,7 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         try
         {
             // The Run may have changed since the download began: its Log goes on the Run as it is now.
+            var hadLog = (Kept(run.Id) ?? run).Log is not null;
             var withLog = WithLog(Kept(run.Id) ?? run, resolved);
             await store.AttachLogAsync(withLog, files, cancellationToken);
             var index = IndexOf(run.Id);
@@ -78,6 +89,11 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
             }
 
             Changed?.Invoke(this, EventArgs.Empty);
+            if (hadLog)
+            {
+                LogReplaced?.Invoke(this, run.Id);
+            }
+
             return withLog;
         }
         finally

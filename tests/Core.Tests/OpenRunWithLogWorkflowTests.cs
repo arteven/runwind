@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
+using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
@@ -42,7 +43,7 @@ public class OpenRunWithLogWorkflowTests
         var loggerFactory = new LoggerFactory([_loggers]);
         var logs = new LogRegistry([new PastedLinkLogFinder()], [_logSource], new WarcraftLogsBudget(TimeProvider.System, NullLogger<WarcraftLogsBudget>.Instance), TimeProvider.System, loggerFactory);
         var open = new OpenRunWorkflow(new RunOriginRegistry([_origin]), _library, new FakeTimeProvider(), NullLogger<OpenRunWorkflow>.Instance);
-        var attach = new AttachLogWorkflow(_library, logs, loggerFactory.CreateLogger<AttachLogWorkflow>());
+        var attach = new AttachLogWorkflow(_library, logs, new LoadReplayWorkflow(_store, new RunOriginRegistry([_origin]), new LogParserRegistry([new WarcraftLogsLogParser()]), [new LogPromotionRule()], TimeProvider.System, NullLogger<LoadReplayWorkflow>.Instance), loggerFactory.CreateLogger<AttachLogWorkflow>());
         _workflow = new OpenRunWithLogWorkflow(open, attach);
     }
 

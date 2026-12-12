@@ -94,9 +94,9 @@ internal sealed class Harness
         var library = new RunLibrary(Store, NullLogger<RunLibrary>.Instance);
         var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), library, Time, OpenLogger);
         var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], Budget, Time, NullLoggerFactory.Instance);
-        var attach = new AttachLogWorkflow(library, logs, AttachLogger);
         var origins = new RunOriginRegistry([Origin]);
         var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), [new LogPromotionRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
+        var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
         var resolvers = new FootageResolverRegistry([Resolver]);
         var footage = new OpenFootageWorkflow(resolvers, Player, FootageLogger);
