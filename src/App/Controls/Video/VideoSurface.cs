@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Rendering.Composition;
 using Runwind.Core.Settings;
 using Runwind.Playback.Mpv;
 
@@ -70,5 +71,49 @@ public sealed class VideoSurface : Panel
             ? new MpvSoftwareSurface(player)
             : new MpvOpenGlSurface(player);
         Children.Add(_surface);
+        FallBackIfOpenGlCannotBeShown(player);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (Player is { } player)
+        {
+            FallBackIfOpenGlCannotBeShown(player);
+        }
+    }
+
+    // A window that is drawn in software (no usable GPU, a virtual machine) can't show an OpenGL
+    // surface: it stays black and only Avalonia's trace says so. Then the software surface draws.
+    // An event handler in all but name, so async void: nothing waits for it.
+    private async void FallBackIfOpenGlCannotBeShown(MpvFootagePlayer player)
+    {
+        if (_surface is not MpvOpenGlSurface openGl || ElementComposition.GetElementVisual(this)?.Compositor is not { } compositor)
+        {
+            return;
+        }
+
+        string problem;
+        try
+        {
+            if (await compositor.TryGetCompositionGpuInterop() is not null)
+            {
+                return;
+            }
+
+            problem = "the window can't share an OpenGL surface";
+        }
+        catch (Exception ex)
+        {
+            problem = $"asking the window for OpenGL failed: {ex.Message}";
+        }
+
+        // Still the same surface: nothing rebuilt it while the answer was on its way.
+        if (ReferenceEquals(_surface, openGl))
+        {
+            Children.Remove(openGl);
+            _surface = new MpvSoftwareSurface(player, problem);
+            Children.Add(_surface);
+        }
     }
 }

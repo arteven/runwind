@@ -19,6 +19,9 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
     /// <summary>While set, every command returns <see cref="FootagePlayerResult.PlayerUnavailable"/> (libmpv missing).</summary>
     public string? UnavailableReason { get; set; }
 
+    /// <summary>How far from the target a seek lands: a stream's timestamps can put a frame a millisecond early.</summary>
+    public TimeSpan SeekError { get; set; }
+
     public FootageTime Position => new(_positionMs);
 
     public FootageTime? Duration => _open?.Duration;
@@ -94,7 +97,7 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
     public Task<FootagePlayerResult> PauseAsync(CancellationToken cancellationToken) => Command(() => _playing = false);
 
     public Task<FootagePlayerResult> SeekAsync(FootageTime target, CancellationToken cancellationToken) =>
-        Command(() => _positionMs = Math.Clamp(target.Milliseconds, 0, _open!.Value.Duration.Milliseconds));
+        Command(() => _positionMs = Math.Clamp(target.Milliseconds + (long)SeekError.TotalMilliseconds, 0, _open!.Value.Duration.Milliseconds));
 
     public Task<FootagePlayerResult> StepForwardAsync(CancellationToken cancellationToken) => Step(+1);
 

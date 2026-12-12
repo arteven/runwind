@@ -79,6 +79,21 @@ public partial class ReplayTests
         sync.Title.ShouldBe("Sync estimated");
     }
 
+    // A stream's timestamps put the frame a hair off the time asked for.
+    [Fact]
+    public async Task A_seek_that_lands_a_millisecond_early_still_reads_as_asked()
+    {
+        Player.SeekError = TimeSpan.FromMilliseconds(-1);
+
+        var replay = await ReplayWithAsync(HealerTwitch);
+
+        replay.PositionText.ShouldBe("0:00.0");
+        replay.Click(KeyStartPlus(300), row: null, lane: 0, TimeSpan.Zero);
+        replay.PositionText.ShouldBe("5:00.0");
+        replay.StepFrameForwardCommand.Execute(null);
+        replay.Position.ShouldBeGreaterThan(KeyStartPlus(300));
+    }
+
     [Fact]
     public async Task The_playhead_follows_the_video_and_runs_smoothly_between_its_updates()
     {

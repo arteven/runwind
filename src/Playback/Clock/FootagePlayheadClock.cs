@@ -31,6 +31,9 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
     /// </summary>
     public static readonly TimeSpan MaxExtrapolation = TimeSpan.FromMilliseconds(500);
 
+    // A seek that lands this close to its target is on it: the difference is how the stream counts time.
+    private const long SeekToleranceMs = 3;
+
     private readonly IFootagePlayer _player;
     private readonly TimeProvider _timeProvider;
     private readonly Sync _sync;
@@ -55,6 +58,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
     private int _pending;
     private int _latestSeek;
+    private FootageTime? _sought;
     private int _stepsBeforeOpen;
     private Task _commands = Task.CompletedTask;
     private ITimer? _timer;
@@ -298,6 +302,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
         lock (_gate)
         {
             target = _sync.ToFootage(_held);
+            _sought = target;
             seek = ++_latestSeek;
         }
 
@@ -467,7 +472,8 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
     private void FollowVideoLocked()
     {
-        _video = _player.Position;
+        var position = _player.Position;
+        _video = _sought is { } sought && Math.Abs(position.Milliseconds - sought.Milliseconds) <= SeekToleranceMs ? sought : position;
         _videoStamp = _timeProvider.GetTimestamp();
         _videoPlaying = _player.IsPlaying;
         _wantsPlaying = _videoPlaying;

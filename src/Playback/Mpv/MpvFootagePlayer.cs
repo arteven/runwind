@@ -47,6 +47,8 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
     private long _positionMs;
     private long _durationMs = -1;
+    // Where paused video was when the last surface left; -1 when nothing was noted or a command has moved it since.
+    private long _leftAtMs = -1;
     private volatile bool _paused = true;
     private volatile bool _hasMedia;
     private volatile bool _stepWithoutFlags;
@@ -156,6 +158,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         lock (_positionGate)
         {
             _hasMedia = false;
+            Interlocked.Exchange(ref _leftAtMs, -1);
             Interlocked.Exchange(ref _positionMs, 0);
             Interlocked.Exchange(ref _durationMs, -1);
         }
@@ -242,7 +245,8 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     }
 
     /// <summary>Makes the render context for a video surface that draws into a bitmap.</summary>
-    public RenderContextResult CreateSoftwareRenderContext()
+    /// <param name="fallbackReason">Why software is drawing when OpenGL was asked for, for the log; null when it was asked for.</param>
+    public RenderContextResult CreateSoftwareRenderContext(string? fallbackReason = null)
     {
         lock (_initGate)
         {
@@ -253,6 +257,11 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
             // Frames are read back to the CPU, which hardware decoding can't do without copying.
             MpvNative.mpv_set_property_string(_handle, "hwdec", "no");
+            if (fallbackReason is not null)
+            {
+                _logger.LogWarning("Video falls back to software rendering: {Reason}", fallbackReason);
+            }
+
             _logger.LogInformation("Video surface renders in software");
             var software = MpvRenderContext.CreateSoftware(_handle, _logger, ContextLeaving, ContextFreed);
             CountContext(software);
@@ -350,8 +359,20 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         }
     }
 
-    // Before the context is freed: from here on, mpv ending the video is the surface leaving.
-    private void ContextLeaving() => Interlocked.Increment(ref _contextsLeaving);
+    // Before the context is freed: from here on, mpv ending the video is the surface leaving. Paused
+    // video is noted where it is, because losing the track moves mpv's position.
+    private void ContextLeaving()
+    {
+        lock (_initGate)
+        {
+            if (_handle != 0 && _hasMedia && _paused)
+            {
+                Interlocked.Exchange(ref _leftAtMs, ReadPosition().Milliseconds);
+            }
+        }
+
+        Interlocked.Increment(ref _contextsLeaving);
+    }
 
     // After it is freed, so that a dispose that sees no contexts can't destroy mpv under one.
     private void ContextFreed()
@@ -365,6 +386,33 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         if (result is RenderContextResult.Created)
         {
             Interlocked.Increment(ref _renderContexts);
+            ShowVideoAgain();
+        }
+    }
+
+    // mpv drops the video track when it has nowhere to draw: when the Footage was opened before this
+    // surface was up, or the one before it went away. Choosing the track again brings the picture back.
+    // mpv finds its place again only roughly (some 200 ms out in a stream), so it is sent back exactly.
+    private void ShowVideoAgain()
+    {
+        var loaded = _hasMedia;
+        if (!loaded && _pending is not { Kind: PendingKind.Open })
+        {
+            return;
+        }
+
+        var leftAt = Interlocked.Exchange(ref _leftAtMs, -1);
+        var position = leftAt >= 0 ? new FootageTime(leftAt) : loaded ? ReadPosition() : default;
+        MpvNative.mpv_set_property_string(_handle, "vid", "no");
+        MpvNative.mpv_set_property_string(_handle, "vid", "auto");
+        if (loaded)
+        {
+            var seconds = (position.Milliseconds / 1000.0).ToString("F3", CultureInfo.InvariantCulture);
+            var error = MpvNative.Command(_handle, "seek", seconds, "absolute+exact");
+            if (error < 0)
+            {
+                _logger.LogWarning("mpv could not go back to its place on the new surface: {Reason}", MpvNative.ErrorText(error));
+            }
         }
     }
 
@@ -433,6 +481,9 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         Set(handle, "hr-seek-framedrop", "no");
         Set(handle, "hr-seek-demuxer-offset", "2.5");
 
+        // With no sound device the picture still plays, rather than the Footage failing.
+        Set(handle, "audio-fallback-to-null", "yes");
+
         // Stay on the last frame at the end of the video, and stay alive with nothing loaded.
         Set(handle, "keep-open", "yes");
         Set(handle, "idle", "yes");
@@ -479,6 +530,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
                 return new FootagePlayerResult.NoFootage();
             }
 
+            Interlocked.Exchange(ref _leftAtMs, -1);
             var error = MpvNative.mpv_set_property_string(_handle, "pause", paused ? "yes" : "no");
             if (error < 0)
             {
@@ -526,6 +578,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
                 return new FootagePlayerResult.NoFootage();
             }
 
+            Interlocked.Exchange(ref _leftAtMs, -1);
             var pending = new PendingCommand(kind);
             _pending = pending;
             try

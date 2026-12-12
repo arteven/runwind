@@ -19,6 +19,8 @@ public class VideoSurfaceTests
 
     private static readonly string Sample = Path.Combine(AppContext.BaseDirectory, "fixtures", "footage", "clip-30fps-2s.mp4");
 
+    private static readonly string SampleWithSound = Path.Combine(AppContext.BaseDirectory, "fixtures", "footage", "clip-30fps-2s-sound.mp4");
+
     [Theory]
     [InlineData(VideoRenderMode.OpenGl)]
     [InlineData(VideoRenderMode.Software)]
@@ -79,6 +81,63 @@ public class VideoSurfaceTests
         finally
         {
             // The surface lets go of mpv when its window closes, and must do so before the player goes.
+            window.Close();
+            SnapshotInput.Settle();
+        }
+
+        return 0;
+    });
+
+    // A surface can come after the video: the stream was quicker than the window, or the Replay was
+    // left for Settings and come back to, which makes a new surface.
+    [Fact]
+    [Native]
+    public Task A_surface_that_comes_after_the_Footage_shows_its_picture_and_so_does_the_next() => TestApp.OnUiThread(async () =>
+    {
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        (await player.OpenAsync(new FootageSource.LocalFile(SampleWithSound), CancellationToken.None)).ShouldBeOfType<FootagePlayerResult.Done>();
+        await player.SeekAsync(new FootageTime(1000), CancellationToken.None);
+
+        var window = Show(new VideoSurface { Player = player, RenderMode = VideoRenderMode.Software });
+        try
+        {
+            (await WaitForPicture(window)).ShouldNotBeNull("the video stayed blank on a surface made after it was opened");
+            player.Position.Milliseconds.ShouldBeInRange(966, 1034);
+
+            window.Content = null;
+            SnapshotInput.Settle();
+            window.Content = new VideoSurface { Player = player, RenderMode = VideoRenderMode.Software };
+            SnapshotInput.Settle();
+
+            (await WaitForPicture(window)).ShouldNotBeNull("the video stayed blank on the second surface");
+            await Task.Delay(300);
+            player.Position.Milliseconds.ShouldBeInRange(966, 1034);
+        }
+        finally
+        {
+            window.Close();
+            SnapshotInput.Settle();
+        }
+
+        return 0;
+    });
+
+    // The headless compositor, like a software-rendered desktop, can't share an OpenGL surface.
+    [Fact]
+    [Native]
+    public Task Where_OpenGL_cannot_be_shown_the_surface_draws_in_software() => TestApp.OnUiThread(async () =>
+    {
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        var window = Show(new VideoSurface { Player = player, RenderMode = VideoRenderMode.OpenGl });
+        try
+        {
+            await player.OpenAsync(new FootageSource.LocalFile(Sample), CancellationToken.None);
+            await player.SeekAsync(new FootageTime(1000), CancellationToken.None);
+
+            (await WaitForPicture(window)).ShouldNotBeNull("no video frame was drawn");
+        }
+        finally
+        {
             window.Close();
             SnapshotInput.Settle();
         }
