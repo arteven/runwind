@@ -187,6 +187,58 @@ public partial class ReplayTests
     }
 
     [Theory]
+    [InlineData(FollowMode.Page, 0.05)]
+    [InlineData(FollowMode.EdgeScroll, 0.8)]
+    public async Task A_playhead_that_played_past_the_view_while_an_edge_was_held_is_followed_again(FollowMode mode, double across)
+    {
+        var replay = await ReplayFollowingAsync(mode);
+        replay.TogglePlayCommand.Execute(null);
+
+        replay.DragView(new OverviewDrag(OverviewPart.StartEdge, replay.View, TimeSpan.FromSeconds(-5)));
+        Play(TimeSpan.FromSeconds(30));
+        replay.EndDrag();
+
+        // Page puts it back near the start and lets it run from there; Edge scroll holds it at its line.
+        Across(replay, replay.Position).ShouldBe(across, 0.001);
+        Play(TimeSpan.FromSeconds(30));
+        replay.View.Contains(replay.Position).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(FollowMode.Page, 0.05)]
+    [InlineData(FollowMode.EdgeScroll, 0.8)]
+    public async Task A_playhead_that_played_through_the_view_while_its_edge_was_held_is_followed_again(FollowMode mode, double across)
+    {
+        var replay = await ReplayFollowingAsync(mode);
+        replay.TogglePlayCommand.Execute(null);
+
+        // The start edge goes past the playhead, which then plays into the view and out of its end.
+        replay.DragView(new OverviewDrag(OverviewPart.StartEdge, replay.View, TimeSpan.FromSeconds(5)));
+        Play(TimeSpan.FromSeconds(30));
+        replay.EndDrag();
+
+        Across(replay, replay.Position).ShouldBe(across, 0.001);
+    }
+
+    [Fact]
+    public async Task The_30_percent_line_crossed_while_an_edge_was_held_turns_Scroll_back_on()
+    {
+        var replay = await ReplayFollowingAsync(FollowMode.Scroll);
+        replay.SeekTo(new LogTime(600_000));
+        replay.TogglePlayCommand.Execute(null);
+
+        // Later, so the 30 % line is ahead of the playhead.
+        replay.Pan(TimeSpan.FromSeconds(2));
+        replay.DragView(new OverviewDrag(OverviewPart.EndEdge, replay.View, TimeSpan.FromSeconds(10)));
+        Play(TimeSpan.FromSeconds(6));
+        replay.EndDrag();
+
+        Across(replay, replay.Position).ShouldBe(0.3, 0.001);
+        Play(TimeSpan.FromSeconds(10));
+        Across(replay, replay.Position).ShouldBe(0.3, 0.001);
+    }
+
+    [Theory]
     [InlineData(FollowMode.Page, 0.1)]
     [InlineData(FollowMode.Scroll, 0.3)]
     [InlineData(FollowMode.EdgeScroll, 0.5)]

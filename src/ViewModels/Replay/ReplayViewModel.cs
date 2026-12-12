@@ -85,8 +85,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     // True while the screen itself moves the playhead: the view is then brought along by what asked, not by the clock.
     private bool _seeking;
 
-    // True while an edge of the Run overview's window is held: the drag has the view, and follow waits for its end.
-    private bool _holdsEdge;
+    // Set while an edge of the Run overview's window is held, to where the playhead was when the hold began: the drag
+    // has the view, and follow waits for its end.
+    private LogTime? _edgeHeldFrom;
 
     // The Tracked lanes the user has collapsed, by their place. Kept for this screen only.
     private readonly HashSet<int> _collapsedLanes = [];
@@ -1147,7 +1148,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         var zoomed = view.Span != ViewSpan;
         // Pinning each step of an edge drag would move the edge that isn't dragged.
-        View = _holdsEdge ? view : _follow.Pinned(view, Position, model.End);
+        View = _edgeHeldFrom is null ? _follow.Pinned(view, Position, model.End) : view;
         if (zoomed)
         {
             // The save outlives the screen: leaving it must not lose the zoom.
@@ -1314,7 +1315,11 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         if (Model is { } model)
         {
-            _holdsEdge = drag.Part is OverviewPart.StartEdge or OverviewPart.EndEdge;
+            if (drag.Part is OverviewPart.StartEdge or OverviewPart.EndEdge)
+            {
+                _edgeHeldFrom ??= Position;
+            }
+
             var view = TimelineZoom.Drag(drag.Part, drag.From, drag.By, model.End);
             if (view != View)
             {
@@ -1331,10 +1336,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>The press on the Run overview is over, however it ended.</summary>
     public void EndDrag()
     {
-        if (_holdsEdge && Model is { } model)
+        if (_edgeHeldFrom is { } heldFrom && Model is { } model)
         {
-            _holdsEdge = false;
-            View = _follow.Pinned(View, Position, model.End);
+            _edgeHeldFrom = null;
+            View = _follow.Released(View, heldFrom, Position, model.End);
         }
     }
 
@@ -1408,7 +1413,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         IsPlaying = clock.IsPlaying;
 
         // A seek of the screen's own brings the view along itself.
-        if (_seeking || _holdsEdge || Position == was)
+        if (_seeking || _edgeHeldFrom is not null || Position == was)
         {
             return;
         }

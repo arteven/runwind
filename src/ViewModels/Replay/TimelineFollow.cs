@@ -65,6 +65,23 @@ public sealed class TimelineFollow
         }
     }
 
+    /// <summary>
+    /// The view once a hold on it is over, the playhead having gone from <paramref name="heldFrom"/> to
+    /// <paramref name="now"/> meanwhile: what played then is followed now. A playhead at rest moves no view.
+    /// </summary>
+    public TimelineWindow Released(TimelineWindow view, LogTime heldFrom, LogTime now, LogTime runEnd)
+    {
+        var pinned = Pinned(view, now, runEnd);
+        if (now == heldFrom)
+        {
+            return pinned;
+        }
+
+        // A playhead that played into the view during the hold is followed from where it came in.
+        var from = heldFrom < pinned.Start && now >= pinned.Start ? pinned.Start : heldFrom;
+        return Moved(pinned, from, now, runEnd);
+    }
+
     /// <summary>The view after a seek to <paramref name="to"/>: Scroll follows again, and a view without it comes to it.</summary>
     public TimelineWindow Sought(TimelineWindow view, LogTime to, LogTime runEnd)
     {
