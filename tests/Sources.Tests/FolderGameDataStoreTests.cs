@@ -48,6 +48,30 @@ public sealed class FolderGameDataStoreTests : IDisposable
             .ShouldBe(["copy-12.1.7.2-1.gz", "manifest.json"]);
     }
 
+    // A process that died in the middle of a save.
+    [Fact]
+    public async Task What_a_cut_off_save_left_behind_is_deleted_by_the_next_one()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, "db2"));
+        await File.WriteAllTextAsync(Path.Combine(_folder, "db2", "copy-12.1.7.0-1.gz.tmp"), "half", Cancel);
+
+        await Store.SaveAsync(GameDataSourceId.Db2, Copy("12.1.7.1", [1]), Cancel);
+
+        Directory.GetFiles(Path.Combine(_folder, "db2")).Select(Path.GetFileName).Order()
+            .ShouldBe(["copy-12.1.7.1-1.gz", "manifest.json"]);
+    }
+
+    [Fact]
+    public async Task A_save_that_fails_leaves_nothing_of_its_own_behind()
+    {
+        // A folder of that name is in the way of the copy taking its place.
+        Directory.CreateDirectory(Path.Combine(_folder, "db2", "copy-12.1.7.1-1.gz"));
+
+        await Should.ThrowAsync<Exception>(() => Store.SaveAsync(GameDataSourceId.Db2, Copy("12.1.7.1", [1]), Cancel));
+
+        Directory.GetFiles(Path.Combine(_folder, "db2")).ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task Noting_a_check_changes_only_when_it_was_checked()
     {

@@ -14,6 +14,7 @@ public sealed class FolderGameDataStore(string directory, ILogger<FolderGameData
 {
     private const string Manifest = "manifest.json";
     private const string CopyPattern = "copy-*.gz";
+    private const string TemporaryPattern = "*.tmp";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -54,27 +55,28 @@ public sealed class FolderGameDataStore(string directory, ILogger<FolderGameData
             async () =>
             {
                 var temporary = Path.Combine(folder, name + ".tmp");
-                await using (var output = new GZipStream(File.Create(temporary), CompressionLevel.Fastest))
+                try
                 {
-                    await output.WriteAsync(copy.Content, cancellationToken).ConfigureAwait(false);
-                }
+                    await using (var output = new GZipStream(File.Create(temporary), CompressionLevel.Fastest))
+                    {
+                        await output.WriteAsync(copy.Content, cancellationToken).ConfigureAwait(false);
+                    }
 
-                File.Move(temporary, Path.Combine(folder, name), overwrite: true);
+                    File.Move(temporary, Path.Combine(folder, name), overwrite: true);
+                }
+                finally
+                {
+                    Delete(temporary);
+                }
             },
             cancellationToken).ConfigureAwait(false);
         await WriteManifestAsync(folder, Of(copy.Info, name), cancellationToken).ConfigureAwait(false);
 
-        // Only the latest good copy is kept.
-        foreach (var old in Directory.EnumerateFiles(folder, CopyPattern).Where(file => Path.GetFileName(file) != name))
+        // Only the latest good copy is kept, and nothing of a save that was cut off.
+        var old = Directory.EnumerateFiles(folder, CopyPattern).Where(file => Path.GetFileName(file) != name);
+        foreach (var file in old.Concat(Directory.EnumerateFiles(folder, TemporaryPattern)).ToList())
         {
-            try
-            {
-                File.Delete(old);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                logger.LogWarning(ex, "The old game-data copy {File} could not be deleted", old);
-            }
+            Delete(file);
         }
     }
 
@@ -84,6 +86,19 @@ public sealed class FolderGameDataStore(string directory, ILogger<FolderGameData
         if (await ReadManifestAsync(folder, cancellationToken).ConfigureAwait(false) is { } manifest)
         {
             await WriteManifestAsync(folder, Of(info, manifest.Content), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // Nothing to delete is fine, and one that stays is only in the way of the disk.
+    private void Delete(string file)
+    {
+        try
+        {
+            File.Delete(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "The old game-data file {File} could not be deleted", file);
         }
     }
 
