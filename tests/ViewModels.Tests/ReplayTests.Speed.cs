@@ -67,6 +67,20 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task The_menu_says_how_much_of_the_Run_the_view_shows()
+    {
+        var replay = await ReplayOfRunAAsync();
+        replay.ZoomText.ShouldBe("3:00");
+        var changed = new List<string?>();
+        replay.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        replay.ZoomInCommand.Execute(null);
+
+        replay.ZoomText.ShouldBe("2:00");
+        changed.ShouldContain(nameof(ReplayViewModel.ZoomText));
+    }
+
+    [Fact]
     public async Task The_speed_and_follow_mode_are_kept_across_a_restart()
     {
         var replay = await ReplayOfRunAAsync();
@@ -125,7 +139,7 @@ public partial class ReplayTests
     }
 
     [Theory]
-    [InlineData(0.5, 100)]
+    [InlineData(0.5, 50)]
     [InlineData(4, 400)]
     public async Task Between_the_player_s_reports_the_Footage_playhead_moves_on_at_the_speed(double rate, long movedMs)
     {

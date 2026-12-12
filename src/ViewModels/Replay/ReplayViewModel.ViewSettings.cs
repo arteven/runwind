@@ -17,6 +17,9 @@ public sealed partial class ReplayViewModel
     /// <summary>"2×" for the play bar, or null at 1×, where it says nothing.</summary>
     public string? SpeedText => _viewSettings.Speed == PlaybackSpeed.Default ? null : _viewSettings.Speed.ToString();
 
+    /// <summary>"3:00": how much of the Run the view shows, between the menu's zoom steps.</summary>
+    public string ZoomText => ReplayTime.Length(ViewSpan);
+
     /// <summary>The menu's Follow lines.</summary>
     public IReadOnlyList<FollowOption> FollowChoices { get; }
 

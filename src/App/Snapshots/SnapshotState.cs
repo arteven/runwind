@@ -516,6 +516,9 @@ public sealed record SnapshotState(
                 var replay = await scene.OpenDesignReplayAsync();
                 replay.SeekTo(new LogTime(1_200_000));
                 replay.NextEventCommand.Execute(null);
+
+                // On to the Near-deaths after the one stepped to.
+                replay.Pan(TimeSpan.FromSeconds(87));
             },
             scene =>
             {
@@ -607,6 +610,59 @@ public sealed record SnapshotState(
             {
                 ((ReplayViewModel)scene.Shell.CurrentScreen).PreviousEventCommand.Execute(null);
                 return Task.CompletedTask;
+            }),
+
+        // The View settings menu (the boards' README): below the icon when the play bar is high up, above it over the video.
+        new("replay-view-settings",
+            "The View settings menu open below its icon, over the timeline: speed, zoom, Whole Run, the follow modes and Timeline settings…",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene => OpenFlyoutAsync(scene, "ViewSettings")),
+
+        new("replay-view-settings-footage",
+            "The View settings menu open above its icon, over the video band, with 2× chosen",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SpeedUpCommand.Execute(null);
+                await replay.SaveTask;
+            },
+            scene => OpenFlyoutAsync(scene, "ViewSettings")),
+
+        new("replay-jump-to-playhead",
+            "The view panned away from the playhead at 2×: the speed and the Jump to playhead button on the play bar, its tooltip open",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SpeedUpCommand.Execute(null);
+                replay.Pan(TimeSpan.FromMinutes(5));
+                await replay.SaveTask;
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "JumpToPlayhead"))),
+
+        // The note fades after a second and a half, so the key is pressed once the window is up.
+        new("replay-follow-note",
+            "Shift+F in the Replay: the muted note beside the View settings icon says which follow mode it is now",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            async scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                replay.NextFollowModeCommand.Execute(null);
+                await replay.SaveTask;
             }),
 
         // The board's Timeline: the Spike band across the lanes and its chip on the axis. The tooltip names the Spike, its top abilities and the keys.

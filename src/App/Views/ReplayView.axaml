@@ -28,6 +28,12 @@
     <KeyBinding Gesture="OemMinus" Command="{Binding ZoomOutCommand}" />
     <KeyBinding Gesture="D0" Command="{Binding WholeRunCommand}" />
     <KeyBinding Gesture="NumPad0" Command="{Binding WholeRunCommand}" />
+    <KeyBinding Gesture="F" Command="{Binding JumpToPlayheadCommand}" />
+    <KeyBinding Gesture="Shift+F" Command="{Binding NextFollowModeCommand}" />
+    <!-- mpv's speed keys. -->
+    <KeyBinding Gesture="OemOpenBrackets" Command="{Binding SlowDownCommand}" />
+    <KeyBinding Gesture="OemCloseBrackets" Command="{Binding SpeedUpCommand}" />
+    <KeyBinding Gesture="Back" Command="{Binding ResetSpeedCommand}" />
   </UserControl.KeyBindings>
 
   <UserControl.Styles>
@@ -103,6 +109,52 @@
       <Setter Property="Background" Value="#12302b" />
       <Setter Property="BorderBrush" Value="#1d4a42" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <!-- Jump to playhead: a teal outline, there only while the playhead is out of view. -->
+    <Style Selector="Button.jump">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.jump:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#12302b" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <!-- The View settings menu: a row of segments, the one in use tinted teal, and the follow modes, the one in use dotted. -->
+    <Style Selector="Border.segments">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Button.segment">
+      <Setter Property="MinWidth" Value="32" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.segment.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#12302b" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Ellipse.chosen">
+      <Setter Property="Width" Value="6" />
+      <Setter Property="Height" Value="6" />
+      <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
     </Style>
     <!-- The teal Sync between the two players of a Resync: the mark, and the ▾ with the other marks. -->
     <Style Selector="Button.mark">
@@ -344,6 +396,96 @@
           </ToolTip.Tip>
         </Border>
       </Panel>
+      <!-- From the right: the View settings, then what appears only when needed, Jump to playhead and the speed. -->
+      <Button x:Name="ViewSettings" DockPanel.Dock="Right" Classes="plain step" Margin="12,0,0,0" VerticalAlignment="Center" Focusable="False"
+              IsVisible="{Binding ShowsTimeline}">
+        <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Options}" Foreground="{DynamicResource MutedBrush}" />
+        <ToolTip.Tip>
+          <TextBlock Text="View settings" />
+        </ToolTip.Tip>
+        <Button.Flyout>
+          <!-- Above the icon where there is room, else below it, over the timeline. -->
+          <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterClasses="menu" Closed="OnViewMenuClosed">
+            <StackPanel x:Name="ViewMenu" Width="236">
+              <DockPanel Height="30" Margin="10,0,4,0" Background="Transparent" ToolTip.Tip="How fast the Replay plays (Backspace: 1×)">
+                <Border DockPanel.Dock="Right" Classes="segments" VerticalAlignment="Center">
+                  <ItemsControl ItemsSource="{Binding SpeedChoices}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SpeedOption">
+                        <Button Classes="segment" Classes.on="{Binding IsSelected}" Content="{Binding Label}" Tag="{Binding Label}" Focusable="False"
+                                Command="{Binding $parent[ItemsControl].((vm:ReplayViewModel)DataContext).SetSpeedCommand}" CommandParameter="{Binding Speed}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="Speed" Classes="small" />
+                  <TextBlock Text="[ ]" Classes="muted small" />
+                </StackPanel>
+              </DockPanel>
+              <DockPanel Height="30" Margin="10,0,4,0" Background="Transparent" ToolTip.Tip="How much of the Run the timeline shows">
+                <Border DockPanel.Dock="Right" Classes="segments" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal">
+                    <Button x:Name="ZoomOutStep" Classes="segment" Content="−" Focusable="False" Command="{Binding ZoomOutCommand}" />
+                    <TextBlock Text="{Binding ZoomText}" Classes="small" MinWidth="64" TextAlignment="Center" VerticalAlignment="Center" />
+                    <Button x:Name="ZoomInStep" Classes="segment" Content="+" Focusable="False" Command="{Binding ZoomInCommand}" />
+                  </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="Zoom" Classes="small" />
+                  <TextBlock Text="− +" Classes="muted small" />
+                </StackPanel>
+              </DockPanel>
+              <Button x:Name="WholeRunLine" Classes="plain menu-item" Focusable="False" Command="{Binding WholeRunCommand}" ToolTip.Tip="Show the whole Run">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Text="0" Classes="muted small" VerticalAlignment="Center" />
+                  <TextBlock Text="Whole Run" Classes="small" VerticalAlignment="Center" />
+                </DockPanel>
+              </Button>
+              <Border Height="1" Margin="6,4" Background="{DynamicResource LineBrush}" />
+              <DockPanel Height="24" Margin="10,0">
+                <TextBlock DockPanel.Dock="Right" Text="⇧F" Classes="muted small" VerticalAlignment="Center" />
+                <TextBlock Text="Follow" Classes="muted small" VerticalAlignment="Center" />
+              </DockPanel>
+              <ItemsControl ItemsSource="{Binding FollowChoices}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FollowOption">
+                    <Button Classes="plain menu-item" Tag="{Binding Label}" Focusable="False" Click="OnViewChoiceChosen" ToolTip.Tip="{Binding Tip}"
+                            Command="{Binding $parent[ItemsControl].((vm:ReplayViewModel)DataContext).SetFollowCommand}" CommandParameter="{Binding Mode}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Panel Width="6" VerticalAlignment="Center">
+                          <Ellipse Classes="chosen" IsVisible="{Binding IsSelected}" />
+                        </Panel>
+                        <TextBlock Text="{Binding Label}" Classes="small" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Height="1" Margin="6,4" Background="{DynamicResource LineBrush}" />
+              <Button x:Name="TimelineSettings" Classes="plain menu-item" Focusable="False" Click="OnViewChoiceChosen"
+                      Command="{Binding OpenTimelineSettingsCommand}" ToolTip.Tip="Open Settings → Timeline">
+                <TextBlock Text="Timeline settings…" Classes="muted small" VerticalAlignment="Center" />
+              </Button>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <Button x:Name="JumpToPlayhead" DockPanel.Dock="Right" Classes="jump" Margin="12,0,0,0" VerticalAlignment="Center" Focusable="False"
+              Command="{Binding JumpToPlayheadCommand}" IsVisible="{Binding ShowsJumpToPlayhead}">
+        <PathIcon Width="16" Height="16" Data="{StaticResource Icon.MyLocation}" />
+        <ToolTip.Tip>
+          <TextBlock Text="Jump to playhead (F)" />
+        </ToolTip.Tip>
+      </Button>
+      <TextBlock x:Name="SpeedNow" DockPanel.Dock="Right" Text="{Binding SpeedText}" Classes="muted small" Margin="12,0,0,0" VerticalAlignment="Center"
+                 Background="Transparent" ToolTip.Tip="Speed ([ ], Backspace: 1×)"
+                 IsVisible="{Binding SpeedText, Converter={x:Static ObjectConverters.IsNotNull}}" />
       <controls:StatusIcon DockPanel.Dock="Right" State="Error" VerticalAlignment="Center" Margin="12,0,0,0"
                            IsVisible="{Binding ShowsRebuildError}">
         <ToolTip.Tip>

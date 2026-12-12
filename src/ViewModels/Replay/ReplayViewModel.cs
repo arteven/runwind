@@ -408,6 +408,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ViewStart))]
     [NotifyPropertyChangedFor(nameof(ViewSpan))]
+    [NotifyPropertyChangedFor(nameof(ZoomText))]
     [NotifyPropertyChangedFor(nameof(ShowsJumpToPlayhead))]
     public partial TimelineWindow View { get; private set; }
 
