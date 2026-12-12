@@ -130,8 +130,9 @@ public sealed unsafe class MpvRenderContext : IDisposable
     }
 
     /// <summary>
-    /// Draws the current frame as <c>bgr0</c> pixels into <paramref name="pixels"/>. The fourth byte of
-    /// each pixel is not alpha and carries no meaning: the caller must treat the bitmap as opaque.
+    /// Draws the current frame into <paramref name="pixels"/> as <c>Bgra8888</c>, fully opaque. mpv draws
+    /// <c>bgr0</c>, whose fourth byte is not alpha and is left at 0, so it is set to 255 here: a bitmap
+    /// that kept mpv's 0 would draw as transparent wherever the alpha is looked at.
     /// </summary>
     public void RenderSoftware(int width, int height, nint pixels, int stride)
     {
@@ -148,6 +149,20 @@ public sealed unsafe class MpvRenderContext : IDisposable
 
             MpvNative.mpv_render_context_update(_context);
             MpvNative.mpv_render_context_render(_context, parameters);
+        }
+
+        MakeOpaque((byte*)pixels, width, height, stride);
+    }
+
+    private static void MakeOpaque(byte* pixels, int width, int height, int stride)
+    {
+        for (var y = 0; y < height; y++)
+        {
+            var row = (uint*)(pixels + ((long)y * stride));
+            for (var x = 0; x < width; x++)
+            {
+                row[x] |= 0xFF000000u;
+            }
         }
     }
 

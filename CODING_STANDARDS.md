@@ -35,14 +35,13 @@ The current extension points:
 - Log parser into the normalized combat event model;
 - `ILogFinder`;
 - `IFootageResolver`;
-- Footage player;
 - playhead clock;
 - timeline providers;
 - danger rules;
 - `IGameDataSource`;
 - Library store;
 - Run attachments;
-- Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`) and view-settings store (`IViewSettingsStore`): one production adapter each for now, injected directly, with no registry until a second one exists.
+- Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`) and view-settings store (`IViewSettingsStore`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
 
 Rules:
 - Adding a source or consumer means adding a new case to the closed type plus a new adapter. Callers don't change.

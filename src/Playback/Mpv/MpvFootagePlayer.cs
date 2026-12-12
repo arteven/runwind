@@ -211,8 +211,17 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             _stopping = true;
             MpvNative.mpv_wakeup(_handle);
             _eventThread?.Join();
-            // Any render context must be disposed first, by the surface that owns it.
-            MpvNative.mpv_terminate_destroy(_handle);
+            // Any render context must be disposed first, by the surface that owns it. Destroying mpv under
+            // a live one is undefined behaviour in libmpv (a crash), so leaving mpv running is the lesser harm.
+            if (Volatile.Read(ref _renderContexts) > 0)
+            {
+                _logger.LogError("The player was disposed while a video surface still draws with it, so mpv was left running");
+            }
+            else
+            {
+                MpvNative.mpv_terminate_destroy(_handle);
+            }
+
             _handle = 0;
         }
 

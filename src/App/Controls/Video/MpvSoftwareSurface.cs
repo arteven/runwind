@@ -87,7 +87,7 @@ internal sealed class MpvSoftwareSurface(MpvFootagePlayer player) : Control, IVi
             return;
         }
 
-        // Opaque: mpv's `bgr0` leaves the fourth byte of each pixel undefined, and it must not be read as alpha.
+        // Opaque, and the render call fills the alpha byte: mpv's `bgr0` frames carry no alpha of their own.
         _bitmap ??= new WriteableBitmap(size, new Vector(96 * scaling, 96 * scaling), PixelFormat.Bgra8888, AlphaFormat.Opaque);
         using (var frame = _bitmap.Lock())
         {
