@@ -29,7 +29,7 @@ public sealed partial class ReplayViewModel
         var (from, to) = (viewport.Start - reach, viewport.End + reach);
         return new RowMarks(
             [.. laid.Points.Items.Where(item => item.Start <= to && item.End >= from)],
-            [.. laid.Bars.Where(bar => bar.Start <= to && bar.End >= from)],
+            [.. laid.Bars.Where(bar => bar.Start <= viewport.End && bar.End >= viewport.Start)],
             laid.Key.AsIcons,
             laid.Points.Hidden.Count(viewport.Contains));
     }

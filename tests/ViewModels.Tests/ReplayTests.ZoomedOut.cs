@@ -415,4 +415,14 @@ public partial class ReplayTests
         _shell.Settings.ShowsIconsUpToSaveError.ShouldBeTrue();
         replay.ZoomedOut.ShouldBe(ZoomedOutLook.Thin);
     }
+
+    [Fact]
+    public async Task A_bar_that_ends_just_before_the_view_is_not_drawn()
+    {
+        // The view starts at 489 s, and a 12 px reach is 2 s: this one ends 1 s before it.
+        var before = await ReplayOfRunAWithAsync(report => report with { Debuffs = [new(480_000, 2, 40, 9003, 8000)] });
+        before.Pan(Seconds(489) - before.ViewStart);
+
+        MarksOn(before, TimelineRow.Debuffs, HealerLane).Bars.ShouldBeEmpty();
+    }
 }

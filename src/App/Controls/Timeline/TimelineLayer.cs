@@ -220,7 +220,9 @@ public sealed class TimelineLayer : Control
             switch (item)
             {
                 case RowItem.Single { Mark: { Subject: PlayerPress } mark }:
-                    TimelineMarks.DrawPress(context, TimelinePalette.Of(mark.Kind), line, mark.IsFaint);
+                    // A press is centred on the pixel of its moment, so that a narrow mark stays on whole pixels.
+                    var centred = line.WithX(Math.Round(viewport.XOf(mark.Time)) - Math.Floor(width / 2));
+                    TimelineMarks.DrawPress(context, TimelinePalette.Of(mark.Kind), centred, mark.IsFaint);
                     break;
                 case RowItem.Single { Mark: var mark }:
                     TimelineMarks.DrawCast(context, line, marks.AsIcons, mark.IsFaint);
