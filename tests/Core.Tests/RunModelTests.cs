@@ -47,7 +47,7 @@ public class RunModelTests
         model.Pulls.Select(pull => pull.Number).ShouldBe(Enumerable.Range(1, 12));
 
         // Seconds from dungeonstart, as the Log's fight header lists them.
-        model.Pulls[0].ShouldBe(new Pull(1, PullKind.Trash, "Pull 1", new LogTime(290_000), new LogTime(340_000), []));
+        model.Pulls[0].ShouldBe(new Pull(1, PullKind.Trash, "Pull 1", new LogTime(40_000), new LogTime(100_000), []));
         model.Pulls[3].ShouldBe(new Pull(4, PullKind.Boss, "Hoardmonger", new LogTime(540_000), new LogTime(600_000), []));
         model.Pulls[11].ShouldBe(new Pull(12, PullKind.Boss, "Nalorakk", new LogTime(1_340_000), new LogTime(1_440_000), []));
         model.Pulls.Where(pull => pull.Kind == PullKind.Boss).Select(pull => pull.Name).ShouldBe(["Hoardmonger", "Sentinel of Winter", "Nalorakk"]);

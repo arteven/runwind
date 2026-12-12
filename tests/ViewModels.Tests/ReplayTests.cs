@@ -478,13 +478,13 @@ public class ReplayTests
         var replay = await ReplayOfRunAAsync();
 
         var boss = replay.HitTest(TimelineRow.Pulls, new LogTime(560_000), TimeSpan.Zero).ShouldNotBeNull();
-        var trash = replay.HitTest(TimelineRow.Pulls, new LogTime(300_000), TimeSpan.Zero).ShouldNotBeNull();
+        var trash = replay.HitTest(TimelineRow.Pulls, new LogTime(60_000), TimeSpan.Zero).ShouldNotBeNull();
 
         boss.Title.ShouldBe("Hoardmonger");
         boss.Detail.ShouldBe("Boss Pull 4 · 8:51 – 9:51 · 1:00");
         trash.Title.ShouldBe("Pull 1");
-        trash.Detail.ShouldBe("Trash Pull 1 · 4:41 – 5:31 · 0:50");
-        replay.HitTest(TimelineRow.Pulls, new LogTime(100_000), TimeSpan.Zero).ShouldBeNull();
+        trash.Detail.ShouldBe("Trash Pull 1 · 0:31 – 1:31 · 1:00");
+        replay.HitTest(TimelineRow.Pulls, new LogTime(200_000), TimeSpan.Zero).ShouldBeNull();
         replay.HitTest(TimelineRow.Axis, new LogTime(300_000), TimeSpan.Zero).ShouldBeNull();
     }
 

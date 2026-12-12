@@ -88,7 +88,7 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
             return header.Failure;
         }
 
-        files.Add(new LogFile("fight", header.Body));
+        files.Add(new LogFile(WarcraftLogsLogParser.FightFileName, header.Body));
         Step();
 
         var abilities = await FetchAsync(new LogRequest.Abilities(code), cancellationToken);

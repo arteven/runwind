@@ -46,9 +46,12 @@
       <Setter Property="Padding" Value="8,2" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
       <Setter Property="Opacity" Value="0" />
+      <!-- Hidden is not clickable: only the hovered row's Open takes the pointer. -->
+      <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
     <Style Selector="ListBoxItem:pointerover Button.openRow">
       <Setter Property="Opacity" Value="1" />
+      <Setter Property="IsHitTestVisible" Value="True" />
     </Style>
     <Style Selector="Button.openRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />

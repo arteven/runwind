@@ -11,11 +11,11 @@ public static class SampleLogs
 
     /// <summary>
     /// The Pulls of a dungeon with three bosses: nine trash Pulls and a boss Pull after each third of them,
-    /// in milliseconds from <c>dungeonstart</c>. The first Pull starts 4:41 after Key start.
+    /// in milliseconds from <c>dungeonstart</c>. The first Pull starts 0:31 after Key start, inside the Replay's opening three minutes.
     /// </summary>
     public static IReadOnlyList<WarcraftLogsReportJson.DungeonPull> RunAPulls { get; } =
     [
-        Trash("Pull 1", 290, 340),
+        Trash("Pull 1", 40, 100),
         Trash("Pull 2", 350, 410),
         Trash("Pull 3", 420, 500),
         Boss("Hoardmonger", 2001, 540, 600),
