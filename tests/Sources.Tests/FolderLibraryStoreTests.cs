@@ -225,6 +225,23 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
     }
 
     [Fact]
+    public async Task A_Run_file_that_cannot_be_rewritten_removes_the_Log_folder_without_a_spurious_warning()
+    {
+        var run = await AddedRunAsync();
+
+        // run.json can't be replaced by a file when a non-empty folder stands in its place: the failure comes after the Log folder is in place.
+        var runFile = Path.Combine(FolderOf(run.Id), "run.json");
+        File.Delete(runFile);
+        Directory.CreateDirectory(runFile);
+        await File.WriteAllTextAsync(Path.Combine(runFile, "blocker"), "x", TestContext.Current.CancellationToken);
+
+        await Should.ThrowAsync<IOException>(() => CreateStore().AttachLogAsync(run, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken));
+
+        Directory.EnumerateFileSystemEntries(Path.Combine(FolderOf(run.Id), "log")).ShouldBeEmpty();
+        _logger.Collector.GetSnapshot().ShouldNotContain(record => record.Level == LogLevel.Warning);
+    }
+
+    [Fact]
     public async Task A_Log_folder_left_by_an_attach_that_never_finished_is_replaced()
     {
         var run = await AddedRunAsync();

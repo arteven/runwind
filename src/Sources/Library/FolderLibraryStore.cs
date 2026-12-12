@@ -126,11 +126,8 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
         catch
         {
-            TryDelete(staging);
-            if (moved)
-            {
-                TryDelete(target);
-            }
+            // After the move there is no staging folder any more, only the Log folder it became.
+            TryDelete(moved ? target : staging);
 
             throw;
         }
@@ -222,7 +219,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(ex, "Could not clean up the half-written Run folder {Folder}", Path.GetFileName(folder));
+            logger.LogWarning(ex, "Could not clean up the half-written folder {Folder}", Path.GetFileName(folder));
         }
     }
 }
