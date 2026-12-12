@@ -26,8 +26,17 @@ public sealed class WarcraftLogsLogParser : ILogParser
     /// <inheritdoc cref="DamageTakenFilePrefix"/>
     public const string DeathsFilePrefix = "events-deaths-";
 
+    /// <inheritdoc cref="DamageTakenFilePrefix"/>
+    public const string EnemyCastsFilePrefix = "events-enemy-casts-";
+
+    /// <inheritdoc cref="DamageTakenFilePrefix"/>
+    public const string InterruptsFilePrefix = "events-interrupts-";
+
     // Warcraft Logs' ability id for a plain melee swing.
     private const int MeleeAbilityId = 1;
+
+    // The longest a `begincast` waits for its `cast`, or for the interrupt that stopped it.
+    private const long LongestCastMs = 15_000;
 
     public bool Handles(LogLocator locator) => locator is LogLocator.WarcraftLogs;
 
@@ -87,6 +96,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
                 Hits = taken.Hits,
                 Damage = taken.Damage,
                 Deaths = ReadDeaths(files, start, names),
+                EnemyCasts = ReadEnemyCasts(files, start, names),
             };
             return new LogParseResult.Parsed(events);
         }
@@ -103,9 +113,10 @@ public sealed class WarcraftLogsLogParser : ILogParser
         var actors = new Dictionary<int, string>();
         var abilities = new Dictionary<int, string>();
         var enemies = new HashSet<int>();
+        var bosses = new HashSet<int>();
         if (files.FirstOrDefault(file => file.Name == AbilitiesFileName) is not { } file)
         {
-            return new Names(players.ToImmutable(), actors, abilities, enemies);
+            return new Names(players.ToImmutable(), actors, abilities, enemies, bosses);
         }
 
         using var document = JsonDocument.Parse(file.Body);
@@ -126,6 +137,11 @@ public sealed class WarcraftLogsLogParser : ILogParser
                         break;
                     case "NPC":
                         enemies.Add((int)id);
+                        if (Text(actor, "subType") == "Boss")
+                        {
+                            bosses.Add((int)id);
+                        }
+
                         break;
                 }
             }
@@ -142,7 +158,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
             }
         }
 
-        return new Names(players.ToImmutable(), actors, abilities, enemies);
+        return new Names(players.ToImmutable(), actors, abilities, enemies, bosses);
     }
 
     // The damage players took, read two ways. Every event that says how much health the target had left is a hit, for
@@ -180,12 +196,17 @@ public sealed class WarcraftLogsLogParser : ILogParser
 
             if (source is { } by && names.IsEnemy((int)by) && (Number(item, "amount") ?? 0) + (Number(item, "absorbed") ?? 0) is > 0 and var taken)
             {
-                damage.Add(new PlayerDamage(time, (int)target, names.Ability(ability), taken) { IsAutoAttack = ability == MeleeAbilityId });
+                damage.Add(new PlayerDamage(time, (int)target, names.Ability(ability), taken)
+                {
+                    AbilityId = Id(ability),
+                    SourceId = Id(source),
+                    IsAutoAttack = ability == MeleeAbilityId,
+                });
             }
 
             if (targets && Number(item, "hitPoints") is { } hitPoints && Number(item, "maxHitPoints") is { } maxHitPoints)
             {
-                hits.Add(new PlayerHit(time, (int)target, names.Actor(source), names.Ability(ability), hitPoints, maxHitPoints));
+                hits.Add(new PlayerHit(time, (int)target, names.Actor(source), names.Ability(ability), hitPoints, maxHitPoints) { AbilityId = Id(ability), SourceId = Id(source) });
             }
         });
 
@@ -215,15 +236,105 @@ public sealed class WarcraftLogsLogParser : ILogParser
                 return;
             }
 
-            deaths.Add(new PlayerDeath(
-                new LogTime(at - fightStart),
-                (int)target,
-                names.Actor(Number(item, "killerID") ?? Number(item, "sourceID")),
-                names.Ability(Number(item, "killingAbilityGameID") ?? Number(item, "abilityGameID"))));
+            var killer = Number(item, "killerID") ?? Number(item, "sourceID");
+            var ability = Number(item, "killingAbilityGameID") ?? Number(item, "abilityGameID");
+            deaths.Add(new PlayerDeath(new LogTime(at - fightStart), (int)target, names.Actor(killer), names.Ability(ability))
+            {
+                AbilityId = Id(ability),
+                SourceId = Id(killer),
+            });
         });
 
         return deaths.ToImmutable();
     }
+
+    // What the enemies cast. A cast with a cast time is a `begincast` and then, if it finishes, a `cast`; an instant one is
+    // a `cast` alone. The two are matched by the copy of the enemy (`sourceInstance`) and the ability. A `begincast` with no
+    // `cast` was cut short: by a player's interrupt if an `interrupt` event names it, else for a reason the Log doesn't
+    // give (a stun, a death), which is not drawn as an interrupt.
+    private static ImmutableArray<EnemyCast> ReadEnemyCasts(IReadOnlyList<LogFile> files, long fightStart, Names names)
+    {
+        var events = new List<CastEvent>();
+        ForEachEvent(files, EnemyCastsFilePrefix, item =>
+        {
+            var type = Text(item, "type");
+            if (type is not ("begincast" or "cast")
+                || Number(item, "timestamp") is not { } at
+                || Number(item, "sourceID") is not { } source
+                || Number(item, "abilityGameID") is not { } ability
+                || ability == MeleeAbilityId)
+            {
+                return;
+            }
+
+            var key = new CasterKey((int)source, Id(Number(item, "sourceInstance")), (int)ability);
+            events.Add(new CastEvent(at, key, type == "begincast", names.Actor(Number(item, "targetID"))));
+        });
+
+        var casts = new List<EnemyCast>();
+        var begun = new Dictionary<CasterKey, (long At, int Index)>();
+        var latest = new Dictionary<CasterKey, List<(long At, int Index)>>();
+        foreach (var item in events.OrderBy(item => item.At))
+        {
+            if (!item.Begins
+                && begun.Remove(item.Key, out var start)
+                && item.At - start.At <= LongestCastMs)
+            {
+                // The finished cast knows who it was on; the `begincast` names nobody.
+                var finished = casts[start.Index];
+                casts[start.Index] = finished with { End = new LogTime(item.At - fightStart), Target = item.Target.Length > 0 ? item.Target : finished.Target };
+                continue;
+            }
+
+            if (!latest.TryGetValue(item.Key, out var list))
+            {
+                latest[item.Key] = list = [];
+            }
+
+            list.Add((item.At, casts.Count));
+            if (item.Begins)
+            {
+                begun[item.Key] = (item.At, casts.Count);
+            }
+
+            casts.Add(new EnemyCast(new LogTime(item.At - fightStart), item.Key.Source, names.Actor(item.Key.Source), item.Key.Ability, names.Ability(item.Key.Ability))
+            {
+                ByBoss = names.IsBoss(item.Key.Source),
+                Target = item.Target,
+            });
+        }
+
+        // The stream also carries crowd control (`applydebuff`), which names no interrupted ability.
+        ForEachEvent(files, InterruptsFilePrefix, item =>
+        {
+            if (Text(item, "type") != "interrupt"
+                || Number(item, "timestamp") is not { } at
+                || Number(item, "targetID") is not { } target
+                || Number(item, "extraAbilityGameID") is not { } ability
+                || !latest.TryGetValue(new CasterKey((int)target, Id(Number(item, "targetInstance")), (int)ability), out var list))
+            {
+                return;
+            }
+
+            // The last cast of it that had begun by then.
+            var index = list.FindLastIndex(cast => cast.At <= at);
+            if (index >= 0 && at - list[index].At <= LongestCastMs)
+            {
+                var time = new LogTime(at - fightStart);
+                casts[list[index].Index] = casts[list[index].Index] with { End = time, InterruptedAt = time };
+            }
+        });
+
+        return [.. casts];
+    }
+
+    // One enemy, copy and ability.
+    private readonly record struct CasterKey(int Source, int Instance, int Ability);
+
+    private readonly record struct CastEvent(long At, CasterKey Key, bool Begins, string Target);
+
+    // An id an event may leave out, as 0.
+    private static int Id(long? id) => (int)(id ?? 0);
 
     // Hands each event of each stored page of one stream to the reader. A stream with no page is empty, not an error.
     private static void ForEachEvent(IReadOnlyList<LogFile> files, string prefix, Action<JsonElement> read)
@@ -242,7 +353,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
     }
 
     // What the report calls its actors and abilities, by id. An id it doesn't know reads as an empty name.
-    private sealed record Names(ImmutableArray<LogPlayer> Players, Dictionary<int, string> Actors, Dictionary<int, string> Abilities, HashSet<int> Enemies)
+    private sealed record Names(ImmutableArray<LogPlayer> Players, Dictionary<int, string> Actors, Dictionary<int, string> Abilities, HashSet<int> Enemies, HashSet<int> Bosses)
     {
         private readonly HashSet<int> _playerIds = [.. Players.Select(player => player.Id)];
 
@@ -250,6 +361,8 @@ public sealed class WarcraftLogsLogParser : ILogParser
 
         // An enemy is an NPC of the Log; a player's pets and guardians are not.
         public bool IsEnemy(int id) => Enemies.Contains(id);
+
+        public bool IsBoss(int id) => Bosses.Contains(id);
 
         public string Actor(long? id) => id is { } known && Actors.TryGetValue((int)known, out var name) ? name : string.Empty;
 

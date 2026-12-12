@@ -127,8 +127,8 @@ public class WarcraftLogsLogParserTests
 
         events.Damage.ShouldBe(
         [
-            new PlayerDamage(new LogTime(5000), 1, "Crushing Smash", 300_000),
-            new PlayerDamage(new LogTime(6000), 2, "Crushing Smash", 100_000),
+            new PlayerDamage(new LogTime(5000), 1, "Crushing Smash", 300_000) { AbilityId = 9001, SourceId = 40 },
+            new PlayerDamage(new LogTime(6000), 2, "Crushing Smash", 100_000) { AbilityId = 9001, SourceId = 40 },
         ]);
         events.Hits.ShouldHaveSingleItem().Time.ShouldBe(new LogTime(5000));
     }

@@ -41,6 +41,16 @@ public static class SampleLogs
     private const int Roar = 9002;
     private const int Rend = 9003;
 
+    // Enemies and abilities that hurt nobody enough to matter, and the other two bosses.
+    private const int Hoardmonger = 42;
+    private const int Sentinel = 43;
+    private const int Tender = 44;
+    private const int Shoot = 9101;
+    private const int Mend = 9102;
+    private const int Stomp = 9103;
+    private const int Torment = 9104;
+    private const int Maul = 9105;
+
     /// <summary>
     /// What happens to the party in Run A, in milliseconds from <c>dungeonstart</c> like <see cref="RunAPulls"/>:
     /// the healer dies twice (in Pull 3 and to Sentinel of Winter), and goes under 10% four times on Nalorakk, the lowest
@@ -89,14 +99,35 @@ public static class SampleLogs
         new(961_000, Healer, Nalorakk, Roar),
     ];
 
+    /// <summary>
+    /// What the enemies cast in Run A, timed like <see cref="RunAPulls"/>: 769 casts, 288 on the three boss Pulls,
+    /// 479 on the nine trash Pulls and 2 between Pulls. The Log promotes <c>Crushing Smash</c>, <c>Primal Roar</c> and
+    /// <c>Savage Rend</c> at 10%, and no longer Rend at 5%. Some casts of Mend and Smash are interrupted.
+    /// </summary>
+    public static IReadOnlyList<WarcraftLogsReportJson.EnemyCasting> RunAEnemyCasts { get; } =
+    [
+        .. TrashCasts(),
+        .. BossCasts(),
+
+        // Between Pulls: one that the Log promotes and one that it doesn't.
+        new(200_000, Matriarch, Smash) { CastMs = 2000, TargetId = Tank },
+        new(1_300_000, Tender, Shoot) { TargetId = Healer },
+    ];
+
     /// <summary>The report for Run A: one fight, <see cref="RunAFight"/>, with <see cref="RunAPulls"/>.</summary>
     /// <param name="playerNames">False for a report that names no players, as in a Log saved before Runwind fetched them.</param>
     public static WarcraftLogsReportJson RunA(string dungeon, int level, long keystoneTimeMs, bool playerNames = true) => new()
     {
         Code = RunACode,
         Players = playerNames ? [(Tank, "Tank1"), (Healer, "Healer1"), (3, "Dps1"), (Dps2, "Dps2"), (5, "Dps3")] : [],
-        Enemies = [(Matriarch, "Territorial Matriarch"), (Nalorakk, "Nalorakk")],
-        Abilities = [(Smash, "Crushing Smash"), (Roar, "Primal Roar"), (Rend, "Savage Rend")],
+        Enemies = [(Nalorakk, "Nalorakk"), (Hoardmonger, "The Hoardmonger"), (Sentinel, "Sentinel of Winter")],
+        Adds = [(Matriarch, "Territorial Matriarch"), (Tender, "Earthwhisper Tender")],
+        Abilities =
+        [
+            (Smash, "Crushing Smash"), (Roar, "Primal Roar"), (Rend, "Savage Rend"), (Shoot, "Shoot"),
+            (Mend, "Healing Breeze"), (Stomp, "Earthshatter Slam"), (Torment, "Glacial Torment"), (Maul, "Echoing Maul"),
+        ],
+        EnemyCasts = RunAEnemyCasts,
         Damage = [.. RunADamage, .. RunASpikeDamage],
         Deaths = RunADeaths,
         Fights =
@@ -111,6 +142,37 @@ public static class SampleLogs
                 Pulls: RunAPulls),
         ],
     };
+
+    // 479 casts, spread evenly over each trash Pull: the first two hold one more than the other seven.
+    private static IEnumerable<WarcraftLogsReportJson.EnemyCasting> TrashCasts() =>
+        RunAPulls.Where(pull => pull.EncounterId == 0).SelectMany((pull, number) => Spread(pull, number < 2 ? 54 : 53, (index, at) => (index % 8) switch
+        {
+            2 => new(at, Matriarch, Smash) { CastMs = 2000, TargetId = Tank, InterruptedAfterMs = index % 24 == 10 ? 1200 : null },
+            4 => new(at, Tender, Mend) { CastMs = 2500, InterruptedAfterMs = index % 16 == 4 ? 900 : null },
+            6 => new(at, Matriarch, Rend) { TargetId = Healer },
+            _ => new(at, Tender, Shoot) { TargetId = Dps2, Instance = 1 + (index % 3) },
+        }));
+
+    // 96 casts on each boss Pull: two in three are the boss's own, the rest its adds'.
+    private static IEnumerable<WarcraftLogsReportJson.EnemyCasting> BossCasts()
+    {
+        var bosses = new[]
+        {
+            (Boss: Hoardmonger, First: Stomp, Second: Shoot),
+            (Boss: Sentinel, First: Torment, Second: Stomp),
+            (Boss: Nalorakk, First: Roar, Second: Maul),
+        };
+        return RunAPulls.Where(pull => pull.EncounterId != 0).SelectMany((pull, number) => Spread(pull, 96, (index, at) => (index % 12) switch
+        {
+            0 or 6 => new(at, bosses[number].Boss, bosses[number].First) { CastMs = 3000 },
+            3 or 9 => new(at, bosses[number].Boss, bosses[number].Second) { TargetId = Tank },
+            2 or 5 or 8 or 11 => new(at, Tender, Shoot) { TargetId = Healer },
+            _ => new(at, bosses[number].Boss, Stomp),
+        }));
+    }
+
+    private static IEnumerable<WarcraftLogsReportJson.EnemyCasting> Spread(WarcraftLogsReportJson.DungeonPull pull, int count, Func<int, long, WarcraftLogsReportJson.EnemyCasting> casting) =>
+        Enumerable.Range(0, count).Select(index => casting(index, pull.StartMs + (long)((index + 0.5) * (pull.EndMs - pull.StartMs) / count)));
 
     // Five seconds of every player losing a fifth of their health a second, to one of the three abilities.
     private static IEnumerable<WarcraftLogsReportJson.DamageTaken> PartyDamage(double fromSeconds, int place, int again) =>
