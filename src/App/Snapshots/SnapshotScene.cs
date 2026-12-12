@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
@@ -68,6 +69,12 @@ public sealed class SnapshotScene : IDisposable
         },
     ];
 
+    /// <summary>The report the design Runs' Log links name: its fight is the first design Run.</summary>
+    public const string DesignReportCode = "DesignReport0001";
+
+    /// <summary>The link to <see cref="DesignReportCode"/>.</summary>
+    public static readonly string DesignLogLink = $"https://www.warcraftlogs.com/reports/{DesignReportCode}#fight=7";
+
     private readonly ServiceProvider _services;
 
     private SnapshotScene()
@@ -76,6 +83,12 @@ public sealed class SnapshotScene : IDisposable
         Credentials = new InMemoryCredentialsStore();
         RunOrigin = new InMemoryRunOriginSource();
         LibraryStore = new InMemoryLibraryStore();
+        LogSource = new InMemoryLogSource();
+        LogSource.Add(new WarcraftLogsReportJson
+        {
+            Code = DesignReportCode,
+            Fights = [new WarcraftLogsReportJson.Fight(7, KeystoneLevel: 24, KeystoneTime: (long)DesignRuns[0].ClearTime.TotalMilliseconds, Zone: DesignRuns[0].Dungeon)],
+        });
         foreach (var run in DesignRuns)
         {
             RunOrigin.Add(run.Origin, run.ToBytes());
@@ -89,6 +102,7 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<ICredentialsStore>(Credentials)
             .AddSingleton<IRunOriginSource>(RunOrigin)
             .AddSingleton<ILibraryStore>(LibraryStore)
+            .AddSingleton<ILogSource>(LogSource)
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
             .AddRunwindViewModels()
@@ -110,6 +124,8 @@ public sealed class SnapshotScene : IDisposable
     public InMemoryRunOriginSource RunOrigin { get; }
 
     public InMemoryLibraryStore LibraryStore { get; }
+
+    public InMemoryLogSource LogSource { get; }
 
     public ShellViewModel Shell { get; }
 
@@ -133,6 +149,14 @@ public sealed class SnapshotScene : IDisposable
             Shell.Library.Link = run.Link;
             await Shell.Library.OpenCommand.ExecuteAsync(null);
         }
+    }
+
+    /// <summary>The user opens one design Run, with a Warcraft Logs link when given.</summary>
+    public async Task OpenDesignRunAsync(int index, string? logLink = null)
+    {
+        Shell.Library.Link = DesignRuns[index].Link;
+        Shell.Library.LogLink = logLink ?? string.Empty;
+        await Shell.Library.OpenCommand.ExecuteAsync(null);
     }
 
     public static SnapshotScene Create() => new();

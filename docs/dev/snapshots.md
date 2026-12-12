@@ -51,3 +51,4 @@ It re-renders every state into `tests/App.Tests/Goldens/`. Then look at the PNG 
 - Text rendering needs `libfontconfig1` on the host, even with the embedded font (CI installs it).
 - Video: the placeholder under the video surface is what is rendered. Keep video pixels out of states.
 - A state that waits on something time-based (an animation, a delay) must wait for the thing itself, as `HoverAsync` does.
+- The busy ring (`StatusIcon`) doesn't spin in snapshots: `SnapshotRenderer` turns `StatusIcon.AnimateByDefault` off, so a state with a ring is the same pixels every time.

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
@@ -20,6 +21,8 @@ internal sealed class Harness
         Time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
         Origin = new InMemoryRunOriginSource();
         Store = new InMemoryLibraryStore();
+        LogSource = new InMemoryLogSource();
+        AttachLogger = new FakeLogger<AttachLogWorkflow>();
         OpenLogger = new FakeLogger<OpenRunWorkflow>();
         Library = Build();
     }
@@ -32,7 +35,11 @@ internal sealed class Harness
 
     public InMemoryLibraryStore Store { get; }
 
+    public InMemoryLogSource LogSource { get; }
+
     public FakeLogger<OpenRunWorkflow> OpenLogger { get; }
+
+    public FakeLogger<AttachLogWorkflow> AttachLogger { get; }
 
     public LibraryViewModel Library { get; private set; }
 
@@ -43,7 +50,9 @@ internal sealed class Harness
     {
         var library = new RunLibrary(Store, NullLogger<RunLibrary>.Instance);
         var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), library, Time, OpenLogger);
-        return new LibraryViewModel(Session, library, workflow, Time);
+        var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], NullLoggerFactory.Instance);
+        var attach = new AttachLogWorkflow(library, logs, AttachLogger);
+        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), Time);
     }
 
     /// <summary>Makes Raider.IO know a Run.</summary>
