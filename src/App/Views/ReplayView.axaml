@@ -12,6 +12,8 @@
     <KeyBinding Gesture="Space" Command="{Binding TogglePlayCommand}" />
     <KeyBinding Gesture="Left" Command="{Binding SeekBackCommand}" />
     <KeyBinding Gesture="Right" Command="{Binding SeekForwardCommand}" />
+    <KeyBinding Gesture="Shift+PageUp" Command="{Binding PreviousEventCommand}" />
+    <KeyBinding Gesture="Shift+PageDown" Command="{Binding NextEventCommand}" />
   </UserControl.KeyBindings>
 
   <UserControl.Styles>
@@ -68,9 +70,19 @@
       </StackPanel>
     </Border>
 
-    <!-- The play bar: play or pause, then where the playhead is out of how long the Run lasts. -->
+    <!-- The play bar: play or pause, then where the playhead is out of how long the Run lasts. At its
+         right end, what a key had to say. -->
     <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline" Background="{DynamicResource SurfaceBrush}">
-      <StackPanel Orientation="Horizontal" Spacing="12" Margin="12,0,16,0" VerticalAlignment="Center">
+      <DockPanel Margin="12,0,16,0">
+      <controls:StatusIcon DockPanel.Dock="Right" State="Error" VerticalAlignment="Center" Margin="12,0,0,0"
+                           IsVisible="{Binding ShowsRebuildError}">
+        <ToolTip.Tip>
+          <TextBlock Text="{Binding RebuildError}" />
+        </ToolTip.Tip>
+      </controls:StatusIcon>
+      <controls:FadingNoteText DockPanel.Dock="Right" Classes="muted small" VerticalAlignment="Center"
+                               Text="{Binding Note.Text}" IsShown="{Binding Note.IsShown}" />
+      <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
         <Button Classes="play" Command="{Binding TogglePlayCommand}" Focusable="False" VerticalAlignment="Center">
           <Panel>
             <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
@@ -85,6 +97,7 @@
           <TextBlock Text="{Binding DurationText}" Classes="muted" VerticalAlignment="Bottom" />
         </StackPanel>
       </StackPanel>
+      </DockPanel>
     </Border>
 
     <!-- The timeline takes all the height that is left: the row headers, then the plot. -->
@@ -94,7 +107,7 @@
         <timeline:TimelinePlot Grid.Column="1" />
       </Grid>
 
-      <!-- Where the timeline will appear: a ring, only if the build is slow. -->
+      <!-- Where the timeline will appear: a ring, only if the build is slow. Over the old one while a rebuild is. -->
       <controls:StatusIcon State="Busy" HorizontalAlignment="Center" VerticalAlignment="Center"
                            IsVisible="{Binding IsLoading}" />
 

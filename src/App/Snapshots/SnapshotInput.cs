@@ -33,12 +33,13 @@ public static class SnapshotInput
     /// Moves the simulated mouse over the middle of <paramref name="target"/> and waits until its
     /// tooltip is open in the overlay layer. A target with no tooltip throws, rather than rendering a state that isn't there.
     /// </summary>
-    public static async Task HoverAsync(Window window, Func<Window, Control> target)
+    /// <param name="at">Where in the target to put the mouse; its middle when none, for a control with one thing to say.</param>
+    public static async Task HoverAsync(Window window, Func<Window, Control> target, Func<Control, Point>? at = null)
     {
         var control = target(window);
-        var middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)
+        var point = control.TranslatePoint(at?.Invoke(control) ?? new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)
             ?? throw new InvalidOperationException("The hover target is not in the window.");
-        window.MouseMove(middle);
+        window.MouseMove(point);
 
         // The tooltip opens after its show delay, then fades in: capture only once it is fully opaque.
         var deadline = DateTime.UtcNow + TooltipTimeout;

@@ -17,7 +17,9 @@ public sealed class TimelineRowHeaders : Control
     private ReplayViewModel? _replay;
 
     protected override Size MeasureOverride(Size availableSize) =>
-        new(TimelineLayout.LabelWidth, TimelineLayout.Rows.Sum(row => row.Height));
+        new(TimelineLayout.LabelWidth, Layout.Height);
+
+    private TimelineLayout Layout => _replay?.Layout ?? TimelineLayout.Empty;
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -33,15 +35,22 @@ public sealed class TimelineRowHeaders : Control
             _replay.PropertyChanged += OnReplayChanged;
         }
 
+        InvalidateMeasure();
         InvalidateVisual();
     }
 
     // The axis row's header says which stretch of the Run the plot shows.
     private void OnReplayChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ReplayViewModel.ViewStart))
+        switch (e.PropertyName)
         {
-            InvalidateVisual();
+            case nameof(ReplayViewModel.Layout):
+                InvalidateMeasure();
+                InvalidateVisual();
+                break;
+            case nameof(ReplayViewModel.ViewStart):
+                InvalidateVisual();
+                break;
         }
     }
 
@@ -51,14 +60,18 @@ public sealed class TimelineRowHeaders : Control
         context.FillRectangle(TimelinePalette.Surface, new Rect(Bounds.Size));
 
         var top = 0.0;
-        foreach (var row in TimelineLayout.Rows)
+        foreach (var row in Layout.Rows)
         {
             if (row.Row == TimelineRow.Axis && _replay is not null)
             {
                 DrawViewRange(context, typeface, top, row.Height, _replay);
             }
 
-            if (row.Label.Length > 0)
+            if (row.Row == TimelineRow.Lane)
+            {
+                DrawPlayer(context, typeface, top, row);
+            }
+            else if (row.Label.Length > 0)
             {
                 var text = new FormattedText(row.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 12, TimelinePalette.Ink);
                 context.DrawText(text, new Point(10, top + ((row.Height - text.Height) / 2)));
@@ -70,6 +83,23 @@ public sealed class TimelineRowHeaders : Control
 
         // The edge between the headers and the plot.
         context.DrawLine(TimelinePalette.LinePen, new Point(Bounds.Width - 0.5, 0), new Point(Bounds.Width - 0.5, Bounds.Height));
+    }
+
+    // A lane's header: a bar in the class colour, then the name and the role. The colour is never the text's.
+    private void DrawPlayer(DrawingContext context, Typeface typeface, double top, TimelineRowLayout row)
+    {
+        var bar = (IBrush)ClassColors.Brush.Convert(row.ClassSlug, typeof(IBrush), null, CultureInfo.InvariantCulture);
+        context.DrawRectangle(bar, null, new Rect(10, top + ((row.Height - 14) / 2), 3, 14), 1.5, 1.5);
+
+        var role = new FormattedText(row.Sublabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted);
+        var name = new FormattedText(row.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(TextElement.GetFontFamily(this), FontStyle.Normal, FontWeight.SemiBold), 12, TimelinePalette.Ink)
+        {
+            MaxTextWidth = Bounds.Width - 20 - 7 - role.Width - 10,
+            MaxLineCount = 1,
+            Trimming = TextTrimming.CharacterEllipsis,
+        };
+        context.DrawText(name, new Point(20, top + ((row.Height - name.Height) / 2)));
+        context.DrawText(role, new Point(20 + name.Width + 7, top + ((row.Height - role.Height) / 2)));
     }
 
     // "9:00 – 12:00" with how much that is, in teal, at the right.

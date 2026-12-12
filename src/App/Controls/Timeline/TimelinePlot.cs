@@ -10,7 +10,7 @@ namespace Runwind.App.Controls.Timeline;
 
 /// <summary>
 /// The plot of the timeline: the static <see cref="TimelineLayer"/> with the <see cref="PlayheadVisual"/>
-/// over it, and the pointer. A click (under 4 px of movement) seeks and a drag pans; the one tooltip
+/// over it, and the pointer. A click (under 4 px of movement) seeks, selecting the mark under it, and a drag pans; the one tooltip
 /// follows the mark under the pointer. What a pixel means and what a mark says come from the
 /// ViewModels' pure queries; this class only turns pointer events into calls on them.
 /// </summary>
@@ -72,8 +72,13 @@ public sealed class TimelinePlot : Panel
                 break;
             case nameof(ReplayViewModel.Model):
             case nameof(ReplayViewModel.Pulls):
+            case nameof(ReplayViewModel.Party):
+            case nameof(ReplayViewModel.Layout):
                 _layer.InvalidateVisual();
                 UpdatePlayhead();
+                break;
+            case nameof(ReplayViewModel.Selected):
+                _layer.InvalidateVisual();
                 break;
             case nameof(ReplayViewModel.Position):
                 UpdatePlayhead();
@@ -143,7 +148,10 @@ public sealed class TimelinePlot : Panel
         e.Pointer.Capture(null);
         if (wasClick)
         {
-            _replay.SeekTo(_layer.Viewport.TimeAt(e.GetPosition(this).X));
+            var position = e.GetPosition(this);
+            var row = _replay.Layout.RowAt(position.Y);
+            var viewport = _layer.Viewport;
+            _replay.Click(viewport.TimeAt(position.X), row?.Row, row?.Lane ?? 0, viewport.LengthOf(SlackOn(row)));
         }
     }
 
@@ -159,16 +167,18 @@ public sealed class TimelinePlot : Panel
         ShowTip(null);
     }
 
-    // The mark under the pointer: a few pixels of slack, so a thin Pull can still be hit.
+    // How far from the pointer a mark is still under it: a few pixels for a thin Pull, a mark's width on a lane.
+    private static double SlackOn(TimelineRowLayout? row) => row?.Row == TimelineRow.Lane ? TimelineMarks.HalfWidth : 3;
+
     private MarkTooltip? MarkAt(Point position)
     {
-        if (_replay is null || TimelineLayout.RowAt(position.Y) is not { } row)
+        if (_replay is null || _replay.Layout.RowAt(position.Y) is not { } row)
         {
             return null;
         }
 
         var viewport = _layer.Viewport;
-        return _replay.HitTest(row.Row, viewport.TimeAt(position.X), viewport.LengthOf(3));
+        return _replay.HitTest(row.Row, viewport.TimeAt(position.X), viewport.LengthOf(SlackOn(row)), row.Lane);
     }
 
     // One tooltip for the whole plot: its words change with the mark, and it closes when there is none.

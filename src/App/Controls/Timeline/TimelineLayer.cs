@@ -9,9 +9,10 @@ using Runwind.ViewModels.Replay;
 namespace Runwind.App.Controls.Timeline;
 
 /// <summary>
-/// The timeline's static render layer: the rows, the axis ticks and the Pulls in the visible window,
-/// and nothing else. It draws only what is in view and is redrawn only when the view or the model
-/// changes, never on a playhead tick: the playhead is a separate visual.
+/// The timeline's static render layer: the rows, the axis ticks, the Pulls, the deaths' lines and
+/// the party lanes' marks in the visible window, and nothing else. It draws only what is in view and
+/// is redrawn only when the view, the model or the selection changes, never on a playhead tick: the
+/// playhead is a separate visual.
 /// </summary>
 public sealed class TimelineLayer : Control
 {
@@ -31,7 +32,9 @@ public sealed class TimelineLayer : Control
     public TimelineViewport Viewport => _replay is null ? default : new TimelineViewport(_replay.ViewStart, _replay.ViewSpan, Bounds.Width);
 
     protected override Size MeasureOverride(Size availableSize) =>
-        new(double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width, double.IsInfinity(availableSize.Height) ? TimelineLayout.Rows.Sum(row => row.Height) : availableSize.Height);
+        new(double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width, double.IsInfinity(availableSize.Height) ? Layout.Height : availableSize.Height);
+
+    private TimelineLayout Layout => _replay?.Layout ?? TimelineLayout.Empty;
 
     public override void Render(DrawingContext context)
     {
@@ -48,12 +51,14 @@ public sealed class TimelineLayer : Control
         DrawRowLines(context);
         DrawAxis(context, typeface, viewport);
         DrawPulls(context, typeface, viewport);
+        DrawDeathLines(context, viewport);
+        DrawLanes(context, typeface, viewport);
     }
 
     private void DrawRowLines(DrawingContext context)
     {
         var top = 0.0;
-        foreach (var row in TimelineLayout.Rows)
+        foreach (var row in Layout.Rows)
         {
             context.DrawLine(TimelinePalette.LinePen, new Point(0, top + row.Height - 0.5), new Point(Bounds.Width, top + row.Height - 0.5));
             top += row.Height;
@@ -69,14 +74,14 @@ public sealed class TimelineLayer : Control
             context.DrawLine(TimelinePalette.TickPen, new Point(x, 0), new Point(x, Bounds.Height));
 
             var label = new FormattedText(tick.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted);
-            context.DrawText(label, new Point(x + 5, (TimelineLayout.Of(TimelineRow.Axis).Height - label.Height) / 2));
+            context.DrawText(label, new Point(x + 5, (Layout.Of(TimelineRow.Axis).Height - label.Height) / 2));
         }
     }
 
     private void DrawPulls(DrawingContext context, Typeface typeface, TimelineViewport viewport)
     {
-        var top = TimelineLayout.TopOf(TimelineRow.Pulls);
-        var height = TimelineLayout.Of(TimelineRow.Pulls).Height;
+        var top = Layout.TopOf(TimelineRow.Pulls);
+        var height = Layout.Of(TimelineRow.Pulls).Height;
         foreach (var pull in _replay!.Pulls.Visible(viewport.Start, viewport.End))
         {
             var left = Math.Max(viewport.XOf(pull.Start), 0);
@@ -100,6 +105,59 @@ public sealed class TimelineLayer : Control
                     Trimming = TextTrimming.CharacterEllipsis,
                 };
                 context.DrawText(label, new Point(block.X + 6, block.Y + ((block.Height - label.Height) / 2)));
+            }
+        }
+    }
+
+    // A death is the party's, not only the player's: a dashed line from under the axis to the bottom.
+    private void DrawDeathLines(DrawingContext context, TimelineViewport viewport)
+    {
+        var top = Layout.TopOf(TimelineRow.Pulls);
+        foreach (var time in _replay!.Party.DeathTimes(viewport.Start, viewport.End))
+        {
+            var x = Math.Round(viewport.XOf(time)) + 0.5;
+            context.DrawLine(TimelinePalette.DeathLinePen, new Point(x, top), new Point(x, Bounds.Height));
+        }
+    }
+
+    private void DrawLanes(DrawingContext context, Typeface typeface, TimelineViewport viewport)
+    {
+        // A mark just past an edge still shows the half of it that is inside.
+        var margin = viewport.LengthOf(TimelineMarks.HalfWidth);
+        var top = 0.0;
+        foreach (var row in Layout.Rows)
+        {
+            var middle = top + Math.Floor(row.Height / 2);
+            top += row.Height;
+            if (row.Row != TimelineRow.Lane)
+            {
+                continue;
+            }
+
+            if (row.NotInLog)
+            {
+                var note = new FormattedText("Not in this Log", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Faint);
+                context.DrawText(note, new Point(6, middle - (note.Height / 2)));
+                continue;
+            }
+
+            // Deaths last, so one is never hidden under a Near-death beside it.
+            foreach (var item in _replay!.Party.Visible(row.Lane, viewport.Start - margin, viewport.End + margin).OrderBy(item => item is PartyEvent.Death))
+            {
+                var centre = new Point(Math.Round(viewport.XOf(item.Time)) + 0.5, middle);
+                if (item is PartyEvent.Death)
+                {
+                    TimelineMarks.DrawDeath(context, centre);
+                }
+                else
+                {
+                    TimelineMarks.DrawNearDeath(context, centre);
+                }
+
+                if (item.Equals(_replay.Selected))
+                {
+                    TimelineMarks.DrawSelection(context, centre);
+                }
             }
         }
     }

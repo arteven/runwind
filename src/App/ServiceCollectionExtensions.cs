@@ -4,6 +4,7 @@ using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
+using Runwind.Core.Settings;
 using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
 
@@ -20,6 +21,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILogParser, WarcraftLogsLogParser>();
         services.AddSingleton<IPlayheadClockFactory, InternalPlayheadClockFactory>();
         return services
+            .AddSingleton<ViewSettingsSession>()
             .AddSingleton<WarcraftLogsSession>()
             .AddSingleton<WarcraftLogsBudget>()
             .AddSingleton<LogRegistry>()
