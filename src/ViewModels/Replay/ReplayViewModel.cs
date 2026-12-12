@@ -289,7 +289,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             ViewStart = ClampViewStart(LogTime.KeyStart, model);
             if (Footage.Selected is { } footage)
             {
-                Play(footage, model.End);
+                ShowFootage(footage, model.End);
             }
             else
             {
@@ -305,7 +305,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     // Opens the Footage and has the playhead follow it, from where the playhead is and as it was.
-    private void Play(FootageItem item, LogTime end)
+    private void ShowFootage(FootageItem item, LogTime end)
     {
         // The video being left goes first, so that closing it can't close the one opened next.
         var (position, playing) = Release();
@@ -481,7 +481,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         if (Model is { } model && !item.IsSelected && !item.IsUnavailable)
         {
-            Play(item, model.End);
+            ShowFootage(item, model.End);
         }
     }
 
