@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
@@ -15,8 +16,12 @@ public sealed partial class RunRowViewModel : ObservableObject
 {
     private const string NoFootageText = "—";
 
-    public RunRowViewModel(RunRecord run, TimeProvider timeProvider)
+    private readonly Action<RunRecord> _open;
+
+    /// <param name="open">What Open does: the Library shows the Run's Replay.</param>
+    public RunRowViewModel(RunRecord run, TimeProvider timeProvider, Action<RunRecord> open)
     {
+        _open = open;
         Run = run;
         var summary = run.Summary;
 
@@ -46,6 +51,10 @@ public sealed partial class RunRowViewModel : ObservableObject
         FootageTooltip = string.Join(Environment.NewLine, run.Footage.Select(offer => $"{offer.Pov} · {PlatformName(offer.Platform)}"));
         Update(run);
     }
+
+    /// <summary>Opens the Run's Replay. Only a Run whose Log is in can: Open shows on its row only then.</summary>
+    [RelayCommand(CanExecute = nameof(HasLog))]
+    private void Open() => _open(Run);
 
     /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached.</summary>
     [ObservableProperty]
@@ -92,6 +101,7 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
+    [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     public partial bool HasLog { get; private set; }
 
     /// <summary>

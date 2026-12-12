@@ -42,6 +42,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Raised when the user asks for Settings (the gear).</summary>
     public event EventHandler? SettingsRequested;
 
+    /// <summary>Raised with the Run when the user opens its Replay: Open on a row, or a pasted link to a Run the Library already has.</summary>
+    public event EventHandler<RunRecord>? ReplayRequested;
+
     public ClientFormViewModel ConnectForm { get; }
 
     /// <summary>The table, newest first: the Runs that match <see cref="Filter"/>.</summary>
@@ -157,14 +160,24 @@ public sealed partial class LibraryViewModel : ObservableObject
                 case OpenRunWithLogOutcome.RunRefused refused:
                     ErrorMessage = ErrorText(refused.Outcome);
                     break;
-                case OpenRunWithLogOutcome.Opened { Log: { } log } opened when RowOf(opened.Run) is { } row:
-                    if (log is AttachLogOutcome.Attached)
+                case OpenRunWithLogOutcome.Opened opened:
+                    if (RowOf(opened.Run) is { } row)
                     {
-                        row.ClearLogStatus();
-                    }
-                    else
-                    {
-                        row.ShowLogFailure(LogFailureText.Of(log));
+                        switch (opened.Log)
+                        {
+                            case AttachLogOutcome.Attached:
+                                row.ClearLogStatus();
+                                break;
+                            case { } failed:
+                                row.ShowLogFailure(LogFailureText.Of(failed));
+                                break;
+                        }
+
+                        // A link to a Run that is already here opens it, once it has a Log to replay.
+                        if (opened.WasInLibrary && row.HasLog)
+                        {
+                            OpenReplay(row.Run);
+                        }
                     }
 
                     break;
@@ -211,6 +224,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
     }
 
+    private void OpenReplay(RunRecord run) => ReplayRequested?.Invoke(this, run);
+
     private bool CanOpen() => CanPaste && !IsOpening && Link.Trim().Length > 0;
 
     private void RefreshConnection()
@@ -232,7 +247,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (row is null)
         {
-            return new RunRowViewModel(run, _timeProvider);
+            return new RunRowViewModel(run, _timeProvider, OpenReplay);
         }
 
         row.Update(run);

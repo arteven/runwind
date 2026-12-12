@@ -3,9 +3,11 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
+using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
+using Runwind.ViewModels.Replay;
 
 namespace Runwind.ViewModels.Tests;
 
@@ -43,6 +45,9 @@ internal sealed class Harness
 
     public LibraryViewModel Library { get; private set; }
 
+    /// <summary>Makes Replay screens over the same store, with the real Log parser.</summary>
+    public ReplayViewModelFactory Replays { get; private set; } = null!;
+
     /// <summary>A new Library screen over the same store, as after a restart.</summary>
     public LibraryViewModel Restart() => Library = Build();
 
@@ -52,7 +57,17 @@ internal sealed class Harness
         var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), library, Time, OpenLogger);
         var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], NullLoggerFactory.Instance);
         var attach = new AttachLogWorkflow(library, logs, AttachLogger);
+        var origins = new RunOriginRegistry([Origin]);
+        var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([new Runwind.Core.WarcraftLogs.WarcraftLogsLogParser()]), Time, NullLogger<LoadReplayWorkflow>.Instance);
+        Replays = new ReplayViewModelFactory(load, Time, NullLoggerFactory.Instance);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), Time);
+    }
+
+    /// <summary>Makes Warcraft Logs know Run A's report, and returns the link to it, the Log of <paramref name="run"/>.</summary>
+    public string KnowLogOf(RaiderIoRunJson run)
+    {
+        LogSource.Add(SampleLogs.RunA(run.Dungeon, run.Level, (long)run.ClearTime.TotalMilliseconds));
+        return $"https://www.warcraftlogs.com/reports/{SampleLogs.RunACode}#fight={SampleLogs.RunAFight}";
     }
 
     /// <summary>Makes Raider.IO know a Run.</summary>
