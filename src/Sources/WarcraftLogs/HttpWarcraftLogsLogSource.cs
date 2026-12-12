@@ -85,7 +85,7 @@ public sealed class HttpWarcraftLogsLogSource(HttpClient httpClient, WarcraftLog
 
             if (response.IsSuccessStatusCode)
             {
-                return new LogResponse.Fetched(body);
+                return new LogResponse.Fetched(body, budget);
             }
 
             return response.StatusCode switch

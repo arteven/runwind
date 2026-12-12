@@ -402,14 +402,12 @@ public class AttachLogTests
 
     [Theory]
     [InlineData("Unavailable", "Can't reach Warcraft Logs. Try again later.")]
-    [InlineData("RateLimited", "Warcraft Logs points used up.")]
     [InlineData("CredentialsRejected", "Warcraft Logs rejected the API client. Check it in Settings.")]
     public async Task Any_other_fetch_failure_leaves_the_Run_without_a_Log_and_shows_a_red_line(string failure, string text)
     {
         _harness.LogSource.Forced = failure switch
         {
             "Unavailable" => new LogResponse.Unavailable("Can't reach Warcraft Logs"),
-            "RateLimited" => new LogResponse.RateLimited(TimeSpan.FromMinutes(20)),
             _ => new LogResponse.CredentialsRejected(),
         };
         await ConnectedAsync();

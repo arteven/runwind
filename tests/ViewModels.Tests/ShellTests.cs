@@ -22,8 +22,8 @@ public class ShellTests
     {
         _auth.AddClient(ClientId, ClientSecret);
         _session = new WarcraftLogsSession(_auth, _store, TimeProvider.System, NullLogger<WarcraftLogsSession>.Instance);
-        var statusBar = new StatusBarViewModel(_session, new AppInfo("0.1.0"));
         _harness = new Harness(_session);
+        var statusBar = new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"));
         _shell = new ShellViewModel(_session, _harness.Library, new SettingsViewModel(_session), statusBar);
     }
 
