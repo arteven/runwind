@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
@@ -81,5 +82,33 @@ public class FixtureLogsTests
         spikes.Length.ShouldBe(20);
         events.Deaths.Length.ShouldBe(2);
         events.Deaths.ShouldAllBe(death => !spikes.Any(spike => death.Time >= spike.Start && death.Time <= spike.End));
+    }
+
+    // The counts of the Enemy row on Run A's real Log, and what promotion by the Log finds in it: damage ids that killed
+    // or nearly killed someone stand for casts with other ids (#56).
+    [Fact]
+    public void Run_A_s_real_Log_has_769_enemy_casts_288_on_boss_Pulls_and_479_on_trash_and_promotes_the_casts_behind_split_damage_ids()
+    {
+        Assert.SkipUnless(FixtureRuns.HasLogs, Missing);
+        var facts = RaiderIoRunParser.Parse(FixtureRuns.A.Origin, FixtureRuns.ReadSnapshot(FixtureRuns.A)).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
+        var files = Directory.EnumerateFiles(FixtureRuns.LogFolder(FixtureRuns.A), "*.json.gz", SearchOption.AllDirectories)
+            .Select(path => Path.GetFileName(path)[..^".json.gz".Length])
+            .Select(name => new Runwind.Core.Logs.LogFile(name, FixtureRuns.ReadLogFile(FixtureRuns.A, name)))
+            .ToList();
+        var events = new WarcraftLogsLogParser().Parse(files).ShouldBeOfType<Runwind.Core.Logs.LogParseResult.Parsed>().Events;
+        // The fixture's roster names are not the Log's (#107), so the party is taken from the Log.
+        var party = events.Deaths.Select(death => death.PlayerId).Concat(events.Hits.Select(hit => hit.PlayerId)).Distinct().Order()
+            .Select(id => facts.Roster[0] with { Name = events.Players.Single(player => player.Id == id).Name })
+            .ToImmutableArray();
+
+        var model = Runwind.Core.Replay.RunModel.Build(facts with { Roster = party }, events, catalog: null, dangerRules: [new Runwind.Core.Replay.LogPromotionRule()]);
+
+        model.EnemyCasts.Length.ShouldBe(769);
+        model.EnemyCasts.Count(cast => cast.Pull?.Kind == Runwind.Core.Replay.PullKind.Boss).ShouldBe(288);
+        model.EnemyCasts.Count(cast => cast.Pull?.Kind == Runwind.Core.Replay.PullKind.Trash).ShouldBe(479);
+        // Razor Dive and Echoing Maul are cast as 1238440 and 1242860 and damage as 1238439 and 1242887.
+        var dangerous = model.EnemyCasts.Where(cast => cast.IsDangerous).Select(cast => cast.AbilityId).ToHashSet();
+        dangerous.ShouldContain(1238440);
+        dangerous.ShouldContain(1242860);
     }
 }

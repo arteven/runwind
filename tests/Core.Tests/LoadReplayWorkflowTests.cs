@@ -44,7 +44,7 @@ public class LoadReplayWorkflowTests
     }
 
     private LoadReplayWorkflow Workflow(ILogParser? parser = null) =>
-        new(_store, new RunOriginRegistry([new InMemoryRunOriginSource()]), new LogParserRegistry([parser ?? new WarcraftLogsLogParser()]), TimeProvider.System, _logger);
+        new(_store, new RunOriginRegistry([new InMemoryRunOriginSource()]), new LogParserRegistry([parser ?? new WarcraftLogsLogParser()]), [new LogPromotionRule()], TimeProvider.System, _logger);
 
     [Fact]
     public async Task A_Run_with_a_Log_loads_into_a_model()

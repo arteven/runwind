@@ -78,7 +78,7 @@ public sealed class TimelineRowHeaders : Control
         _showAll.Classes.Set("on", showsAll);
         SetIcon(_showAll, "Icon.Eye");
         SetIcon(_expand, expanded ? "Icon.ChevronDown" : "Icon.ChevronRight");
-        ToolTip.SetTip(_showAll, showsAll ? "Show only the usual casts" : "Show all casts");
+        ToolTip.SetTip(_showAll, "Show all casts");
         ToolTip.SetTip(_expand, expanded ? "One row" : "A row per ability");
     }
 
