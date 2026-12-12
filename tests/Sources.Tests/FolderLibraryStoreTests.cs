@@ -235,7 +235,9 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         Directory.CreateDirectory(runFile);
         await File.WriteAllTextAsync(Path.Combine(runFile, "blocker"), "x", TestContext.Current.CancellationToken);
 
-        await Should.ThrowAsync<IOException>(() => CreateStore().AttachLogAsync(run, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken));
+        // Moving a file onto a folder is an IOException on Linux and an UnauthorizedAccessException on Windows.
+        var failure = await Should.ThrowAsync<Exception>(() => CreateStore().AttachLogAsync(run, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken));
+        failure.ShouldBeOfType(OperatingSystem.IsWindows() ? typeof(UnauthorizedAccessException) : typeof(IOException));
 
         Directory.EnumerateFileSystemEntries(Path.Combine(FolderOf(run.Id), "log")).ShouldBeEmpty();
         _logger.Collector.GetSnapshot().ShouldNotContain(record => record.Level == LogLevel.Warning);
