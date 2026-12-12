@@ -1,5 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Runwind.App.Controls;
 using Runwind.App.Controls.Timeline;
@@ -1105,12 +1108,63 @@ public sealed record SnapshotState(
                 window => window.GetVisualDescendants().OfType<StatusIcon>().Single(icon => icon.DataContext is GameDataSourceViewModel))),
 
         new("settings",
-            "Settings with its Warcraft Logs, Game data and Timeline sections",
+            "Settings with its categories and its Warcraft Logs, Game data and Timeline sections",
             async scene =>
             {
                 scene.SaveValidClient();
                 await scene.Shell.StartAsync(CancellationToken.None);
                 scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        // The board's Settings, scrolled to the end: the list of hidden spells and where the files are.
+        new("settings-storage",
+            "Settings scrolled to Storage: four hidden spells, the line of one of them hovered for its Show, the folders and \"Reset view settings…\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.ViewSettingsStore.Saved = new ViewSettings(HiddenSpells:
+                [
+                    new("player", "Mana Potion"), new("enemy", "Auto Attack"),
+                    new("player", "Healing Stream Totem"), new("enemy", "Shoot"),
+                ]);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            scene =>
+            {
+                // As a click on the category does, then the pointer on a line, where "Show" is.
+                var storage = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Content as string == "Storage");
+                storage.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SnapshotInput.Settle();
+                SnapshotInput.MoveMouseOver(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "Auto Attack"));
+                return Task.CompletedTask;
+            }),
+
+        // The right-click on a mark: what hides a spell.
+        new("replay-hide-spell-menu",
+            "The Replay with the menu of a right-click on an Enemy ability cast open: hide that spell everywhere",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var plot = scene.Window.GetVisualDescendants().OfType<TimelinePlot>().Single();
+                var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                var cast = replay.Enemies.OnRow.First(cast => cast.Time >= replay.ViewStart);
+                var y = replay.Layout.TopOf(TimelineRow.Enemy) + (TimelineLayout.EnemyHeight / 2.0);
+                var at = plot.TranslatePoint(new Point(viewport.XOf(cast.Time) + (MarkSizes.Icon / 2), y), scene.Window)!.Value;
+                scene.Window.MouseMove(at);
+                SnapshotInput.Settle();
+                scene.Window.MouseDown(at, MouseButton.Right);
+                scene.Window.MouseUp(at, MouseButton.Right);
+                SnapshotInput.Settle();
+                return Task.CompletedTask;
             }),
 
         // A tooltip: the overlay layer holds it, and only a pointer over the icon opens it.

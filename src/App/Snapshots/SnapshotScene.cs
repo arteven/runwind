@@ -112,6 +112,7 @@ public sealed class SnapshotScene : IDisposable
         LibraryStore = new InMemoryLibraryStore();
         LogSource = new InMemoryLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
+        Folders = new InMemoryFolderOpener();
         GameDataSource = new InMemoryGameDataSource();
         GameDataStore = new InMemoryGameDataStore();
         // Nothing to download and nothing to say of any spell, so a state looks as with the Log alone and the status
@@ -142,7 +143,7 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
             .AddSingleton(DesignLocations)
-            .AddSingleton<IFolderOpener>(new InMemoryFolderOpener())
+            .AddSingleton<IFolderOpener>(Folders)
             // The player and resolver stand in for the mpv and yt-dlp ones: the later registration wins.
             .AddRunwindPlayback()
             .AddSingleton<IFootagePlayer>(Player)
@@ -170,6 +171,8 @@ public sealed class SnapshotScene : IDisposable
     public InMemoryLogSource LogSource { get; }
 
     public InMemoryViewSettingsStore ViewSettingsStore { get; }
+
+    public InMemoryFolderOpener Folders { get; }
 
     public InMemoryGameDataSource GameDataSource { get; }
 
