@@ -12,6 +12,7 @@ namespace Runwind.ViewModels.Replay;
 public sealed class ReplayViewModelFactory(
     LoadReplayWorkflow workflow,
     OpenFootageWorkflow footage,
+    FootageStatuses footageStatuses,
     AttachLogWorkflow attachLog,
     RunLibrary library,
     LogStatuses logStatuses,
@@ -22,5 +23,5 @@ public sealed class ReplayViewModelFactory(
     ILogger<ReplayViewModel> logger)
 {
     public ReplayViewModel Create(RunRecord run) =>
-        new(run, workflow, footage, attachLog, library, logStatuses.Of(run.Id), session, clocks, viewSettings, timeProvider, logger);
+        new(run, workflow, footage, footageStatuses, attachLog, library, logStatuses.Of(run.Id), session, clocks, viewSettings, timeProvider, logger);
 }

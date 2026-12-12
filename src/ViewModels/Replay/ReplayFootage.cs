@@ -9,17 +9,17 @@ namespace Runwind.ViewModels.Replay;
 /// <summary>One piece of Footage as the Footage bar and its picker show it.</summary>
 public sealed partial class FootageItem : ObservableObject
 {
-    internal FootageItem(RunFootage footage, string? classSlug, ICommand selectCommand)
+    // What the last check of its availability found, and what went wrong playing it on this screen.
+    private string? _checkProblem;
+    private string? _playProblem;
+
+    /// <param name="keptProblem">What an earlier check found, shown until this opening's check answers.</param>
+    internal FootageItem(RunFootage footage, string? classSlug, ICommand selectCommand, string? keptProblem)
     {
         Footage = footage;
         ClassSlug = classSlug;
         SelectCommand = selectCommand;
-
-        // Nothing to line the video up by: said at once, not only when someone chooses it.
-        if (footage.Sync is null)
-        {
-            Problem = Unplayable("Raider.IO gives no start time to sync by");
-        }
+        _checkProblem = keptProblem;
     }
 
     /// <summary>The Footage as the Library has it: a Sync set on this screen is here at once.</summary>
@@ -38,10 +38,9 @@ public sealed partial class FootageItem : ObservableObject
     public partial bool IsSelected { get; internal set; }
 
     /// <summary>Why it can't play, one line for the tooltip; null while nothing says it can't.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsUnavailable))]
-    [NotifyPropertyChangedFor(nameof(ShowsCheck))]
-    public partial string? Problem { get; internal set; }
+    public string? Problem =>
+        // Nothing to line the video up by: said at once, not only when someone chooses it.
+        (Footage.Sync is null ? Unplayable("Raider.IO gives no start time to sync by") : null) ?? _playProblem ?? _checkProblem;
 
     public bool IsUnavailable => Problem is not null;
 
@@ -51,21 +50,43 @@ public sealed partial class FootageItem : ObservableObject
     /// <summary>Chooses this Footage, with the item as its parameter.</summary>
     public ICommand SelectCommand { get; }
 
+    /// <summary>What a check just found: null when the video is there.</summary>
+    internal void Checked(string? problem)
+    {
+        _checkProblem = problem;
+        OnProblemChanged();
+    }
+
+    /// <summary>Playing it failed: it stays unavailable for this Replay, whatever a check says.</summary>
+    internal void Failed(string problem)
+    {
+        _playProblem = problem;
+        OnProblemChanged();
+    }
+
     /// <summary><paramref name="reason"/> as <see cref="Problem"/> says it.</summary>
-    internal string Unplayable(string reason) => $"{Platform}: {reason.TrimEnd('.')} · checked on open";
+    internal string Unplayable(string reason) => FootageProblemText.Unplayable(Platform, reason);
+
+    private void OnProblemChanged()
+    {
+        OnPropertyChanged(nameof(Problem));
+        OnPropertyChanged(nameof(IsUnavailable));
+        OnPropertyChanged(nameof(ShowsCheck));
+    }
 }
 
 /// <summary>The Footage bar: the Run's Footage that Runwind can play, and the one that is chosen.</summary>
 public sealed partial class ReplayFootage : ObservableObject
 {
-    internal ReplayFootage(IEnumerable<RunFootage> footage, ImmutableArray<RosterMember> roster, ICommand selectCommand)
+    internal ReplayFootage(IEnumerable<RunFootage> footage, ImmutableArray<RosterMember> roster, ICommand selectCommand, Func<RunFootage, string?> keptProblem)
     {
         Items =
         [
             .. footage.Select(item => new FootageItem(
                 item,
                 roster.FirstOrDefault(member => string.Equals(member.Name, item.Pov, StringComparison.OrdinalIgnoreCase))?.ClassSlug,
-                selectCommand)),
+                selectCommand,
+                keptProblem(item))),
         ];
 
         // Footage that can play before Footage that can't, and then the healer's view first: it is what the Replay is for.
@@ -109,9 +130,15 @@ public sealed partial class ReplayFootage : ObservableObject
         OnShowsVideoChanged();
     }
 
-    internal void SetProblem(FootageItem item, string problem)
+    internal void Checked(FootageItem item, string? problem)
     {
-        item.Problem = problem;
+        item.Checked(problem);
+        OnShowsVideoChanged();
+    }
+
+    internal void Failed(FootageItem item, string problem)
+    {
+        item.Failed(problem);
         OnShowsVideoChanged();
     }
 

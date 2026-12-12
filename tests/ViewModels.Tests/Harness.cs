@@ -103,7 +103,7 @@ internal sealed class Harness
         var footageStatuses = new FootageStatuses(new CheckFootageWorkflow(resolvers, library, Time, CheckLogger));
         var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
         var logStatuses = new LogStatuses(Time);
-        Replays = new ReplayViewModelFactory(load, footage, attach, library, logStatuses, Session, playheads, ViewSettings, Time, NullLogger<ReplayViewModel>.Instance);
+        Replays = new ReplayViewModelFactory(load, footage, footageStatuses, attach, library, logStatuses, Session, playheads, ViewSettings, Time, NullLogger<ReplayViewModel>.Instance);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, footageStatuses, Time);
     }
 
