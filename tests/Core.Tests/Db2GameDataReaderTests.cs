@@ -25,6 +25,13 @@ public sealed class Db2GameDataReaderTests
     public void An_amount_that_scales_is_never_shown_as_a_number(int spell, string description) =>
         Spell(spell).Description.ShouldBe(description);
 
+    // A variable of more than one letter isn't one the tables settle, and none of it is left in the text.
+    [Theory]
+    [InlineData(974, "Protects the target with an earthen shield, increasing your healing on them by 20% and healing them for X when they take damage. This heal can only occur once every X sec. Maximum 9 charges.\nEarth Shield can only be placed on one target at a time. Only one Elemental Shield can be active on the Shaman.")]
+    [InlineData(306870, "The caster imbues their weapon with the power of Lightning, striking their target for X Nature damage.\nThe strike leaves a charge of capacitance on the victim that remains for 20 sec.")]
+    public void A_variable_that_is_not_known_is_replaced_whole(int spell, string description) =>
+        Spell(spell).Description.ShouldBe(description);
+
     [Fact]
     public void A_description_that_is_another_spells_is_that_one()
     {

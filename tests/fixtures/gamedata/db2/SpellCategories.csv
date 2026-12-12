@@ -1,5 +1,6 @@
 ID,DifficultyID,Category,DefenseType,DiminishType,DispelType,Mechanic,PreventionType,StartRecoveryCategory,ChargeCategory,SpellID
 188,0,46,1,0,0,0,1,133,0,740
+223,0,1195,1,0,1,0,1,133,0,974
 232,0,0,1,0,0,0,1,133,0,1064
 716,0,0,1,0,0,0,5,133,1569,5394
 747,0,0,1,0,0,0,1,0,0,5672
@@ -18,6 +19,8 @@ ID,DifficultyID,Category,DefenseType,DiminishType,DispelType,Mechanic,Prevention
 48533,0,85,1,0,0,0,1,133,0,188443
 50709,0,0,1,0,0,0,1,0,0,197721
 60701,0,0,1,0,1,0,0,0,0,236502
+87440,0,0,1,0,1,0,0,0,0,306873
+87451,0,0,2,0,0,0,0,0,0,306870
 120715,0,0,1,0,0,0,0,0,0,204395
 142823,0,0,1,0,0,0,5,133,0,383013
 142824,0,0,1,0,0,0,1,0,0,383014

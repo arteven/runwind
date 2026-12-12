@@ -1,4 +1,5 @@
 ID,Name_lang,Flags,UsesPerWeek,MaxCharges,ChargeRecoveryTime,TypeMask
+1195,"Earth Shield",0,0,0,0,0
 1228,Class - Shaman - Riptide,0,0,1,6000,1
 1513,Class - Shaman - Purify Spirit,0,0,1,8000,1
 1569,Class - Shaman - Healing Stream Totem,0,0,0,30000,1

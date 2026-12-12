@@ -1,5 +1,6 @@
 ID,DifficultyID,CategoryRecoveryTime,RecoveryTime,StartRecoveryTime,AuraSpellID,SpellID
 103,0,180000,0,1500,0,740
+128,0,0,0,1500,0,974
 136,0,0,0,1500,0,1064
 408,0,0,0,1000,0,5394
 1385,0,0,60000,0,0,22812

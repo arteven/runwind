@@ -1,7 +1,13 @@
 ID,NameSubtext_lang,Description_lang,AuraDescription_lang
+379,,$@spelldesc974,
 740,,"Heals all allies within $a2 yards for $<healing> over $d.$?s197721[ Extends the duration of all your heal over time effects by $197721s1 sec every $t1 sec.][] Healing decreased beyond $s3 targets.
 
 Roots form around you while channeling, absorbing up to $s6% of your health in damage and preventing knockbacks.",Absorbing $w5 damage and protected from knockbacks.
+974,,"Protects the target with an earthen shield, increasing your healing on them by $s1% and healing them for ${$379s1*(1+$s1/100)} when they take damage. This heal can only occur once every $?a462454[${$proccooldown+($462454s2/1000)}.1][$proccooldown] sec. $?a1217622[Lasts $d][Maximum $u charges].
+
+$?s383010[Earth Shield can only be placed on the Shaman and one other target at a time. The Shaman can have up to two Elemental Shields active on them.][Earth Shield can only be placed on one target at a time. Only one Elemental Shield can be active on the Shaman.]","$?$w3!=0[Damage taken reduced by $w3%.
+
+][]Heals for ${$w2*(1+$w1/100)} upon taking damage."
 1064,,"Heals the friendly target for $s1, then jumps up to $?a236502[${$s3*(($236502s2/100)+1)}][$s3] yards to heal the $<jumps> most injured nearby allies. Healing is reduced by $s2% with each jump.",
 5672,,$@spelldesc5394,Healing $?s147074[two injured party or raid members][an injured party or raid member] every $t1 sec.
 5394,,"Summons a totem at your feet for $d that heals $?s147074[two injured party or raid members][an injured party or raid member] within $52042A1 yards for $52042s1 every $5672t1 sec.
@@ -53,12 +59,22 @@ If Flame Shock is dispelled, a volcanic eruption wells up beneath the dispeller,
 236502,,$@spelldesc236501,The cast time of your next Chain Heal reduced by $w1% and its jump distance is increased by $w2%.
 236746,,"If Flame Shock is dispelled, a volcanic eruption wells up beneath the dispeller, exploding for $204395s1 Volcanic damage and knocking them into the air.",
 301768,,Frenzied Regeneration and Barkskin increase all healing received by $s1%.,
+306870,,"The caster imbues their weapon with the power of Lightning, striking their target for $MW Nature damage.  
+The strike leaves a charge of capacitance on the victim that remains for $306873d.",
+306873,,"Increases the victim's capacitance level. If the victim is struck with a tenth application of Capacitance they unleash an Electrostatic Burst, stunning the victim for $306875d. and inflicting $308864s1 Nature damage to allies within $308864A1 yards.","Capacitance at: $w1.
+$?$w1=9[If you are struck with another application of $@spellname306873 you will be stunned for $306875d. and inflict $308864s2 Nature damage to nearby allies.][If you reach 10 stacks of Capacitance you will trigger an $@spellname306875]"
 383013,,Summons a totem at your feet that removes all Poison effects from a nearby party or raid member within $403922a yards every $383014t1 sec for $d.,
 383014,,$@spelldesc383013,Cleansing all Poison effects from a nearby party or raid member every $t1 sec.
 383015,,$@spelldesc383013,
 392116,,Allies protected by your Ironbark also receive $s1% of the healing from each of your active Rejuvenations and Ironbark's duration is increased by ${$s2/1000} sec.,
 392915,,$@spelltooltip5394,
 403922,,$@spelldesc383013,Cleansing all Poison effects from a nearby party or raid member within $a yards every $t1 sec.
+462454,,"When refreshing Earth Shield, your target is healed for $462477s1 for each stack of Earth Shield they are missing.$?c3[
+
+When refreshing Water Shield, you are refunded $462479s1 mana for each stack of Water Shield missing.][]
+
+Additionally, Earth Shield$?c3[ and Water Shield][] can consume charges ${$s2/-1000}.1 sec faster.",
+1217622,,"Earth Shield $?c3[and Water Shield no longer lose charges and are][no longer loses charges and is] ${100+$s1}% effective.",
 1234846,,"Rotten Mushrooms apply a noxious cloud, inflicting $s1 Nature damage every $t1 sec for $d. This effect stacks.",Inflicting $s1 Nature damage every $t1 sec.
 1235125,,"Gathering from his pile of meat, the Hoardmonger unlocks $@spellname1235125.
 
