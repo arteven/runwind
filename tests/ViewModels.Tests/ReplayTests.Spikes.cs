@@ -192,12 +192,12 @@ public partial class ReplayTests
     {
         var replay = await ReplayOfRunAAsync();
 
-        var tip = replay.HitTest(TimelineRow.Axis, Seconds(145), ChipWidth).ShouldNotBeNull();
+        var tip = replay.HitTest(TimelineRow.Axis, Plot(replay), Seconds(145)).ShouldNotBeNull();
 
         // 140 s to 152 s, from Key start at 9 s.
         tip.Title.ShouldBe("Spike 2:11–2:23");
         tip.Detail.ShouldBe("Primal Roar\nSavage Rend\nPrevious / next: PgUp PgDn");
-        replay.HitTest(TimelineRow.Axis, Seconds(100), ChipWidth).ShouldBeNull();
+        replay.HitTest(TimelineRow.Axis, Plot(replay), Seconds(100)).ShouldBeNull();
     }
 
     [Fact]

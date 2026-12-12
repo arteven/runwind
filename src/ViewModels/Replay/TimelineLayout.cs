@@ -51,7 +51,7 @@ public sealed class TimelineLayout
     /// <summary>The height of a party member's compact lane, in pixels.</summary>
     public const double LaneHeight = 26;
 
-    /// <summary>The height of the compact Enemy row, two lines of marks, in pixels.</summary>
+    /// <summary>The height of the compact Enemy row, its marks and their cast bars, in pixels.</summary>
     public const double EnemyHeight = 34;
 
     /// <summary>The height of one ability's row under an expanded Enemy row, in pixels.</summary>

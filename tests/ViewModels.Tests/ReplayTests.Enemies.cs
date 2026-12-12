@@ -13,9 +13,6 @@ namespace Runwind.ViewModels.Tests;
 // Run A's casts are SampleLogs'.
 public partial class ReplayTests
 {
-    // The width of a mark's icon on the default 3-minute window: what the plot passes as tolerance.
-    private static readonly TimeSpan MarkWidth = TimeSpan.FromSeconds(2);
-
     private static string[] AbilitiesShown(ReplayViewModel replay, PullKind kind) =>
     [
         .. replay.Enemies.Casts
@@ -265,7 +262,7 @@ public partial class ReplayTests
     {
         var replay = await ReplayOfRunAWithAsync(report => report with { EnemyCasts = [new Casting(489_000, 40, 9001) { CastMs = 2000, TargetId = 2 }] });
 
-        var tip = replay.HitTest(TimelineRow.Enemy, Seconds(490), MarkWidth).ShouldNotBeNull();
+        var tip = replay.HitTest(TimelineRow.Enemy, Plot(replay), Seconds(490)).ShouldNotBeNull();
 
         tip.Title.ShouldBe("Crushing Smash");
         tip.Detail.ShouldBe("8:00.0\nTerritorial Matriarch → Healer1\nDangerous: killing blow in this Run\nDangerous: caused a Near-death in this Run");
@@ -276,22 +273,9 @@ public partial class ReplayTests
     {
         var replay = await ReplayOfRunAWithAsync(report => report with { EnemyCasts = [new Casting(489_000, 41, 9002) { CastMs = 2000, InterruptedAfterMs = 500 }] });
 
-        var tip = replay.HitTest(TimelineRow.Enemy, Seconds(489), MarkWidth).ShouldNotBeNull();
+        var tip = replay.HitTest(TimelineRow.Enemy, Plot(replay), Seconds(489)).ShouldNotBeNull();
 
         tip.Detail.ShouldBe("8:00.0\nNalorakk\nInterrupted\nDangerous: killing blow in this Run\nDangerous: caused a Near-death in this Run");
-    }
-
-    [Fact]
-    public async Task Casts_that_overlap_are_stacked_and_each_is_hovered_on_its_own_line()
-    {
-        var replay = await ReplayOfRunAWithAsync(report => report with { EnemyCasts = [new Casting(489_000, 40, 9001), new Casting(489_500, 41, 9002), new Casting(500_000, 40, 9003)] });
-
-        var stacked = replay.Enemies.Stacked(Seconds(400), Seconds(600), MarkWidth);
-
-        stacked.Select(mark => (mark.Cast.Ability, mark.Track)).ShouldBe([("Crushing Smash", 0), ("Primal Roar", 1), ("Savage Rend", 0)]);
-        replay.HitTest(TimelineRow.Enemy, Seconds(490), MarkWidth, 0).ShouldNotBeNull().Title.ShouldBe("Crushing Smash");
-        replay.HitTest(TimelineRow.Enemy, Seconds(490), MarkWidth, 1).ShouldNotBeNull().Title.ShouldBe("Primal Roar");
-        replay.HitTest(TimelineRow.Enemy, Seconds(495), MarkWidth).ShouldBeNull();
     }
 
     // Expanded
@@ -367,9 +351,9 @@ public partial class ReplayTests
         var replay = await ReplayOfRunAWithAsync(report => report with { EnemyCasts = [new Casting(50_000, 40, 9001), new Casting(50_500, 41, 9002)] });
         replay.ToggleEnemyRowCommand.Execute(null);
 
-        replay.HitTest(TimelineRow.EnemyAbility, Seconds(51), MarkWidth, 0).ShouldNotBeNull().Title.ShouldBe("Crushing Smash");
-        replay.HitTest(TimelineRow.EnemyAbility, Seconds(51), MarkWidth, 1).ShouldNotBeNull().Title.ShouldBe("Primal Roar");
-        replay.HitTest(TimelineRow.EnemyAbility, Seconds(53), MarkWidth, 0).ShouldBeNull();
+        replay.HitTest(TimelineRow.EnemyAbility, Plot(replay), Seconds(51), 0).ShouldNotBeNull().Title.ShouldBe("Crushing Smash");
+        replay.HitTest(TimelineRow.EnemyAbility, Plot(replay), Seconds(51), 1).ShouldNotBeNull().Title.ShouldBe("Primal Roar");
+        replay.HitTest(TimelineRow.EnemyAbility, Plot(replay), Seconds(53), 0).ShouldBeNull();
     }
 
     // Run A with a Crushing Smash in Pull 2 (350 to 410 s) and one in Pull 3 (420 to 500 s), expanded, the playhead at `at`.
@@ -382,7 +366,7 @@ public partial class ReplayTests
     }
 
     private static long[] OnAbilityRow(ReplayViewModel replay, string ability) =>
-        [.. replay.Enemies.Visible(ability, Seconds(0), Seconds(1700), MarkWidth).Select(cast => cast.Time.Milliseconds)];
+        [.. replay.Enemies.OnAbilityRow(ability).Select(cast => cast.Time.Milliseconds)];
 
     [Fact]
     public async Task An_ability_row_draws_only_the_casts_of_the_Pull_in_view()
@@ -390,8 +374,8 @@ public partial class ReplayTests
         var replay = await ExpandedWithSmashesInPulls2And3Async(430);
 
         OnAbilityRow(replay, "Crushing Smash").ShouldBe([430_000L]);
-        replay.HitTest(TimelineRow.EnemyAbility, Seconds(400), MarkWidth).ShouldBeNull();
-        replay.HitTest(TimelineRow.EnemyAbility, Seconds(430), MarkWidth).ShouldNotBeNull();
+        replay.HitTest(TimelineRow.EnemyAbility, Plot(replay), Seconds(400)).ShouldBeNull();
+        replay.HitTest(TimelineRow.EnemyAbility, Plot(replay), Seconds(430)).ShouldNotBeNull();
     }
 
     [Fact]
@@ -399,9 +383,9 @@ public partial class ReplayTests
     {
         var replay = await ExpandedWithSmashesInPulls2And3Async(430);
 
-        replay.Enemies.Stacked(Seconds(0), Seconds(1700), MarkWidth).Select(mark => mark.Cast.Time.Milliseconds).ShouldBe([400_000L]);
-        replay.HitTest(TimelineRow.Enemy, Seconds(400), MarkWidth).ShouldNotBeNull().Title.ShouldBe("Crushing Smash");
-        replay.HitTest(TimelineRow.Enemy, Seconds(430), MarkWidth).ShouldBeNull("it is on its ability row");
+        replay.Enemies.OnRow.Select(cast => cast.Time.Milliseconds).ShouldBe([400_000L]);
+        replay.HitTest(TimelineRow.Enemy, Plot(replay), Seconds(400)).ShouldNotBeNull().Title.ShouldBe("Crushing Smash");
+        replay.HitTest(TimelineRow.Enemy, Plot(replay), Seconds(430)).ShouldBeNull("it is on its ability row");
     }
 
     // The two Pulls have the same ability rows, so only the casts on them say which Pull they are.

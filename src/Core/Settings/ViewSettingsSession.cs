@@ -45,6 +45,15 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
     /// <summary>How fast the Replay plays.</summary>
     public PlaybackSpeed Speed { get; private set; } = PlaybackSpeed.Default;
 
+    /// <summary>What overlapping marks on the timeline become.</summary>
+    public ZoomedOutLook ZoomedOut { get; private set; } = ZoomedOutLook.Merge;
+
+    /// <summary>The widest window that draws marks as icons.</summary>
+    public IconThreshold IconsUpTo { get; private set; } = IconThreshold.Default;
+
+    /// <summary>Raised when <see cref="ZoomedOut"/> or <see cref="IconsUpTo"/> takes a new value: the marks are drawn differently.</summary>
+    public event EventHandler? MarkLookChanged;
+
     /// <summary>Raised when <see cref="FollowMode"/> takes a new value.</summary>
     public event EventHandler? FollowModeChanged;
 
@@ -70,6 +79,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         MouseWheel = Named(settings.MouseWheel, MouseWheelMode.Zooms, "mouse wheel choice");
         ApplyFollowMode(Named(settings.FollowMode, FollowMode.Page, "follow mode"));
         ApplySpeed(SpeedOf(settings.Speed));
+        ApplyMarkLook(Named(settings.ZoomedOut, ZoomedOutLook.Merge, "zoomed-out look"), IconsUpToOf(settings.IconsUpToSeconds));
         ZoomSpan = ZoomSpanOf(settings.ZoomSpanMs);
         Apply(threshold ?? NearDeathThreshold.Default);
         ApplyShowAllCasts(settings.ShowAllCasts ?? false);
@@ -138,6 +148,32 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         logger.LogInformation("Speed set to {Rate}", speed.Rate);
         ApplySpeed(speed);
         return await SaveAsync(nameof(Speed), settings => settings with { Speed = Speed.Rate }, overtaken: null, cancellationToken);
+    }
+
+    /// <summary>Changes what overlapping marks become and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
+    public async Task<bool> SetZoomedOutAsync(ZoomedOutLook look, CancellationToken cancellationToken)
+    {
+        if (look == ZoomedOut)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Zoomed-out look set to {ZoomedOut}", look);
+        ApplyMarkLook(look, IconsUpTo);
+        return await SaveAsync(nameof(ZoomedOut), settings => settings with { ZoomedOut = NameOf(ZoomedOut) }, overtaken: null, cancellationToken);
+    }
+
+    /// <summary>Changes the widest window that draws icons and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
+    public async Task<bool> SetIconsUpToAsync(IconThreshold threshold, CancellationToken cancellationToken)
+    {
+        if (threshold == IconsUpTo)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Icons up to set to {IconsUpToSeconds} s", (int)threshold.Window.TotalSeconds);
+        ApplyMarkLook(ZoomedOut, threshold);
+        return await SaveAsync(nameof(IconsUpTo), settings => settings with { IconsUpToSeconds = (int)IconsUpTo.Window.TotalSeconds }, overtaken: null, cancellationToken);
     }
 
     /// <summary>
@@ -231,6 +267,21 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         return PlaybackSpeed.Default;
     }
 
+    private IconThreshold IconsUpToOf(int? seconds)
+    {
+        if (IconThreshold.FromSeconds(seconds) is { } threshold)
+        {
+            return threshold;
+        }
+
+        if (seconds is not null)
+        {
+            logger.LogWarning("The saved icon threshold of {IconsUpToSeconds} s is not a choice, using the default", seconds);
+        }
+
+        return IconThreshold.Default;
+    }
+
     private TimeSpan? ZoomSpanOf(long? milliseconds)
     {
         if (milliseconds is null)
@@ -275,6 +326,16 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         {
             Speed = speed;
             SpeedChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void ApplyMarkLook(ZoomedOutLook look, IconThreshold threshold)
+    {
+        if (look != ZoomedOut || threshold != IconsUpTo)
+        {
+            ZoomedOut = look;
+            IconsUpTo = threshold;
+            MarkLookChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

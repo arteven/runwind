@@ -4,25 +4,15 @@ using Runwind.Core.Time;
 
 namespace Runwind.ViewModels.Replay;
 
-/// <summary>A cast stacked on the Enemy row itself, and which of its stacked lines it is drawn on, from 0 at the top.</summary>
-public sealed record StackedCast(EnemyAbilityCast Cast, int Track);
-
 /// <summary>
 /// The Enemy row's casts after its view filter, and where each is on the row. Expanded on a Pull, that Pull's casts
-/// are on its ability rows and every other one stays on the row itself, so each is drawn once. A mark starts at its cast's time
-/// with an icon <c>markWidth</c> long (the caller's icon size at its zoom), and a cast bar runs on from it.
+/// are on its ability rows and every other one stays on the row itself, so each is drawn once.
 /// </summary>
 public sealed class EnemyRow
 {
-    /// <summary>How many lines the row stacks overlapping casts on.</summary>
-    public const int Tracks = 2;
-
     // The casts drawn on the row itself, and those on the ability rows under it.
     private readonly ImmutableArray<EnemyAbilityCast> _onRow;
     private readonly ImmutableArray<EnemyAbilityCast> _onAbilityRows;
-
-    // The last stacking, kept while the zoom stays: the row is redrawn far more often than the zoom changes.
-    private (TimeSpan MarkWidth, ImmutableArray<StackedCast> Casts) _stacked = (TimeSpan.MinValue, []);
 
     /// <param name="casts">Every cast of the model, in time order.</param>
     /// <param name="showAll">"Show all casts": the danger rule is ignored.</param>
@@ -51,29 +41,11 @@ public sealed class EnemyRow
     /// </summary>
     public ImmutableArray<string> Abilities { get; }
 
-    /// <summary>The casts on the row itself that any of <paramref name="from"/> to <paramref name="to"/> shows, each on its line.</summary>
-    public IEnumerable<StackedCast> Stacked(LogTime from, LogTime to, TimeSpan markWidth)
-    {
-        if (_stacked.MarkWidth != markWidth)
-        {
-            _stacked = (markWidth, Stack(markWidth));
-        }
+    /// <summary>The casts drawn on the row itself, in time order: every one but those on the ability rows.</summary>
+    public ImmutableArray<EnemyAbilityCast> OnRow => _onRow;
 
-        return _stacked.Casts.Where(mark => mark.Cast.Time <= to && EndOf(mark.Cast, markWidth) >= from);
-    }
-
-    /// <summary>The casts on one ability's row that any of <paramref name="from"/> to <paramref name="to"/> shows.</summary>
-    public IEnumerable<EnemyAbilityCast> Visible(string ability, LogTime from, LogTime to, TimeSpan markWidth) =>
-        _onAbilityRows.Where(cast => cast.Ability == ability && cast.Time <= to && EndOf(cast, markWidth) >= from);
-
-    /// <summary>The cast drawn at <paramref name="time"/> on one line of the row itself: the one on top, or null.</summary>
-    public EnemyAbilityCast? CastAt(LogTime time, TimeSpan markWidth, int track) =>
-        Stacked(time - markWidth, time + markWidth, markWidth)
-            .LastOrDefault(mark => mark.Track == track && Covers(mark.Cast, time, markWidth))?.Cast;
-
-    /// <summary>The cast of <paramref name="ability"/> drawn at <paramref name="time"/>, or null.</summary>
-    public EnemyAbilityCast? CastAt(string ability, LogTime time, TimeSpan markWidth) =>
-        Visible(ability, time - markWidth, time + markWidth, markWidth).LastOrDefault(cast => Covers(cast, time, markWidth));
+    /// <summary>The casts on one ability's row, in time order.</summary>
+    public IEnumerable<EnemyAbilityCast> OnAbilityRow(string ability) => _onAbilityRows.Where(cast => cast.Ability == ability);
 
     /// <summary>The name of an ability as the row writes it.</summary>
     public static string NameOf(string ability) => ability.Length > 0 ? ability : "Unknown ability";
@@ -89,32 +61,5 @@ public sealed class EnemyRow
             .. cast.Dangers.Select(reason => $"Dangerous: {DangerWords.Of(reason)}"),
         ];
         return new MarkTooltip(NameOf(cast.Ability), string.Join('\n', lines));
-    }
-
-    // Where a cast's mark ends: its icon, or its cast bar when that is longer.
-    private static LogTime EndOf(EnemyAbilityCast cast, TimeSpan markWidth) => LogTime.Max(cast.Time + markWidth, cast.End ?? cast.Time);
-
-    // A little either side of the mark still counts, so a thin one isn't hard to hit.
-    private static bool Covers(EnemyAbilityCast cast, LogTime time, TimeSpan markWidth) =>
-        time >= cast.Time - (markWidth / 6) && time <= EndOf(cast, markWidth) + (markWidth / 6);
-
-    // Each cast takes the first line free when it begins; with none free, the one that frees up soonest.
-    private ImmutableArray<StackedCast> Stack(TimeSpan markWidth)
-    {
-        var ends = new LogTime[Tracks];
-        var stacked = ImmutableArray.CreateBuilder<StackedCast>(_onRow.Length);
-        foreach (var cast in _onRow)
-        {
-            var track = Array.FindIndex(ends, end => end <= cast.Time);
-            if (track < 0)
-            {
-                track = Array.IndexOf(ends, ends.Min());
-            }
-
-            ends[track] = EndOf(cast, markWidth);
-            stacked.Add(new StackedCast(cast, track));
-        }
-
-        return stacked.MoveToImmutable();
     }
 }

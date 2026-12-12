@@ -32,6 +32,9 @@ public sealed partial class ReplayViewModel
     /// <summary>The menu's Follow lines.</summary>
     public IReadOnlyList<FollowOption> FollowChoices { get; }
 
+    /// <summary>What marks that would overlap become.</summary>
+    public ZoomedOutLook ZoomedOut => _viewSettings.ZoomedOut;
+
     /// <summary>True while the playhead is out of view: the play bar then offers to jump to it.</summary>
     public bool ShowsJumpToPlayhead => Model is not null && !View.Contains(Position);
 
@@ -81,6 +84,16 @@ public sealed partial class ReplayViewModel
         var next = (FollowMode)(((int)_viewSettings.FollowMode + 1) % FollowChoice.All.Count);
         SetFollow(next);
         Note.Show($"Follow: {FollowChoice.Of(next).Label}");
+    }
+
+    [RelayCommand]
+    private void SetZoomedOut(ZoomedOutLook look)
+    {
+        // Choosing the look in use is no change, and must not clear what the last save said.
+        if (look != _viewSettings.ZoomedOut)
+        {
+            SaveViewSetting(_viewSettings.SetZoomedOutAsync(look, CancellationToken.None));
+        }
     }
 
     [RelayCommand]
