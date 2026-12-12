@@ -371,6 +371,70 @@ public partial class ReplayTests
         row.RedownloadLogCommand.CanExecute(null).ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task Cancel_while_a_replacement_downloads_stops_it_and_keeps_the_Log()
+    {
+        KnowAnotherUploadOfRunA();
+        var row = await RowOfRunAAsync();
+        var filesBefore = KeptFiles();
+        row.ReplaceLogCommand.Execute(null);
+        var gate = HoldNextDownload();
+        row.ReplaceLink = BetterLink;
+        var replacing = row.ReplaceCommand.ExecuteAsync(null);
+
+        row.CancelReplaceCommand.Execute(null);
+        await replacing;
+        gate.SetResult();
+
+        row.IsReplacing.ShouldBeFalse();
+        row.LogStatus.IsShown.ShouldBeFalse();
+        row.CanChangeLog.ShouldBeTrue();
+        row.Run.Log.ShouldBe(new LogLocator.WarcraftLogs(SampleLogs.RunACode, SampleLogs.RunAFight));
+        KeptFiles().ShouldBeSameAs(filesBefore);
+    }
+
+    [Fact]
+    public async Task Cancel_while_a_replacement_waits_for_points_ends_the_wait()
+    {
+        KnowAnotherUploadOfRunA();
+        var row = await RowOfRunAAsync();
+        var filesBefore = KeptFiles();
+        _harness.LogSource.UsePointsUpAfter(_harness.LogSource.Requests.Count + 4, TimeSpan.FromMinutes(20));
+        row.ReplaceLogCommand.Execute(null);
+        row.ReplaceLink = BetterLink;
+        var replacing = row.ReplaceCommand.ExecuteAsync(null);
+        row.LogStatus.State.ShouldBe(StatusState.Warning);
+
+        row.CancelReplaceCommand.Execute(null);
+        await replacing;
+
+        row.LogStatus.IsShown.ShouldBeFalse();
+        KeptFiles().ShouldBeSameAs(filesBefore);
+    }
+
+    [Fact]
+    public async Task Cancel_in_the_Replay_stops_the_replacement_and_keeps_the_Log_it_was_built_from()
+    {
+        KnowAnotherUploadOfRunA();
+        var replay = await ReplayOfRunAAsync();
+        var model = replay.Model.ShouldNotBeNull();
+        var filesBefore = KeptFiles();
+        replay.ReplaceLogCommand.Execute(null);
+        var gate = HoldNextDownload();
+        replay.AttachLink = BetterLink;
+        var replacing = replay.AttachCommand.ExecuteAsync(null);
+
+        replay.CancelReplaceLogCommand.Execute(null);
+        await replacing;
+        gate.SetResult();
+
+        replay.IsReplacingLog.ShouldBeFalse();
+        replay.LogStatus.IsShown.ShouldBeFalse();
+        replay.CanChangeLog.ShouldBeTrue();
+        replay.Model.ShouldBeSameAs(model);
+        KeptFiles().ShouldBeSameAs(filesBefore);
+    }
+
     // The menu in the Replay
 
     [Fact]

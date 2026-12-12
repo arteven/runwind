@@ -61,7 +61,7 @@ public sealed class InMemoryLogSource : ILogSource
         Requests.Add(request);
         if (Gate is not null && Requests.Count > RequestsBeforeGate)
         {
-            await Gate;
+            await Gate.WaitAsync(cancellationToken);
         }
 
         if (Failure is not null)

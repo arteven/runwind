@@ -106,6 +106,14 @@ public sealed partial class LogStatus(TimeProvider timeProvider) : ObservableObj
         Text = action == LogAction.Redownload ? LogFailureText.OfRedownload(outcome) : LogFailureText.Of(outcome);
     }
 
+    /// <summary>The action was called off: there is nothing to say about it.</summary>
+    public void Cancelled()
+    {
+        _action = LogAction.Attach;
+        Fraction = 0;
+        Clear();
+    }
+
     /// <summary>A failure has been seen, so its line goes. A download in progress stays.</summary>
     public void ClearFailure()
     {

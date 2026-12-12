@@ -312,10 +312,16 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         IsReplacingLog = true;
     }
 
-    /// <summary>Takes the replace field away, and the refusal under it.</summary>
+    /// <summary>Takes the replace field away and the refusal under it, and stops the replacement if it is still on its way.</summary>
     [RelayCommand]
     private void CancelReplaceLog()
     {
+        // The command is also the attach block's: only the replace field's own run of it is Cancel's to stop.
+        if (IsReplacingLog)
+        {
+            AttachCommand.Cancel();
+        }
+
         DismissRefusal();
         CloseReplaceField();
     }

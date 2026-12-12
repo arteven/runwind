@@ -140,15 +140,21 @@ public sealed partial class RunRowViewModel : ObservableObject
         }
         else
         {
-            CancelReplace();
+            CloseReplaceField();
         }
     }
 
-    /// <summary>Takes the replace field away, and the refusal under it.</summary>
+    /// <summary>Takes the replace field away and the refusal under it, and stops the replacement if it is still on its way.</summary>
     [RelayCommand]
     private void CancelReplace()
     {
+        ReplaceCommand.Cancel();
         DismissRefusal();
+        CloseReplaceField();
+    }
+
+    private void CloseReplaceField()
+    {
         IsReplacing = false;
         ReplaceLink = string.Empty;
     }
