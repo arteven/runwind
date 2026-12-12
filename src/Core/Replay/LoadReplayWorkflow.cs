@@ -31,37 +31,8 @@ public sealed class LoadReplayWorkflow(
 
         try
         {
-            var started = timeProvider.GetTimestamp();
-            var snapshot = await store.ReadSnapshotAsync(run.Id, cancellationToken);
             var files = await store.ReadLogAsync(run, cancellationToken);
-
-            // Off the caller's thread, which is the UI's: nothing past this point touches it.
-            var outcome = await Task.Run(() => Build(run, log, snapshot, files, nearDeathAt), cancellationToken);
-            switch (outcome)
-            {
-                case ReplayLoadOutcome.Loaded loaded:
-                    foreach (var warning in loaded.Model.Warnings)
-                    {
-                        logger.LogWarning("Building the Replay of {RunId}: {Warning} ({Count})", run.Id, warning.Message, warning.Count);
-                    }
-
-                    logger.LogInformation(
-                        "Built the Replay of {RunId}: {PullCount} Pulls, {EnemyCastCount} enemy casts ({DangerousCastCount} dangerous), {SpikeCount} Spikes, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}% in {ElapsedMs} ms",
-                        run.Id,
-                        loaded.Model.Pulls.Length,
-                        loaded.Model.EnemyCasts.Length,
-                        loaded.Model.EnemyCasts.Count(cast => cast.IsDangerous),
-                        loaded.Model.Spikes.Length,
-                        loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.Death)),
-                        loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.NearDeath)),
-                        nearDeathAt.Percent,
-                        (long)timeProvider.GetElapsedTime(started).TotalMilliseconds);
-                    break;
-                case ReplayLoadOutcome.Unreadable unreadable:
-                    logger.LogError("The Replay of {RunId} can't be built: {Reason}", run.Id, unreadable.Reason);
-                    break;
-            }
-
+            var outcome = await BuildAsync(run, log, files, nearDeathAt, cancellationToken);
             return outcome;
         }
         catch (OperationCanceledException)
@@ -79,6 +50,46 @@ public sealed class LoadReplayWorkflow(
             logger.LogError(ex, "Opening the Replay of {RunId} failed", run.Id);
             return new ReplayLoadOutcome.NotLoaded();
         }
+    }
+
+    /// <summary>
+    /// Builds the model of <paramref name="run"/> from Log responses that are not in the Library yet, to
+    /// see that they can be: a new copy of a Log is only kept once this says <see cref="ReplayLoadOutcome.Loaded"/>.
+    /// The parsing and the build run on a thread-pool thread. Reading the Raider.IO snapshot is the only I/O.
+    /// </summary>
+    internal async Task<ReplayLoadOutcome> BuildAsync(RunRecord run, LogLocator log, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt, CancellationToken cancellationToken)
+    {
+        var started = timeProvider.GetTimestamp();
+        var snapshot = await store.ReadSnapshotAsync(run.Id, cancellationToken);
+
+        // Off the caller's thread, which is the UI's: nothing past this point touches it.
+        var outcome = await Task.Run(() => Build(run, log, snapshot, files, nearDeathAt), cancellationToken);
+        switch (outcome)
+        {
+            case ReplayLoadOutcome.Loaded loaded:
+                foreach (var warning in loaded.Model.Warnings)
+                {
+                    logger.LogWarning("Building the Replay of {RunId}: {Warning} ({Count})", run.Id, warning.Message, warning.Count);
+                }
+
+                logger.LogInformation(
+                    "Built the Replay of {RunId}: {PullCount} Pulls, {EnemyCastCount} enemy casts ({DangerousCastCount} dangerous), {SpikeCount} Spikes, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}% in {ElapsedMs} ms",
+                    run.Id,
+                    loaded.Model.Pulls.Length,
+                    loaded.Model.EnemyCasts.Length,
+                    loaded.Model.EnemyCasts.Count(cast => cast.IsDangerous),
+                    loaded.Model.Spikes.Length,
+                    loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.Death)),
+                    loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.NearDeath)),
+                    nearDeathAt.Percent,
+                    (long)timeProvider.GetElapsedTime(started).TotalMilliseconds);
+                break;
+            case ReplayLoadOutcome.Unreadable unreadable:
+                logger.LogError("The Replay of {RunId} can't be built: {Reason}", run.Id, unreadable.Reason);
+                break;
+        }
+
+        return outcome;
     }
 
     // Only a help for finding the Log: a snapshot that can't be read leaves the links out and nothing else.

@@ -26,9 +26,27 @@ internal static class LogFailureText
         AttachLogOutcome.RateLimited => "Warcraft Logs is still limiting requests. Try again later.",
         AttachLogOutcome.CredentialsRejected => "Warcraft Logs rejected the API client. Check it in Settings.",
         AttachLogOutcome.Unavailable unavailable => $"{unavailable.Reason}. Try again later.",
+        AttachLogOutcome.NotBuilt => "Couldn't build a timeline from this Log. Keeping your copy. Details are in the log.",
         AttachLogOutcome.NotSaved => "Couldn't save the Log to the Library. Details are in the log.",
         AttachLogOutcome.NotAttached => "Something went wrong. Details are in the log.",
         _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
+    };
+
+    /// <summary>
+    /// Why a Log couldn't be downloaded again, as the tooltip of the red ! on the Run: nothing was pasted, so there
+    /// is no field for a red line. Every one ends in what is true: the copy the Run has is still in use.
+    /// </summary>
+    public static string OfRedownload(AttachLogOutcome outcome) => outcome switch
+    {
+        AttachLogOutcome.Private or AttachLogOutcome.NotFound or AttachLogOutcome.Unreadable
+            => "Can't re-download: the Log may be private or deleted. Keeping your copy.",
+        AttachLogOutcome.Mismatched mismatched => $"Can't re-download: {Mismatch(mismatched.Differences)} Keeping your copy.",
+        AttachLogOutcome.RateLimited => "Can't re-download: Warcraft Logs is still limiting requests. Keeping your copy.",
+        AttachLogOutcome.CredentialsRejected => "Can't re-download: Warcraft Logs rejected the API client. Check it in Settings. Keeping your copy.",
+        AttachLogOutcome.Unavailable unavailable => $"Can't re-download: {unavailable.Reason}. Keeping your copy.",
+        AttachLogOutcome.NotBuilt => "Can't re-download: the new copy doesn't build a timeline. Keeping your copy.",
+        AttachLogOutcome.NotSaved => "Can't re-download: the new copy couldn't be saved. Keeping your copy.",
+        _ => "Can't re-download: something went wrong. Details are in the log. Keeping your copy.",
     };
 
     /// <summary>"This Log doesn't match the Run: key level 23 in the Log, 20 on Raider.IO. Clear time 31:02 in the Log, 29:14 on Raider.IO."</summary>

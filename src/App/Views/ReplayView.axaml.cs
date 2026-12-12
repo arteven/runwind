@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -17,18 +18,47 @@ public partial class ReplayView : UserControl
 
     private ReplayViewModel? _replay;
 
+    // The Replay's keys, as the XAML lists them: taken off the view while a text field has the keyboard.
+    private readonly KeyBinding[] _keys;
+
     public ReplayView()
     {
         InitializeComponent();
 
-        // The attach block goes when the timeline takes its place, and the field in it may have had the keys.
-        AttachBlock.PropertyChanged += (_, e) =>
+        // A key binding runs before the focused control sees the key, so a field would lose its arrows, its space and
+        // more to the Replay.
+        _keys = [.. KeyBindings];
+        AddHandler(GotFocusEvent, (_, e) => SetKeys(on: e.Source is not TextBox));
+        AddHandler(LostFocusEvent, (_, e) =>
         {
-            if (e.Property == IsVisibleProperty && e.NewValue is false)
+            if (e.Source is TextBox)
             {
-                Dispatcher.UIThread.Post(() => Focus());
+                SetKeys(on: true);
             }
-        };
+        });
+
+        // The attach block goes when the timeline takes its place, and the replace field with Cancel or a kept Log: the
+        // field in them may have had the keys. The replace field is also off while its download runs.
+        TakeKeysWhenFalse(AttachBlock, IsVisibleProperty);
+        TakeKeysWhenFalse(ReplaceBlock, IsVisibleProperty);
+        TakeKeysWhenFalse(ReplaceField, IsEffectivelyEnabledProperty);
+    }
+
+    private void TakeKeysWhenFalse(Control control, AvaloniaProperty property) => control.PropertyChanged += (_, e) =>
+    {
+        if (e.Property == property && e.NewValue is false)
+        {
+            Dispatcher.UIThread.Post(() => Focus());
+        }
+    };
+
+    private void SetKeys(bool on)
+    {
+        KeyBindings.Clear();
+        if (on)
+        {
+            KeyBindings.AddRange(_keys);
+        }
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -76,6 +106,20 @@ public partial class ReplayView : UserControl
         SyncIcon.Flyout?.Hide();
         SyncMore.Flyout?.Hide();
         Focus();
+    });
+
+    // Choosing from the Run's menu closes it, and the keys go on working, unless the choice put up a field to type in.
+    private void OnRunMenuChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
+    {
+        RunMenu.Flyout?.Hide();
+        if (ReplaceBlock.IsVisible)
+        {
+            ReplaceField.Focus();
+        }
+        else
+        {
+            Focus();
+        }
     });
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
