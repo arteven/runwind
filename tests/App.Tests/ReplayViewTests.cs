@@ -262,12 +262,34 @@ public partial class ReplayViewTests
     }
 
     [Fact]
+    public async Task A_click_on_the_healer_s_lane_header_collapses_and_expands_it_and_the_keys_go_on_working()
+    {
+        var (collapsed, expanded, playing, buttons) = await InReplayAsync((scene, replay, _) =>
+        {
+            var height = replay.Layout.Height;
+            Click(scene, HeaderButton(scene, "LaneToggle"));
+            var after = replay.Layout.Height < height;
+            Click(scene, HeaderButton(scene, "LaneToggle"));
+            scene.Window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            var headers = scene.Window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single();
+            return Task.FromResult((after, replay.Layout.Height == height, replay.IsPlaying, headers.GetVisualDescendants().OfType<Button>().Count(button => button.Name == "LaneToggle")));
+        });
+
+        collapsed.ShouldBeTrue();
+        expanded.ShouldBeTrue();
+        playing.ShouldBeTrue();
+        buttons.ShouldBe(1, "only the healer's lane expands");
+    }
+
+    [Fact]
     public async Task Expanded_rows_that_do_not_fit_under_the_video_scroll_and_otherwise_the_timeline_fills_the_height()
     {
         var (compact, expanded) = await InReplayAsync(
             (scene, replay, plot) =>
             {
                 // The sample's Pulls have few abilities: a shorter window than the usual makes four rows too many.
+                // The healer's rows are put away, so that only the Enemy row's make the difference.
+                replay.ToggleLaneCommand.Execute(1);
                 scene.Window.Height = 600;
                 SnapshotInput.Settle();
                 var scroll = scene.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(viewer => viewer.Name == "TimelineScroll");

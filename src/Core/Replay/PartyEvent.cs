@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
 
@@ -17,10 +18,21 @@ public enum LaneGap
 }
 
 /// <summary>
-/// One party member's lane of the model: who they are, and the deaths and Near-deaths the Log shows
-/// for them, in time order. With a <see cref="Gap"/>, an empty lane means "unknown", not "nothing happened".
+/// One party member's lane of the model: who they are, and what the Log shows for them: deaths and Near-deaths,
+/// what they pressed, the debuffs on them and their mana, each in time order. With a <see cref="Gap"/>, an empty
+/// lane means "unknown", not "nothing happened".
 /// </summary>
-public sealed record PartyLane(RosterMember Member, LaneGap Gap, IReadOnlyList<PartyEvent> Events);
+public sealed record PartyLane(RosterMember Member, LaneGap Gap, IReadOnlyList<PartyEvent> Events)
+{
+    /// <summary>What they pressed, with presses of one ability close together made one. Each is here once.</summary>
+    public ImmutableArray<PlayerPress> Presses { get; init; } = [];
+
+    /// <summary>Every debuff others put on them, whether or not it shows.</summary>
+    public ImmutableArray<LaneDebuff> Debuffs { get; init; } = [];
+
+    /// <summary>Their mana at each of their casts; empty for a player who doesn't use mana.</summary>
+    public ImmutableArray<ManaPoint> Mana { get; init; } = [];
+}
 
 /// <summary>
 /// A moment on a party member's lane that matters most: a death or a Near-death. However far the

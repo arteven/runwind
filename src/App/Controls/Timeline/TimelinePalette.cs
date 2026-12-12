@@ -34,6 +34,16 @@ internal static class TimelinePalette
     public static readonly IBrush OverviewTrash = Brush("#3b5361");
     public static readonly IBrush ViewWindowFill = Brush("#1a2dd4bf");
 
+    // A Tracked player's lane and its rows.
+    public static readonly IBrush TrackedGround = Brush("#161c1f");
+    public static readonly IBrush Note = Brush("#5f6b72");
+    public static readonly IBrush CastTick = Brush("#7fa7b3");
+    public static readonly IBrush Interrupt = Brush("#ef8a5a");
+    public static readonly IBrush Dispel = Brush("#b39ddb");
+    public static readonly IBrush Debuff = Brush("#7d838d");
+    public static readonly IBrush OnMark = Brush("#0e1113");
+    public static readonly IBrush Mana = Brush("#5b9cf0");
+
     public static readonly IBrush BossFill = Brush("#3a2448");
     public static readonly IBrush BossEdge = Brush("#c77dff");
     public static readonly IBrush TrashFill = Brush("#223039");
@@ -48,6 +58,10 @@ internal static class TimelinePalette
     public static readonly IPen ToothPen = new Pen(Death, 0.8);
     public static readonly IPen EnemyCastEdgePen = new Pen(EnemyCastEdge, 1);
     public static readonly IPen StrikePen = new Pen(Brush("#e4e9ec"), 1.5);
+
+    public static readonly IPen SubRowPen = new Pen(Brush("#1d2327"), 1);
+    public static readonly IPen ManaPen = new Pen(Mana, 1.5);
+    public static readonly IPen ManaMiddlePen = new Pen(Tick, 1);
 
     private static SolidColorBrush Brush(string hex) => SolidColorBrush.Parse(hex);
 }

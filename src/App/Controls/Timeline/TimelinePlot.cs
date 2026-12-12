@@ -206,13 +206,14 @@ public sealed class TimelinePlot : Panel
         Cursor = null;
     }
 
-    // How far from the pointer a mark is still under it: a few pixels for a thin Pull, a mark's width on a lane
-    // or the Enemy rows, and on the axis the narrowest a Spike's chip is drawn.
+    // How far from the pointer a mark is still under it: a few pixels for a thin Pull or a press, a mark's width on a
+    // lane or the Enemy rows, and on the axis the narrowest a Spike's chip is drawn.
     private static double SlackOn(TimelineRowLayout? row) => row?.Row switch
     {
         TimelineRow.Lane => TimelineMarks.HalfWidth,
         TimelineRow.Enemy or TimelineRow.EnemyAbility => TimelineMarks.CastIcon,
         TimelineRow.Axis => TimelineMarks.ChipMinWidth,
+        TimelineRow.DispelsAndInterrupts => TimelineMarks.CounterWidth,
         _ => 3,
     };
 

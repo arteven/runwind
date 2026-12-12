@@ -51,6 +51,31 @@ public static class SampleLogs
     private const int Torment = 9104;
     private const int Maul = 9105;
 
+    // Debuffs that hurt nobody, so no rule of the Log's own flags them.
+    private const int Hex = 9201;
+    private const int Spores = 9202;
+
+    // What the party presses, by the game's own ids.
+    private const int Riptide = 61295;
+    private const int HealingWave = 77472;
+    private const int ChainHeal = 1064;
+    private const int ChainLightning = 188443;
+    private const int FlameShock = 188389;
+    private const int HealingStreamTotem = 5394;
+    private const int WindShear = 57994;
+    private const int PurifySpirit = 77130;
+    private const int CleansingTotem = 383013;
+    private const int PoisonCleansing = 383015;
+    private const int Mangle = 33917;
+    private const int BearForm = 5487;
+    private const int SkullBash = 106839;
+    private const int Pummel = 6552;
+    private const int Backstab = 53;
+
+    // The healer's totem, which dispels for them.
+    private const int Totem = 30;
+    private const int Dps1 = 3;
+
     /// <summary>
     /// What happens to the party in Run A, in milliseconds from <c>dungeonstart</c> like <see cref="RunAPulls"/>:
     /// the healer dies twice (in Pull 3 and to Sentinel of Winter), and goes under 10% four times on Nalorakk, the lowest
@@ -114,6 +139,80 @@ public static class SampleLogs
         new(1_300_000, Tender, Shoot) { TargetId = Healer },
     ];
 
+    /// <summary>
+    /// What the party presses in Run A, timed like <see cref="RunAPulls"/>. Healer1 casts every 2.4 s of every Pull and
+    /// uses mana; in Pull 1 they press Riptide twice within a second, and in Pull 3 they miss one Wind Shear. Their
+    /// mana falls through a Pull and comes back between Pulls. Tank1 presses with rage, shifting once with mana, and
+    /// Dps1 with energy.
+    /// </summary>
+    public static IReadOnlyList<WarcraftLogsReportJson.PlayerCasting> RunAPlayerCasts { get; } =
+    [
+        .. RunAPulls.SelectMany(HealerCasts).Where(cast => !RunADeaths.Any(death => cast.AtMs > death.AtMs && cast.AtMs < death.AtMs + 15_000)),
+        new(40_800, Healer, Riptide) { TargetId = Tank, Mana = 98 },
+        new(425_000, Healer, WindShear) { TargetId = Tender, Mana = 70 },
+        .. RunAInterrupts().Select(cast => new WarcraftLogsReportJson.PlayerCasting(cast.AtMs + cast.InterruptedAfterMs!.Value - 30, cast.InterruptedBy!.Value, cast.InterruptedWith)
+        {
+            TargetId = cast.SourceId,
+            Mana = cast.InterruptedBy == Healer ? 66 : null,
+            Resource = cast.InterruptedBy == Healer ? 0 : 1,
+        }),
+        new(440_000, Healer, PurifySpirit) { TargetId = Tank, Mana = 58 },
+        new(690_000, Healer, PurifySpirit) { TargetId = Tank, Mana = 55 },
+        new(659_000, Healer, CleansingTotem) { Mana = 57 },
+        .. Enumerable.Range(0, 60).Select(index => new WarcraftLogsReportJson.PlayerCasting(45_000 + (index * 20_000), Tank, Mangle) { TargetId = Matriarch, Resource = 1 }),
+        new(30_000, Tank, BearForm) { Mana = 100 },
+        .. Enumerable.Range(0, 60).Select(index => new WarcraftLogsReportJson.PlayerCasting(46_000 + (index * 20_000), Dps1, Backstab) { TargetId = Matriarch, Resource = 3 }),
+    ];
+
+    /// <summary>
+    /// The dispels of Run A: Healer1 twice off Tank1 themselves, and off themselves through their totem, which pulses
+    /// three times over 5 s.
+    /// </summary>
+    public static IReadOnlyList<WarcraftLogsReportJson.Dispelling> RunADispels { get; } =
+    [
+        new(440_000, Healer, PurifySpirit, Tank, Hex),
+        new(659_000, Totem, PoisonCleansing, Healer, Spores),
+        new(661_000, Totem, PoisonCleansing, Healer, Spores),
+        new(664_000, Totem, PoisonCleansing, Healer, Spores),
+        new(690_000, Healer, PurifySpirit, Tank, Hex),
+    ];
+
+    /// <summary>
+    /// The debuffs of Run A: Savage Rend on Healer1 from each trash cast of it, 5 s long, which the Log promotes; and
+    /// ones it does not, which were dispelled.
+    /// </summary>
+    public static IReadOnlyList<WarcraftLogsReportJson.Debuffing> RunADebuffs { get; } =
+    [
+        .. RunAEnemyCasts.Where(cast => cast.AbilityId == Rend).Select(cast => new WarcraftLogsReportJson.Debuffing(cast.AtMs, Healer, Matriarch, Rend, 5000)),
+        new(436_000, Tank, Tender, Hex, 4000),
+        new(652_000, Healer, Tender, Spores, 9000),
+        new(686_000, Tank, Tender, Hex, 4000),
+    ];
+
+    // Healer1's rotation through one Pull.
+    private static IEnumerable<WarcraftLogsReportJson.PlayerCasting> HealerCasts(WarcraftLogsReportJson.DungeonPull pull)
+    {
+        var rotation = new (int Ability, int CastMs, int Target)[]
+        {
+            (Riptide, 0, Tank), (HealingWave, 1800, Tank), (ChainLightning, 1500, Matriarch),
+            (HealingStreamTotem, 0, -1), (ChainHeal, 2000, Healer), (FlameShock, 0, Matriarch),
+        };
+        var count = (int)((pull.EndMs - pull.StartMs) / 2400);
+        return Enumerable.Range(0, count).Select(index =>
+        {
+            var (ability, castMs, target) = rotation[index % rotation.Length];
+            return new WarcraftLogsReportJson.PlayerCasting(pull.StartMs + (index * 2400L), Healer, ability)
+            {
+                CastMs = castMs,
+                TargetId = target,
+                Mana = Math.Max(20, 100 - (index * 2.5)),
+            };
+        });
+    }
+
+    // The enemy casts of Run A that someone interrupted.
+    private static IEnumerable<WarcraftLogsReportJson.EnemyCasting> RunAInterrupts() => RunAEnemyCasts.Where(cast => cast.InterruptedAfterMs is not null);
+
     /// <summary>The report for Run A: one fight, <see cref="RunAFight"/>, with <see cref="RunAPulls"/>.</summary>
     /// <param name="playerNames">False for a report that names no players, as in a Log saved before Runwind fetched them.</param>
     public static WarcraftLogsReportJson RunA(string dungeon, int level, long keystoneTimeMs, bool playerNames = true) => new()
@@ -126,7 +225,17 @@ public static class SampleLogs
         [
             (Smash, "Crushing Smash"), (Roar, "Primal Roar"), (Rend, "Savage Rend"), (Shoot, "Shoot"),
             (Mend, "Healing Breeze"), (Stomp, "Earthshatter Slam"), (Torment, "Glacial Torment"), (Maul, "Echoing Maul"),
+            (Hex, "Hex of Frailty"), (Spores, "Toxic Spores"), (Riptide, "Riptide"), (HealingWave, "Healing Wave"),
+            (ChainHeal, "Chain Heal"), (ChainLightning, "Chain Lightning"), (FlameShock, "Flame Shock"),
+            (HealingStreamTotem, "Healing Stream Totem"), (WindShear, "Wind Shear"), (PurifySpirit, "Purify Spirit"),
+            (CleansingTotem, "Poison Cleansing Totem"), (PoisonCleansing, "Poison Cleansing"), (Mangle, "Mangle"),
+            (BearForm, "Bear Form"), (SkullBash, "Skull Bash"), (Pummel, "Pummel"), (Backstab, "Backstab"),
         ],
+        Pets = [(Totem, "Poison Cleansing Totem")],
+        PetOwners = new Dictionary<int, int> { [Totem] = Healer },
+        PlayerCasts = RunAPlayerCasts,
+        Dispels = RunADispels,
+        Debuffs = RunADebuffs,
         EnemyCasts = RunAEnemyCasts,
         Damage = [.. RunADamage, .. RunASpikeDamage],
         Deaths = RunADeaths,
@@ -147,8 +256,8 @@ public static class SampleLogs
     private static IEnumerable<WarcraftLogsReportJson.EnemyCasting> TrashCasts() =>
         RunAPulls.Where(pull => pull.EncounterId == 0).SelectMany((pull, number) => Spread(pull, number < 2 ? 54 : 53, (index, at) => (index % 8) switch
         {
-            2 => new(at, Matriarch, Smash) { CastMs = 2000, TargetId = Tank, InterruptedAfterMs = index % 24 == 10 ? 1200 : null },
-            4 => new(at, Tender, Mend) { CastMs = 2500, InterruptedAfterMs = index % 16 == 4 ? 900 : null },
+            2 => new(at, Matriarch, Smash) { CastMs = 2000, TargetId = Tank, InterruptedAfterMs = index % 24 == 10 ? 1200 : null, InterruptedBy = Tank, InterruptedWith = SkullBash },
+            4 => new(at, Tender, Mend) { CastMs = 2500, InterruptedAfterMs = index % 16 == 4 ? 900 : null, InterruptedBy = number % 2 == 0 ? Healer : Tank, InterruptedWith = number % 2 == 0 ? WindShear : SkullBash },
             6 => new(at, Matriarch, Rend) { TargetId = Healer },
             _ => new(at, Tender, Shoot) { TargetId = Dps2, Instance = 1 + (index % 3) },
         }));

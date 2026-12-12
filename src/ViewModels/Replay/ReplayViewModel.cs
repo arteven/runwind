@@ -70,6 +70,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private bool _showAllCastsUnsaved;
     private int _zoomSaves;
 
+    // The Tracked lanes the user has collapsed, by their place. Kept for this screen only.
+    private readonly HashSet<int> _collapsedLanes = [];
+
     public ReplayViewModel(
         RunRecord run,
         LoadReplayWorkflow workflow,
@@ -613,12 +616,23 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         var header = new EnemyHeader(
             ShowAllCasts ? "All casts" : model.HasGameData ? "Dangerous only" : "Needs game data",
             _showAllCastsUnsaved ? new MarkTooltip("Couldn't save this", "It lasts until Runwind closes.") : null,
-            Enemies.Abilities);
-        var layout = new TimelineLayout(Party.Lanes, header);
+            Enemies.Abilities)
+        {
+            Help = EnemyHelp(model),
+        };
+        var layout = new TimelineLayout(Party.Lanes, header, new LaneView(model.NearDeathAt, _collapsedLanes, model.HasGameData));
         if (!layout.Rows.SequenceEqual(Layout.Rows))
         {
             Layout = layout;
         }
+    }
+
+    // What the Enemy row holds, and the filters on it now.
+    private MarkTooltip EnemyHelp(RunModel model)
+    {
+        var shows = ShowAllCasts ? "Every cast" : "A boss's casts on its Pull, and Dangerous abilities elsewhere";
+        var dangerous = !ShowAllCasts && !model.HasGameData ? "\nDangerous: it killed or nearly killed someone in this Run" : "";
+        return new MarkTooltip("Enemy abilities", shows + dangerous);
     }
 
     private Pull? PullToExpand() => IsEnemyRowExpanded ? PullInView() : null;
@@ -654,6 +668,18 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(ShowAllCasts));
         RefreshEnemies();
+    }
+
+    /// <summary>A click on a lane's header: a Tracked player's lane collapses, or expands into its rows.</summary>
+    [RelayCommand]
+    private void ToggleLane(int lane)
+    {
+        if (!_collapsedLanes.Remove(lane))
+        {
+            _collapsedLanes.Add(lane);
+        }
+
+        RefreshLayout();
     }
 
     [RelayCommand]
@@ -966,6 +992,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         TimelineRow.Enemy when Enemies.CastAt(time, tolerance, lane) is { } cast => EnemyRow.TooltipOf(cast),
         TimelineRow.EnemyAbility when Enemies.CastAt(Layout.Of(row, lane).Ability, time, tolerance) is { } cast => EnemyRow.TooltipOf(cast),
         TimelineRow.Lane when Party.EventAt(lane, time, tolerance) is { } item => Party.TooltipOf(item),
+        TimelineRow.DispelsAndInterrupts or TimelineRow.Casts when Party.PressAt(lane, row, time, tolerance) is { } press => Party.TooltipOf(press, lane),
+        TimelineRow.Debuffs when Party.DebuffAt(lane, time, tolerance) is { } debuff => Party.TooltipOf(debuff, lane),
+        TimelineRow.Mana when Party.ManaAt(lane, time) is { } mana => PartyTimeline.TooltipOf(mana, time),
         _ => null,
     };
 

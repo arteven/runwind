@@ -4,6 +4,7 @@ using Avalonia.VisualTree;
 using Runwind.App.Controls;
 using Runwind.App.Controls.Timeline;
 using Runwind.Core.Footage;
+using Runwind.Core.Replay;
 using Runwind.Core.Time;
 using Runwind.Testing;
 using Runwind.ViewModels;
@@ -289,6 +290,68 @@ public sealed record SnapshotState(
                 await replay.SaveTask;
             }),
 
+        // The board's NoGameData.
+        new("replay-no-game-data",
+            "The Replay at 10:02.4 with no game data: the healer's lane expanded, its category rows reading Needs game data, and the dispels, debuffs, casts and mana from the Log",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        new("replay-healer-collapsed",
+            "The Replay at 10:02.4 with the healer's lane collapsed to its header",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+                replay.ToggleLaneCommand.Execute(1);
+            }),
+
+        new("replay-row-header-tooltip",
+            "The tooltip of the healer's Casts row header open: what the row holds and how presses are drawn",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var casts = replay.Layout.TopOf(TimelineRow.Casts, 1) + (TimelineLayout.TrackedRowHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
+                    _ => new Point(40, casts));
+            }),
+
+        new("replay-interrupt-tooltip",
+            "The tooltip of one of the healer's interrupts open: what was interrupted on which enemy",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(450_000));
+            },
+            scene => HoverPressAsync(scene, press => press.Interrupted.Length > 0)),
+
+        new("replay-dispel-tooltip",
+            "The tooltip of one of the healer's dispels open: what was removed from whom",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(690_000));
+            },
+            scene => HoverPressAsync(scene, press => press.Dispelled.Length > 0)),
+
         new("replay-near-death-tooltip",
             "The healer's Near-deaths on Nalorakk, with the tooltip of one open: the health reached and the threshold",
             async scene =>
@@ -357,7 +420,7 @@ public sealed record SnapshotState(
             }),
 
         new("replay-no-player-names",
-            "A Replay of a Log saved without player names: an amber icon on every lane, with the tooltip of the healer's open",
+            "A Replay of a Log saved without player names: an amber icon on every lane, with the tooltip of the tank's open, and the healer's rows reading Unknown",
             async scene =>
             {
                 var run = SnapshotScene.DesignRuns[0];
@@ -369,11 +432,11 @@ public sealed record SnapshotState(
             scene =>
             {
                 var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
-                var healer = replay.Layout.TopOf(TimelineRow.Lane, 1) + (TimelineLayout.LaneHeight / 2);
+                var tank = replay.Layout.TopOf(TimelineRow.Lane, 0) + (TimelineLayout.LaneHeight / 2);
                 return SnapshotInput.HoverAsync(
                     scene.Window,
                     window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
-                    _ => new Point(TimelineLayout.LabelWidth - 17, healer));
+                    _ => new Point(TimelineLayout.LabelWidth - 17, tank));
             }),
 
         // The note fades after a second and a half, so the key is pressed once the window is up.
@@ -642,6 +705,18 @@ public sealed record SnapshotState(
             },
             scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => ToolTip.GetTip(icon) is not null))),
     ];
+
+    // Hovers the first mark in view on the healer's Dispels & interrupts row that matches.
+    private static Task HoverPressAsync(SnapshotScene scene, Func<PlayerPress, bool> match)
+    {
+        var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+        var press = replay.Party.Presses(1, TimelineRow.DispelsAndInterrupts, replay.ViewStart, replay.ViewStart + replay.ViewSpan).First(match);
+        var y = replay.Layout.TopOf(TimelineRow.DispelsAndInterrupts, 1) + (TimelineLayout.TrackedRowHeight / 2);
+        return SnapshotInput.HoverAsync(
+            scene.Window,
+            window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+            plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(press.Time), y));
+    }
 
     public static SnapshotState? Find(string name) => All.FirstOrDefault(state => state.Name == name);
 }
