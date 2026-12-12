@@ -59,6 +59,7 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         // One Replay at a time: the open one goes before the next opens.
         _replay?.Dispose();
+        Library.DismissOpeningLines();
 
         var replay = _replay = _replays.Create(run);
         replay.BackRequested += (_, _) =>
@@ -77,6 +78,11 @@ public sealed partial class ShellViewModel : ObservableObject
             // Back returns here. A Replay stays open behind Settings, so a timeline setting can be seen
             // to apply; it is paused, as nobody is watching it.
             _behindSettings = CurrentScreen;
+            if (CurrentScreen == Library)
+            {
+                Library.DismissOpeningLines();
+            }
+
             (CurrentScreen as ReplayViewModel)?.Pause();
             Settings.Opened();
             CurrentScreen = Settings;

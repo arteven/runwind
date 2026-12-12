@@ -92,16 +92,51 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     /// <returns>False when it could not be written: it then lasts only until Runwind closes.</returns>
     public async Task<bool> SetSyncAsync(RunId id, FootagePlatform platform, string videoId, Sync sync, CancellationToken cancellationToken)
     {
+        var saved = await ChangeFootageAsync(id, platform, videoId, footage => footage with { Sync = sync }, "Sync", cancellationToken);
+        if (saved)
+        {
+            logger.LogInformation(
+                "Kept the Sync of {Platform} Footage {VideoId} in Run {RunId}: video {FootageMs} ms is {LogMs} ms in the Log",
+                platform, videoId, id, sync.Anchor.Footage.Milliseconds, sync.Anchor.Log.Milliseconds);
+        }
+
+        return saved;
+    }
+
+    /// <summary>
+    /// Keeps what an availability check found about one of a Run's Footage. It applies at once, and is
+    /// then written to the store.
+    /// </summary>
+    /// <returns>False when it could not be written: it then lasts only until Runwind closes.</returns>
+    public async Task<bool> SetCheckAsync(RunId id, FootagePlatform platform, string videoId, FootageCheck check, CancellationToken cancellationToken)
+    {
+        var saved = await ChangeFootageAsync(id, platform, videoId, footage => footage with { Check = check }, "availability", cancellationToken);
+        if (saved)
+        {
+            logger.LogDebug("Kept the availability of {Platform} Footage {VideoId} in Run {RunId}", platform, videoId, id);
+        }
+
+        return saved;
+    }
+
+    private async Task<bool> ChangeFootageAsync(
+        RunId id,
+        FootagePlatform platform,
+        string videoId,
+        Func<RunFootage, RunFootage> change,
+        string what,
+        CancellationToken cancellationToken)
+    {
         var index = IndexOf(id);
         if (index < 0)
         {
-            logger.LogError("The Library has no Run {RunId} to keep a Sync of", id);
+            logger.LogError("The Library has no Run {RunId} to keep the {What} of its Footage", id, what);
             return false;
         }
 
         _runs[index] = _runs[index] with
         {
-            Footage = [.. _runs[index].Footage.Select(footage => footage.Platform == platform && footage.VideoId == videoId ? footage with { Sync = sync } : footage)],
+            Footage = [.. _runs[index].Footage.Select(footage => footage.Platform == platform && footage.VideoId == videoId ? change(footage) : footage)],
         };
         Changed?.Invoke(this, EventArgs.Empty);
 
@@ -110,14 +145,11 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         {
             // The Run as it is when its turn comes, with whatever changed while this waited.
             await store.SaveAsync(Kept(id)!, cancellationToken);
-            logger.LogInformation(
-                "Kept the Sync of {Platform} Footage {VideoId} in Run {RunId}: video {FootageMs} ms is {LogMs} ms in the Log",
-                platform, videoId, id, sync.Anchor.Footage.Milliseconds, sync.Anchor.Log.Milliseconds);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogError(ex, "The Sync of {Platform} Footage {VideoId} in Run {RunId} could not be saved", platform, videoId, id);
+            logger.LogError(ex, "The {What} of {Platform} Footage {VideoId} in Run {RunId} could not be saved", what, platform, videoId, id);
             return false;
         }
         finally

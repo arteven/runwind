@@ -38,6 +38,7 @@ internal sealed class Harness
         Player = new ScriptedFootagePlayer();
         Resolver = new ScriptedFootageResolver();
         FootageLogger = new FakeLogger<OpenFootageWorkflow>();
+        CheckLogger = new FakeLogger<CheckFootageWorkflow>();
         AttachLogger = new FakeLogger<AttachLogWorkflow>();
         OpenLogger = new FakeLogger<OpenRunWorkflow>();
         Library = Build();
@@ -68,6 +69,8 @@ internal sealed class Harness
 
     public FakeLogger<OpenFootageWorkflow> FootageLogger { get; }
 
+    public FakeLogger<CheckFootageWorkflow> CheckLogger { get; }
+
     /// <summary>The view settings file, which outlives a <see cref="Restart"/>.</summary>
     public InMemoryViewSettingsStore ViewSettingsStore { get; }
 
@@ -95,11 +98,13 @@ internal sealed class Harness
         var origins = new RunOriginRegistry([Origin]);
         var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), [new LogPromotionRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
-        var footage = new OpenFootageWorkflow(new FootageResolverRegistry([Resolver]), Player, FootageLogger);
+        var resolvers = new FootageResolverRegistry([Resolver]);
+        var footage = new OpenFootageWorkflow(resolvers, Player, FootageLogger);
+        var footageStatuses = new FootageStatuses(new CheckFootageWorkflow(resolvers, library, Time, CheckLogger));
         var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
         var logStatuses = new LogStatuses(Time);
         Replays = new ReplayViewModelFactory(load, footage, attach, library, logStatuses, Session, playheads, ViewSettings, Time, NullLogger<ReplayViewModel>.Instance);
-        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, Time);
+        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, footageStatuses, Time);
     }
 
     /// <summary>Makes Warcraft Logs know Run A's report, and returns the link to it, the Log of <paramref name="run"/>.</summary>

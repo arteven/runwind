@@ -25,15 +25,17 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly RunLibrary _library;
     private readonly OpenRunWithLogWorkflow _openRun;
     private readonly LogStatuses _logStatuses;
+    private readonly FootageStatuses _footageStatuses;
     private readonly TimeProvider _timeProvider;
     private List<RunRowViewModel> _rows = [];
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, TimeProvider timeProvider)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, FootageStatuses footageStatuses, TimeProvider timeProvider)
     {
         _session = session;
         _library = library;
         _openRun = openRun;
         _logStatuses = logStatuses;
+        _footageStatuses = footageStatuses;
         _timeProvider = timeProvider;
         ConnectForm = new ClientFormViewModel(session, changesSavedClient: false);
         session.StatusChanged += (_, _) => RefreshConnection();
@@ -124,6 +126,15 @@ public sealed partial class LibraryViewModel : ObservableObject
         LoadErrorMessage = _library.LoadFailed ? "Couldn't read the Library folder, so no Runs are shown. Details are in the log." : null;
     }
 
+    /// <summary>Another screen is taking the Library's place: the Footage lines under Runs being opened go, and aren't kept.</summary>
+    public void DismissOpeningLines()
+    {
+        foreach (var row in _rows)
+        {
+            row.DismissOpening();
+        }
+    }
+
     partial void OnLinkChanged(string value) => ErrorMessage = null;
 
     partial void OnLogLinkChanged(string value) => LogLinkErrorMessage = null;
@@ -198,6 +209,10 @@ public sealed partial class LibraryViewModel : ObservableObject
             case OpenRunWithLogProgress.RunOpened opened:
                 ShowRow(opened.Run);
                 SelectedRun = RowOf(opened.Run);
+
+                // Its Footage is checked beside the Log, a line each. Nothing waits for that.
+                SelectedRun?.ShowOpening(_footageStatuses.Of(opened.Run));
+                _footageStatuses.Check(opened.Run);
                 Link = string.Empty;
                 LogLink = string.Empty;
 

@@ -32,6 +32,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<LoadReplayWorkflow>()
             .AddSingleton<FootageResolverRegistry>()
             .AddSingleton<OpenFootageWorkflow>()
+            .AddSingleton<CheckFootageWorkflow>()
             .AddSingleton<AttachLogWorkflow>()
             .AddSingleton<RunOriginRegistry>()
             .AddSingleton<RunLibrary>()
