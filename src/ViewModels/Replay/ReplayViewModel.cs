@@ -59,6 +59,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _load;
     private CancellationTokenSource? _footageLoad;
     private bool _disposed;
+    private bool _showAllCastsUnsaved;
 
     public ReplayViewModel(
         RunRecord run,
@@ -87,6 +88,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _logger = logger;
         Note = new FadingNote(timeProvider);
         viewSettings.Changed += OnViewSettingsChanged;
+        viewSettings.FiltersChanged += OnViewFiltersChanged;
 
         var summary = run.Summary;
         Title = $"{summary.Dungeon} +{summary.Level}";
@@ -150,6 +152,20 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>The Spike chips' and band's queries over <see cref="Model"/>.</summary>
     [ObservableProperty]
     public partial SpikeTimeline Spikes { get; private set; } = SpikeTimeline.Empty;
+
+    /// <summary>The Enemy row: the casts of <see cref="Model"/> that the view filter leaves.</summary>
+    [ObservableProperty]
+    public partial EnemyRow Enemies { get; private set; } = EnemyRow.Empty;
+
+    /// <summary>Whether the Enemy row has a row per ability for the Pull in view, not one chronological row. Not saved.</summary>
+    [ObservableProperty]
+    public partial bool IsEnemyRowExpanded { get; private set; }
+
+    /// <summary>Whether the Enemy row shows every cast, not only the ones that show by default. A view setting, saved globally.</summary>
+    public bool ShowAllCasts => _viewSettings.ShowAllCasts;
+
+    /// <summary>The save that the last "Show all casts" toggle began.</summary>
+    public Task SaveTask { get; private set; } = Task.CompletedTask;
 
     /// <summary>The timeline's rows for <see cref="Model"/>.</summary>
     [ObservableProperty]
@@ -354,7 +370,6 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         Pulls = new PullStrip(model.Pulls);
         Party = new PartyTimeline(model.Party, model.NearDeathAt);
         Spikes = new SpikeTimeline(model.Spikes);
-        Layout = new TimelineLayout(Party.Lanes);
         if (Selected is { } selected && !Party.Contains(selected))
         {
             Selected = null;
@@ -384,6 +399,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         RebuildError = null;
         Model = model;
         IsAwaitingLog = false;
+        RefreshEnemies();
         RefreshStepping();
     }
 
@@ -549,9 +565,88 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
+    // The casts the view filter leaves, and the rows for them.
+    private void RefreshEnemies()
+    {
+        if (Model is { } model)
+        {
+            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts);
+            RefreshLayout();
+        }
+    }
+
+    // The rows are rebuilt only when they differ: expanded, they are checked at every move of the playhead.
+    private void RefreshLayout()
+    {
+        if (Model is not { } model)
+        {
+            return;
+        }
+
+        var header = new EnemyHeader(
+            ShowAllCasts ? "All casts" : model.HasGameData ? "Dangerous only" : "Needs game data",
+            _showAllCastsUnsaved ? new MarkTooltip("Couldn't save this", "It lasts until Runwind closes.") : null,
+            IsEnemyRowExpanded && PullInView() is { } pull ? Enemies.AbilitiesOf(pull) : []);
+        var layout = new TimelineLayout(Party.Lanes, header);
+        if (!layout.Rows.SequenceEqual(Layout.Rows))
+        {
+            Layout = layout;
+        }
+    }
+
+    // The Pull the expanded Enemy row lists the abilities of: the one the playhead is in, while it is in view,
+    // and otherwise the one that fills most of the view.
+    private Pull? PullInView()
+    {
+        var (start, end) = (ViewStart, ViewStart + ViewSpan);
+        if (Position >= start && Position <= end && Pulls.PullAt(Position, TimeSpan.Zero) is { } under)
+        {
+            return under;
+        }
+
+        return Pulls.Visible(start, end).MaxBy(pull => LogTime.Min(pull.End, end) - LogTime.Max(pull.Start, start));
+    }
+
+    partial void OnPositionChanged(LogTime value) => RefreshExpandedRows();
+
+    partial void OnViewStartChanged(LogTime value) => RefreshExpandedRows();
+
+    partial void OnIsEnemyRowExpandedChanged(bool value) => RefreshLayout();
+
+    private void RefreshExpandedRows()
+    {
+        if (IsEnemyRowExpanded)
+        {
+            RefreshLayout();
+        }
+    }
+
+    private void OnViewFiltersChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(ShowAllCasts));
+        RefreshEnemies();
+    }
+
+    [RelayCommand]
+    private void ToggleEnemyRow() => IsEnemyRowExpanded = !IsEnemyRowExpanded;
+
+    [RelayCommand]
+    private void ToggleShowAllCasts() => SaveTask = SaveShowAllCastsAsync(!ShowAllCasts);
+
+    // The save outlives the screen: leaving it must not lose the setting.
+    private async Task SaveShowAllCastsAsync(bool showAllCasts)
+    {
+        var saved = await _viewSettings.SetShowAllCastsAsync(showAllCasts, CancellationToken.None);
+        _showAllCastsUnsaved = !saved;
+        if (!_disposed)
+        {
+            RefreshLayout();
+        }
+    }
+
     private void OnViewSettingsChanged(object? sender, EventArgs e)
     {
-        // Every setting here shapes the model, so the open Run is built again at once. With no Log there is none.
+        // These settings shape the model, so the open Run is built again at once. With no Log there is none.
         if (_load is not null && _run.Log is not null)
         {
             StartLoading();
@@ -737,11 +832,17 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.</summary>
+    /// <summary>
+    /// What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.
+    /// <paramref name="tolerance"/> is how much time a mark's width covers, and <paramref name="lane"/> which lane
+    /// or ability row, or which stacked line of the compact Enemy row.
+    /// </summary>
     public MarkTooltip? HitTest(TimelineRow row, LogTime time, TimeSpan tolerance, int lane = 0) => row switch
     {
         TimelineRow.Axis when Spikes.SpikeAt(time, tolerance) is { } spike => SpikeTimeline.TooltipOf(spike),
         TimelineRow.Pulls when Pulls.PullAt(time, tolerance) is { } pull => PullStrip.TooltipOf(pull),
+        TimelineRow.Enemy when !IsEnemyRowExpanded && Enemies.CastAt(time, tolerance, lane) is { } cast => EnemyRow.TooltipOf(cast),
+        TimelineRow.EnemyAbility when Enemies.CastAt(Layout.Of(row, lane).Ability, time, tolerance) is { } cast => EnemyRow.TooltipOf(cast),
         TimelineRow.Lane when Party.EventAt(lane, time, tolerance) is { } item => Party.TooltipOf(item),
         _ => null,
     };
@@ -755,6 +856,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _viewSettings.Changed -= OnViewSettingsChanged;
+        _viewSettings.FiltersChanged -= OnViewFiltersChanged;
         _library.Changed -= OnLibraryChanged;
         _session.StatusChanged -= OnSessionChanged;
         LogStatus.PropertyChanged -= OnLogStatusChanged;

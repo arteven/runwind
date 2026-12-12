@@ -4,13 +4,18 @@ using Runwind.Core.Runs;
 
 namespace Runwind.ViewModels.Replay;
 
-/// <summary>The kinds of row of the timeline, top to bottom: the axis, the Pull strip and a lane per party member.</summary>
+/// <summary>The kinds of row of the timeline, top to bottom: the axis, the Pull strip, the Enemy row, its ability rows when expanded, and a lane per party member.</summary>
 public enum TimelineRow
 {
     Axis,
     Pulls,
+    Enemy,
+    EnemyAbility,
     Lane,
 }
+
+/// <summary>What the Enemy row's header says, and the abilities it has a row for when expanded (none when it is not).</summary>
+public sealed record EnemyHeader(string Sublabel, MarkTooltip? Warning, ImmutableArray<string> Abilities);
 
 /// <summary>
 /// The rows' labels and heights, shared by the row-header column and the plot so the two always
@@ -24,14 +29,22 @@ public sealed class TimelineLayout
     /// <summary>The height of a party member's compact lane, in pixels.</summary>
     public const double LaneHeight = 26;
 
+    /// <summary>The height of the compact Enemy row, two lines of marks, in pixels.</summary>
+    public const double EnemyHeight = 34;
+
+    /// <summary>The height of one ability's row under an expanded Enemy row, in pixels.</summary>
+    public const double AbilityHeight = 18;
+
     private const string Unknown = "Deaths and Near-deaths are unknown";
 
-    public TimelineLayout(ImmutableArray<PartyLane> lanes)
+    /// <param name="enemies">The Enemy row; none before there is a model.</param>
+    public TimelineLayout(ImmutableArray<PartyLane> lanes, EnemyHeader? enemies = null)
     {
         Rows =
         [
             new(TimelineRow.Axis, "", 22),
             new(TimelineRow.Pulls, "Pulls", 22),
+            .. EnemyRows(enemies),
             .. lanes.Select((lane, index) => new TimelineRowLayout(TimelineRow.Lane, lane.Member.Name, LaneHeight)
             {
                 Lane = index,
@@ -72,6 +85,18 @@ public sealed class TimelineLayout
         return null;
     }
 
+    private static IEnumerable<TimelineRowLayout> EnemyRows(EnemyHeader? enemies) => enemies is null
+        ? []
+        :
+        [
+            new(TimelineRow.Enemy, "Enemy abilities", EnemyHeight) { Sublabel = enemies.Sublabel, Warning = enemies.Warning },
+            .. enemies.Abilities.Select((ability, index) => new TimelineRowLayout(TimelineRow.EnemyAbility, EnemyRow.NameOf(ability), AbilityHeight)
+            {
+                Lane = index,
+                Ability = ability,
+            }),
+        ];
+
     private static MarkTooltip? WarningOf(LaneGap gap) => gap switch
     {
         LaneGap.None => null,
@@ -91,15 +116,18 @@ public sealed class TimelineLayout
 /// <summary>One row's label (empty for none) and height in pixels.</summary>
 public sealed record TimelineRowLayout(TimelineRow Row, string Label, double Height)
 {
-    /// <summary>Which party lane, from 0, when <see cref="Row"/> is <see cref="TimelineRow.Lane"/>.</summary>
+    /// <summary>Which of its kind, from 0: the party lane of a <see cref="TimelineRow.Lane"/>, the row of a <see cref="TimelineRow.EnemyAbility"/>.</summary>
     public int Lane { get; init; }
 
-    /// <summary>The muted word after the label: a lane's role.</summary>
+    /// <summary>The ability a <see cref="TimelineRow.EnemyAbility"/> row is for.</summary>
+    public string Ability { get; init; } = "";
+
+    /// <summary>The muted words with the label: a lane's role, or which casts the Enemy row shows.</summary>
     public string Sublabel { get; init; } = "";
 
     /// <summary>A lane's class, for the bar beside the name; empty for no bar.</summary>
     public string ClassSlug { get; init; } = "";
 
-    /// <summary>Why a lane is empty when the Log can't say what happened on it, shown behind an amber icon; null for no icon.</summary>
+    /// <summary>What is wrong with the row (a lane the Log says nothing about, a setting that wasn't saved), behind an amber icon; null for no icon.</summary>
     public MarkTooltip? Warning { get; init; }
 }

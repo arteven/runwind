@@ -34,6 +34,7 @@ internal sealed class Harness
         Store = new InMemoryLibraryStore();
         LogSource = new InMemoryLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
+        DangerRule = new InMemoryDangerRule();
         Player = new ScriptedFootagePlayer();
         Resolver = new ScriptedFootageResolver();
         FootageLogger = new FakeLogger<OpenFootageWorkflow>();
@@ -56,6 +57,9 @@ internal sealed class Harness
     public InMemoryLibraryStore Store { get; }
 
     public InMemoryLogSource LogSource { get; }
+
+    /// <summary>A danger rule beside the Log's own promotion, flagging nothing until a test says so.</summary>
+    public InMemoryDangerRule DangerRule { get; }
 
     /// <summary>The video player the Replay drives: the real Footage clock runs over it.</summary>
     public ScriptedFootagePlayer Player { get; }
@@ -89,7 +93,7 @@ internal sealed class Harness
         var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], Budget, Time, NullLoggerFactory.Instance);
         var attach = new AttachLogWorkflow(library, logs, AttachLogger);
         var origins = new RunOriginRegistry([Origin]);
-        var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), Time, NullLogger<LoadReplayWorkflow>.Instance);
+        var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), [new LogPromotionRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
         var footage = new OpenFootageWorkflow(new FootageResolverRegistry([Resolver]), Player, FootageLogger);
         var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
