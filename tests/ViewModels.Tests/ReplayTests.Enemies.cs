@@ -371,4 +371,65 @@ public partial class ReplayTests
         replay.HitTest(TimelineRow.EnemyAbility, Seconds(51), MarkWidth, 1).ShouldNotBeNull().Title.ShouldBe("Primal Roar");
         replay.HitTest(TimelineRow.EnemyAbility, Seconds(53), MarkWidth, 0).ShouldBeNull();
     }
+
+    // Run A with a Crushing Smash in Pull 2 (350 to 410 s) and one in Pull 3 (420 to 500 s), expanded, the playhead at `at`.
+    private async Task<ReplayViewModel> ExpandedWithSmashesInPulls2And3Async(int at)
+    {
+        var replay = await ReplayOfRunAWithAsync(report => report with { EnemyCasts = [new Casting(400_000, 40, 9001), new Casting(430_000, 40, 9001)] });
+        replay.SeekTo(Seconds(at));
+        replay.ToggleEnemyRowCommand.Execute(null);
+        return replay;
+    }
+
+    private static long[] OnAbilityRow(ReplayViewModel replay, string ability) =>
+        [.. replay.Enemies.Visible(ability, Seconds(0), Seconds(1700), MarkWidth).Select(cast => cast.Time.Milliseconds)];
+
+    [Fact]
+    public async Task An_ability_row_draws_only_the_casts_of_the_Pull_in_view()
+    {
+        var replay = await ExpandedWithSmashesInPulls2And3Async(430);
+
+        OnAbilityRow(replay, "Crushing Smash").ShouldBe([430_000L]);
+        replay.HitTest(TimelineRow.EnemyAbility, Seconds(400), MarkWidth).ShouldBeNull();
+        replay.HitTest(TimelineRow.EnemyAbility, Seconds(430), MarkWidth).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task Expanded_the_Enemy_row_itself_keeps_the_casts_of_every_other_Pull()
+    {
+        var replay = await ExpandedWithSmashesInPulls2And3Async(430);
+
+        replay.Enemies.Stacked(Seconds(0), Seconds(1700), MarkWidth).Select(mark => mark.Cast.Time.Milliseconds).ShouldBe([400_000L]);
+        replay.HitTest(TimelineRow.Enemy, Seconds(400), MarkWidth).ShouldNotBeNull().Title.ShouldBe("Crushing Smash");
+        replay.HitTest(TimelineRow.Enemy, Seconds(430), MarkWidth).ShouldBeNull("it is on its ability row");
+    }
+
+    // The two Pulls have the same ability rows, so only the casts on them say which Pull they are.
+    [Fact]
+    public async Task Moving_to_a_Pull_with_the_same_abilities_moves_its_casts_to_the_ability_rows()
+    {
+        var replay = await ExpandedWithSmashesInPulls2And3Async(430);
+
+        replay.SeekTo(Seconds(400));
+
+        AbilityRows(replay).ShouldBe(["Crushing Smash"]);
+        OnAbilityRow(replay, "Crushing Smash").ShouldBe([400_000L]);
+    }
+
+    [Fact]
+    public async Task Ids_that_share_a_name_share_a_row_and_so_do_abilities_the_Log_names_nothing()
+    {
+        var replay = await ReplayOfRunAWithAsync(report => report with
+        {
+            Abilities = [.. report.Abilities, (9201, "Razor Dive"), (9202, "Razor Dive")],
+            EnemyCasts = [new(50_000, 40, 9201), new(60_000, 40, 9202), new(70_000, 40, 9301), new(80_000, 40, 9302)],
+        });
+        await ShowAllCastsAsync(replay);
+
+        replay.ToggleEnemyRowCommand.Execute(null);
+
+        AbilityRows(replay).ShouldBe(["Razor Dive", "Unknown ability"]);
+        OnAbilityRow(replay, "Razor Dive").ShouldBe([50_000L, 60_000L]);
+        OnAbilityRow(replay, "").ShouldBe([70_000L, 80_000L]);
+    }
 }

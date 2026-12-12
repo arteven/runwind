@@ -147,24 +147,29 @@ public sealed class TimelineLayer : Control
         }
     }
 
-    // Compact, the casts are stacked on the Enemy row itself; expanded, each ability's are on its own row below it.
+    // Compact, the casts are stacked on the Enemy row itself; expanded, those of the Pull in view are on a row per
+    // ability below it, and the rest stay stacked on it.
     private void DrawEnemies(DrawingContext context, Typeface typeface, TimelineViewport viewport)
     {
         var markWidth = viewport.LengthOf(TimelineMarks.CastIcon);
         var top = 0.0;
         foreach (var row in Layout.Rows)
         {
-            if (row.Row == TimelineRow.Enemy && !_replay!.IsEnemyRowExpanded)
+            if (row.Row == TimelineRow.Enemy)
             {
-                foreach (var mark in _replay.Enemies.Stacked(viewport.Start, viewport.End, markWidth))
+                var drawn = false;
+                foreach (var mark in _replay!.Enemies.Stacked(viewport.Start, viewport.End, markWidth))
                 {
                     DrawCast(context, viewport, mark.Cast, top + TimelineMarks.StackTop + (mark.Track * TimelineMarks.StackStep));
+                    drawn = true;
                 }
-            }
-            else if (row.Row == TimelineRow.Enemy && !Layout.Rows.Any(other => other.Row == TimelineRow.EnemyAbility))
-            {
-                var none = new FormattedText("None in view", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted);
-                context.DrawText(none, new Point(6, top + ((row.Height - none.Height) / 2)));
+
+                // Expanded with no ability rows and nothing on the row itself, it would look broken blank.
+                if (!drawn && _replay.IsEnemyRowExpanded && _replay.Enemies.Abilities.IsEmpty)
+                {
+                    var none = new FormattedText("None in view", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted);
+                    context.DrawText(none, new Point(6, top + ((row.Height - none.Height) / 2)));
+                }
             }
             else if (row.Row == TimelineRow.EnemyAbility)
             {

@@ -193,7 +193,7 @@ public sealed class TimelinePlot : Panel
         _ => 3,
     };
 
-    // Which lane or ability row the pointer is on, and on the compact Enemy row which of its stacked lines.
+    // Which lane or ability row the pointer is on, and on the Enemy row which of its stacked lines.
     private int IndexIn(TimelineRowLayout? row, Point position)
     {
         if (row is null || _replay is null)

@@ -570,7 +570,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         if (Model is { } model)
         {
-            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts);
+            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts, PullToExpand());
             RefreshLayout();
         }
     }
@@ -583,16 +583,24 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // Another Pull in view moves casts between the row and its ability rows, even when the rows stay the same.
+        if (PullToExpand() is var expandOn && expandOn != Enemies.ExpandedOn)
+        {
+            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts, expandOn);
+        }
+
         var header = new EnemyHeader(
             ShowAllCasts ? "All casts" : model.HasGameData ? "Dangerous only" : "Needs game data",
             _showAllCastsUnsaved ? new MarkTooltip("Couldn't save this", "It lasts until Runwind closes.") : null,
-            IsEnemyRowExpanded && PullInView() is { } pull ? Enemies.AbilitiesOf(pull) : []);
+            Enemies.Abilities);
         var layout = new TimelineLayout(Party.Lanes, header);
         if (!layout.Rows.SequenceEqual(Layout.Rows))
         {
             Layout = layout;
         }
     }
+
+    private Pull? PullToExpand() => IsEnemyRowExpanded ? PullInView() : null;
 
     // The Pull the expanded Enemy row lists the abilities of: the one the playhead is in, while it is in view,
     // and otherwise the one that fills most of the view.
@@ -835,13 +843,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>
     /// What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.
     /// <paramref name="tolerance"/> is how much time a mark's width covers, and <paramref name="lane"/> which lane
-    /// or ability row, or which stacked line of the compact Enemy row.
+    /// or ability row, or which stacked line of the Enemy row.
     /// </summary>
     public MarkTooltip? HitTest(TimelineRow row, LogTime time, TimeSpan tolerance, int lane = 0) => row switch
     {
         TimelineRow.Axis when Spikes.SpikeAt(time, tolerance) is { } spike => SpikeTimeline.TooltipOf(spike),
         TimelineRow.Pulls when Pulls.PullAt(time, tolerance) is { } pull => PullStrip.TooltipOf(pull),
-        TimelineRow.Enemy when !IsEnemyRowExpanded && Enemies.CastAt(time, tolerance, lane) is { } cast => EnemyRow.TooltipOf(cast),
+        TimelineRow.Enemy when Enemies.CastAt(time, tolerance, lane) is { } cast => EnemyRow.TooltipOf(cast),
         TimelineRow.EnemyAbility when Enemies.CastAt(Layout.Of(row, lane).Ability, time, tolerance) is { } cast => EnemyRow.TooltipOf(cast),
         TimelineRow.Lane when Party.EventAt(lane, time, tolerance) is { } item => Party.TooltipOf(item),
         _ => null,

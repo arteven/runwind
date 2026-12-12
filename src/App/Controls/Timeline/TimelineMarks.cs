@@ -26,10 +26,10 @@ internal static class TimelineMarks
     /// <summary>The side of a cast's icon square: the width of its mark without a cast bar.</summary>
     public const double CastIcon = 12;
 
-    /// <summary>Where the compact Enemy row's first line of casts starts below the row's top.</summary>
+    /// <summary>Where the Enemy row's first line of casts starts below the row's top.</summary>
     public const double StackTop = 4;
 
-    /// <summary>How far below a line of the compact Enemy row the next one starts.</summary>
+    /// <summary>How far below a line of the Enemy row the next one starts.</summary>
     public const double StackStep = 14;
 
     private const double CastBarHeight = 4;
