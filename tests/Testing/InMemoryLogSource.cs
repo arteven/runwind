@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Runwind.Core.Logs;
 using Runwind.Core.WarcraftLogs;
 
@@ -100,12 +101,30 @@ public sealed class InMemoryLogSource : ILogSource
         {
             LogRequest.ReportFights => report.FightsAnswer(),
             LogRequest.FightHeader header => report.FightHeaderAnswer(header.Fight),
-            LogRequest.Abilities => WarcraftLogsReportJson.AbilitiesAnswer(),
-            LogRequest.Events events => WarcraftLogsReportJson.EventsAnswer(NextPage(events)),
+            LogRequest.Abilities => report.AbilitiesAnswer(),
+            LogRequest.Events events => EventsPage(report, events),
             _ => throw new InvalidOperationException($"Unhandled log request {request.GetType().Name}"),
         };
         _answered++;
         return new LogResponse.Fetched(WarcraftLogsReportJson.Bytes(body), new RateLimit(_answered * PointsPerRequest, PointsLimit, ResetsIn: TimeSpan.FromHours(1)));
+    }
+
+    // One page of a stream: the damage and deaths the report holds, and nothing for the streams no test needs yet.
+    private JsonObject EventsPage(WarcraftLogsReportJson report, LogRequest.Events request)
+    {
+        var fight = report.Fights.First(candidate => candidate.Id == request.Fight);
+        var next = NextPage(request);
+        var all = request.Stream switch
+        {
+            LogStream.DamageTaken => report.DamageEvents(fight),
+            LogStream.Deaths => report.DeathEvents(fight),
+            _ => [],
+        };
+
+        // A paged stream holds a minute in each page; an unpaged one holds everything.
+        var page = all.Where(item => item["timestamp"]!.GetValue<long>() >= request.From
+            && (next is null || item["timestamp"]!.GetValue<long>() < request.From + 60000));
+        return WarcraftLogsReportJson.EventsAnswer(next, page);
     }
 
     // Pages are a minute of the fight long, so the page a request is on is how far it is from the fight's start.

@@ -97,7 +97,7 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
             return abilities.Failure;
         }
 
-        files.Add(new LogFile("abilities", abilities.Body));
+        files.Add(new LogFile(WarcraftLogsLogParser.AbilitiesFileName, abilities.Body));
         Step();
 
         foreach (var stream in Streams)

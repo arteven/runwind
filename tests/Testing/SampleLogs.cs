@@ -29,10 +29,55 @@ public static class SampleLogs
         Boss("Nalorakk", 2003, 1340, 1440),
     ];
 
+    // The party's actor ids in the Log, in roster order: Tank1, Healer1, Dps1, Dps2, Dps3.
+    private const int Tank = 1;
+    private const int Healer = 2;
+    private const int Dps2 = 4;
+
+    // Enemies and what they cast.
+    private const int Matriarch = 40;
+    private const int Nalorakk = 41;
+    private const int Smash = 9001;
+    private const int Roar = 9002;
+    private const int Rend = 9003;
+
+    /// <summary>
+    /// What happens to the party in Run A, in milliseconds from <c>dungeonstart</c> like <see cref="RunAPulls"/>:
+    /// the healer dies twice (in Pull 3 and to Sentinel of Winter), and goes under 10% four times on Nalorakk, the lowest
+    /// at 4%; the tank goes to 9% once on trash. So there are 5 Near-deaths at 10% and 1 at 5%. Plenty of hits leave health well above.
+    /// </summary>
+    public static IReadOnlyList<WarcraftLogsReportJson.DamageTaken> RunADamage { get; } =
+    [
+        Hit(100, Tank, Matriarch, Smash, 85),
+        Hit(360, Healer, Matriarch, Rend, 70),
+        Hit(450, Tank, Matriarch, Smash, 9.5),
+        Hit(480, Healer, Matriarch, Smash, 3),
+        Hit(560, Dps2, Nalorakk, Roar, 60),
+        Hit(960, Healer, Nalorakk, Roar, 1),
+        Hit(1350, Healer, Nalorakk, Smash, 9),
+        Hit(1370, Healer, Nalorakk, Roar, 8),
+        Hit(1371, Healer, Nalorakk, Roar, 6.5),
+        Hit(1395, Healer, Nalorakk, Rend, 7),
+        Hit(1410, Healer, Nalorakk, Smash, 4),
+        Hit(1430, Tank, Nalorakk, Smash, 40),
+    ];
+
+    /// <summary>The deaths in Run A, timed like <see cref="RunADamage"/>: both are the healer's.</summary>
+    public static IReadOnlyList<WarcraftLogsReportJson.Death> RunADeaths { get; } =
+    [
+        new(481_000, Healer, Matriarch, Smash),
+        new(961_000, Healer, Nalorakk, Roar),
+    ];
+
     /// <summary>The report for Run A: one fight, <see cref="RunAFight"/>, with <see cref="RunAPulls"/>.</summary>
     public static WarcraftLogsReportJson RunA(string dungeon, int level, long keystoneTimeMs) => new()
     {
         Code = RunACode,
+        Players = [(Tank, "Tank1"), (Healer, "Healer1"), (3, "Dps1"), (Dps2, "Dps2"), (5, "Dps3")],
+        Enemies = [(Matriarch, "Territorial Matriarch"), (Nalorakk, "Nalorakk")],
+        Abilities = [(Smash, "Crushing Smash"), (Roar, "Primal Roar"), (Rend, "Savage Rend")],
+        Damage = RunADamage,
+        Deaths = RunADeaths,
         Fights =
         [
             new WarcraftLogsReportJson.Fight(
@@ -45,6 +90,9 @@ public static class SampleLogs
                 Pulls: RunAPulls),
         ],
     };
+
+    private static WarcraftLogsReportJson.DamageTaken Hit(int seconds, int player, int source, int ability, double percentLeft) =>
+        new(seconds * 1000L, player, source, ability, (long)(percentLeft * 10_000));
 
     private static WarcraftLogsReportJson.DungeonPull Trash(string name, int startSeconds, int endSeconds) => new(name, 0, startSeconds * 1000L, endSeconds * 1000L);
 

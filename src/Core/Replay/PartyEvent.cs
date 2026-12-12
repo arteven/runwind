@@ -1,0 +1,44 @@
+using Runwind.Core.Runs;
+using Runwind.Core.Time;
+
+namespace Runwind.Core.Replay;
+
+/// <summary>
+/// One party member's lane of the model: who they are, and the deaths and Near-deaths the Log shows
+/// for them, in time order.
+/// </summary>
+public sealed record PartyLane(RosterMember Member, IReadOnlyList<PartyEvent> Events);
+
+/// <summary>
+/// A moment on a party member's lane that matters most: a death or a Near-death. Neither is ever
+/// merged or dropped. <see cref="Source"/> and <see cref="Ability"/> say what did the damage, and are
+/// empty when the Log doesn't know.
+/// </summary>
+public abstract record PartyEvent
+{
+    private PartyEvent(string player, LogTime time, string source, string ability)
+    {
+        Player = player;
+        Time = time;
+        Source = source;
+        Ability = ability;
+    }
+
+    /// <summary>The roster name of the player it happened to.</summary>
+    public string Player { get; }
+
+    public LogTime Time { get; }
+
+    public string Source { get; }
+
+    public string Ability { get; }
+
+    /// <summary>The player died.</summary>
+    public sealed record Death(string Player, LogTime Time, string Source, string Ability) : PartyEvent(Player, Time, Source, Ability);
+
+    /// <summary>
+    /// The player's health fell to <paramref name="HealthPercent"/> of their maximum, at or under the
+    /// threshold the model was built with, and they did not die of it. It is the lowest point of that low stretch.
+    /// </summary>
+    public sealed record NearDeath(string Player, LogTime Time, string Source, string Ability, double HealthPercent) : PartyEvent(Player, Time, Source, Ability);
+}
