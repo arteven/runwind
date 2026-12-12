@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Runwind.Core.Replay;
+using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
 using Runwind.ViewModels.Status;
 
@@ -11,10 +13,13 @@ namespace Runwind.ViewModels;
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly WarcraftLogsSession _session;
+    private readonly ViewSettingsSession _viewSettings;
 
-    public SettingsViewModel(WarcraftLogsSession session)
+    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings)
     {
         _session = session;
+        _viewSettings = viewSettings;
+        viewSettings.Changed += (_, _) => OnPropertyChanged(nameof(NearDeathAt));
         WarcraftLogsForm = new ClientFormViewModel(session, changesSavedClient: true);
         WarcraftLogsStatus = new StatusComponentViewModel("Warcraft Logs");
         session.StatusChanged += (_, _) => Refresh();
@@ -29,6 +34,38 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>The Warcraft Logs section's status icon, with the reason behind it for the tooltip.</summary>
     public StatusComponentViewModel WarcraftLogsStatus { get; }
+
+    /// <summary>What "Near-death at" offers.</summary>
+    public IReadOnlyList<NearDeathThreshold> NearDeathChoices => NearDeathThreshold.Choices;
+
+    /// <summary>Timeline → Near-death at. Choosing one applies it at once and saves it.</summary>
+    public NearDeathThreshold? NearDeathAt
+    {
+        get => _viewSettings.NearDeathAt;
+        set
+        {
+            // A dropdown clears its selection as it goes away: that is no choice.
+            if (value is not null && value != _viewSettings.NearDeathAt)
+            {
+                SaveTask = SaveAsync(value);
+            }
+        }
+    }
+
+    /// <summary>The save of the last choice.</summary>
+    public Task SaveTask { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Why the last choice could not be saved, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsSaveError))]
+    public partial string? SaveError { get; private set; }
+
+    public bool ShowsSaveError => SaveError is not null;
+
+    private async Task SaveAsync(NearDeathThreshold threshold) =>
+        SaveError = await _viewSettings.SetNearDeathAtAsync(threshold, CancellationToken.None)
+            ? null
+            : "Couldn't save this. It lasts until Runwind closes.";
 
     /// <summary>Called as the page opens, so it shows the client as saved rather than what was half-typed last time.</summary>
     public void Opened() => WarcraftLogsForm.Reset();
