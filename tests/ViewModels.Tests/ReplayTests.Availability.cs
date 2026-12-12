@@ -188,6 +188,31 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task A_check_that_could_not_find_out_leaves_the_other_Footage_to_be_chosen()
+    {
+        _harness.Resolver.SetCheck(TanksFootage, new FootageAvailability.Unknown("yt-dlp took too long"));
+        var replay = await ReplayWithAsync(HealerTwitch, TankTwitch);
+
+        var tank = replay.Footage.Items[1];
+        tank.Problem.ShouldBeNull();
+        replay.SelectFootageCommand.Execute(tank);
+        await replay.FootageTask;
+
+        replay.Footage.Selected.ShouldNotBeNull().Pov.ShouldBe("Tank1");
+        replay.Footage.ShowsVideo.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_check_that_could_not_find_out_leaves_what_was_known_in_the_picker()
+    {
+        _harness.Resolver.SetCheck(TanksFootage, new FootageAvailability.Unknown("yt-dlp took too long"));
+
+        var replay = await ReplayOfRunKeptAsUnavailableAsync(TankVideo);
+
+        replay.Footage.Items[1].Problem.ShouldBe($"Twitch: {RemovedReason} · checked Dec 1");
+    }
+
+    [Fact]
     public async Task A_check_that_answers_late_does_not_take_away_the_video_that_is_on()
     {
         var gate = new TaskCompletionSource();

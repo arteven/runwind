@@ -367,8 +367,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // A video that was asked for speaks for itself, and a check that couldn't find out is no reason not to try it.
-        if (item == Footage.Selected && (_footageLoad is not null || availability is FootageAvailability.Unknown))
+        // A check that couldn't find out learnt nothing: the Footage stays as it was. And a video that was
+        // asked for speaks for itself.
+        if (availability is FootageAvailability.Unknown || (item == Footage.Selected && _footageLoad is not null))
         {
             return;
         }
