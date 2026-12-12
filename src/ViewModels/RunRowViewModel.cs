@@ -48,7 +48,9 @@ public sealed partial class RunRowViewModel : ObservableObject
     }
 
     /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached.</summary>
-    public RunRecord Run { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Id))]
+    public partial RunRecord Run { get; private set; }
 
     public RunId Id => Run.Id;
 
@@ -88,7 +90,9 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>One line per Footage: "Healer1 · Twitch".</summary>
     public string FootageTooltip { get; }
 
-    public bool HasLog { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
+    public partial bool HasLog { get; private set; }
 
     /// <summary>True when the Log column shows its amber "No Log". A Log that is downloading is not missing.</summary>
     public bool ShowsNoLog => !HasLog && !ShowsLogProgress;
@@ -124,9 +128,6 @@ public sealed partial class RunRowViewModel : ObservableObject
     {
         Run = run;
         HasLog = run.Summary.HasLog;
-        OnPropertyChanged(nameof(Run));
-        OnPropertyChanged(nameof(HasLog));
-        OnPropertyChanged(nameof(ShowsNoLog));
     }
 
     /// <summary>The Log is downloading: the ring, how far it is and a short line.</summary>
