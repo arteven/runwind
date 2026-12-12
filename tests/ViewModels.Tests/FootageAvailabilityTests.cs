@@ -110,6 +110,35 @@ public class FootageAvailabilityTests
         Row.OpenCommand.CanExecute(null).ShouldBeTrue();
     }
 
+    // Open turning teal is the only sign the Log is in, so it must not go with the last Footage line.
+    [Fact]
+    public async Task Open_stays_on_the_row_when_every_Footage_checks_out_while_the_Log_downloads()
+    {
+        var download = new TaskCompletionSource();
+        _harness.LogSource.Gate = download.Task;
+        var logLink = _harness.KnowLogOf(Run);
+        await _shell.StartAsync(Cancel);
+        Library.Link = Run.Link;
+        Library.LogLink = logLink;
+
+        var opening = Library.OpenCommand.ExecuteAsync(null);
+        await ChecksOf(Row);
+
+        Row.FootageLines.ShouldBeEmpty();
+        Row.ShowsOpenWithoutHover.ShouldBeTrue();
+        Row.OpenCommand.CanExecute(null).ShouldBeFalse();
+
+        download.SetResult();
+        await opening;
+
+        Row.ShowsStatusLines.ShouldBeFalse();
+        Row.ShowsOpenWithoutHover.ShouldBeTrue();
+        Row.OpenCommand.CanExecute(null).ShouldBeTrue();
+
+        Library.OpenSettingsCommand.Execute(null);
+        Row.ShowsOpenWithoutHover.ShouldBeFalse();
+    }
+
     [Fact]
     public async Task A_Run_without_a_Log_keeps_Open_for_the_pointer()
     {

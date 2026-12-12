@@ -57,7 +57,7 @@ public sealed class CheckFootageWorkflow(
         catch (Exception ex)
         {
             // The edge of the workflow: whatever went wrong ends as an icon, not a crash.
-            logger.LogError(ex, "Checking {Platform} Footage {VideoId} failed", footage.Platform, footage.VideoId);
+            logger.LogWarning(ex, "Checking {Platform} Footage {VideoId} failed", footage.Platform, footage.VideoId);
             return new FootageAvailability.Unknown("something went wrong (details are in the log)");
         }
     }

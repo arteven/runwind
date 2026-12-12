@@ -135,10 +135,11 @@ public sealed partial class RunRowViewModel : ObservableObject
     public ObservableCollection<FootageStatus> FootageLines { get; } = [];
 
     /// <summary>
-    /// True while a Run being opened has Footage lines under it and its Log is in or on the way: Open then
-    /// shows without the pointer on the row, off until the Log is in.
+    /// True for a Run being opened whose Log is in or on the way: Open then shows without the pointer on the
+    /// row, off until the Log is in. Turning on is the only sign that it is, so the last line going
+    /// doesn't take it away.
     /// </summary>
-    public bool ShowsOpenWithoutHover => _isOpening && FootageLines.Count > 0 && (HasLog || LogStatus.IsUnderWay);
+    public bool ShowsOpenWithoutHover => _isOpening && (HasLog || LogStatus.IsUnderWay);
 
     /// <summary>True when there is any status line under the row.</summary>
     public bool ShowsStatusLines => LogStatus.IsShown || FootageLines.Count > 0;
