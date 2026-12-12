@@ -77,7 +77,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     // True once the screen knows what it shows: from then, Footage found playable can be started.
     private bool _canStartFootage;
     private bool _showAllCastsUnsaved;
-    private int _zoomSaves;
+    // How many view settings this screen has saved, so that only the last says whether it is kept.
+    private int _viewSaves;
+
+    private readonly TimelineFollow _follow = new();
+
+    // True while the screen itself moves the playhead: the view is then brought along by what asked, not by the clock.
+    private bool _seeking;
 
     // The Tracked lanes the user has collapsed, by their place. Kept for this screen only.
     private readonly HashSet<int> _collapsedLanes = [];
@@ -112,6 +118,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         Note = new FadingNote(timeProvider);
         viewSettings.Changed += OnViewSettingsChanged;
         viewSettings.FiltersChanged += OnViewFiltersChanged;
+        viewSettings.FollowModeChanged += OnFollowModeChanged;
+        _follow.Use(viewSettings.FollowMode);
+        FollowChoices = [.. FollowChoice.All.Select(choice => new FollowOption(choice, choice.Mode == viewSettings.FollowMode))];
 
         var summary = run.Summary;
         Title = $"{summary.Dungeon} +{summary.Level}";
@@ -178,6 +187,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(NextEventCommand))]
     [NotifyCanExecuteChangedFor(nameof(PreviousSpikeCommand))]
     [NotifyCanExecuteChangedFor(nameof(NextSpikeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(JumpToPlayheadCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextFollowModeCommand))]
+    [NotifyPropertyChangedFor(nameof(ShowsJumpToPlayhead))]
     public partial RunModel? Model { get; private set; }
 
     /// <summary>The Pull strip's queries over <see cref="Model"/>.</summary>
@@ -301,6 +313,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>Where the playhead is.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PositionText))]
+    [NotifyPropertyChangedFor(nameof(ShowsJumpToPlayhead))]
     public partial LogTime Position { get; private set; }
 
     /// <summary>"10:02.4".</summary>
@@ -316,6 +329,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ViewStart))]
     [NotifyPropertyChangedFor(nameof(ViewSpan))]
+    [NotifyPropertyChangedFor(nameof(ShowsJumpToPlayhead))]
     public partial TimelineWindow View { get; private set; }
 
     /// <summary>The left edge of the view.</summary>
@@ -324,9 +338,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>How much of the Run the view shows.</summary>
     public TimeSpan ViewSpan => View.Span;
 
-    /// <summary>True when the last zoom could not be saved.</summary>
+    /// <summary>True when the last change of zoom, follow mode or speed could not be saved.</summary>
     [ObservableProperty]
-    public partial bool ShowsZoomUnsaved { get; private set; }
+    public partial bool ShowsViewSettingUnsaved { get; private set; }
 
     /// <summary>
     /// Starts building the model, dropping a build still running. Returns at once;
@@ -507,6 +521,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             }
 
             Position = _clock!.Position;
+            View = _follow.Pinned(View, Position, model.End);
             _canStartFootage = true;
         }
 
@@ -841,7 +856,15 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
         else
         {
-            _clock.Play();
+            var clock = _clock;
+            var was = clock.Position;
+            MovePlayhead(clock.Play);
+
+            // Playing from the end starts again from Key start, which is a seek.
+            if (clock.Position != was)
+            {
+                BringViewTo(clock.Position);
+            }
         }
     }
 
@@ -934,7 +957,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         if (_clock is IFootagePlayheadClock clock)
         {
-            Reveal(clock.Position);
+            BringViewTo(clock.Position);
             step(clock);
         }
     }
@@ -968,24 +991,17 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     // Where the user's zooms end: shown at once, and the span kept for the next Run.
     private void ShowZoomed(TimelineWindow view)
     {
+        if (Model is not { } model)
+        {
+            return;
+        }
+
         var zoomed = view.Span != ViewSpan;
-        View = view;
+        View = _follow.Pinned(view, Position, model.End);
         if (zoomed)
         {
-            SaveTask = SaveZoomAsync(view.Span);
-        }
-    }
-
-    // The save outlives the screen: leaving it must not lose the zoom.
-    private async Task SaveZoomAsync(TimeSpan span)
-    {
-        var save = ++_zoomSaves;
-        var saved = await _viewSettings.SetZoomSpanAsync(span, CancellationToken.None);
-
-        // Only the last zoom's save says whether the zoom on screen is kept.
-        if (!_disposed && save == _zoomSaves)
-        {
-            ShowsZoomUnsaved = !saved;
+            // The save outlives the screen: leaving it must not lose the zoom.
+            SaveViewSetting(_viewSettings.SetZoomSpanAsync(view.Span, CancellationToken.None));
         }
     }
 
@@ -1004,7 +1020,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
         else
         {
-            SeekTo(Position + by);
+            StepAlong(Position + by);
         }
     }
 
@@ -1055,13 +1071,24 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         SeekTo(Stepping.LandingOf(to.Time));
     }
 
-    /// <summary>Moves the playhead. The view follows it.</summary>
+    /// <summary>Moves the playhead. A view that hasn't got it comes to it.</summary>
     public void SeekTo(LogTime time)
     {
         if (_clock is { } clock)
         {
-            clock.Seek(time);
-            Reveal(clock.Position);
+            MovePlayhead(() => clock.Seek(time));
+            BringViewTo(clock.Position);
+        }
+    }
+
+    // A short seek by key: the view follows the playhead as it would a playing one.
+    private void StepAlong(LogTime time)
+    {
+        if (_clock is { } clock && Model is { } model)
+        {
+            var was = clock.Position;
+            MovePlayhead(() => clock.Seek(time));
+            View = _follow.Stepped(View, was, clock.Position, model.End);
         }
     }
 
@@ -1103,7 +1130,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         if (Model is { } model)
         {
-            View = TimelineZoom.Clamp(View with { Start = ViewStart + by }, model.End);
+            var view = TimelineZoom.Clamp(View with { Start = ViewStart + by }, model.End);
+            if (view != View)
+            {
+                _follow.Panned();
+                View = view;
+            }
         }
     }
 
@@ -1116,7 +1148,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         var step = TimelineWheel.Read(deltaX, deltaY, shift, ctrl, _viewSettings.MouseWheel);
         if (step.Zooms)
         {
-            Zoom(Math.Pow(WheelZoom, -step.Notches), at);
+            Zoom(Math.Pow(WheelZoom, -step.Notches), _follow.ZoomAnchor(at, Position));
         }
         else
         {
@@ -1129,7 +1161,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         if (Model is { } model)
         {
-            ShowZoomed(TimelineZoom.Drag(drag.Part, drag.From, drag.By, model.End));
+            var view = TimelineZoom.Drag(drag.Part, drag.From, drag.By, model.End);
+            if (view != View)
+            {
+                _follow.Panned();
+                ShowZoomed(view);
+            }
         }
     }
 
@@ -1161,6 +1198,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _disposed = true;
         _viewSettings.Changed -= OnViewSettingsChanged;
         _viewSettings.FiltersChanged -= OnViewFiltersChanged;
+        _viewSettings.FollowModeChanged -= OnFollowModeChanged;
         _library.Changed -= OnLibraryChanged;
         _session.StatusChanged -= OnSessionChanged;
         LogStatus.PropertyChanged -= OnLogStatusChanged;
@@ -1189,27 +1227,47 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         var was = Position;
+        var played = IsPlaying || clock.IsPlaying;
         Position = clock.Position;
         IsPlaying = clock.IsPlaying;
 
-        // The view goes with a playhead that runs out of it. One already elsewhere, after a pan or a zoom, leaves it be.
-        if (View.Contains(was))
-        {
-            Reveal(Position);
-        }
-    }
-
-    // Page by page: the view moves whole spans towards a time outside it, until it holds it.
-    private void Reveal(LogTime time)
-    {
-        if (Model is not { } model || View.Contains(time))
+        // A seek of the screen's own brings the view along itself.
+        if (_seeking || Position == was)
         {
             return;
         }
 
-        var past = time > View.End ? time - View.End : time - ViewStart;
-        var pages = Math.Sign(past.Ticks) * (long)Math.Ceiling(Math.Abs(past / ViewSpan));
-        View = TimelineZoom.Clamp(View with { Start = ViewStart + TimeSpan.FromTicks(ViewSpan.Ticks * pages) }, model.End);
+        var view = _follow.Moved(View, was, Position, model.End);
+
+        // At rest the playhead moves only by a step, and a step out of the view takes it along in every mode.
+        if (!played && View.Contains(was) && !view.Contains(Position))
+        {
+            view = _follow.Jump(view, Position, model.End);
+        }
+
+        View = view;
+    }
+
+    private void MovePlayhead(Action move)
+    {
+        _seeking = true;
+        try
+        {
+            move();
+        }
+        finally
+        {
+            _seeking = false;
+        }
+    }
+
+    // A seek: a view without the playhead comes to it.
+    private void BringViewTo(LogTime time)
+    {
+        if (Model is { } model)
+        {
+            View = _follow.Sought(View, time, model.End);
+        }
     }
 }
 

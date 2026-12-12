@@ -1,0 +1,79 @@
+using CommunityToolkit.Mvvm.Input;
+using Runwind.Core.Settings;
+
+namespace Runwind.ViewModels.Replay;
+
+// What the View settings menu at the play bar's right end holds, besides zoom, and Jump to playhead.
+public sealed partial class ReplayViewModel
+{
+    /// <summary>Raised when the menu's "Timeline settings…" is chosen.</summary>
+    public event EventHandler? SettingsRequested;
+
+    /// <summary>The menu's Follow lines.</summary>
+    public IReadOnlyList<FollowOption> FollowChoices { get; }
+
+    /// <summary>True while the playhead is out of view: the play bar then offers to jump to it.</summary>
+    public bool ShowsJumpToPlayhead => Model is not null && !View.Contains(Position);
+
+    /// <summary>Jump to playhead (F): recentres it as the follow mode has it.</summary>
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void JumpToPlayhead()
+    {
+        if (Model is { } model)
+        {
+            View = _follow.Jump(View, Position, model.End);
+        }
+    }
+
+    [RelayCommand]
+    private void SetFollow(FollowMode mode)
+    {
+        // Choosing the mode in use is no change, and must not clear what the last save said.
+        if (mode != _viewSettings.FollowMode)
+        {
+            SaveViewSetting(_viewSettings.SetFollowModeAsync(mode, CancellationToken.None));
+        }
+    }
+
+    // ⇧F: nothing else on screen shows the mode, so a note says which it is now.
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void NextFollowMode()
+    {
+        var next = (FollowMode)(((int)_viewSettings.FollowMode + 1) % FollowChoice.All.Count);
+        SetFollow(next);
+        Note.Show($"Follow: {FollowChoice.Of(next).Label}");
+    }
+
+    [RelayCommand]
+    private void OpenTimelineSettings() => SettingsRequested?.Invoke(this, EventArgs.Empty);
+
+    // A setting changed here or in Settings, which the screen stays open behind.
+    private void OnFollowModeChanged(object? sender, EventArgs e)
+    {
+        var mode = _viewSettings.FollowMode;
+        _follow.Use(mode);
+        foreach (var choice in FollowChoices)
+        {
+            choice.IsSelected = choice.Mode == mode;
+        }
+
+        if (Model is { } model)
+        {
+            View = _follow.Pinned(View, Position, model.End);
+        }
+    }
+
+    private void SaveViewSetting(Task<bool> save) => SaveTask = SaveViewSettingAsync(save);
+
+    private async Task SaveViewSettingAsync(Task<bool> save)
+    {
+        var number = ++_viewSaves;
+        var saved = await save;
+
+        // Only the last change's save says whether what is on screen is kept.
+        if (!_disposed && number == _viewSaves)
+        {
+            ShowsViewSettingUnsaved = !saved;
+        }
+    }
+}

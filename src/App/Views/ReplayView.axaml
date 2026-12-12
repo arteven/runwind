@@ -346,8 +346,8 @@
           <TextBlock Text="{Binding RebuildError}" />
         </ToolTip.Tip>
       </controls:StatusIcon>
-      <controls:StatusIcon x:Name="ZoomUnsaved" DockPanel.Dock="Right" State="Error" VerticalAlignment="Center" Margin="12,0,0,0"
-                           IsVisible="{Binding ShowsZoomUnsaved}">
+      <controls:StatusIcon x:Name="ViewSettingUnsaved" DockPanel.Dock="Right" State="Error" VerticalAlignment="Center" Margin="12,0,0,0"
+                           IsVisible="{Binding ShowsViewSettingUnsaved}">
         <ToolTip.Tip>
           <TextBlock Text="{x:Static settings:SettingsViewModel.CouldNotSave}" />
         </ToolTip.Tip>

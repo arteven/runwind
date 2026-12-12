@@ -109,10 +109,10 @@ public sealed partial class ReplayViewModel
 
         var frame = Unlinked?.Position ?? linked!.VideoPosition;
         var playing = Unlinked?.IsPlaying ?? linked!.IsPlaying;
-        Link(item, Sync.AtKeyStart(frame, _timeProvider.GetUtcNow()), LogTime.CountdownOne, playing);
+        MovePlayhead(() => Link(item, Sync.AtKeyStart(frame, _timeProvider.GetUtcNow()), LogTime.CountdownOne, playing));
 
         // It moves the playhead like a seek, so the view comes to it.
-        Reveal(Position);
+        BringViewTo(Position);
     }
 
     /// <summary>

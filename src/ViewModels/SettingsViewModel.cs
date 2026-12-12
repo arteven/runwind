@@ -23,6 +23,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _session = session;
         _viewSettings = viewSettings;
         viewSettings.Changed += (_, _) => OnPropertyChanged(nameof(NearDeathAt));
+        viewSettings.FollowModeChanged += (_, _) => OnPropertyChanged(nameof(FollowPlayhead));
         WarcraftLogsForm = new ClientFormViewModel(session, changesSavedClient: true);
         WarcraftLogsStatus = new StatusComponentViewModel("Warcraft Logs");
         session.StatusChanged += (_, _) => Refresh();
@@ -40,6 +41,30 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>What "Near-death at" offers.</summary>
     public IReadOnlyList<NearDeathThreshold> NearDeathChoices => NearDeathThreshold.Choices;
+
+    /// <summary>What "Follow playhead" offers.</summary>
+    public IReadOnlyList<FollowChoice> FollowChoices => FollowChoice.All;
+
+    /// <summary>Timeline → Follow playhead. Choosing one applies it at once and saves it.</summary>
+    public FollowChoice? FollowPlayhead
+    {
+        get => FollowChoice.Of(_viewSettings.FollowMode);
+        set
+        {
+            // A dropdown clears its selection as it goes away: that is no choice.
+            if (value is not null && value.Mode != _viewSettings.FollowMode)
+            {
+                SaveTask = SaveAsync(value);
+            }
+        }
+    }
+
+    /// <summary>Why the last follow choice could not be saved, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsFollowSaveError))]
+    public partial string? FollowSaveError { get; private set; }
+
+    public bool ShowsFollowSaveError => FollowSaveError is not null;
 
     /// <summary>What "Mouse wheel" offers.</summary>
     public IReadOnlyList<MouseWheelChoice> MouseWheelChoices => MouseWheelChoice.All;
@@ -92,6 +117,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task SaveAsync(NearDeathThreshold threshold) =>
         SaveError = await _viewSettings.SetNearDeathAtAsync(threshold, CancellationToken.None) ? null : CouldNotSave;
 
+    private async Task SaveAsync(FollowChoice choice) =>
+        FollowSaveError = await _viewSettings.SetFollowModeAsync(choice.Mode, CancellationToken.None) ? null : CouldNotSave;
+
     private async Task SaveAsync(MouseWheelChoice choice) =>
         MouseWheelSaveError = await _viewSettings.SetMouseWheelAsync(choice.Mode, CancellationToken.None) ? null : CouldNotSave;
 
@@ -99,6 +127,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public void Opened()
     {
         WarcraftLogsForm.Reset();
+        OnPropertyChanged(nameof(FollowPlayhead));
         OnPropertyChanged(nameof(MouseWheel));
     }
 

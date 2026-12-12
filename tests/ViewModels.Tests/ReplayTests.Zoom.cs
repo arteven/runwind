@@ -237,13 +237,13 @@ public partial class ReplayTests
         await replay.SaveTask;
 
         replay.ViewSpan.ShouldBe(TimeSpan.FromMinutes(2));
-        replay.ShowsZoomUnsaved.ShouldBeTrue();
+        replay.ShowsViewSettingUnsaved.ShouldBeTrue();
 
         _harness.ViewSettingsStore.SaveFailure = null;
         replay.ZoomInCommand.Execute(null);
         await replay.SaveTask;
 
-        replay.ShowsZoomUnsaved.ShouldBeFalse();
+        replay.ShowsViewSettingUnsaved.ShouldBeFalse();
     }
 
     [Fact]
@@ -260,12 +260,12 @@ public partial class ReplayTests
         gate.Release();
         await first;
 
-        replay.ShowsZoomUnsaved.ShouldBeFalse();
+        replay.ShowsViewSettingUnsaved.ShouldBeFalse();
 
         gate.Release();
         await replay.SaveTask;
 
-        replay.ShowsZoomUnsaved.ShouldBeTrue();
+        replay.ShowsViewSettingUnsaved.ShouldBeTrue();
     }
 
     [Fact]

@@ -1,12 +1,13 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Replay;
+using Runwind.Core.Time;
 
 namespace Runwind.Core.Settings;
 
 /// <summary>
 /// The view settings the running app goes by: read once at start, changed from Settings and saved as
 /// they change. A change applies at once, whether or not it can be saved. Used from one thread, the
-/// UI's, and <see cref="Changed"/> and <see cref="FiltersChanged"/> are raised on it.
+/// UI's, and its events are raised on it.
 /// </summary>
 public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSettingsSession> logger)
 {
@@ -34,6 +35,18 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
     /// <summary>How much of a Run the timeline shows, as last zoomed; null before the first zoom.</summary>
     public TimeSpan? ZoomSpan { get; private set; }
 
+    /// <summary>How the timeline's view tracks the playhead.</summary>
+    public FollowMode FollowMode { get; private set; } = FollowMode.Page;
+
+    /// <summary>How fast the Replay plays.</summary>
+    public PlaybackSpeed Speed { get; private set; } = PlaybackSpeed.Default;
+
+    /// <summary>Raised when <see cref="FollowMode"/> takes a new value.</summary>
+    public event EventHandler? FollowModeChanged;
+
+    /// <summary>Raised when <see cref="Speed"/> takes a new value.</summary>
+    public event EventHandler? SpeedChanged;
+
     /// <summary>Raised when a setting that goes into the model takes a new value: an open Run needs building again.</summary>
     public event EventHandler? Changed;
 
@@ -50,7 +63,9 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         }
 
         VideoRender = VideoRenderModes.Resolve(settings.VideoRender);
-        MouseWheel = MouseWheelOf(settings.MouseWheel);
+        MouseWheel = Named(settings.MouseWheel, MouseWheelMode.Zooms, "mouse wheel choice");
+        ApplyFollowMode(Named(settings.FollowMode, FollowMode.Page, "follow mode"));
+        ApplySpeed(SpeedOf(settings.Speed));
         ZoomSpan = ZoomSpanOf(settings.ZoomSpanMs);
         Apply(threshold ?? NearDeathThreshold.Default);
         ApplyShowAllCasts(settings.ShowAllCasts ?? false);
@@ -93,6 +108,32 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         logger.LogInformation("Mouse wheel set to {MouseWheel}", mode);
         MouseWheel = mode;
         return await SaveAsync(settings => settings with { MouseWheel = NameOf(MouseWheel) }, overtaken: null, cancellationToken);
+    }
+
+    /// <summary>Changes how the view tracks the playhead and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
+    public async Task<bool> SetFollowModeAsync(FollowMode mode, CancellationToken cancellationToken)
+    {
+        if (mode == FollowMode)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Follow mode set to {FollowMode}", mode);
+        ApplyFollowMode(mode);
+        return await SaveAsync(settings => settings with { FollowMode = NameOf(FollowMode) }, overtaken: null, cancellationToken);
+    }
+
+    /// <summary>Changes how fast the Replay plays and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
+    public async Task<bool> SetSpeedAsync(PlaybackSpeed speed, CancellationToken cancellationToken)
+    {
+        if (speed == Speed)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Speed set to {Rate}", speed.Rate);
+        ApplySpeed(speed);
+        return await SaveAsync(settings => settings with { Speed = Speed.Rate }, overtaken: null, cancellationToken);
     }
 
     /// <summary>
@@ -142,19 +183,36 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         }
     }
 
-    private MouseWheelMode MouseWheelOf(string? saved)
+    // The choice the settings file names, or the default when it names none or one there isn't.
+    private T Named<T>(string? saved, T fallback, string what)
+        where T : struct, Enum
     {
-        if (Enum.GetValues<MouseWheelMode>().Where(mode => NameOf(mode).Equals(saved, StringComparison.OrdinalIgnoreCase)).ToArray() is [var known])
+        if (Enum.GetValues<T>().Where(value => NameOf(value).Equals(saved, StringComparison.OrdinalIgnoreCase)).ToArray() is [var known])
         {
             return known;
         }
 
         if (saved is not null)
         {
-            logger.LogWarning("The saved mouse wheel choice {MouseWheel} is not one, using the default", saved);
+            logger.LogWarning("The saved {Setting} {Value} is not one, using the default", what, saved);
         }
 
-        return MouseWheelMode.Zooms;
+        return fallback;
+    }
+
+    private PlaybackSpeed SpeedOf(double? rate)
+    {
+        if (PlaybackSpeed.FromRate(rate) is { } speed)
+        {
+            return speed;
+        }
+
+        if (rate is not null)
+        {
+            logger.LogWarning("The saved speed of {Rate} is not a choice, using the default", rate);
+        }
+
+        return PlaybackSpeed.Default;
     }
 
     private TimeSpan? ZoomSpanOf(long? milliseconds)
@@ -174,7 +232,8 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
     }
 
     // As the settings file writes it.
-    private static string NameOf(MouseWheelMode mode) => mode.ToString().ToLowerInvariant();
+    private static string NameOf<T>(T value)
+        where T : struct, Enum => value.ToString().ToLowerInvariant();
 
     private void Apply(NearDeathThreshold threshold)
     {
@@ -182,6 +241,24 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         {
             NearDeathAt = threshold;
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void ApplyFollowMode(FollowMode mode)
+    {
+        if (mode != FollowMode)
+        {
+            FollowMode = mode;
+            FollowModeChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void ApplySpeed(PlaybackSpeed speed)
+    {
+        if (speed != Speed)
+        {
+            Speed = speed;
+            SpeedChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
