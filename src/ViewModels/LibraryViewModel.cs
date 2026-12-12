@@ -69,6 +69,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial string? ErrorMessage { get; private set; }
 
+    /// <summary>A red line when the Library folder could not be read, or null. Separate from <see cref="ErrorMessage"/>, which typing clears.</summary>
+    [ObservableProperty]
+    public partial string? LoadErrorMessage { get; private set; }
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     public partial bool IsOpening { get; private set; }
@@ -77,8 +81,12 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial RunRowViewModel? SelectedRun { get; set; }
 
-    /// <summary>Reads the Library from disk. The app calls this once, at startup.</summary>
-    public Task LoadAsync(CancellationToken cancellationToken) => _library.LoadAsync(cancellationToken);
+    /// <summary>Reads the Library from disk. The app calls this once, at startup. A folder that can't be read shows <see cref="LoadErrorMessage"/> and never throws.</summary>
+    public async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        await _library.LoadAsync(cancellationToken);
+        LoadErrorMessage = _library.LoadFailed ? "Couldn't read the Library folder, so no Runs are shown. Details are in the log." : null;
+    }
 
     partial void OnLinkChanged(string value) => ErrorMessage = null;
 

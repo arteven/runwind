@@ -75,6 +75,10 @@
                Text="{Binding ErrorMessage}"
                IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
+    <TextBlock DockPanel.Dock="Top" Classes="error small" Margin="188,6,16,0"
+               Text="{Binding LoadErrorMessage}"
+               IsVisible="{Binding LoadErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
     <StackPanel Margin="16,32,16,0" Spacing="12" IsVisible="{Binding ShowsConnectForm}">
       <StackPanel Spacing="4">
         <TextBlock Text="Connect Warcraft Logs" Classes="title" />

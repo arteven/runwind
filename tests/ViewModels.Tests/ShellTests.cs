@@ -14,6 +14,7 @@ public class ShellTests
 
     private readonly InMemoryWarcraftLogsAuthSource _auth = new(TimeProvider.System);
     private readonly InMemoryCredentialsStore _store = new();
+    private readonly Harness _harness;
     private readonly ShellViewModel _shell;
     private readonly WarcraftLogsSession _session;
 
@@ -22,7 +23,8 @@ public class ShellTests
         _auth.AddClient(ClientId, ClientSecret);
         _session = new WarcraftLogsSession(_auth, _store, TimeProvider.System, NullLogger<WarcraftLogsSession>.Instance);
         var statusBar = new StatusBarViewModel(_session, new AppInfo("0.1.0"));
-        _shell = new ShellViewModel(_session, new Harness(_session).Library, new SettingsViewModel(_session), statusBar);
+        _harness = new Harness(_session);
+        _shell = new ShellViewModel(_session, _harness.Library, new SettingsViewModel(_session), statusBar);
     }
 
     private LibraryViewModel Library => _shell.Library;
@@ -41,6 +43,22 @@ public class ShellTests
     }
 
     // First run
+
+    [Theory]
+    [MemberData(nameof(UnreadableLibraryFolder))]
+    public async Task A_Library_folder_that_cannot_be_read_still_loads_the_saved_client_and_says_so(Exception failure)
+    {
+        _store.Saved = new WarcraftLogsCredentials(ClientId, ClientSecret);
+        _harness.Store.ScanFailure = failure;
+
+        await StartAsync();
+
+        Library.CanPaste.ShouldBeTrue();
+        Library.RunCount.ShouldBe(0);
+        Library.LoadErrorMessage.ShouldNotBeNull().ShouldContain("Library");
+    }
+
+    public static TheoryData<Exception> UnreadableLibraryFolder() => new() { new IOException("disk gone"), new UnauthorizedAccessException("denied") };
 
     [Fact]
     public void The_app_opens_to_the_Library()

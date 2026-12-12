@@ -11,6 +11,9 @@ public sealed class InMemoryLibraryStore : ILibraryStore
     /// <summary>Thrown by <see cref="AddAsync"/> while set.</summary>
     public Exception? AddFailure { get; set; }
 
+    /// <summary>Thrown by <see cref="ScanAsync"/> while set.</summary>
+    public Exception? ScanFailure { get; set; }
+
     /// <summary>The Runs kept so far.</summary>
     public IReadOnlyCollection<RunRecord> Runs => [.. _runs.Values.Select(entry => entry.Run)];
 
@@ -18,7 +21,9 @@ public sealed class InMemoryLibraryStore : ILibraryStore
     public void Seed(RunRecord run, byte[] snapshot) => _runs[run.Id] = (run, snapshot);
 
     public Task<IReadOnlyList<RunRecord>> ScanAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<RunRecord>>([.. _runs.Values.Select(entry => entry.Run)]);
+        ScanFailure is not null
+            ? Task.FromException<IReadOnlyList<RunRecord>>(ScanFailure)
+            : Task.FromResult<IReadOnlyList<RunRecord>>([.. _runs.Values.Select(entry => entry.Run)]);
 
     public Task AddAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
     {

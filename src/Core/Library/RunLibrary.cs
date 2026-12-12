@@ -17,9 +17,25 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     /// <summary>Every Run, newest first.</summary>
     public IReadOnlyList<RunRecord> Runs => _runs;
 
+    /// <summary>True when the last <see cref="LoadAsync"/> could not read the Library, so the Runs shown may be missing some.</summary>
+    public bool LoadFailed { get; private set; }
+
+    /// <summary>Reads the Library from the store. A store that can't be read (a disk error, no access) leaves the Library empty and sets <see cref="LoadFailed"/>.</summary>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
-        var scanned = await store.ScanAsync(cancellationToken);
+        IReadOnlyList<RunRecord> scanned;
+        try
+        {
+            scanned = await store.ScanAsync(cancellationToken);
+            LoadFailed = false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "The Library could not be read");
+            scanned = [];
+            LoadFailed = true;
+        }
+
         _runs.Clear();
         // ULIDs sort by the time they were made, so the newest sorts last.
         _runs.AddRange(scanned.OrderByDescending(run => run.Id.Value, StringComparer.Ordinal));
