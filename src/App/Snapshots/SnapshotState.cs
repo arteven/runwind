@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Runwind.App.Controls;
+using Runwind.Testing;
 using Runwind.ViewModels;
 
 namespace Runwind.App.Snapshots;
@@ -121,6 +122,51 @@ public sealed record SnapshotState(
                 await scene.OpenDesignRunAsync(1);
                 scene.LogSource.MakePrivate(SnapshotScene.DesignReportCode);
                 await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
+
+        // The board's LogMismatch: a Log of another key. The Run keeps no Log and says everything that differs.
+        new("log-mismatch",
+            "A Run opened with the link of another key's Log: the Run is kept without a Log, with a red line naming the key level and clear time that differ",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.Add(new WarcraftLogsReportJson
+                {
+                    Code = SnapshotScene.OtherKeyReportCode,
+                    Fights = [new WarcraftLogsReportJson.Fight(2, KeystoneLevel: 23, KeystoneTime: 1862000, Zone: SnapshotScene.DesignRuns[0].Dungeon)],
+                });
+                await scene.OpenDesignRunAsync(0, $"https://www.warcraftlogs.com/reports/{SnapshotScene.OtherKeyReportCode}#fight=2");
+            }),
+
+        new("log-mismatch-all",
+            "A Log of another dungeon, key level and clear time: the red line names all three and wraps under the row",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.Add(new WarcraftLogsReportJson
+                {
+                    Code = SnapshotScene.OtherKeyReportCode,
+                    Fights = [new WarcraftLogsReportJson.Fight(2, KeystoneLevel: 18, KeystoneTime: 2162000, Zone: SnapshotScene.DesignRuns[1].Dungeon)],
+                });
+                await scene.OpenDesignRunAsync(0, $"https://www.warcraftlogs.com/reports/{SnapshotScene.OtherKeyReportCode}#fight=2");
+            }),
+
+        // A report the source doesn't know answers like a deleted one, and like a private one that can't be told apart.
+        new("log-unreadable",
+            "A Run opened with the link of a Log that can't be read: the Run is kept without a Log, with a red line saying it may be private or deleted",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, "https://www.warcraftlogs.com/reports/DeletedReport0001#fight=1");
             }),
 
         new("log-link-error",

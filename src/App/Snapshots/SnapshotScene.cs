@@ -72,6 +72,9 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>The report the design Runs' Log links name: its fight is the first design Run.</summary>
     public const string DesignReportCode = "DesignReport0001";
 
+    /// <summary>A report whose fight is a different key from the design Runs, for the mismatch state.</summary>
+    public const string OtherKeyReportCode = "DesignOtherKey001";
+
     /// <summary>The link to <see cref="DesignReportCode"/>.</summary>
     public static readonly string DesignLogLink = $"https://www.warcraftlogs.com/reports/{DesignReportCode}#fight=7";
 
