@@ -5,6 +5,7 @@
              xmlns:timeline="using:Runwind.App.Controls.Timeline"
              xmlns:video="using:Runwind.App.Controls.Video"
              xmlns:status="using:Runwind.ViewModels.Status"
+             xmlns:views="using:Runwind.App.Views"
              x:Class="Runwind.App.Views.ReplayView"
              x:DataType="vm:ReplayViewModel"
              Focusable="True">
@@ -104,6 +105,26 @@
       <Setter Property="Background" Value="#12302b" />
       <Setter Property="BorderBrush" Value="#1d4a42" />
     </Style>
+    <!-- The attach block: its field, and the character links, which read as names until hovered. -->
+    <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="TextBox.invalid:focus /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="TextBox.invalid:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="Button.link.find">
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.link.find:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.link.find:pointerover TextBlock">
+      <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
   </UserControl.Styles>
 
   <DockPanel>
@@ -118,12 +139,14 @@
         <Border Classes="chip" Classes.depleted="{Binding IsDepleted}" VerticalAlignment="Center">
           <TextBlock Text="{Binding ResultText}" />
         </Border>
+        <TextBlock x:Name="NoLog" Text="No Log" Classes="small" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center"
+                   IsVisible="{Binding IsAwaitingLog}" />
       </StackPanel>
     </Border>
 
     <!-- The Footage bar: whose video is on, and the others. It stays when the video can't play, so that
          the reason is one hover away. -->
-    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsTimeline}">
+    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsFootageArea}">
       <Border x:Name="FootageBar" Height="32" BorderThickness="0,0,0,1" Classes="hairline" Background="#121619"
               IsVisible="{Binding Footage.HasFootage}">
         <Button x:Name="FootagePicker" Classes="plain picker" Focusable="False" Margin="4,0" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -184,7 +207,7 @@
     </Panel>
 
     <!-- The video, centred in a full-width dark band, while there is a picture to show. -->
-    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsTimeline}">
+    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsFootageArea}">
       <Border x:Name="VideoBand" Height="252" Background="#08090a" IsVisible="{Binding Footage.ShowsVideo}">
         <ContentControl x:Name="VideoHost" Width="448" HorizontalAlignment="Center"
                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Content="{Binding Footage.Video}">
@@ -200,7 +223,8 @@
     <!-- The play bar: play or pause (between the two frame steps when there is video), then where the
          playhead is out of how long the Run lasts. At its right end the Sync status, and before it what a
          key had to say. -->
-    <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline" Background="{DynamicResource SurfaceBrush}">
+    <Border x:Name="PlayBar" DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline" Background="{DynamicResource SurfaceBrush}"
+            IsVisible="{Binding !IsAwaitingLog}">
       <DockPanel Margin="12,0,16,0">
       <Panel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
              IsVisible="{Binding SyncStatus, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -261,6 +285,39 @@
         <timeline:TimelineRowHeaders />
         <timeline:TimelinePlot Grid.Column="1" />
       </Grid>
+
+      <!-- Without a Log: where one is attached, in place of the play bar and the timeline. -->
+      <Border x:Name="AttachBlock" BorderThickness="0,1,0,0" Classes="hairline" Padding="16,24,16,20" IsVisible="{Binding IsAwaitingLog}">
+        <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top">
+          <TextBlock Text="No Log for this Run. Paste its Warcraft Logs link to build the timeline." Classes="small" />
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+            <TextBox x:Name="AttachField" Width="453" FontSize="12" Text="{Binding AttachLink}" PlaceholderText="{Binding AttachPlaceholder}"
+                     IsEnabled="{Binding CanAttach}" Classes.invalid="{Binding LogStatus.ShowsFailure}">
+              <TextBox.KeyBindings>
+                <KeyBinding Gesture="Enter" Command="{Binding AttachCommand}" />
+              </TextBox.KeyBindings>
+            </TextBox>
+            <Button x:Name="Attach" Classes="primary" Content="Attach" FontSize="12" Command="{Binding AttachCommand}" Focusable="False" VerticalAlignment="Center" />
+          </StackPanel>
+          <views:LogStatusLine x:Name="AttachStatus" DataContext="{Binding LogStatus}" MarksFailure="False" FontSize="12" Margin="0,4,0,0" MaxWidth="520" HorizontalAlignment="Left" />
+          <StackPanel x:Name="Find" Orientation="Horizontal" Margin="0,10,0,0" IsVisible="{Binding HasFindLinks}">
+            <TextBlock Text="Find it on Warcraft Logs:" Classes="muted small" VerticalAlignment="Center" />
+            <ItemsControl ItemsSource="{Binding FindLinks}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FindLink">
+                  <controls:ExternalLink Classes="find" Content="{Binding Name}" Url="{Binding Url}" Focusable="False" Margin="12,0,0,0"
+                                         ToolTip.Tip="Opens warcraftlogs.com in your browser" VerticalAlignment="Center" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </Border>
 
       <!-- Where the timeline will appear: a ring, only if the build is slow. Over the old one while a rebuild is. -->
       <controls:StatusIcon State="Busy" HorizontalAlignment="Center" VerticalAlignment="Center"

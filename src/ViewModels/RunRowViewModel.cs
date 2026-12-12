@@ -2,28 +2,26 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.Library;
-using Runwind.Core.Logs;
 using Runwind.Core.Runs;
-using Runwind.ViewModels.Status;
 
 namespace Runwind.ViewModels;
 
 /// <summary>
 /// One row of the Library table: a Run's summary as text, and the Log status line under it while
-/// the Log is downloading or has failed to attach.
+/// the Log is downloading or has failed to attach (<see cref="LogStatus"/>).
 /// </summary>
 public sealed partial class RunRowViewModel : ObservableObject
 {
     private const string NoFootageText = "—";
 
     private readonly Action<RunRecord> _open;
-    private readonly TimeProvider _timeProvider;
 
     /// <param name="open">What Open does: the Library shows the Run's Replay.</param>
-    public RunRowViewModel(RunRecord run, TimeProvider timeProvider, Action<RunRecord> open)
+    public RunRowViewModel(RunRecord run, LogStatus logStatus, TimeProvider timeProvider, Action<RunRecord> open)
     {
         _open = open;
-        _timeProvider = timeProvider;
+        LogStatus = logStatus;
+        logStatus.PropertyChanged += OnLogStatusChanged;
         Run = run;
         var summary = run.Summary;
 
@@ -54,9 +52,15 @@ public sealed partial class RunRowViewModel : ObservableObject
         Update(run);
     }
 
-    /// <summary>Opens the Run's Replay. Only a Run whose Log is in can: Open shows on its row only then.</summary>
-    [RelayCommand(CanExecute = nameof(HasLog))]
+    /// <summary>Opens the Run's Replay. Without a Log that is where one is attached.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenReplay))]
     private void Open() => _open(Run);
+
+    /// <summary>True unless the Run's Log is on its way: then Open waits for it, and shows on the row once it is in or has failed.</summary>
+    public bool CanOpenReplay => HasLog || !LogStatus.IsUnderWay;
+
+    /// <summary>The Log status line under the row.</summary>
+    public LogStatus LogStatus { get; }
 
     /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached.</summary>
     [ObservableProperty]
@@ -103,6 +107,7 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
+    [NotifyPropertyChangedFor(nameof(CanOpenReplay))]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     public partial bool HasLog { get; private set; }
 
@@ -120,41 +125,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     }
 
     /// <summary>True when the Log column shows its amber "No Log". A Log that is downloading, or waiting for points to download, is not missing.</summary>
-    public bool ShowsNoLog => !HasLog && !ShowsLogProgress && !ShowsLogWait;
-
-    /// <summary>The Log status line's words, or null when there is no line. Only a download in progress or a failure has one.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsLogStatus))]
-    [NotifyPropertyChangedFor(nameof(ShowsLogProgress))]
-    [NotifyPropertyChangedFor(nameof(ShowsLogWait))]
-    [NotifyPropertyChangedFor(nameof(ShowsLogFailure))]
-    [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
-    public partial string? LogStatusText { get; private set; }
-
-    /// <summary>
-    /// <see cref="StatusState.Busy"/> (the ring) while downloading, <see cref="StatusState.Warning"/> (the amber clock)
-    /// while it waits for Warcraft Logs points, <see cref="StatusState.Error"/> when the Log failed to attach.
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsLogProgress))]
-    [NotifyPropertyChangedFor(nameof(ShowsLogWait))]
-    [NotifyPropertyChangedFor(nameof(ShowsLogFailure))]
-    [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
-    public partial StatusState LogStatusState { get; private set; }
-
-    /// <summary>How much of the download is done, from 0 to 1.</summary>
-    [ObservableProperty]
-    public partial double LogProgressFraction { get; private set; }
-
-    public bool ShowsLogStatus => LogStatusText is not null;
-
-    public bool ShowsLogProgress => ShowsLogStatus && LogStatusState == StatusState.Busy;
-
-    /// <summary>True while the download waits for Warcraft Logs points: an amber line with the time it resumes. It goes by itself.</summary>
-    public bool ShowsLogWait => ShowsLogStatus && LogStatusState == StatusState.Warning;
-
-    /// <summary>True when the status line is a red failure, which stays on screen until the Library is left.</summary>
-    public bool ShowsLogFailure => ShowsLogStatus && LogStatusState == StatusState.Error;
+    public bool ShowsNoLog => !HasLog && !LogStatus.IsUnderWay;
 
     /// <summary>Takes the Library's current record of this Run.</summary>
     public void Update(RunRecord run)
@@ -163,31 +134,15 @@ public sealed partial class RunRowViewModel : ObservableObject
         HasLog = run.Summary.HasLog;
     }
 
-    /// <summary>The Log is downloading: the ring, how far it is and a short line. While it waits for Warcraft Logs points: the amber clock and the time it resumes.</summary>
-    public void ShowLogDownloading(LogProgress progress)
+    private void OnLogStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        LogProgressFraction = progress.Total == 0 ? 0 : (double)progress.Done / progress.Total;
-        if (progress.ResumesAt is { } resumesAt)
+        if (e.PropertyName == nameof(LogStatus.IsUnderWay))
         {
-            LogStatusState = StatusState.Warning;
-            LogStatusText = ClockText.PointsUsedUp(resumesAt, _timeProvider);
-            return;
+            OnPropertyChanged(nameof(ShowsNoLog));
+            OnPropertyChanged(nameof(CanOpenReplay));
+            OpenCommand.NotifyCanExecuteChanged();
         }
-
-        LogStatusState = StatusState.Busy;
-        LogStatusText = progress.Done == 0 ? "Downloading Log…" : $"Downloading {Math.Min(progress.Done + 1, progress.Total)} of {progress.Total}…";
     }
-
-    /// <summary>The Log failed to attach: a red line with the reason. It stays until the Library is left.</summary>
-    public void ShowLogFailure(string reason)
-    {
-        LogStatusState = StatusState.Error;
-        LogProgressFraction = 0;
-        LogStatusText = reason;
-    }
-
-    /// <summary>The Log is in: its line goes, with nothing in its place.</summary>
-    public void ClearLogStatus() => LogStatusText = null;
 
     private static string PlatformName(FootagePlatform platform) => platform switch
     {

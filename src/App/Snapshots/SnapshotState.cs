@@ -329,6 +329,59 @@ public sealed record SnapshotState(
             }),
 
         // The board's Resolving: the resolve never finishes.
+        // The board's MissingLog: a Run opened without a Log. The video is still, at Key start.
+        new("replay-missing-log",
+            "The Replay of a Run without a Log: \"No Log\" in the header, the Footage, and in place of the timeline the attach block with the Find links",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayWithoutLogAsync();
+            }),
+
+        // The board's PrivateLog: the refusal under the attach field.
+        new("replay-log-private",
+            "A private Log pasted into the attach block: a red field border and one red line under it",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayWithoutLogAsync();
+                scene.LogSource.MakePrivate(SnapshotScene.DesignReportCode);
+                replay.AttachLink = SnapshotScene.DesignLogLink;
+                await replay.AttachCommand.ExecuteAsync(null);
+            }),
+
+        // The board's LogMismatch: the same refusal as when opening, under the attach field.
+        new("replay-log-mismatch",
+            "Another key's Log pasted into the attach block: the red line under the field names what differs",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayWithoutLogAsync();
+                scene.LogSource.Add(new WarcraftLogsReportJson
+                {
+                    Code = SnapshotScene.OtherKeyReportCode,
+                    Fights = [new WarcraftLogsReportJson.Fight(2, KeystoneLevel: 23, KeystoneTime: 1862000, Zone: SnapshotScene.DesignRuns[0].Dungeon)],
+                });
+                replay.AttachLink = $"https://www.warcraftlogs.com/reports/{SnapshotScene.OtherKeyReportCode}#fight=2";
+                await replay.AttachCommand.ExecuteAsync(null);
+            }),
+
+        // The amber line of the board's RateLimited, under the attach field.
+        new("replay-log-rate-limited",
+            "An attach that runs out of Warcraft Logs points: the field off, the amber line under it with the time it resumes",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayWithoutLogAsync();
+                scene.LogSource.UsePointsUpAfter(4, TimeSpan.FromMinutes(32));
+                replay.AttachLink = SnapshotScene.DesignLogLink;
+                _ = replay.AttachCommand.ExecuteAsync(null);
+            }),
+
         new("replay-resolving",
             "The Replay while the stream resolves: a ring in the Footage bar, the video band empty, the timeline and play bar live",
             async scene =>

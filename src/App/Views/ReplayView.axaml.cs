@@ -15,6 +15,15 @@ public partial class ReplayView : UserControl
     public ReplayView()
     {
         InitializeComponent();
+
+        // The attach block goes when the timeline takes its place, and the field in it may have had the keys.
+        AttachBlock.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && e.NewValue is false)
+            {
+                Dispatcher.UIThread.Post(() => Focus());
+            }
+        };
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)

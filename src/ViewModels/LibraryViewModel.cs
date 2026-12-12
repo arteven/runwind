@@ -24,14 +24,16 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly WarcraftLogsSession _session;
     private readonly RunLibrary _library;
     private readonly OpenRunWithLogWorkflow _openRun;
+    private readonly LogStatuses _logStatuses;
     private readonly TimeProvider _timeProvider;
     private List<RunRowViewModel> _rows = [];
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, TimeProvider timeProvider)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, TimeProvider timeProvider)
     {
         _session = session;
         _library = library;
         _openRun = openRun;
+        _logStatuses = logStatuses;
         _timeProvider = timeProvider;
         ConnectForm = new ClientFormViewModel(session, changesSavedClient: false);
         session.StatusChanged += (_, _) => RefreshConnection();
@@ -163,18 +165,14 @@ public sealed partial class LibraryViewModel : ObservableObject
                 case OpenRunWithLogOutcome.Opened opened:
                     if (RowOf(opened.Run) is { } row)
                     {
-                        switch (opened.Log)
+                        if (opened.Log is { } log)
                         {
-                            case AttachLogOutcome.Attached:
-                                row.ClearLogStatus();
-                                break;
-                            case { } failed:
-                                row.ShowLogFailure(LogFailureText.Of(failed));
-                                break;
+                            row.LogStatus.Show(log);
                         }
 
-                        // A link to a Run that is already here opens it, once it has a Log to replay.
-                        if (opened.WasInLibrary && row.HasLog)
+                        // A link to a Run that is already here opens it, unless the Log given with it just
+                        // failed (the reason is on its row) or one is still on its way.
+                        if (opened.WasInLibrary && opened.Log is null or AttachLogOutcome.Attached && row.CanOpenReplay)
                         {
                             OpenReplay(row.Run);
                         }
@@ -207,7 +205,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                 IsOpening = false;
                 break;
             case OpenRunWithLogProgress.LogDownloading downloading:
-                RowOf(downloading.Run)?.ShowLogDownloading(downloading.Progress);
+                _logStatuses.Of(downloading.Run.Id).ShowDownloading(downloading.Progress);
                 break;
         }
     }
@@ -247,7 +245,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (row is null)
         {
-            return new RunRowViewModel(run, _timeProvider, OpenReplay);
+            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _timeProvider, OpenReplay);
         }
 
         row.Update(run);
@@ -293,12 +291,6 @@ public sealed partial class LibraryViewModel : ObservableObject
         OpenRunOutcome.NotOpened => "Something went wrong. Details are in the log.",
         _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
     };
-
-    // Progress<T> posts to the thread that made it; this reports where the download is, which is already the UI thread.
-    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
-    {
-        public void Report(T value) => report(value);
-    }
 
     private static string Wait(TimeSpan wait) => wait.TotalSeconds switch
     {

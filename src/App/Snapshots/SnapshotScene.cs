@@ -219,6 +219,21 @@ public sealed class SnapshotScene : IDisposable
         return replay;
     }
 
+    /// <summary>
+    /// The user opens the design Runs without a Log, then the first one's Replay from its row, with its
+    /// Twitch Footage on. Returns it, on its attach block.
+    /// </summary>
+    public async Task<Runwind.ViewModels.Replay.ReplayViewModel> OpenDesignReplayWithoutLogAsync()
+    {
+        EnableFootage();
+        await OpenDesignRunsAsync();
+        Shell.Library.Runs[0].OpenCommand.Execute(null);
+        var replay = (Runwind.ViewModels.Replay.ReplayViewModel)Shell.CurrentScreen;
+        await replay.LoadTask;
+        await replay.FootageTask;
+        return replay;
+    }
+
     public static SnapshotScene Create() => new();
 
     public void Dispose()

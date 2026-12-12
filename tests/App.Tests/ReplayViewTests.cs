@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using Runwind.App.Controls;
 using Runwind.App.Controls.Timeline;
 using Runwind.App.Snapshots;
 using Runwind.Core.Replay;
@@ -226,5 +227,72 @@ public class ReplayViewTests
 
         sameScreen.ShouldBeTrue();
         position.ShouldBe(new LogTime(447_000));
+    }
+
+    // A Run without a Log, open on its attach block in a shown window.
+    private static Task<T> InReplayWithoutLogAsync<T>(Func<SnapshotScene, ReplayViewModel, Task<T>> body) => TestApp.OnUiThread(async () =>
+    {
+        using var scene = SnapshotScene.Create();
+        scene.SaveValidClient();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        var replay = await scene.OpenDesignReplayWithoutLogAsync();
+        scene.Window.Width = SnapshotRenderer.Width;
+        scene.Window.Height = SnapshotRenderer.Height;
+        scene.Window.Show();
+        SnapshotInput.Settle();
+        return await body(scene, replay);
+    });
+
+    private static T Named<T>(SnapshotScene scene, string name)
+        where T : Control =>
+        scene.Window.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
+
+    [Fact]
+    public async Task The_attach_field_keeps_its_keys_Enter_attaches_and_the_keys_then_drive_the_timeline()
+    {
+        var (typed, built, playing) = await InReplayWithoutLogAsync(async (scene, replay) =>
+        {
+            var field = Named<TextBox>(scene, "AttachField");
+            Click(scene, field);
+
+            // The Replay has these keys too: in the field they edit the link, the full stop included.
+            field.Text = "warcraftlogs";
+            field.CaretIndex = field.Text.Length;
+            scene.Window.KeyPress(Key.OemPeriod, RawInputModifiers.None, PhysicalKey.Period, ".");
+            scene.Window.KeyTextInput(".");
+            scene.Window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+            scene.Window.KeyTextInput("!");
+            var typed = field.Text;
+
+            field.Text = SnapshotScene.DesignLogLink;
+            scene.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await replay.AttachCommand.ExecutionTask!;
+            await replay.LoadTask;
+            SnapshotInput.Settle();
+            var built = replay.ShowsTimeline && !Named<Border>(scene, "AttachBlock").IsVisible;
+
+            scene.Window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            return (typed, built, replay.IsPlaying);
+        });
+
+        typed.ShouldBe("warcraftlogs!.");
+        built.ShouldBeTrue();
+        playing.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_Find_link_carries_the_character_page_and_says_the_address_when_no_browser_opens()
+    {
+        var (url, tip) = await InReplayWithoutLogAsync((scene, _) =>
+        {
+            var link = scene.Window.GetVisualDescendants().OfType<ExternalLink>().First();
+            Click(scene, link);
+            return Task.FromResult((link.Url, ToolTip.GetTip(link) as string));
+        });
+
+        url.ShouldBe("https://www.warcraftlogs.com/character/us/hyjal/Tank1");
+
+        // The headless platform has no browser, which is the failure a desktop without one would give.
+        tip.ShouldBe($"Couldn't open the browser. Address: {url}");
     }
 }

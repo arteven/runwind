@@ -150,31 +150,6 @@ public partial class ReplayTests
     }
 
     [Fact]
-    public async Task A_Run_without_a_Log_has_no_Open()
-    {
-        await StartAsync();
-        await OpenRunAsync(RunB);
-
-        var row = Library.Runs.Single();
-        row.HasLog.ShouldBeFalse();
-        row.OpenCommand.CanExecute(null).ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task Opening_the_Replay_of_a_Run_that_has_no_Log_says_so_instead_of_crashing()
-    {
-        await StartAsync();
-        await OpenRunAsync(RunB);
-
-        _shell.ShowReplay(Library.Runs.Single().Run);
-        var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
-        await replay.LoadTask;
-
-        replay.ShowsTimeline.ShouldBeFalse();
-        replay.ErrorMessage.ShouldNotBeNull().ShouldContain("no Log");
-    }
-
-    [Fact]
     public async Task A_pasted_link_to_a_Run_the_Library_has_opens_its_Replay()
     {
         await StartAsync();
@@ -200,14 +175,27 @@ public partial class ReplayTests
     }
 
     [Fact]
-    public async Task A_pasted_link_to_a_Run_with_no_Log_stays_on_the_Library()
+    public async Task A_pasted_link_to_a_Run_with_no_Log_opens_its_Replay_to_attach_one()
     {
         await StartAsync();
         await OpenRunAsync(RunB);
 
         await OpenRunAsync(RunB);
 
+        _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>().IsAwaitingLog.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_refused_Log_pasted_with_the_link_of_a_Run_the_Library_has_stays_on_the_Library()
+    {
+        await StartAsync();
+        await OpenRunAsync(RunB);
+
+        // Run A's Log is not Run B's.
+        await OpenRunAsync(RunB, _runALogLink);
+
         _shell.CurrentScreen.ShouldBeSameAs(Library);
+        Library.Runs.Single().LogStatus.ShowsFailure.ShouldBeTrue();
     }
 
     // The Log can't be read

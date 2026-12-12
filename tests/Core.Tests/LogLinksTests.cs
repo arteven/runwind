@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Logs;
+using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 using Shouldly;
 
@@ -60,5 +61,13 @@ public class LogLinksTests
 
         Should.Throw<InvalidOperationException>(() => registry.FinderFor(new LogSearch.PastedLink("x"))).Message.ShouldContain("No Log finder");
         Should.Throw<InvalidOperationException>(() => registry.SourceFor(new LogLocator.WarcraftLogs("aBcDeFgH12345678", 1))).Message.ShouldContain("No Log source");
+    }
+
+    [Fact]
+    public void A_character_page_escapes_a_name_with_letters_a_URL_cannot_hold()
+    {
+        var page = LogLinks.CharacterPage(new RunCharacter("Ærin", "eu", "twisting-nether"));
+
+        page.AbsoluteUri.ShouldBe("https://www.warcraftlogs.com/character/eu/twisting-nether/%C3%86rin");
     }
 }

@@ -1,6 +1,8 @@
+using Runwind.Core.Runs;
+
 namespace Runwind.Core.Logs;
 
-/// <summary>Turns a pasted Warcraft Logs link into a <see cref="LogLocator"/>.</summary>
+/// <summary>Warcraft Logs' links: reads a pasted one into a <see cref="LogLocator"/>, and writes the ones the user opens.</summary>
 public static class LogLinks
 {
     private static readonly string[] WarcraftLogsHosts = ["warcraftlogs.com", "www.warcraftlogs.com"];
@@ -41,6 +43,10 @@ public static class LogLinks
         return true;
     }
 
+    /// <summary>The page of a character, which lists the Logs it appears in.</summary>
+    public static Uri CharacterPage(RunCharacter character) => new(
+        $"https://www.warcraftlogs.com/character/{Uri.EscapeDataString(character.Region)}/{Uri.EscapeDataString(character.Realm)}/{Uri.EscapeDataString(character.Name)}");
+
     private static bool IsWarcraftLogsHost(string host) =>
         WarcraftLogsHosts.Any(known => host.Equals(known, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + known, StringComparison.OrdinalIgnoreCase));
 
@@ -65,3 +71,6 @@ public static class LogLinks
         return null;
     }
 }
+
+/// <summary>Where the user may find a Run's Log by hand: a character's name and the page to open in the browser.</summary>
+public sealed record LogSearchLink(string Name, Uri Page);

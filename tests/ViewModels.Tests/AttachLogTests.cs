@@ -125,8 +125,8 @@ public class AttachLogTests
         var row = Library.Runs.Single();
         row.HasLog.ShouldBeTrue();
         row.ShowsNoLog.ShouldBeFalse();
-        row.ShowsLogStatus.ShouldBeFalse();
-        row.LogStatusText.ShouldBeNull();
+        row.LogStatus.IsShown.ShouldBeFalse();
+        row.LogStatus.Text.ShouldBeNull();
         Library.ErrorMessage.ShouldBeNull();
         Library.LogLinkErrorMessage.ShouldBeNull();
         Library.LogLink.ShouldBeEmpty();
@@ -142,7 +142,7 @@ public class AttachLogTests
         await OpenAsync(string.Empty);
 
         Library.Runs.Single().ShowsNoLog.ShouldBeTrue();
-        Library.Runs.Single().ShowsLogStatus.ShouldBeFalse();
+        Library.Runs.Single().LogStatus.IsShown.ShouldBeFalse();
         _harness.LogSource.Requests.ShouldBeEmpty();
     }
 
@@ -224,15 +224,15 @@ public class AttachLogTests
         var opening = Library.OpenCommand.ExecuteAsync(null);
 
         var row = Library.Runs.Single();
-        row.ShowsLogStatus.ShouldBeTrue();
-        row.LogStatusState.ShouldBe(StatusState.Busy);
-        row.ShowsLogProgress.ShouldBeTrue();
+        row.LogStatus.IsShown.ShouldBeTrue();
+        row.LogStatus.State.ShouldBe(StatusState.Busy);
+        row.LogStatus.ShowsProgress.ShouldBeTrue();
         row.ShowsNoLog.ShouldBeFalse();
-        row.LogStatusText.ShouldBe("Downloading Log…");
+        row.LogStatus.Text.ShouldBe("Downloading Log…");
 
         gate.SetResult();
         await opening;
-        row.ShowsLogStatus.ShouldBeFalse();
+        row.LogStatus.IsShown.ShouldBeFalse();
     }
 
     [Fact]
@@ -242,11 +242,11 @@ public class AttachLogTests
         await OpenAsync(string.Empty);
         var row = Library.Runs.Single();
         var seen = new List<(string? Text, double Fraction)>();
-        row.PropertyChanged += (_, args) =>
+        row.LogStatus.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(RunRowViewModel.LogStatusText))
+            if (args.PropertyName == nameof(LogStatus.Text))
             {
-                seen.Add((row.LogStatusText, row.LogProgressFraction));
+                seen.Add((row.LogStatus.Text, row.LogStatus.Fraction));
             }
         };
 
@@ -286,8 +286,8 @@ public class AttachLogTests
         var row = Library.Runs.Single();
         row.HasLog.ShouldBeFalse();
         row.ShowsNoLog.ShouldBeTrue();
-        row.LogStatusState.ShouldBe(StatusState.Error);
-        row.LogStatusText.ShouldBe("This Log doesn't match the Run: key level 23 in the Log, 24 on Raider.IO.");
+        row.LogStatus.State.ShouldBe(StatusState.Error);
+        row.LogStatus.Text.ShouldBe("This Log doesn't match the Run: key level 23 in the Log, 24 on Raider.IO.");
         _harness.Store.LogFiles.ShouldBeEmpty();
         _harness.Store.Runs.Single().Log.ShouldBeNull();
     }
@@ -305,7 +305,7 @@ public class AttachLogTests
 
         await OpenAsync(LinkTo(Code, "#fight=3"));
 
-        Library.Runs.Single().LogStatusText.ShouldBe($"This Log doesn't match the Run: {reason}.");
+        Library.Runs.Single().LogStatus.Text.ShouldBe($"This Log doesn't match the Run: {reason}.");
     }
 
     [Fact]
@@ -317,10 +317,10 @@ public class AttachLogTests
         await OpenAsync(LinkTo(Code, "#fight=3"));
 
         var row = Library.Runs.Single();
-        row.LogStatusText.ShouldBe(
+        row.LogStatus.Text.ShouldBe(
             "This Log doesn't match the Run: dungeon Blinding Vale in the Log, Den of Nalorakk on Raider.IO. "
             + "Key level 23 in the Log, 24 on Raider.IO. Clear time 31:02 in the Log, 28:27 on Raider.IO.");
-        row.LogStatusState.ShouldBe(StatusState.Error);
+        row.LogStatus.State.ShouldBe(StatusState.Error);
         row.HasLog.ShouldBeFalse();
     }
 
@@ -332,7 +332,7 @@ public class AttachLogTests
 
         await OpenAsync(LinkTo(Code, "#fight=3"));
 
-        Library.Runs.Single().LogStatusText.ShouldBe("This Log doesn't match the Run: this fight isn't a Mythic+ run.");
+        Library.Runs.Single().LogStatus.Text.ShouldBe("This Log doesn't match the Run: this fight isn't a Mythic+ run.");
     }
 
     [Fact]
@@ -356,7 +356,7 @@ public class AttachLogTests
 
         await OpenAsync(LinkTo(Code));
 
-        Library.Runs.Single().LogStatusText.ShouldBe("This Log doesn't match the Run: clear time 28:27.218 in the Log, 28:27.217 on Raider.IO.");
+        Library.Runs.Single().LogStatus.Text.ShouldBe("This Log doesn't match the Run: clear time 28:27.218 in the Log, 28:27.217 on Raider.IO.");
     }
 
     [Fact]
@@ -369,8 +369,8 @@ public class AttachLogTests
 
         var row = Library.Runs.Single();
         row.HasLog.ShouldBeFalse();
-        row.LogStatusState.ShouldBe(StatusState.Error);
-        row.LogStatusText.ShouldBe("This Log is private. Make it unlisted or public on Warcraft Logs.");
+        row.LogStatus.State.ShouldBe(StatusState.Error);
+        row.LogStatus.Text.ShouldBe("This Log is private. Make it unlisted or public on Warcraft Logs.");
         _harness.Store.LogFiles.ShouldBeEmpty();
     }
 
@@ -381,7 +381,7 @@ public class AttachLogTests
 
         await OpenAsync(LinkTo("ZzZzZzZz99999999"));
 
-        Library.Runs.Single().LogStatusText.ShouldBe("Can't read this Log — it may be private or deleted.");
+        Library.Runs.Single().LogStatus.Text.ShouldBe("Can't read this Log — it may be private or deleted.");
         Library.Runs.Single().HasLog.ShouldBeFalse();
     }
 
@@ -395,8 +395,8 @@ public class AttachLogTests
 
         var row = Library.Runs.Single();
         row.HasLog.ShouldBeFalse();
-        row.LogStatusState.ShouldBe(StatusState.Error);
-        row.LogStatusText.ShouldBe("Can't read this Log — it may be private or deleted.");
+        row.LogStatus.State.ShouldBe(StatusState.Error);
+        row.LogStatus.Text.ShouldBe("Can't read this Log — it may be private or deleted.");
         _harness.Store.LogFiles.ShouldBeEmpty();
     }
 
@@ -416,8 +416,8 @@ public class AttachLogTests
 
         var row = Library.Runs.Single();
         row.HasLog.ShouldBeFalse();
-        row.LogStatusState.ShouldBe(StatusState.Error);
-        row.LogStatusText.ShouldBe(text);
+        row.LogStatus.State.ShouldBe(StatusState.Error);
+        row.LogStatus.Text.ShouldBe(text);
         Library.ErrorMessage.ShouldBeNull();
     }
 
@@ -429,7 +429,7 @@ public class AttachLogTests
 
         await OpenAsync(LinkTo(Code));
 
-        Library.Runs.Single().LogStatusText.ShouldBe("Something went wrong. Details are in the log.");
+        Library.Runs.Single().LogStatus.Text.ShouldBe("Something went wrong. Details are in the log.");
         _harness.AttachLogger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Error && record.Exception is InvalidOperationException);
     }
 
@@ -443,7 +443,7 @@ public class AttachLogTests
 
         var row = Library.Runs.Single();
         row.HasLog.ShouldBeFalse();
-        row.LogStatusText.ShouldBe("Couldn't save the Log to the Library. Details are in the log.");
+        row.LogStatus.Text.ShouldBe("Couldn't save the Log to the Library. Details are in the log.");
         _harness.Store.Runs.Single().Log.ShouldBeNull();
         _harness.Store.Runs.Single().Summary.HasLog.ShouldBeFalse();
     }
@@ -461,7 +461,7 @@ public class AttachLogTests
 
         Library.Runs.Count.ShouldBe(1);
         Library.Runs.Single().HasLog.ShouldBeTrue();
-        Library.Runs.Single().ShowsLogStatus.ShouldBeFalse();
+        Library.Runs.Single().LogStatus.IsShown.ShouldBeFalse();
     }
 
     [Fact]

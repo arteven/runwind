@@ -72,21 +72,21 @@ public class PointsWaitTests
 
         var row = Library.Runs.Single();
         opening.IsCompleted.ShouldBeFalse();
-        row.LogStatusState.ShouldBe(StatusState.Warning);
-        row.LogStatusText.ShouldBe("Warcraft Logs points used up · resumes 12:20");
-        row.ShowsLogWait.ShouldBeTrue();
+        row.LogStatus.State.ShouldBe(StatusState.Warning);
+        row.LogStatus.Text.ShouldBe("Warcraft Logs points used up · resumes 12:20");
+        row.LogStatus.ShowsWait.ShouldBeTrue();
         row.ShowsNoLog.ShouldBeFalse();
         row.HasLog.ShouldBeFalse();
 
         _harness.Time.Advance(TimeSpan.FromMinutes(19));
         opening.IsCompleted.ShouldBeFalse();
-        row.ShowsLogWait.ShouldBeTrue();
+        row.LogStatus.ShowsWait.ShouldBeTrue();
 
         _harness.Time.Advance(TimeSpan.FromMinutes(1));
         await opening;
 
         row.HasLog.ShouldBeTrue();
-        row.ShowsLogStatus.ShouldBeFalse();
+        row.LogStatus.IsShown.ShouldBeFalse();
         Library.ErrorMessage.ShouldBeNull();
     }
 
@@ -158,7 +158,7 @@ public class PointsWaitTests
         var opening = StartOpening();
 
         // The reading the answers carried says the hour resets in an hour: the wait follows it.
-        Library.Runs.Single().LogStatusText.ShouldBe("Warcraft Logs points used up · resumes 13:00");
+        Library.Runs.Single().LogStatus.Text.ShouldBe("Warcraft Logs points used up · resumes 13:00");
         _harness.Time.Advance(TimeSpan.FromHours(1));
         await opening;
         Library.Runs.Single().HasLog.ShouldBeTrue();
@@ -172,7 +172,7 @@ public class PointsWaitTests
 
         var opening = StartOpening();
 
-        Library.Runs.Single().LogStatusText.ShouldBe("Warcraft Logs points used up · resumes 12:01");
+        Library.Runs.Single().LogStatus.Text.ShouldBe("Warcraft Logs points used up · resumes 12:01");
         _harness.Time.Advance(TimeSpan.FromMinutes(1));
         await opening;
         Library.Runs.Single().HasLog.ShouldBeTrue();
@@ -193,8 +193,8 @@ public class PointsWaitTests
         await opening;
         var row = Library.Runs.Single();
         row.HasLog.ShouldBeFalse();
-        row.LogStatusState.ShouldBe(StatusState.Error);
-        row.LogStatusText.ShouldBe("Warcraft Logs is still limiting requests. Try again later.");
+        row.LogStatus.State.ShouldBe(StatusState.Error);
+        row.LogStatus.Text.ShouldBe("Warcraft Logs is still limiting requests. Try again later.");
         _statusBar.Overall.ShouldBe(StatusState.Ok);
     }
 

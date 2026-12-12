@@ -57,7 +57,8 @@ public static class RaiderIoRunParser
                 TimeSpan.FromMilliseconds(timerMs.Value),
                 result,
                 ReadLoggers(root),
-                ReadFootage(root)));
+                ReadFootage(root),
+                ReadCharacters(root)));
         }
         catch (JsonException ex)
         {
@@ -91,6 +92,24 @@ public static class RaiderIoRunParser
         }
 
         return members.ToImmutable();
+    }
+
+    // A character without a region or realm has no page anywhere, so it isn't listed.
+    private static ImmutableArray<RunCharacter> ReadCharacters(JsonElement root)
+    {
+        var characters = ImmutableArray.CreateBuilder<RunCharacter>();
+        foreach (var entry in Array(root, "roster"))
+        {
+            if (entry.TryGetProperty("character", out var character)
+                && Text(character, "name") is { } name
+                && Text(character, "region", "slug") is { Length: > 0 } region
+                && Text(character, "realm", "slug") is { Length: > 0 } realm)
+            {
+                characters.Add(new RunCharacter(name, region, realm));
+            }
+        }
+
+        return characters.ToImmutable();
     }
 
     private static string Region(JsonElement root)
