@@ -121,6 +121,8 @@ public sealed class TimelineRowHeaders : Control
                     Name = "LaneToggle",
                     Classes = { "plain", "lane-header" },
                     Focusable = false,
+                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch,
                     CommandParameter = lane,
                 };
                 LogicalChildren.Add(button);

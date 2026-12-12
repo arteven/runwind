@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using Runwind.Core.Replay;
-using Runwind.Core.Settings;
 using Runwind.Core.Runs;
+using Runwind.Core.Settings;
 
 namespace Runwind.ViewModels.Replay;
 
