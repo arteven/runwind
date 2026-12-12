@@ -644,6 +644,19 @@ public sealed record SnapshotState(
                     window => window.GetVisualDescendants().OfType<Panel>().Single(panel => panel.DataContext is FootageItem { IsUnavailable: true } && ToolTip.GetTip(panel) is not null));
             }),
 
+        // The check that carries on in the Replay: it never answers.
+        new("replay-footage-checking",
+            "A Run's Replay while its Footage is still being checked: the video on, and the ring in the Footage bar",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.CheckGate = new TaskCompletionSource().Task;
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
         // The board's FootageUnavailable: nothing to show, so the timeline alone under the Footage bar.
         new("replay-footage-unavailable",
             "The Replay when no Footage can play: the Footage bar struck through with the reason open, and the timeline alone",

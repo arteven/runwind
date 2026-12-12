@@ -234,7 +234,7 @@
                 </ToolTip.Tip>
               </PathIcon>
             </StackPanel>
-            <controls:StatusIcon x:Name="Resolving" State="Busy" VerticalAlignment="Center" IsVisible="{Binding Footage.IsResolving}" />
+            <controls:StatusIcon x:Name="Resolving" State="Busy" VerticalAlignment="Center" IsVisible="{Binding Footage.ShowsRing}" />
             <PathIcon Width="10" Height="10" Data="{StaticResource Icon.ChevronDown}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
           </StackPanel>
           <Button.Flyout>

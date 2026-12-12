@@ -104,7 +104,16 @@ public sealed partial class ReplayFootage : ObservableObject
 
     /// <summary>True while the chosen Footage's stream is being resolved and opened.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsRing))]
     public partial bool IsResolving { get; internal set; }
+
+    /// <summary>True while any of the Footage's availability is being checked.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsRing))]
+    public partial bool IsChecking { get; internal set; }
+
+    /// <summary>The bar's ring: a video is on its way, or a check that may yet bring one on.</summary>
+    public bool ShowsRing => IsResolving || IsChecking;
 
     /// <summary>True when there is a picture to show: the chosen Footage plays, or is about to.</summary>
     public bool ShowsVideo => Selected is { IsUnavailable: false };

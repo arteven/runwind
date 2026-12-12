@@ -355,13 +355,23 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         _checksStarted = true;
         _footageStatuses.Check(_run);
+
+        // One joined from the Library was under way already, and says nothing about it now.
+        RefreshChecking();
         ChecksTask = Task.WhenAll(_checks.Select(check => check.Check));
     }
 
+    private void RefreshChecking() => Footage.IsChecking = _checks.Any(check => check.IsChecking);
+
     private void OnFootageChecked(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(FootageStatus.IsChecking)
-            || sender is not FootageStatus { IsChecking: false, Availability: { } availability } status
+        if (e.PropertyName != nameof(FootageStatus.IsChecking))
+        {
+            return;
+        }
+
+        RefreshChecking();
+        if (sender is not FootageStatus { IsChecking: false, Availability: { } availability } status
             || Footage.Items.FirstOrDefault(item => item.Footage.Locator == status.Locator) is not { } item)
         {
             return;

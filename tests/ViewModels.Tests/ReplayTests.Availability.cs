@@ -64,13 +64,32 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task The_Footage_bar_shows_the_ring_until_the_checks_are_done()
+    {
+        var gate = new TaskCompletionSource();
+        _harness.Resolver.CheckGate = gate.Task;
+
+        // Nothing is being opened: every Footage was thought gone.
+        var replay = await ReplayOfRunKeptAsUnavailableAsync(HealerVideo, TankVideo);
+        replay.Footage.IsResolving.ShouldBeFalse();
+        replay.Footage.ShowsRing.ShouldBeTrue();
+
+        gate.SetResult();
+        await replay.ChecksTask;
+        await replay.FootageTask;
+
+        replay.Footage.ShowsRing.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_check_still_under_way_from_the_Library_is_joined_not_run_again()
     {
         _harness.Resolver.CheckGate = new TaskCompletionSource().Task;
 
-        await ReplayWithAsync(HealerTwitch);
+        var replay = await ReplayWithAsync(HealerTwitch);
 
         _harness.Resolver.Checked.ShouldBe([HealersFootage]);
+        replay.Footage.ShowsRing.ShouldBeTrue();
     }
 
     [Theory]
