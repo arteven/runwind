@@ -1,0 +1,25 @@
+using Avalonia.Media;
+
+namespace Runwind.App.Controls.Timeline;
+
+/// <summary>The timeline's colours, from the design boards (docs/dev/designs/13_replay-screen/README.md and Timeline.dc.html).</summary>
+internal static class TimelinePalette
+{
+    public static readonly IBrush Surface = Brush("#14181b");
+    public static readonly IBrush Line = Brush("#242b30");
+    public static readonly IBrush Tick = Brush("#2a3237");
+    public static readonly IBrush Ink = Brush("#d7dee2");
+    public static readonly IBrush Muted = Brush("#93a0a8");
+    public static readonly IBrush Accent = Brush("#2dd4bf");
+    public static readonly IBrush OnAccent = Brush("#04201c");
+
+    public static readonly IBrush BossFill = Brush("#3a2448");
+    public static readonly IBrush BossEdge = Brush("#c77dff");
+    public static readonly IBrush TrashFill = Brush("#223039");
+    public static readonly IBrush TrashEdge = Brush("#5c7a8c");
+
+    public static readonly IPen LinePen = new Pen(Line, 1);
+    public static readonly IPen TickPen = new Pen(Tick, 1);
+
+    private static SolidColorBrush Brush(string hex) => SolidColorBrush.Parse(hex);
+}

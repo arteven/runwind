@@ -1,0 +1,105 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Runwind.ViewModels.Replay"
+             xmlns:controls="using:Runwind.App.Controls"
+             xmlns:timeline="using:Runwind.App.Controls.Timeline"
+             xmlns:status="using:Runwind.ViewModels.Status"
+             x:Class="Runwind.App.Views.ReplayView"
+             x:DataType="vm:ReplayViewModel"
+             Focusable="True">
+  <UserControl.KeyBindings>
+    <!-- The Replay's keys. The buttons below are not focusable, so a key is never taken by one. -->
+    <KeyBinding Gesture="Space" Command="{Binding TogglePlayCommand}" />
+    <KeyBinding Gesture="Left" Command="{Binding SeekBackCommand}" />
+    <KeyBinding Gesture="Right" Command="{Binding SeekForwardCommand}" />
+  </UserControl.KeyBindings>
+
+  <UserControl.Styles>
+    <Style Selector="Border.chip">
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="8,1" />
+      <Setter Property="Background" Value="#12302b" />
+    </Style>
+    <Style Selector="Border.chip.depleted">
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+    </Style>
+    <Style Selector="Border.chip > TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Border.chip.depleted > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.play">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.play:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Opacity" Value="0.85" />
+    </Style>
+    <Style Selector="Button.play:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+    <!-- The run header: back, then what Run this is. The Run's menu arrives with the ticket that fills it. -->
+    <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline" Background="{DynamicResource SurfaceBrush}">
+      <StackPanel Orientation="Horizontal" Spacing="14" Margin="12,0,16,0" VerticalAlignment="Center">
+        <Button Classes="plain" Command="{Binding BackCommand}" ToolTip.Tip="Back to the Library" Focusable="False" VerticalAlignment="Center">
+          <PathIcon Width="16" Height="16" Data="{StaticResource Icon.ArrowLeft}" Foreground="{DynamicResource MutedBrush}" />
+        </Button>
+        <TextBlock Text="{Binding Title}" Classes="title" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding Subtitle}" Classes="muted small" VerticalAlignment="Center" />
+        <Border Classes="chip" Classes.depleted="{Binding IsDepleted}" VerticalAlignment="Center">
+          <TextBlock Text="{Binding ResultText}" />
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <!-- The play bar: play or pause, then where the playhead is out of how long the Run lasts. -->
+    <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline" Background="{DynamicResource SurfaceBrush}">
+      <StackPanel Orientation="Horizontal" Spacing="12" Margin="12,0,16,0" VerticalAlignment="Center">
+        <Button Classes="play" Command="{Binding TogglePlayCommand}" Focusable="False" VerticalAlignment="Center">
+          <Panel>
+            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
+            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Pause}" IsVisible="{Binding IsPlaying}" />
+          </Panel>
+          <ToolTip.Tip>
+            <TextBlock Text="Play or pause (Space)" />
+          </ToolTip.Tip>
+        </Button>
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowsTimeline}">
+          <TextBlock Text="{Binding PositionText}" FontSize="14" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding DurationText}" Classes="muted" VerticalAlignment="Bottom" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- The timeline takes all the height that is left: the row headers, then the plot. -->
+    <Grid>
+      <Grid ColumnDefinitions="168,*" IsVisible="{Binding ShowsTimeline}">
+        <timeline:TimelineRowHeaders />
+        <timeline:TimelinePlot Grid.Column="1" />
+      </Grid>
+
+      <!-- Where the timeline will appear: a ring, only if the build is slow. -->
+      <controls:StatusIcon State="Busy" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           IsVisible="{Binding IsLoading}" />
+
+      <TextBlock Text="{Binding ErrorMessage}" Classes="error" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 IsVisible="{Binding ShowsError}" />
+    </Grid>
+  </DockPanel>
+</UserControl>

@@ -38,6 +38,22 @@
     <Style Selector="ListBox.runs ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
     </Style>
+    <!-- Open: on the hovered row only, and only when the Run's Log is in. -->
+    <Style Selector="Button.openRow">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover Button.openRow">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.openRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
     <Style Selector="Grid.row > TextBlock">
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -116,7 +132,7 @@
     <!-- The table. Every row shares the column widths of the header. -->
     <DockPanel IsVisible="{Binding HasLibraryRuns}" Margin="0,8,0,0">
       <Border DockPanel.Dock="Top" Height="28" BorderThickness="0,0,0,1" Classes="hairline" Padding="16,0,16,0">
-        <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60" Classes="row">
+        <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60,64" Classes="row">
           <TextBlock Grid.Column="0" Text="Dungeon" Classes="muted small" />
           <TextBlock Grid.Column="1" Text="Region" Classes="muted small" />
           <TextBlock Grid.Column="2" Text="Date" Classes="muted small" />
@@ -135,7 +151,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:RunRowViewModel">
             <StackPanel>
-              <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60" Classes="row" Margin="16,0,16,0" Height="30">
+              <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60,64" Classes="row" Margin="16,0,16,0" Height="30">
                 <TextBlock Grid.Column="0" Text="{Binding DungeonLevel}" />
                 <TextBlock Grid.Column="1" Text="{Binding Region}" Classes="muted" />
                 <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
@@ -156,6 +172,8 @@
                 <TextBlock Grid.Column="8" Text="No Log" Foreground="{DynamicResource WarningBrush}"
                            IsVisible="{Binding ShowsNoLog}"
                            ToolTip.Tip="Replay is off until a Log is attached" />
+                <Button Grid.Column="9" Classes="openRow" Content="Open" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Command="{Binding OpenCommand}" IsVisible="{Binding HasLog}" ToolTip.Tip="Open the Replay" />
               </Grid>
 
               <!-- The Log status line: a ring and how far the download is, or the reason it failed. It goes when the Log is in. -->

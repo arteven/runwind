@@ -19,6 +19,16 @@ public static class SnapshotInput
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>Moves the simulated mouse over the middle of <paramref name="target"/> and lets the hover take effect. For a hover with no tooltip.</summary>
+    public static void MoveMouseOver(Window window, Func<Window, Control> target)
+    {
+        var control = target(window);
+        var middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)
+            ?? throw new InvalidOperationException("The hover target is not in the window.");
+        window.MouseMove(middle);
+        Settle();
+    }
+
     /// <summary>
     /// Moves the simulated mouse over the middle of <paramref name="target"/> and waits until its
     /// tooltip is open in the overlay layer. A target with no tooltip throws, rather than rendering a state that isn't there.

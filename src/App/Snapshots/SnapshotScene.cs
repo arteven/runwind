@@ -70,7 +70,7 @@ public sealed class SnapshotScene : IDisposable
     ];
 
     /// <summary>The report the design Runs' Log links name: its fight is the first design Run.</summary>
-    public const string DesignReportCode = "DesignReport0001";
+    public const string DesignReportCode = SampleLogs.RunACode;
 
     /// <summary>A report whose fight is a different key from the design Runs, for the mismatch state.</summary>
     public const string OtherKeyReportCode = "DesignOtherKey001";
@@ -87,11 +87,7 @@ public sealed class SnapshotScene : IDisposable
         RunOrigin = new InMemoryRunOriginSource();
         LibraryStore = new InMemoryLibraryStore();
         LogSource = new InMemoryLogSource();
-        LogSource.Add(new WarcraftLogsReportJson
-        {
-            Code = DesignReportCode,
-            Fights = [new WarcraftLogsReportJson.Fight(7, KeystoneLevel: 24, KeystoneTime: (long)DesignRuns[0].ClearTime.TotalMilliseconds, Zone: DesignRuns[0].Dungeon)],
-        });
+        LogSource.Add(SampleLogs.RunA(DesignRuns[0].Dungeon, DesignRuns[0].Level, (long)DesignRuns[0].ClearTime.TotalMilliseconds));
         foreach (var run in DesignRuns)
         {
             RunOrigin.Add(run.Origin, run.ToBytes());
@@ -160,6 +156,27 @@ public sealed class SnapshotScene : IDisposable
         Shell.Library.Link = DesignRuns[index].Link;
         Shell.Library.LogLink = logLink ?? string.Empty;
         await Shell.Library.OpenCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>
+    /// The user opens the design Runs with the first one's Log, then its Replay from its row, and the
+    /// Replay is built. Returns it. With <paramref name="logGate"/> set, the Log is not read until it
+    /// completes, so the Replay is left loading.
+    /// </summary>
+    public async Task<Runwind.ViewModels.Replay.ReplayViewModel> OpenDesignReplayAsync(Task? logGate = null)
+    {
+        await OpenDesignRunAsync(2);
+        await OpenDesignRunAsync(1);
+        await OpenDesignRunAsync(0, DesignLogLink);
+        LibraryStore.ReadLogGate = logGate;
+        Shell.Library.Runs[0].OpenCommand.Execute(null);
+        var replay = (Runwind.ViewModels.Replay.ReplayViewModel)Shell.CurrentScreen;
+        if (logGate is null)
+        {
+            await replay.LoadTask;
+        }
+
+        return replay;
     }
 
     public static SnapshotScene Create() => new();
