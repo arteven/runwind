@@ -9,9 +9,12 @@ public enum StatusState
     /// <summary>Needs attention, not connected: amber clock.</summary>
     Warning,
 
-    /// <summary>An error or a missing piece: red.</summary>
+    /// <summary>An error, such as a failed update or a refused client: red.</summary>
     Error,
 
     /// <summary>Working on it: teal ring.</summary>
     Busy,
+
+    /// <summary>Not there at all, no copy to fall back on: red cross.</summary>
+    Missing,
 }

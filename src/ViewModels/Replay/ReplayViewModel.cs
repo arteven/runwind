@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
+using Runwind.Core.GameData;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
@@ -59,6 +60,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private readonly WarcraftLogsSession _session;
     private readonly PlayheadClockRegistry _clocks;
     private readonly ViewSettingsSession _viewSettings;
+    private readonly GameDataSession _gameData;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ReplayViewModel> _logger;
     private readonly CancellationTokenSource _lifetime = new();
@@ -103,6 +105,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         WarcraftLogsSession session,
         PlayheadClockRegistry clocks,
         ViewSettingsSession viewSettings,
+        GameDataSession gameData,
         TimeProvider timeProvider,
         ILogger<ReplayViewModel> logger)
     {
@@ -117,10 +120,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         IsAwaitingLog = run.Log is null;
         _clocks = clocks;
         _viewSettings = viewSettings;
+        _gameData = gameData;
         _timeProvider = timeProvider;
         _logger = logger;
         Note = new FadingNote(timeProvider);
         viewSettings.Changed += OnViewSettingsChanged;
+        gameData.CatalogChanged += OnCatalogChanged;
         viewSettings.FiltersChanged += OnViewFiltersChanged;
         viewSettings.FollowModeChanged += OnFollowModeChanged;
         viewSettings.SpeedChanged += OnSpeedChanged;
@@ -516,7 +521,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var load = _workflow.LoadAsync(_run, _viewSettings.NearDeathAt, cancellationToken);
+            var load = _workflow.LoadAsync(_run, _viewSettings.NearDeathAt, _gameData.Catalog, cancellationToken);
             using var ringDelay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var delay = Task.Delay(Model is null ? LoadingRingDelay : RebuildRingDelay, _timeProvider, ringDelay.Token);
             if (await Task.WhenAny(load, delay) == delay && !load.IsCompleted && !cancellationToken.IsCancellationRequested)
@@ -583,7 +588,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         var first = Model is null;
         _end = model.End;
         Pulls = new PullStrip(model.Pulls);
-        Party = new PartyTimeline(model.Party, model.NearDeathAt);
+        Party = new PartyTimeline(model.Party, model.NearDeathAt, model.Spells);
         Spikes = new SpikeTimeline(model.Spikes);
         if (Selected is { } selected && !Party.Contains(selected))
         {
@@ -801,7 +806,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         if (Model is { } model)
         {
-            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts, PullToExpand());
+            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts, PullToExpand(), model.Spells);
             RefreshLayout();
         }
     }
@@ -817,17 +822,17 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         // Another Pull in view moves casts between the row and its ability rows, even when the rows stay the same.
         if (PullToExpand() is var expandOn && expandOn != Enemies.ExpandedOn)
         {
-            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts, expandOn);
+            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts, expandOn, model.Spells);
         }
 
         var header = new EnemyHeader(
-            ShowAllCasts ? "All casts" : model.HasGameData ? "Dangerous only" : "Needs game data",
+            ShowAllCasts ? "All casts" : model.GameData.HasFlag(GameDataKinds.DangerFlags) ? "Dangerous only" : "Needs game data",
             _showAllCastsUnsaved ? new MarkTooltip("Couldn't save this", "It lasts until Runwind closes.") : null,
             Enemies.Abilities)
         {
             Help = EnemyHelp(model),
         };
-        var layout = new TimelineLayout(Party.Lanes, header, new LaneView(model.NearDeathAt, _collapsedLanes, model.HasGameData));
+        var layout = new TimelineLayout(Party.Lanes, header, new LaneView(model.NearDeathAt, _collapsedLanes, model.GameData));
         if (!layout.Rows.SequenceEqual(Layout.Rows))
         {
             Layout = layout;
@@ -838,7 +843,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private MarkTooltip EnemyHelp(RunModel model)
     {
         var shows = ShowAllCasts ? "Every cast" : "A boss's casts on its Pull, and Dangerous abilities elsewhere";
-        var dangerous = !ShowAllCasts && !model.HasGameData ? "\nDangerous: it killed or nearly killed someone in this Run" : "";
+        var dangerous = !ShowAllCasts && !model.GameData.HasFlag(GameDataKinds.DangerFlags) ? "\nDangerous: it killed or nearly killed someone in this Run" : "";
         return new MarkTooltip("Enemy abilities", shows + dangerous);
     }
 
@@ -906,9 +911,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void OnViewSettingsChanged(object? sender, EventArgs e)
+    private void OnViewSettingsChanged(object? sender, EventArgs e) => Rebuild();
+
+    private void OnCatalogChanged(object? sender, EventArgs e) => Rebuild();
+
+    // A setting or new game data shapes the model, so the open Run is built again at once. With no Log there is none.
+    private void Rebuild()
     {
-        // These settings shape the model, so the open Run is built again at once. With no Log there is none.
         if (_load is not null && _run.Log is not null)
         {
             StartLoading();
@@ -1371,6 +1380,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _viewSettings.Changed -= OnViewSettingsChanged;
+        _gameData.CatalogChanged -= OnCatalogChanged;
         _viewSettings.FiltersChanged -= OnViewFiltersChanged;
         _viewSettings.FollowModeChanged -= OnFollowModeChanged;
         _viewSettings.SpeedChanged -= OnSpeedChanged;

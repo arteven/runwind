@@ -13,8 +13,9 @@ public sealed partial class StatusBarViewModel : ObservableObject
     private readonly WarcraftLogsBudget _budget;
     private readonly TimeProvider _timeProvider;
 
-    public StatusBarViewModel(WarcraftLogsSession session, WarcraftLogsBudget budget, TimeProvider timeProvider, AppInfo appInfo)
+    public StatusBarViewModel(WarcraftLogsSession session, WarcraftLogsBudget budget, TimeProvider timeProvider, AppInfo appInfo, GameDataViewModel gameData)
     {
+        GameData = gameData;
         _session = session;
         _budget = budget;
         _timeProvider = timeProvider;
@@ -24,6 +25,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
         session.StatusChanged += (_, _) => Refresh();
         budget.Changed += (_, _) => Refresh();
+        gameData.Refreshed += (_, _) => RefreshOverall();
         Refresh();
     }
 
@@ -36,7 +38,13 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
     public IReadOnlyList<StatusComponentViewModel> Components { get; }
 
-    /// <summary>The worst state of any component: error, then warning, then busy, else ok.</summary>
+    /// <summary>The game-data sources' lines, and "Update game data".</summary>
+    public GameDataViewModel GameData { get; }
+
+    /// <summary>
+    /// Busy while game data is on its way, whatever else is up; otherwise the worst state of any component:
+    /// error, then warning, then busy, else ok.
+    /// </summary>
     [ObservableProperty]
     public partial StatusState Overall { get; private set; }
 
@@ -45,7 +53,15 @@ public sealed partial class StatusBarViewModel : ObservableObject
     public partial bool IsOpen { get; set; }
 
     [RelayCommand]
-    private void ToggleOpen() => IsOpen = !IsOpen;
+    private void ToggleOpen()
+    {
+        if (!IsOpen)
+        {
+            GameData.Refresh();
+        }
+
+        IsOpen = !IsOpen;
+    }
 
     [RelayCommand]
     private void OpenSettings()
@@ -57,8 +73,12 @@ public sealed partial class StatusBarViewModel : ObservableObject
     private void Refresh()
     {
         WarcraftLogs.Show(StatusDescription.Of(_session.Status, _budget, _timeProvider));
-        Overall = Worst(Components.Select(component => component.State));
+        RefreshOverall();
     }
+
+    private void RefreshOverall() => Overall = GameData.Sources.Any(source => source.State == StatusState.Busy)
+        ? StatusState.Busy
+        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)));
 
     private static StatusState Worst(IEnumerable<StatusState> states)
     {

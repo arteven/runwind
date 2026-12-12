@@ -5,7 +5,11 @@ using Runwind.Core.Time;
 namespace Runwind.ViewModels.Replay;
 
 /// <summary>What a timeline tooltip says: about the mark under the pointer, or about a row with a warning.</summary>
-public sealed record MarkTooltip(string Title, string Detail);
+public sealed record MarkTooltip(string Title, string Detail)
+{
+    /// <summary>What an ability does, as game data says: its own paragraph, wrapped. Null without it.</summary>
+    public string? Description { get; init; }
+}
 
 /// <summary>The Pull strip's queries: which Pulls are in a window, and which is under a time. Pure, in <see cref="LogTime"/>.</summary>
 public sealed class PullStrip(ImmutableArray<Pull> pulls)

@@ -40,7 +40,7 @@ public class PointsWaitTests
         _harness = new Harness(session);
         _harness.Know(Run);
         _harness.LogSource.Add(new WarcraftLogsReportJson { Code = Code, Fights = [new WarcraftLogsReportJson.Fight(3, KeystoneTime: 1707217)] });
-        _statusBar = new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"));
+        _statusBar = new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView);
     }
 
     private LibraryViewModel Library => _harness.Library;

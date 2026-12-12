@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Runwind.Core.GameData;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 
@@ -49,19 +50,23 @@ public static class TrackedRows
         row is TimelineRow.HealingCooldowns or TimelineRow.Defensives or TimelineRow.Externals;
 
     /// <summary>What the row's header explains: what the row holds, then which filters apply to it.</summary>
-    public static MarkTooltip HelpOf(TimelineRow row, bool hasGameData)
+    public static MarkTooltip HelpOf(TimelineRow row, GameDataKinds gameData)
     {
+        var dispellable = gameData.HasFlag(GameDataKinds.DispelTypes);
         var (holds, filters) = row switch
         {
             TimelineRow.HealingCooldowns => ("Healing and raid cooldowns this player pressed", "Until then those presses are on Casts"),
             TimelineRow.Defensives => ("Personal defensive cooldowns this player pressed", "Until then those presses are on Casts"),
             TimelineRow.Externals => ("Externals and raid cooldowns received ↙ and given ↗", "Until then those given are on Casts"),
             TimelineRow.DispelsAndInterrupts => ("Interrupts and dispels", $"Every interrupt, and each dispel that removed something\n{Once}"),
-            TimelineRow.Debuffs => ("Debuffs on this player from Dangerous abilities", $"Dangerous: it killed or nearly killed someone in this Run{(hasGameData ? "" : "\nDispellable debuffs need game data")}"),
+            TimelineRow.Debuffs => (
+                dispellable ? "Dispellable debuffs, and debuffs from Dangerous abilities" : "Debuffs on this player from Dangerous abilities",
+                $"Dangerous: it killed or nearly killed someone in this Run{(dispellable ? "" : "\nDispellable debuffs need game data")}"),
             TimelineRow.Casts => ("Casts not drawn in another row of this lane", Once),
             TimelineRow.Mana => ("Mana", "How full their mana was at each of their casts"),
             _ => throw new InvalidOperationException($"{row} is no row of a Tracked player"),
         };
-        return new MarkTooltip(holds, NeedsGameData(row) && !hasGameData ? $"Needs game data\n{filters}" : filters);
+        var waiting = NeedsGameData(row) && !gameData.HasFlag(GameDataKinds.CooldownCategories);
+        return new MarkTooltip(holds, waiting ? $"Needs game data\n{filters}" : filters);
     }
 }

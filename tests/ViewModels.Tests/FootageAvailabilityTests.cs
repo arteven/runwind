@@ -56,9 +56,9 @@ public class FootageAvailabilityTests
         _session,
         _harness.Library,
         new SettingsViewModel(_session, _harness.ViewSettings),
-        new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0")),
+        new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView),
         _harness.Replays,
-        _harness.ViewSettings);
+        _harness.ViewSettings, _harness.GameData);
 
     private async Task OpenLinkAsync()
     {
