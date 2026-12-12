@@ -10,6 +10,7 @@ using Runwind.Core.Time;
 using Runwind.Testing;
 using Runwind.ViewModels;
 using Runwind.ViewModels.Replay;
+using Runwind.ViewModels.Status;
 
 namespace Runwind.App.Snapshots;
 
@@ -31,8 +32,12 @@ public sealed record SnapshotState(
     public static IReadOnlyList<SnapshotState> All { get; } =
     [
         new("first-run",
-            "First launch: the empty Library with the Connect Warcraft Logs form",
-            async scene => await scene.Shell.StartAsync(CancellationToken.None)),
+            "First launch: the empty Library with the Connect Warcraft Logs form, the game data downloading behind the ring on the status icon",
+            async scene =>
+            {
+                scene.HoldFirstDownload();
+                await scene.Shell.StartAsync(CancellationToken.None);
+            }),
 
         new("credentials-rejected",
             "First run after Connect: Warcraft Logs refused the client, one red line under the form",
@@ -497,13 +502,60 @@ public sealed record SnapshotState(
 
         // The board's NoGameData.
         new("replay-no-game-data",
-            "The Replay at 10:02.4 with no game data: the healer's lane expanded, its category rows reading Needs game data, and the dispels, debuffs, casts and mana from the Log",
+            "The Replay at 10:02.4 with no game data yet, still downloading: the healer's lane expanded, its category rows reading Needs game data, and the dispels, debuffs, casts and mana from the Log",
             async scene =>
             {
+                scene.HoldFirstDownload();
                 scene.SaveValidClient();
                 await scene.Shell.StartAsync(CancellationToken.None);
                 var replay = await scene.OpenDesignReplayAsync();
                 replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        new("replay-game-data",
+            "The Replay at 10:43 with game data: the healer's Debuffs row adds the debuff that can be dispelled to those from Dangerous abilities",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(652_000));
+            }),
+
+        new("replay-game-data-tooltip",
+            "The tooltip of a press with game data: the cooldown and charges, and what the ability does, with no number for an amount",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(690_000));
+            },
+            scene => HoverPressAsync(scene, press => press.Ability == "Riptide", TimelineRow.Casts)),
+
+        new("replay-game-data-enemy-tooltip",
+            "The tooltip of an Enemy ability cast with game data: its cast time and what it does, wrapped under the facts from the Log",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var cast = replay.Enemies.Casts.First(cast => cast.Ability == "Crushing Smash");
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        return new Point(viewport.XOf(cast.Time) + (MarkSizes.Icon / 2), replay.Layout.TopOf(TimelineRow.Enemy) + (TimelineLayout.EnemyHeight / 2));
+                    });
             }),
 
         new("replay-healer-collapsed",
@@ -996,8 +1048,59 @@ public sealed record SnapshotState(
                 return Task.CompletedTask;
             }),
 
+        // The board's FirstRun, its status list open.
+        new("status-popover-first-run",
+            "The status popover on a first run: the game data downloading, with how far it is, and \"Update game data\" off meanwhile",
+            async scene =>
+            {
+                scene.HoldFirstDownload();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var source = scene.Shell.StatusBar.GameData.Sources[0];
+                while (source.Line != "Downloading 62%")
+                {
+                    await Task.Delay(20);
+                    SnapshotInput.Settle();
+                }
+            },
+            OpenStatus),
+
+        // The board's StatusPopover: a source whose update failed, the old copy still in use.
+        new("status-popover-game-data-failed",
+            "The status popover after an update that failed its check: a red ! on the source, \"using the Nov 30 copy\", and the overall icon amber",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await FailUpdateAsync(scene);
+            },
+            OpenStatus),
+
+        new("status-popover-game-data-outdated",
+            "The status popover when an old copy can't be checked: the amber clock and \"Outdated: offline\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.HaveGameData(SampleGameData.Empty(), daysOld: 12);
+                scene.GameDataSource.Offline = "offline";
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.GameData.UpdateTask;
+            },
+            OpenStatus),
+
+        // The board's Settings, its "Update failed" tooltip open.
+        new("settings-game-data",
+            "Settings with the Game data section and its \"Update failed\" tooltip open: what was wrong with the new copy, and which copy is in use",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await FailUpdateAsync(scene);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            scene => SnapshotInput.HoverAsync(
+                scene.Window,
+                window => window.GetVisualDescendants().OfType<StatusIcon>().Single(icon => icon.DataContext is GameDataSourceViewModel))),
+
         new("settings",
-            "Settings with its Warcraft Logs and Timeline sections",
+            "Settings with its Warcraft Logs, Game data and Timeline sections",
             async scene =>
             {
                 scene.SaveValidClient();
@@ -1016,6 +1119,25 @@ public sealed record SnapshotState(
             },
             scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => ToolTip.GetTip(icon) is not null))),
     ];
+
+    private static Task OpenStatus(SnapshotScene scene)
+    {
+        scene.Shell.StatusBar.IsOpen = true;
+        return Task.CompletedTask;
+    }
+
+    // A copy from Nov 30 in use, and "Update game data" finding a newer build whose table has lost a column.
+    private static async Task FailUpdateAsync(SnapshotScene scene)
+    {
+        scene.HaveGameData(SampleGameData.Empty(), daysOld: 6);
+        await scene.Shell.StartAsync(CancellationToken.None);
+        scene.GameDataSource.Version = "12.1.7.71500";
+        scene.GameDataSource.Files = new Dictionary<string, string>(SampleGameData.Empty())
+        {
+            ["SpellCooldowns"] = "SpellID,DifficultyID,CategoryRecoveryTime\n",
+        };
+        await scene.Shell.StatusBar.GameData.UpdateCommand.ExecuteAsync(null);
+    }
 
     // The design Replay zoomed out to the whole Run, its marks drawn with this look.
     private static async Task WholeRunAsync(SnapshotScene scene, ZoomedOutLook look)
@@ -1092,11 +1214,11 @@ public sealed record SnapshotState(
     }
 
     // Hovers the first mark in view on the healer's Dispels & interrupts row that matches.
-    private static Task HoverPressAsync(SnapshotScene scene, Func<PlayerPress, bool> match)
+    private static Task HoverPressAsync(SnapshotScene scene, Func<PlayerPress, bool> match, TimelineRow on = TimelineRow.DispelsAndInterrupts)
     {
         var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
-        var press = replay.Party.Presses(1, TimelineRow.DispelsAndInterrupts, replay.ViewStart, replay.ViewStart + replay.ViewSpan).First(match);
-        var y = replay.Layout.TopOf(TimelineRow.DispelsAndInterrupts, 1) + (TimelineLayout.TrackedRowHeight / 2);
+        var press = replay.Party.Presses(1, on, replay.ViewStart, replay.ViewStart + replay.ViewSpan).First(match);
+        var y = replay.Layout.TopOf(on, 1) + (TimelineLayout.TrackedRowHeight / 2);
         return SnapshotInput.HoverAsync(
             scene.Window,
             window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),

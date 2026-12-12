@@ -55,7 +55,7 @@ public class FootageAvailabilityTests
     private ShellViewModel NewShell() => new(
         _session,
         _harness.Library,
-        new SettingsViewModel(_session, _harness.ViewSettings),
+        new SettingsViewModel(_session, _harness.ViewSettings, _harness.GameDataView),
         new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView),
         _harness.Replays,
         _harness.ViewSettings, _harness.GameData);

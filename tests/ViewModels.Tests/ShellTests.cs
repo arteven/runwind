@@ -24,7 +24,7 @@ public class ShellTests
         _session = new WarcraftLogsSession(_auth, _store, TimeProvider.System, NullLogger<WarcraftLogsSession>.Instance);
         _harness = new Harness(_session);
         var statusBar = new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView);
-        _shell = new ShellViewModel(_session, _harness.Library, new SettingsViewModel(_session, _harness.ViewSettings), statusBar, _harness.Replays, _harness.ViewSettings, _harness.GameData);
+        _shell = new ShellViewModel(_session, _harness.Library, new SettingsViewModel(_session, _harness.ViewSettings, _harness.GameDataView), statusBar, _harness.Replays, _harness.ViewSettings, _harness.GameData);
     }
 
     private LibraryViewModel Library => _shell.Library;

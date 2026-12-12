@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwind.Core.Footage;
+using Runwind.Core.GameData;
+using Runwind.Core.GameData.Db2;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
@@ -14,13 +16,16 @@ namespace Runwind.App;
 public static class ServiceCollectionExtensions
 {
     // Registers this project's services, and the Core ones: Core registers nothing itself.
-    // The clock is the system's unless the caller registered another first (the design-data scenes do).
+    // The clock is the system's, and game data is held to retail's sizes, unless the caller registered another
+    // first (the design-data scenes do).
     public static IServiceCollection AddRunwindApp(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ILogFinder, PastedLinkLogFinder>();
         services.AddSingleton<ILogParser, WarcraftLogsLogParser>();
         services.AddSingleton<IDangerRule, LogPromotionRule>();
+        services.TryAddSingleton(Db2Expectations.Live);
+        services.AddSingleton<IGameDataReader, Db2GameDataReader>();
         services.AddSingleton<IPlayheadClockFactory, InternalPlayheadClockFactory>();
         return services
             .AddSingleton<ViewSettingsSession>()
@@ -28,6 +33,8 @@ public static class ServiceCollectionExtensions
             .AddSingleton<WarcraftLogsBudget>()
             .AddSingleton<LogRegistry>()
             .AddSingleton<LogParserRegistry>()
+            .AddSingleton<GameDataReaderRegistry>()
+            .AddSingleton<GameDataSession>()
             .AddSingleton<PlayheadClockRegistry>()
             .AddSingleton<LoadReplayWorkflow>()
             .AddSingleton<FootageResolverRegistry>()

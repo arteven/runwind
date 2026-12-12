@@ -161,9 +161,10 @@ public sealed class PartyTimeline
             .. debuff.DispelledBy.Length > 0 ? [$"Dispelled by {debuff.DispelledBy}"] : Array.Empty<string>(),
             .. debuff.Dangers.Select(reason => $"Dangerous: {DangerWords.Of(reason)}"),
         ];
-        return new MarkTooltip(Named(on.Ability, "Unknown ability"), string.Join('\n', lines))
+        var spell = _spells.GetValueOrDefault(on.AbilityId);
+        return new MarkTooltip(Named(on.Ability, "Unknown ability"), string.Join('\n', lines.Concat(SpellWords.Facts(spell, withCastTime: true))))
         {
-            Description = SpellWords.DebuffDescription(_spells.GetValueOrDefault(on.AbilityId)),
+            Description = SpellWords.DebuffDescription(spell),
         };
     }
 

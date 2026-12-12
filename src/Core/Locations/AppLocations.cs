@@ -22,6 +22,9 @@ public sealed record AppLocations(string DataDir, string ConfigDir, string Cache
     /// <summary>The Library: one folder per Run (ADR 0001).</summary>
     public string LibraryDir => Path.Combine(DataDir, "library");
 
+    /// <summary>The downloaded game data: a disposable cache.</summary>
+    public string GameDataDir => Path.Combine(CacheDir, "gamedata");
+
     /// <summary>The daily rolling log files.</summary>
     public string LogDir => Path.Combine(StateDir, "logs");
 

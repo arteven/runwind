@@ -37,6 +37,10 @@ public sealed partial class GameDataSourceViewModel(GameDataSourceId source) : O
     [ObservableProperty]
     public partial bool IsError { get; private set; }
 
+    /// <summary>True when <see cref="Line"/> only says what is under way: muted.</summary>
+    [ObservableProperty]
+    public partial bool IsQuiet { get; private set; }
+
     [ObservableProperty]
     public partial string TooltipTitle { get; private set; } = string.Empty;
 
@@ -106,6 +110,7 @@ public sealed partial class GameDataSourceViewModel(GameDataSourceId source) : O
     {
         State = state;
         Line = line;
+        IsQuiet = state == StatusState.Busy;
         IsWarning = state == StatusState.Warning;
         IsError = state is StatusState.Error or StatusState.Missing;
         TooltipTitle = title;

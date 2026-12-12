@@ -41,7 +41,12 @@ internal sealed partial class SpellDescriptionFormatter(SpellTemplates templates
         }
 
         var text = Tidy(new Filling(this, spell, depth).Fill(StripMarkup(template)));
-        _done[(spell, aura)] = text;
+        // One filled in deep inside another may have had its own quotes cut off: only a whole one is kept.
+        if (depth == 0)
+        {
+            _done[(spell, aura)] = text;
+        }
+
         return text;
     }
 

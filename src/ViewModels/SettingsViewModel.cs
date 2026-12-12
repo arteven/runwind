@@ -18,10 +18,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly WarcraftLogsSession _session;
     private readonly ViewSettingsSession _viewSettings;
 
-    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings)
+    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings, GameDataViewModel gameData)
     {
         _session = session;
         _viewSettings = viewSettings;
+        GameData = gameData;
         viewSettings.Changed += (_, _) => OnPropertyChanged(nameof(NearDeathAt));
         viewSettings.FollowModeChanged += (_, _) => OnPropertyChanged(nameof(FollowPlayhead));
         viewSettings.MarkLookChanged += (_, _) =>
@@ -43,6 +44,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>The Warcraft Logs section's status icon, with the reason behind it for the tooltip.</summary>
     public StatusComponentViewModel WarcraftLogsStatus { get; }
+
+    /// <summary>The Game data section: a line per source, and "Update now".</summary>
+    public GameDataViewModel GameData { get; }
 
     /// <summary>What "Near-death at" offers.</summary>
     public IReadOnlyList<NearDeathThreshold> NearDeathChoices => NearDeathThreshold.Choices;
@@ -186,6 +190,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public void Opened()
     {
         WarcraftLogsForm.Reset();
+        GameData.Refresh();
         OnPropertyChanged(nameof(FollowPlayhead));
         OnPropertyChanged(nameof(ZoomedOut));
         OnPropertyChanged(nameof(MouseWheel));

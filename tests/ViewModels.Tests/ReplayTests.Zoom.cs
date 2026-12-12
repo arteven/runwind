@@ -29,7 +29,7 @@ public partial class ReplayTests
     private async Task<(ShellViewModel Shell, LibraryViewModel Library)> RestartAsync()
     {
         var library = _harness.Restart();
-        var shell = new ShellViewModel(_session, library, new SettingsViewModel(_session, _harness.ViewSettings), new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView), _harness.Replays, _harness.ViewSettings, _harness.GameData);
+        var shell = new ShellViewModel(_session, library, new SettingsViewModel(_session, _harness.ViewSettings, _harness.GameDataView), new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView), _harness.Replays, _harness.ViewSettings, _harness.GameData);
         await shell.StartAsync(Cancel);
         return (shell, library);
     }

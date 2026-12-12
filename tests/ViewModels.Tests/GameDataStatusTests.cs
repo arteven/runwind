@@ -224,6 +224,23 @@ public sealed class GameDataStatusTests
     }
 
     [Fact]
+    public async Task Settings_lists_the_same_sources_brought_up_to_date_as_it_opens()
+    {
+        await StartAsync();
+        var session = new WarcraftLogsSession(new InMemoryWarcraftLogsAuthSource(TimeProvider.System), new InMemoryCredentialsStore(), TimeProvider.System, NullLogger<WarcraftLogsSession>.Instance);
+        var settings = new SettingsViewModel(session, _harness.ViewSettings, _harness.GameDataView);
+        _harness.Time.Advance(TimeSpan.FromDays(2));
+
+        settings.Opened();
+
+        var line = settings.GameData.Sources.ShouldHaveSingleItem();
+        line.SettingsName.ShouldBe("Game data");
+        line.SettingsVersion.ShouldBe("build 12.1.7.71423");
+        line.TooltipDetail.ShouldBe("Checked 2 days ago");
+        settings.GameData.UpdateCommand.CanExecute(null).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task An_update_is_logged()
     {
         await StartAsync();
