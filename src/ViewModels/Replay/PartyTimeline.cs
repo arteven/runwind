@@ -71,6 +71,100 @@ public sealed class PartyTimeline
         return new MarkTooltip(title, $"{what}\n{who}");
     }
 
+    /// <summary>The presses a lane's <paramref name="row"/> draws from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    public IReadOnlyList<PlayerPress> Presses(int lane, TimelineRow row, LogTime from, LogTime to) =>
+        [.. PressesOn(lane, row).Where(press => press.Time >= from && press.Time <= to)];
+
+    /// <summary>The press on a lane's row nearest <paramref name="time"/>, within <paramref name="tolerance"/> of it, or null.</summary>
+    public PlayerPress? PressAt(int lane, TimelineRow row, LogTime time, TimeSpan tolerance) =>
+        PressesOn(lane, row)
+            .Where(press => (press.Time - time).Duration() <= tolerance)
+            .MinBy(press => (press.Time - time).Duration());
+
+    /// <summary>The debuffs a lane's Debuffs row shows that are on at any time from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    public IReadOnlyList<LaneDebuff> Debuffs(int lane, LogTime from, LogTime to) =>
+        lane < 0 || lane >= Lanes.Length
+            ? []
+            : [.. Lanes[lane].Debuffs.Where(debuff => debuff.ShowsByDefault && debuff.Debuff.Start <= to && debuff.Debuff.End >= from)];
+
+    /// <summary>The debuff drawn at <paramref name="time"/> on a lane's Debuffs row: the one on top, or null.</summary>
+    public LaneDebuff? DebuffAt(int lane, LogTime time, TimeSpan tolerance) =>
+        Debuffs(lane, time - tolerance, time + tolerance).LastOrDefault();
+
+    /// <summary>A lane's mana from <paramref name="from"/> to <paramref name="to"/>, with the point before and after, so its line runs to the edges.</summary>
+    public IReadOnlyList<ManaPoint> Mana(int lane, LogTime from, LogTime to)
+    {
+        if (lane < 0 || lane >= Lanes.Length)
+        {
+            return [];
+        }
+
+        var mana = Lanes[lane].Mana;
+        var first = 0;
+        while (first < mana.Length - 1 && mana[first + 1].Time <= from)
+        {
+            first++;
+        }
+
+        var end = first;
+        while (end < mana.Length && mana[end].Time <= to)
+        {
+            end++;
+        }
+
+        return [.. mana.Skip(first).Take(end - first + 1)];
+    }
+
+    /// <summary>A lane's mana as last read by <paramref name="time"/>, or null before the first reading.</summary>
+    public ManaPoint? ManaAt(int lane, LogTime time) =>
+        lane < 0 || lane >= Lanes.Length ? null : Lanes[lane].Mana.LastOrDefault(point => point.Time <= time);
+
+    /// <summary>The words for a press's tooltip: what was pressed, when, on whom, and what it stopped or removed.</summary>
+    public MarkTooltip TooltipOf(PlayerPress press, int lane)
+    {
+        var player = Lanes[lane].Member.Name;
+        var time = ReplayTime.Clock(press.Time);
+        var when = press.Casts > 1 ? $"{time} · {press.Casts} presses"
+            : press.CastTime > TimeSpan.Zero ? $"{time} · {Seconds(press.CastTime)} cast"
+            : time;
+        IEnumerable<string> lines =
+        [
+            when,
+            .. press.Target.Length > 0 ? [$"{player} → {press.Target}"] : Array.Empty<string>(),
+            .. press.Interrupted.Select(removal => $"Interrupted {Named(removal.What, "a cast")} on {Named(removal.From, "an unknown enemy")}").Distinct(),
+            .. press.IsMissedInterrupt ? ["Interrupted nothing"] : Array.Empty<string>(),
+            .. press.Dispelled.Select(removal => $"Removed {Named(removal.What, "an effect")} from {Named(removal.From, "an unknown actor")}").Distinct(),
+        ];
+        return new MarkTooltip(Named(press.Ability, "Unknown ability"), string.Join('\n', lines));
+    }
+
+    /// <summary>The words for a debuff's tooltip: what it is, when and how long, from whom to whom, and why it is shown.</summary>
+    public MarkTooltip TooltipOf(LaneDebuff debuff, int lane)
+    {
+        var player = Lanes[lane].Member.Name;
+        var on = debuff.Debuff;
+        var when = $"{ReplayTime.Clock(on.Start)} · {Seconds(on.End - on.Start)}";
+        IEnumerable<string> lines =
+        [
+            on.Stacks > 1 ? $"{when} · {on.Stacks} stacks" : when,
+            on.Source.Length > 0 ? $"{on.Source} → {player}" : player,
+            .. debuff.DispelledBy.Length > 0 ? [$"Dispelled by {debuff.DispelledBy}"] : Array.Empty<string>(),
+            .. debuff.Dangers.Select(reason => $"Dangerous: {DangerWords.Of(reason)}"),
+        ];
+        return new MarkTooltip(Named(on.Ability, "Unknown ability"), string.Join('\n', lines));
+    }
+
+    /// <summary>The words for the mana row's tooltip at <paramref name="time"/>.</summary>
+    public static MarkTooltip TooltipOf(ManaPoint mana, LogTime time) =>
+        new(string.Create(CultureInfo.InvariantCulture, $"Mana {mana.Fraction * 100:0}%"), ReplayTime.Clock(time));
+
+    private IEnumerable<PlayerPress> PressesOn(int lane, TimelineRow row) =>
+        lane < 0 || lane >= Lanes.Length ? [] : Lanes[lane].Presses.Where(press => TrackedRows.RowOf(press) == row);
+
+    private static string Named(string name, string otherwise) => name.Length > 0 ? name : otherwise;
+
+    private static string Seconds(TimeSpan length) => string.Create(CultureInfo.InvariantCulture, $"{length.TotalSeconds:0.0} s");
+
     private static int RankOf(PartyRole role) => role switch
     {
         PartyRole.Tank => 0,

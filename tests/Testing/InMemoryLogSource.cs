@@ -109,7 +109,7 @@ public sealed class InMemoryLogSource : ILogSource
         return new LogResponse.Fetched(WarcraftLogsReportJson.Bytes(body), new RateLimit(_answered * PointsPerRequest, PointsLimit, ResetsIn: TimeSpan.FromHours(1)));
     }
 
-    // One page of a stream: the damage, deaths, enemy casts and interrupts the report holds, and nothing for the streams no test needs yet.
+    // One page of a stream: what the report holds of it, and nothing for the streams no test needs yet.
     private JsonObject EventsPage(WarcraftLogsReportJson report, LogRequest.Events request)
     {
         var fight = report.Fights.First(candidate => candidate.Id == request.Fight);
@@ -120,6 +120,9 @@ public sealed class InMemoryLogSource : ILogSource
             LogStream.Deaths => report.DeathEvents(fight),
             LogStream.EnemyCasts => report.EnemyCastEvents(fight),
             LogStream.Interrupts => report.InterruptEvents(fight),
+            LogStream.PlayerCasts => report.PlayerCastEvents(fight),
+            LogStream.Dispels => report.DispelEvents(fight),
+            LogStream.Debuffs => report.DebuffEvents(fight),
             _ => [],
         };
 

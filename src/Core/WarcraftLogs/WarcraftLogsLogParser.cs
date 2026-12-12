@@ -32,6 +32,15 @@ public sealed class WarcraftLogsLogParser : ILogParser
     /// <inheritdoc cref="DamageTakenFilePrefix"/>
     public const string InterruptsFilePrefix = "events-interrupts-";
 
+    /// <inheritdoc cref="DamageTakenFilePrefix"/>
+    public const string PlayerCastsFilePrefix = "events-player-casts-";
+
+    /// <inheritdoc cref="DamageTakenFilePrefix"/>
+    public const string DispelsFilePrefix = "events-dispels-";
+
+    /// <inheritdoc cref="DamageTakenFilePrefix"/>
+    public const string DebuffsFilePrefix = "events-debuffs-";
+
     // Warcraft Logs' ability id for a plain melee swing.
     private const int MeleeAbilityId = 1;
 
@@ -90,6 +99,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
 
             var names = ReadNames(files);
             var taken = ReadDamageTaken(files, start, names);
+            var pressed = ReadPlayerCasts(files, start, names);
             var events = new CombatEvents(new LogTime(end - start), pulls.ToImmutable())
             {
                 Players = [.. names.Players.Select(player => taken.MaxHealth.TryGetValue(player.Id, out var health) ? player with { MaxHitPoints = health } : player)],
@@ -97,6 +107,10 @@ public sealed class WarcraftLogsLogParser : ILogParser
                 Damage = taken.Damage,
                 Deaths = ReadDeaths(files, start, names),
                 EnemyCasts = ReadEnemyCasts(files, start, names),
+                PlayerCasts = pressed.Casts,
+                Resources = pressed.Resources,
+                InterruptsAndDispels = ReadInterruptsAndDispels(files, start, names),
+                Debuffs = ReadDebuffs(files, start, end, names),
             };
             return new LogParseResult.Parsed(events);
         }
@@ -114,9 +128,10 @@ public sealed class WarcraftLogsLogParser : ILogParser
         var abilities = new Dictionary<int, string>();
         var enemies = new HashSet<int>();
         var bosses = new HashSet<int>();
+        var owners = new Dictionary<int, int>();
         if (files.FirstOrDefault(file => file.Name == AbilitiesFileName) is not { } file)
         {
-            return new Names(players.ToImmutable(), actors, abilities, enemies, bosses);
+            return new Names(players.ToImmutable(), actors, abilities, enemies, bosses, owners);
         }
 
         using var document = JsonDocument.Parse(file.Body);
@@ -130,6 +145,11 @@ public sealed class WarcraftLogsLogParser : ILogParser
                 }
 
                 actors[(int)id] = name;
+                if (Number(actor, "petOwner") is { } owner)
+                {
+                    owners[(int)id] = (int)owner;
+                }
+
                 switch (Text(actor, "type"))
                 {
                     case "Player":
@@ -158,7 +178,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
             }
         }
 
-        return new Names(players.ToImmutable(), actors, abilities, enemies, bosses);
+        return new Names(players.ToImmutable(), actors, abilities, enemies, bosses, owners);
     }
 
     // The damage players took, read two ways. Every event that says how much health the target had left is a hit, for
@@ -328,6 +348,168 @@ public sealed class WarcraftLogsLogParser : ILogParser
         return [.. casts];
     }
 
+    // What the players themselves cast, paired like the enemies' casts: a `begincast` dates the `cast` that finishes it,
+    // and one that never finishes was no press that did anything. A `fake` cast is the host's second record of a press
+    // under another id. Pets' and totems' casts are not the player's presses. A `cast` also says what the player's
+    // resources were (`classResources`, type 0 is mana).
+    private static PressedRead ReadPlayerCasts(IReadOnlyList<LogFile> files, long fightStart, Names names)
+    {
+        var events = new List<(long At, CasterKey Key, bool Begins, string Target)>();
+        var resources = new List<ResourceReading>();
+        ForEachEvent(files, PlayerCastsFilePrefix, item =>
+        {
+            var type = Text(item, "type");
+            if (type is not ("begincast" or "cast")
+                || Number(item, "timestamp") is not { } at
+                || Number(item, "sourceID") is not { } source
+                || !names.IsPlayer((int)source))
+            {
+                return;
+            }
+
+            // Whose resources the event carries: 1 the source's.
+            if (Number(item, "resourceActor") != 2 && TryGet(item, out var held, "classResources") && held.ValueKind == JsonValueKind.Array)
+            {
+                resources.Add(new ResourceReading(new LogTime(at - fightStart), (int)source, ManaOf(held)));
+            }
+
+            if (Number(item, "abilityGameID") is not { } ability || ability == MeleeAbilityId || IsTrue(item, "fake"))
+            {
+                return;
+            }
+
+            var target = names.Actor(Number(item, "targetID"));
+            events.Add((at, new CasterKey((int)source, 0, (int)ability), type == "begincast", target));
+        });
+
+        var casts = new List<PlayerCast>();
+        var begun = new Dictionary<CasterKey, long>();
+        foreach (var item in events.OrderBy(item => item.At))
+        {
+            if (item.Begins)
+            {
+                begun[item.Key] = item.At;
+                continue;
+            }
+
+            var at = begun.Remove(item.Key, out var start) && item.At - start <= LongestCastMs ? start : item.At;
+            casts.Add(new PlayerCast(new LogTime(at - fightStart), item.Key.Source, item.Key.Ability, names.Ability(item.Key.Ability))
+            {
+                Target = item.Target,
+                CastTime = TimeSpan.FromMilliseconds(item.At - at),
+            });
+        }
+
+        return new PressedRead([.. casts.OrderBy(cast => cast.Time)], [.. resources.OrderBy(reading => reading.Time)]);
+    }
+
+    private sealed record PressedRead(ImmutableArray<PlayerCast> Casts, ImmutableArray<ResourceReading> Resources);
+
+    // How full the mana among a player's resources is, or null when mana is not among them.
+    private static double? ManaOf(JsonElement resources)
+    {
+        foreach (var resource in resources.EnumerateArray())
+        {
+            if (Number(resource, "type") == 0 && Number(resource, "amount") is { } amount && Number(resource, "max") is { } max and > 0)
+            {
+                return Math.Clamp((double)amount / max, 0, 1);
+            }
+        }
+
+        return null;
+    }
+
+    // The interrupts and dispels that landed, by a player or a pet or totem of theirs. The interrupt stream also
+    // carries crowd control (`applydebuff`), which stops no named cast.
+    private static ImmutableArray<InterruptOrDispel> ReadInterruptsAndDispels(IReadOnlyList<LogFile> files, long fightStart, Names names)
+    {
+        var done = ImmutableArray.CreateBuilder<InterruptOrDispel>();
+        void Read(string prefix, string type, InterruptOrDispelKind kind) => ForEachEvent(files, prefix, item =>
+        {
+            if (Text(item, "type") != type
+                || Number(item, "timestamp") is not { } at
+                || Number(item, "sourceID") is not { } source
+                || names.PlayerBehind((int)source) is not { } player)
+            {
+                return;
+            }
+
+            var removed = Number(item, "extraAbilityGameID");
+            var from = Number(item, "targetID");
+            done.Add(new InterruptOrDispel(new LogTime(at - fightStart), player, kind, names.Ability(Number(item, "abilityGameID")), names.Ability(removed), names.Actor(from))
+            {
+                FromId = Id(from),
+                RemovedId = Id(removed),
+                Pet = names.IsPlayer((int)source) ? string.Empty : names.Actor(source),
+            });
+        });
+
+        Read(InterruptsFilePrefix, "interrupt", InterruptOrDispelKind.Interrupt);
+        Read(DispelsFilePrefix, "dispel", InterruptOrDispelKind.Dispel);
+        return done.ToImmutable();
+    }
+
+    // The debuffs on players that no player or pet put there, each from when it went on (`applydebuff`, or a first
+    // `applydebuffstack`) to when it came off (`removedebuff`), or to the end of the fight. A refresh changes nothing.
+    private static ImmutableArray<PlayerDebuff> ReadDebuffs(IReadOnlyList<LogFile> files, long fightStart, long fightEnd, Names names)
+    {
+        var events = new List<(long At, string Type, DebuffKey Key, int Stacks)>();
+        ForEachEvent(files, DebuffsFilePrefix, item =>
+        {
+            var type = Text(item, "type");
+            if (type is not ("applydebuff" or "applydebuffstack" or "removedebuff")
+                || Number(item, "timestamp") is not { } at
+                || Number(item, "targetID") is not { } target
+                || !names.IsPlayer((int)target)
+                || Number(item, "abilityGameID") is not { } ability)
+            {
+                return;
+            }
+
+            var source = Id(Number(item, "sourceID"));
+            if (names.PlayerBehind(source) is not null)
+            {
+                return;
+            }
+
+            var key = new DebuffKey((int)target, source, Id(Number(item, "sourceInstance")), (int)ability);
+            events.Add((at, type, key, Id(Number(item, "stack"))));
+        });
+
+        var debuffs = new List<PlayerDebuff>();
+        var on = new Dictionary<DebuffKey, (long At, int Stacks)>();
+        void Close(DebuffKey key, (long At, int Stacks) since, long at) => debuffs.Add(
+            new PlayerDebuff(new LogTime(since.At - fightStart), new LogTime(at - fightStart), key.Target, key.Source, names.Actor(key.Source), key.Ability, names.Ability(key.Ability))
+            {
+                Stacks = since.Stacks,
+            });
+
+        foreach (var item in events.OrderBy(item => item.At))
+        {
+            if (item.Type == "removedebuff")
+            {
+                if (on.Remove(item.Key, out var since))
+                {
+                    Close(item.Key, since, item.At);
+                }
+
+                continue;
+            }
+
+            var stacks = Math.Max(item.Stacks, 1);
+            on[item.Key] = on.TryGetValue(item.Key, out var held) ? (held.At, Math.Max(held.Stacks, stacks)) : (item.At, stacks);
+        }
+
+        foreach (var (key, since) in on)
+        {
+            Close(key, since, fightEnd);
+        }
+
+        return [.. debuffs.OrderBy(debuff => debuff.Start).ThenBy(debuff => debuff.AbilityId)];
+    }
+
+    private readonly record struct DebuffKey(int Target, int Source, int Instance, int Ability);
+
     // One enemy, copy and ability.
     private readonly record struct CasterKey(int Source, int Instance, int Ability);
 
@@ -353,11 +535,15 @@ public sealed class WarcraftLogsLogParser : ILogParser
     }
 
     // What the report calls its actors and abilities, by id. An id it doesn't know reads as an empty name.
-    private sealed record Names(ImmutableArray<LogPlayer> Players, Dictionary<int, string> Actors, Dictionary<int, string> Abilities, HashSet<int> Enemies, HashSet<int> Bosses)
+    private sealed record Names(ImmutableArray<LogPlayer> Players, Dictionary<int, string> Actors, Dictionary<int, string> Abilities, HashSet<int> Enemies, HashSet<int> Bosses, Dictionary<int, int> Owners)
     {
         private readonly HashSet<int> _playerIds = [.. Players.Select(player => player.Id)];
 
         public bool IsPlayer(int id) => _playerIds.Contains(id);
+
+        // The player an actor is, or whose pet or totem it is; null for anyone else.
+        public int? PlayerBehind(int id) =>
+            IsPlayer(id) ? id : Owners.TryGetValue(id, out var owner) && IsPlayer(owner) ? owner : null;
 
         // An enemy is an NPC of the Log; a player's pets and guardians are not.
         public bool IsEnemy(int id) => Enemies.Contains(id);
@@ -405,6 +591,9 @@ public sealed class WarcraftLogsLogParser : ILogParser
 
     private static string? Text(JsonElement element, string name) =>
         TryGet(element, out var found, name) && found.ValueKind == JsonValueKind.String ? found.GetString() : null;
+
+    private static bool IsTrue(JsonElement element, string name) =>
+        TryGet(element, out var found, name) && found.ValueKind == JsonValueKind.True;
 
     private static long? Number(JsonElement element, string name) =>
         TryGet(element, out var found, name) && found.ValueKind == JsonValueKind.Number && found.TryGetDouble(out var number) ? (long)number : null;

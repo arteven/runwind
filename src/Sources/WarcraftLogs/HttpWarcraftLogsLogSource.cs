@@ -115,7 +115,7 @@ public sealed class HttpWarcraftLogsLogSource(HttpClient httpClient, WarcraftLog
                 $$"""query($code: String!, $fight: Int!) { {{Budget}} reportData { report(code: $code) { code title startTime endTime fights(fightIDs: [$fight]) { id name difficulty keystoneLevel keystoneTime keystoneBonus startTime endTime gameZone { id name } dungeonPulls { id name encounterID startTime endTime x y boundingBox { minX maxX minY maxY } maps { id } enemyNPCs { id gameID minimumInstanceID maximumInstanceID } } } } } }""",
                 new Dictionary<string, object> { ["code"] = header.ReportCode, ["fight"] = header.Fight }),
             LogRequest.Abilities abilities => (
-                $$"""query($code: String!) { {{Budget}} reportData { report(code: $code) { masterData { abilities { gameID name icon type } actors { id name type subType } } } } }""",
+                $$"""query($code: String!) { {{Budget}} reportData { report(code: $code) { masterData { abilities { gameID name icon type } actors { id name type subType petOwner } } } } }""",
                 new Dictionary<string, object> { ["code"] = abilities.ReportCode }),
             LogRequest.Events events => (
                 $$"""query($code: String!, $fight: Int!, $from: Float!, $to: Float!) { {{Budget}} reportData { report(code: $code) { events(fightIDs: [$fight], startTime: $from, endTime: $to, limit: {{PageSize}}, {{EventArguments(events.Stream)}}) { data nextPageTimestamp } } } }""",

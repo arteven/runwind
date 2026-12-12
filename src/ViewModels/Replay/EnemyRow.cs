@@ -86,17 +86,10 @@ public sealed class EnemyRow
             ReplayTime.Clock(cast.Time),
             cast.Target.Length > 0 ? $"{caster} → {cast.Target}" : caster,
             .. cast.IsInterrupted ? ["Interrupted"] : Array.Empty<string>(),
-            .. cast.Dangers.Select(reason => $"Dangerous: {Words(reason)}"),
+            .. cast.Dangers.Select(reason => $"Dangerous: {DangerWords.Of(reason)}"),
         ];
         return new MarkTooltip(NameOf(cast.Ability), string.Join('\n', lines));
     }
-
-    private static string Words(DangerReason reason) => reason switch
-    {
-        DangerReason.KillingBlow => "killing blow in this Run",
-        DangerReason.NearDeath => "caused a Near-death in this Run",
-        _ => throw new InvalidOperationException($"Unhandled danger reason {reason}"),
-    };
 
     // Where a cast's mark ends: its icon, or its cast bar when that is longer.
     private static LogTime EndOf(EnemyAbilityCast cast, TimeSpan markWidth) => LogTime.Max(cast.Time + markWidth, cast.End ?? cast.Time);

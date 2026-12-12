@@ -48,6 +48,7 @@ public sealed class TimelineLayer : Control
         var typeface = new Typeface(TextElement.GetFontFamily(this));
         var viewport = Viewport;
 
+        DrawTrackedGround(context);
         DrawRowLines(context);
         DrawSpikeBands(context, viewport);
         DrawAxis(context, typeface, viewport);
@@ -56,15 +57,35 @@ public sealed class TimelineLayer : Control
         DrawDeathLines(context, viewport);
         DrawEnemies(context, typeface, viewport);
         DrawLanes(context, viewport);
+        DrawTrackedRows(context, typeface, viewport);
     }
 
-    private void DrawRowLines(DrawingContext context)
+    private void DrawTrackedGround(DrawingContext context)
     {
         var top = 0.0;
         foreach (var row in Layout.Rows)
         {
-            context.DrawLine(TimelinePalette.LinePen, new Point(0, top + row.Height - 0.5), new Point(Bounds.Width, top + row.Height - 0.5));
+            if (row.IsTracked())
+            {
+                context.FillRectangle(TimelinePalette.TrackedGround, new Rect(0, top, Bounds.Width, row.Height));
+            }
+
             top += row.Height;
+        }
+    }
+
+    private void DrawRowLines(DrawingContext context)
+    {
+        var rows = Layout.Rows;
+        var top = 0.0;
+        for (var index = 0; index < rows.Length; index++)
+        {
+            var height = rows[index].Height;
+
+            // Within a Tracked lane the rows are told apart by a fainter line.
+            var pen = index + 1 < rows.Length && rows[index + 1].IsUnderLane() ? TimelinePalette.SubRowPen : TimelinePalette.LinePen;
+            context.DrawLine(pen, new Point(0, top + height - 0.5), new Point(Bounds.Width, top + height - 0.5));
+            top += height;
         }
     }
 
@@ -222,6 +243,92 @@ public sealed class TimelineLayer : Control
                     TimelineMarks.DrawSelection(context, centre);
                 }
             }
+        }
+    }
+
+    // The rows under a Tracked lane: the presses, debuffs and mana in view, or the words for why there are none.
+    private void DrawTrackedRows(DrawingContext context, Typeface typeface, TimelineViewport viewport)
+    {
+        var top = 0.0;
+        foreach (var row in Layout.Rows)
+        {
+            if (row.IsUnderLane())
+            {
+                if (row.Note.Length > 0)
+                {
+                    DrawNote(context, typeface, row.Note, top, row.Height);
+                }
+                else if (row.Row == TimelineRow.Mana)
+                {
+                    DrawMana(context, viewport, row, top);
+                }
+                else if (!(row.Row == TimelineRow.Debuffs ? DrawDebuffs(context, typeface, viewport, row, top) : DrawPresses(context, viewport, row, top)))
+                {
+                    DrawNote(context, typeface, "None in view", top, row.Height);
+                }
+            }
+
+            top += row.Height;
+        }
+    }
+
+    // Muted words where marks would be, on the row's ground so no axis tick runs through them.
+    private static void DrawNote(DrawingContext context, Typeface typeface, string note, double top, double height)
+    {
+        var text = new FormattedText(note, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Note);
+        context.FillRectangle(TimelinePalette.TrackedGround, new Rect(2, top + 1, text.Width + 8, height - 2));
+        context.DrawText(text, new Point(6, top + ((height - text.Height) / 2)));
+    }
+
+    private bool DrawPresses(DrawingContext context, TimelineViewport viewport, TimelineRowLayout row, double top)
+    {
+        var margin = viewport.LengthOf(TimelineMarks.CounterWidth);
+        var presses = _replay!.Party.Presses(row.Lane, row.Row, viewport.Start - margin, viewport.End + margin);
+        foreach (var press in presses)
+        {
+            var x = Math.Round(viewport.XOf(press.Time)) + 0.5;
+            if (row.Row != TimelineRow.DispelsAndInterrupts)
+            {
+                TimelineMarks.DrawPress(context, TimelinePalette.CastTick, x, TimelineMarks.CastTickWidth, top, row.Height);
+                continue;
+            }
+
+            var dispel = !press.Dispelled.IsEmpty;
+            TimelineMarks.DrawPress(context, dispel ? TimelinePalette.Dispel : TimelinePalette.Interrupt, x, TimelineMarks.CounterWidth, top, row.Height, faint: !dispel && press.IsMissedInterrupt);
+        }
+
+        return presses.Count > 0;
+    }
+
+    private bool DrawDebuffs(DrawingContext context, Typeface typeface, TimelineViewport viewport, TimelineRowLayout row, double top)
+    {
+        var debuffs = _replay!.Party.Debuffs(row.Lane, viewport.Start, viewport.End);
+        foreach (var debuff in debuffs)
+        {
+            var left = Math.Max(Math.Round(viewport.XOf(debuff.Debuff.Start)), 0);
+            var right = Math.Min(Math.Round(viewport.XOf(debuff.Debuff.End)), Bounds.Width);
+            TimelineMarks.DrawDebuff(context, typeface, debuff.Debuff.Ability, left, right, top, row.Height);
+        }
+
+        return debuffs.Count > 0;
+    }
+
+    // Full mana at the top of the row, none at the bottom, with a hairline at half.
+    private void DrawMana(DrawingContext context, TimelineViewport viewport, TimelineRowLayout row, double top)
+    {
+        var (full, empty) = (top + 2, top + row.Height - 2);
+        context.DrawLine(TimelinePalette.ManaMiddlePen, new Point(0, (full + empty) / 2), new Point(Bounds.Width, (full + empty) / 2));
+
+        Point? last = null;
+        foreach (var point in _replay!.Party.Mana(row.Lane, viewport.Start, viewport.End))
+        {
+            var at = new Point(viewport.XOf(point.Time), empty - (point.Fraction * (empty - full)));
+            if (last is { } from)
+            {
+                context.DrawLine(TimelinePalette.ManaPen, from, at);
+            }
+
+            last = at;
         }
     }
 }

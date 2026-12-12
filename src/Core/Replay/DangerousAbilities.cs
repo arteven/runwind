@@ -26,10 +26,16 @@ internal sealed class DangerousAbilities
     }
 
     /// <summary>Why <paramref name="cast"/> is dangerous, each reason once; empty when it is not.</summary>
-    public ImmutableArray<DangerReason> ReasonsFor(EnemyCast cast) =>
+    public ImmutableArray<DangerReason> ReasonsFor(EnemyCast cast) => ReasonsFor(cast.AbilityId, cast.CasterId, cast.Ability);
+
+    /// <summary>
+    /// Why the ability is dangerous as <paramref name="source"/> uses it, whether a cast or the debuff it leaves; each
+    /// reason once, empty when it is not.
+    /// </summary>
+    public ImmutableArray<DangerReason> ReasonsFor(int abilityId, int source, string ability) =>
     [
-        .. _byId.GetValueOrDefault(cast.AbilityId, [])
-            .Union(_byName.GetValueOrDefault((cast.CasterId, cast.Ability), []))
+        .. _byId.GetValueOrDefault(abilityId, [])
+            .Union(_byName.GetValueOrDefault((source, ability), []))
             .Order(),
     ];
 

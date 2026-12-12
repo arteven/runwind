@@ -6,7 +6,8 @@ namespace Runwind.Core.Replay;
 /// <summary>
 /// What a Log says happened, normalized: the same shape whichever host the Log came from, in
 /// <see cref="LogTime"/>. A Log parser makes it; <see cref="RunModel.Build"/> turns it into what
-/// the Replay shows. It holds the Pulls, the party's deaths and damage and the enemies' casts so far, and grows as the timeline does.
+/// the Replay shows. It holds the Pulls, the party's deaths, damage, casts, interrupts, dispels, debuffs and resources,
+/// and the enemies' casts so far, and grows as the timeline does.
 /// </summary>
 /// <param name="End">The end of the Log: how long the Run's clock ran, from <c>dungeonstart</c>.</param>
 /// <param name="Pulls">The combat segments the Log marks, in any order.</param>
@@ -26,7 +27,72 @@ public sealed record CombatEvents(LogTime End, ImmutableArray<CombatPull> Pulls)
 
     /// <summary>What the enemies cast, in the order the casts began, their plain swings left out.</summary>
     public ImmutableArray<EnemyCast> EnemyCasts { get; init; } = [];
+
+    /// <summary>What the players themselves cast, in the order the casts began, their plain swings left out.</summary>
+    public ImmutableArray<PlayerCast> PlayerCasts { get; init; } = [];
+
+    /// <summary>What the players and their pets interrupted and dispelled, in any order.</summary>
+    public ImmutableArray<InterruptOrDispel> InterruptsAndDispels { get; init; } = [];
+
+    /// <summary>The debuffs others put on players, in the order they went on.</summary>
+    public ImmutableArray<PlayerDebuff> Debuffs { get; init; } = [];
+
+    /// <summary>What the Log says of players' resources when they cast, in time order.</summary>
+    public ImmutableArray<ResourceReading> Resources { get; init; } = [];
 }
+
+/// <summary>
+/// A player pressing an ability: <paramref name="Time"/> is when they began, which for a cast with a cast time is
+/// when its bar started. <paramref name="Ability"/> is a name, empty when the Log has none.
+/// </summary>
+public sealed record PlayerCast(LogTime Time, int PlayerId, int AbilityId, string Ability)
+{
+    /// <summary>The name of who it was cast on, empty for nobody.</summary>
+    public string Target { get; init; } = string.Empty;
+
+    /// <summary>How long its cast bar ran; zero for an instant cast.</summary>
+    public TimeSpan CastTime { get; init; }
+}
+
+/// <summary>Which of the two ways a player takes something off another actor.</summary>
+public enum InterruptOrDispelKind
+{
+    /// <summary>They stopped a cast.</summary>
+    Interrupt,
+
+    /// <summary>They removed a buff or debuff.</summary>
+    Dispel,
+}
+
+/// <summary>
+/// An interrupt or a dispel that landed: <paramref name="Ability"/> took <paramref name="Removed"/> (the cast that was
+/// stopped, or the aura) off <paramref name="From"/>. The player is who did it, or whose pet or totem did. Names are
+/// empty when the Log has none.
+/// </summary>
+public sealed record InterruptOrDispel(LogTime Time, int PlayerId, InterruptOrDispelKind Kind, string Ability, string Removed, string From)
+{
+    /// <summary>The Log's id of the actor it was taken off, or 0 when the Log has none.</summary>
+    public int FromId { get; init; }
+
+    /// <summary>The Log's id of what was removed, or 0 when the Log has none.</summary>
+    public int RemovedId { get; init; }
+
+    /// <summary>The name of the player's pet or totem that did it, empty when they did it themselves or the Log has none.</summary>
+    public string Pet { get; init; } = string.Empty;
+}
+
+/// <summary>A debuff on a player, from when it went on to when it came off. Names are empty when the Log has none.</summary>
+public sealed record PlayerDebuff(LogTime Start, LogTime End, int PlayerId, int SourceId, string Source, int AbilityId, string Ability)
+{
+    /// <summary>The most stacks it reached.</summary>
+    public int Stacks { get; init; } = 1;
+}
+
+/// <summary>
+/// A player's resources at one of their casts. <paramref name="Mana"/> is how full their mana was, from 0 to 1,
+/// or null when the resource they cast with then was another.
+/// </summary>
+public sealed record ResourceReading(LogTime Time, int PlayerId, double? Mana);
 
 /// <summary>
 /// One cast of an Enemy ability, from the moment it began. <paramref name="CasterId"/> is the Log's own id for the
