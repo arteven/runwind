@@ -93,7 +93,7 @@ public abstract record AttachLogOutcome
     /// <summary>The text is not a link to a Log.</summary>
     public sealed record BadLink : AttachLogOutcome;
 
-    /// <summary>No fight of the report is this Run. <paramref name="Differences"/> says what is wrong with the closest.</summary>
+    /// <summary>Nothing in the Log is this Run. <paramref name="Differences"/> says what is wrong with the closest.</summary>
     public sealed record Mismatched(IReadOnlyList<LogDifference> Differences) : AttachLogOutcome;
 
     public sealed record Private : AttachLogOutcome;

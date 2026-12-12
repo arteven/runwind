@@ -67,7 +67,7 @@ Rules:
 ## Domain language
 
 - Domain types and members use the `GLOSSARY.md` terms (Run, Pull, Enemy ability, Footage, Log, Sync, Anchor, Key start, Replay, …) and never its _Avoid_ words (`Vod`, `Offset`, `Fight`, `Report`, …).
-- Third-party vocabulary (WCL's `fight`/`report`, Raider.IO's field names) appears only inside that source's parser or adapter.
+- Third-party vocabulary (WCL's `fight`/`report`, Raider.IO's field names) appears only inside that source's parser or adapter. The one exception is a Log's address: [ADR 0002](docs/adr/0002-log-locator-names-the-warcraft-logs-fight.md).
 
 ## ViewModels
 
