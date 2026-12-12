@@ -22,6 +22,7 @@ public sealed class TimelinePlot : Panel
     private readonly TimelineGesture _gesture = new();
     private ReplayViewModel? _replay;
     private MarkTooltip? _shownTip;
+    private static readonly Cursor ChipCursor = new(StandardCursorType.Hand);
 
     public TimelinePlot()
     {
@@ -73,6 +74,7 @@ public sealed class TimelinePlot : Panel
             case nameof(ReplayViewModel.Model):
             case nameof(ReplayViewModel.Pulls):
             case nameof(ReplayViewModel.Party):
+            case nameof(ReplayViewModel.Spikes):
             case nameof(ReplayViewModel.Layout):
                 _layer.InvalidateVisual();
                 UpdatePlayhead();
@@ -132,7 +134,11 @@ public sealed class TimelinePlot : Panel
             return;
         }
 
-        ShowTip(MarkAt(position));
+        var tip = MarkAt(position);
+        ShowTip(tip);
+
+        // A tip over the axis is a Spike's chip, which is a button.
+        Cursor = tip is not null && position.Y < TimelineMarks.ChipBand ? ChipCursor : null;
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -151,6 +157,11 @@ public sealed class TimelinePlot : Panel
             var position = e.GetPosition(this);
             var row = _replay.Layout.RowAt(position.Y);
             var viewport = _layer.Viewport;
+            if (OnChipBand(row, position) && _replay.ClickSpikeChip(viewport.TimeAt(position.X), viewport.LengthOf(SlackOn(row))))
+            {
+                return;
+            }
+
             _replay.Click(viewport.TimeAt(position.X), row?.Row, row?.Lane ?? 0, viewport.LengthOf(SlackOn(row)));
         }
     }
@@ -165,14 +176,24 @@ public sealed class TimelinePlot : Panel
     {
         base.OnPointerExited(e);
         ShowTip(null);
+        Cursor = null;
     }
 
-    // How far from the pointer a mark is still under it: a few pixels for a thin Pull, a mark's width on a lane.
-    private static double SlackOn(TimelineRowLayout? row) => row?.Row == TimelineRow.Lane ? TimelineMarks.HalfWidth : 3;
+    // How far from the pointer a mark is still under it: a few pixels for a thin Pull, a mark's width on a lane,
+    // and on the axis the narrowest a Spike's chip is drawn.
+    private static double SlackOn(TimelineRowLayout? row) => row?.Row switch
+    {
+        TimelineRow.Lane => TimelineMarks.HalfWidth,
+        TimelineRow.Axis => TimelineMarks.ChipMinWidth,
+        _ => 3,
+    };
+
+    // Only the top of the axis row is Spike chips. Under it the axis is an ordinary place to seek.
+    private static bool OnChipBand(TimelineRowLayout? row, Point position) => row?.Row == TimelineRow.Axis && position.Y < TimelineMarks.ChipBand;
 
     private MarkTooltip? MarkAt(Point position)
     {
-        if (_replay is null || _replay.Layout.RowAt(position.Y) is not { } row)
+        if (_replay is null || _replay.Layout.RowAt(position.Y) is not { } row || (row.Row == TimelineRow.Axis && !OnChipBand(row, position)))
         {
             return null;
         }

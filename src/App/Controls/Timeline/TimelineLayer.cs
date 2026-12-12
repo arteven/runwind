@@ -49,7 +49,9 @@ public sealed class TimelineLayer : Control
         var viewport = Viewport;
 
         DrawRowLines(context);
+        DrawSpikeBands(context, viewport);
         DrawAxis(context, typeface, viewport);
+        DrawSpikeChips(context, viewport);
         DrawPulls(context, typeface, viewport);
         DrawDeathLines(context, viewport);
         DrawLanes(context, viewport);
@@ -62,6 +64,30 @@ public sealed class TimelineLayer : Control
         {
             context.DrawLine(TimelinePalette.LinePen, new Point(0, top + row.Height - 0.5), new Point(Bounds.Width, top + row.Height - 0.5));
             top += row.Height;
+        }
+    }
+
+    // A Spike is a faint red band across the rows under the axis, behind everything drawn on them.
+    private void DrawSpikeBands(DrawingContext context, TimelineViewport viewport)
+    {
+        var top = Layout.TopOf(TimelineRow.Pulls);
+        foreach (var spike in _replay!.Spikes.Visible(viewport.Start, viewport.End))
+        {
+            var left = Math.Round(viewport.XOf(spike.Start));
+            var right = Math.Round(viewport.XOf(spike.End));
+            context.FillRectangle(TimelinePalette.SpikeBand, new Rect(left, top, Math.Max(right - left, 2), Bounds.Height - top));
+        }
+    }
+
+    // And a chip on the axis, which seeks to just before it.
+    private void DrawSpikeChips(DrawingContext context, TimelineViewport viewport)
+    {
+        // A chip is never narrower than it can be pointed at, so one just past the left edge still reaches in.
+        var margin = viewport.LengthOf(TimelineMarks.ChipMinWidth);
+        foreach (var spike in _replay!.Spikes.Visible(viewport.Start - margin, viewport.End))
+        {
+            var left = Math.Round(viewport.XOf(spike.Start));
+            TimelineMarks.DrawSpikeChip(context, left, Math.Round(viewport.XOf(spike.End)) - left);
         }
     }
 

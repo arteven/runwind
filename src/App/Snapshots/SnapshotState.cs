@@ -316,6 +316,50 @@ public sealed record SnapshotState(
                 return Task.CompletedTask;
             }),
 
+        // The board's Timeline: the Spike band across the lanes and its chip on the axis. The tooltip names the Spike, its top abilities and the keys.
+        new("replay-spike-tooltip",
+            "The Replay with the tooltip of a Spike's chip open: its time, the abilities behind it and PgUp / PgDn",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(new LogTime(145_000)), 3));
+            }),
+
+        new("replay-spike-step",
+            "The Replay after two steps with PageDown: the playhead 3 seconds before the second Spike, whose band and chip are ahead of it",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.NextSpikeCommand.Execute(null);
+                replay.NextSpikeCommand.Execute(null);
+            }),
+
+        // The note fades after a second and a half, so the key is pressed once the window is up.
+        new("replay-spike-end-note",
+            "PageUp at the start of the Run: nothing moves and a muted note says there is no earlier Spike",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                ((ReplayViewModel)scene.Shell.CurrentScreen).PreviousSpikeCommand.Execute(null);
+                return Task.CompletedTask;
+            }),
+
         // The board's Main: video docked and synced by the estimate. The headless render draws no video, only its band.
         new("replay-footage",
             "A Run's Replay with its Twitch Footage at the estimated Sync: the Footage bar, the video band, frame steps and the amber Sync icon, the playhead at 10:02.4",

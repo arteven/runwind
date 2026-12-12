@@ -19,6 +19,10 @@ internal static class TimelinePalette
     public static readonly IBrush NearDeath = Brush("#ff9f43");
     public static readonly IBrush Skull = Brush("#ffffff");
 
+    // The board's Spike: a faint red band across the rows under the axis (rgba(255,80,80,.07)) and a bar on the axis (#ff5c5c).
+    public static readonly IBrush SpikeBand = Brush("#12ff5050");
+    public static readonly IBrush SpikeChip = Brush("#ff5c5c");
+
     public static readonly IBrush BossFill = Brush("#3a2448");
     public static readonly IBrush BossEdge = Brush("#c77dff");
     public static readonly IBrush TrashFill = Brush("#223039");
