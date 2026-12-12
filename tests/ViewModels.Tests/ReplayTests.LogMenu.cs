@@ -229,6 +229,37 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task Leaving_the_Replay_with_the_replace_field_open_leaves_the_red_icon_of_a_failed_re_download()
+    {
+        var replay = await ReplayOfRunAAsync();
+        _harness.LogSource.MakePrivate(SampleLogs.RunACode);
+        await replay.RedownloadLogCommand.ExecuteAsync(null);
+        replay.ReplaceLogCommand.Execute(null);
+
+        replay.BackCommand.Execute(null);
+
+        var row = Library.Runs.Single();
+        row.ShowsLogIcon.ShouldBeTrue();
+        row.LogStatus.Tooltip.ShouldBe(RedownloadOfPrivate);
+    }
+
+    [Fact]
+    public async Task Leaving_the_Replay_takes_the_refusal_under_the_replace_field_with_it()
+    {
+        var replay = await ReplayOfRunAAsync();
+        replay.ReplaceLogCommand.Execute(null);
+        replay.AttachLink = "not a link";
+        await replay.AttachCommand.ExecuteAsync(null);
+        replay.ShowsRefusal.ShouldBeTrue();
+
+        replay.BackCommand.Execute(null);
+
+        var row = Library.Runs.Single();
+        row.LogStatus.IsShown.ShouldBeFalse();
+        row.ShowsLogIcon.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_refusal_under_the_replace_field_gives_way_to_the_next_action()
     {
         var row = await RowOfRunAAsync();

@@ -1308,9 +1308,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             check.PropertyChanged -= OnFootageChecked;
         }
 
-        // A refusal shown in the attach block has been seen. A failure of a Log action on a Run that has its Log
-        // stays, as the red ! on its Library row.
-        if (_run.Log is null || IsReplacingLog)
+        // A refusal shown in the attach block or under the replace field has been seen. A failure of a Log action on
+        // a Run that has its Log stays, as the red ! on its Library row.
+        if (_run.Log is null || ShowsRefusal)
         {
             LogStatus.ClearFailure();
         }
