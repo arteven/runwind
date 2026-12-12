@@ -139,9 +139,10 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
             Step();
         }
 
+        var points = budget.Points;
         logger.LogInformation(
             "Downloaded fight {Fight} of report {ReportCode}: {FileCount} responses, {PointsSpent} of {PointsLimit} points spent this hour",
-            fight.Id, code, files.Count, budget.Points?.Spent, budget.Points?.Limit);
+            fight.Id, code, files.Count, points?.Spent, points?.Limit);
         return new LogDownloadResult.Downloaded(new LogLocator.WarcraftLogs(code, fight.Id), files);
 
         async Task<Answer> FetchAsync(LogRequest request, CancellationToken token)

@@ -119,7 +119,7 @@ public class PointsWaitTests
         _statusBar.Overall.ShouldBe(StatusState.Warning);
         _statusBar.WarcraftLogs.State.ShouldBe(StatusState.Warning);
         _statusBar.WarcraftLogs.Summary.ShouldBe("Points used up · resumes 12:20");
-        _statusBar.WarcraftLogs.Detail.ShouldBe("3600 of 3600 points spent this hour");
+        _statusBar.WarcraftLogs.Detail.ShouldBe("4 of 3600 points spent this hour");
 
         _harness.Time.Advance(TimeSpan.FromMinutes(20));
         await opening;

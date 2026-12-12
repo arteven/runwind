@@ -24,7 +24,7 @@ public sealed record StatusDescription(StatusState State, string Summary, string
             return new(
                 StatusState.Warning,
                 $"Points used up · resumes {ClockText.Of(resumesAt, timeProvider)}",
-                points is null ? null : $"{Count(points.Limit)} of {Count(points.Limit)} points spent this hour");
+                points is null ? null : $"{Count(points.Spent)} of {Count(points.Limit)} points spent this hour");
         }
 
         return points is null ? description : description with { Summary = $"Connected · {Count(points.Spent)}/{Count(points.Limit)} points this hour" };
