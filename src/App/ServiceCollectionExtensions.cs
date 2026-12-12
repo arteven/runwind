@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 
@@ -13,8 +14,11 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddRunwindApp(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<ILogFinder, PastedLinkLogFinder>();
         return services
             .AddSingleton<WarcraftLogsSession>()
+            .AddSingleton<LogRegistry>()
+            .AddSingleton<AttachLogWorkflow>()
             .AddSingleton<RunOriginRegistry>()
             .AddSingleton<RunLibrary>()
             .AddSingleton<OpenRunWorkflow>()

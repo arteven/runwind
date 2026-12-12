@@ -1,4 +1,5 @@
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 
 namespace Runwind.Testing;
@@ -13,6 +14,12 @@ public sealed class InMemoryLibraryStore : ILibraryStore
 
     /// <summary>Thrown by <see cref="ScanAsync"/> while set.</summary>
     public Exception? ScanFailure { get; set; }
+
+    /// <summary>Thrown by <see cref="AttachLogAsync"/> while set, after nothing has been kept.</summary>
+    public Exception? AttachLogFailure { get; set; }
+
+    /// <summary>The Log files kept with each Run, by name.</summary>
+    public Dictionary<RunId, IReadOnlyList<LogFile>> LogFiles { get; } = [];
 
     /// <summary>The Runs kept so far.</summary>
     public IReadOnlyCollection<RunRecord> Runs => [.. _runs.Values.Select(entry => entry.Run)];
@@ -38,4 +45,21 @@ public sealed class InMemoryLibraryStore : ILibraryStore
 
     public Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken) =>
         _runs.TryGetValue(id, out var entry) ? Task.FromResult(entry.Snapshot) : Task.FromException<byte[]>(new FileNotFoundException($"No Run {id}"));
+
+    public Task AttachLogAsync(RunRecord run, IReadOnlyList<LogFile> files, CancellationToken cancellationToken)
+    {
+        if (AttachLogFailure is not null)
+        {
+            return Task.FromException(AttachLogFailure);
+        }
+
+        if (!_runs.TryGetValue(run.Id, out var entry))
+        {
+            return Task.FromException(new FileNotFoundException($"No Run {run.Id}"));
+        }
+
+        _runs[run.Id] = (run, entry.Snapshot);
+        LogFiles[run.Id] = files;
+        return Task.CompletedTask;
+    }
 }

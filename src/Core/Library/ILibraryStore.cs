@@ -1,3 +1,4 @@
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 
 namespace Runwind.Core.Library;
@@ -13,4 +14,11 @@ public interface ILibraryStore
 
     /// <summary>The Raider.IO snapshot kept with a Run.</summary>
     Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Keeps a Run's Log: every raw response under the Run's folder, then the Run itself as
+    /// <paramref name="run"/> (which names the Log). All or nothing: if this throws, the Run is as
+    /// it was and no part of the Log is left in its folder.
+    /// </summary>
+    Task AttachLogAsync(RunRecord run, IReadOnlyList<LogFile> files, CancellationToken cancellationToken);
 }

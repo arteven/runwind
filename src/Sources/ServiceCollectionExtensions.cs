@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
@@ -16,8 +17,8 @@ namespace Runwind.Sources;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers this project's services. Needs <see cref="AppLocations"/>, <see cref="TimeProvider"/> and
-    /// logging registered by the caller.
+    /// Registers this project's services. Needs <see cref="AppLocations"/>, <see cref="WarcraftLogsSession"/>,
+    /// <see cref="TimeProvider"/> and logging registered by the caller.
     /// </summary>
     public static IServiceCollection AddRunwindSources(this IServiceCollection services)
     {
@@ -36,6 +37,12 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             UserAgent(),
             provider.GetRequiredService<ILogger<HttpRaiderIoRunOriginSource>>()));
+        services.AddSingleton<ILogSource>(provider => new HttpWarcraftLogsLogSource(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
+            provider.GetRequiredService<WarcraftLogsSession>(),
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            provider.GetRequiredService<ILogger<HttpWarcraftLogsLogSource>>()));
         services.AddSingleton<ILibraryStore>(provider => new FolderLibraryStore(
             provider.GetRequiredService<AppLocations>().LibraryDir,
             RunFileCodec.Current,

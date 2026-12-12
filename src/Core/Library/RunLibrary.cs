@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 
 namespace Runwind.Core.Library;
@@ -52,5 +53,21 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         await store.AddAsync(run, raiderIoSnapshot, cancellationToken);
         _runs.Insert(0, run);
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Keeps a Run's Log, and the Run as the Library lists it from now on: with its Log, in the same row.</summary>
+    /// <returns>The Run as it is now.</returns>
+    public async Task<RunRecord> AttachLogAsync(RunRecord run, LogLocator resolved, IReadOnlyList<LogFile> files, CancellationToken cancellationToken)
+    {
+        var withLog = run with { Log = resolved, Summary = run.Summary with { HasLog = true } };
+        await store.AttachLogAsync(withLog, files, cancellationToken);
+        var index = _runs.FindIndex(kept => kept.Id == run.Id);
+        if (index >= 0)
+        {
+            _runs[index] = withLog;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return withLog;
     }
 }
