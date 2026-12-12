@@ -64,9 +64,6 @@ public sealed record RunModel(
     /// <summary>What game data says of the abilities this Run has in it, by the Log's ids.</summary>
     public ImmutableDictionary<int, GameSpell> Spells { get; init; } = ImmutableDictionary<int, GameSpell>.Empty;
 
-    /// <summary>What game data says of an ability, or null.</summary>
-    public GameSpell? SpellOf(int abilityId) => Spells.GetValueOrDefault(abilityId);
-
     /// <summary>
     /// The model of a Run. Pure: the same input always gives an equal model, and it reads no file,
     /// clock or setting, so it can run on any thread. Pulls come out in the order they began, with

@@ -1056,8 +1056,13 @@ public sealed record SnapshotState(
                 scene.HoldFirstDownload();
                 await scene.Shell.StartAsync(CancellationToken.None);
                 var source = scene.Shell.StatusBar.GameData.Sources[0];
-                while (source.Line != "Downloading 62%")
+                for (var waits = 0; source.Line != "Downloading 62%"; waits++)
                 {
+                    if (waits == 500)
+                    {
+                        throw new TimeoutException($"The first download never got to 62%: \"{source.Line}\"");
+                    }
+
                     await Task.Delay(20);
                     SnapshotInput.Settle();
                 }

@@ -108,6 +108,13 @@ internal sealed partial class SpellDescriptionFormatter(SpellTemplates templates
 
         public string Fill(string template)
         {
+            Append(template);
+            return _text.ToString();
+        }
+
+        // Fills a template, or a piece of one, onto the text so far.
+        private void Append(string template)
+        {
             var position = 0;
             while (position < template.Length)
             {
@@ -115,14 +122,12 @@ internal sealed partial class SpellDescriptionFormatter(SpellTemplates templates
                 if (dollar < 0)
                 {
                     _text.Append(template, position, template.Length - position);
-                    break;
+                    return;
                 }
 
                 _text.Append(template, position, dollar - position);
                 position = Expand(template, dollar);
             }
-
-            return _text.ToString();
         }
 
         // Writes what the token at `dollar` stands for and returns where the template goes on.
@@ -138,7 +143,7 @@ internal sealed partial class SpellDescriptionFormatter(SpellTemplates templates
             {
                 case '?':
                     var (chosen, after) = Choose(template, dollar);
-                    Fill(chosen, keep: true);
+                    Append(chosen);
                     return after;
                 case '{':
                     return Expression(template, next);
@@ -173,24 +178,6 @@ internal sealed partial class SpellDescriptionFormatter(SpellTemplates templates
 
             Write(token, factor: 1);
             return next + token.Length;
-        }
-
-        // Fills a piece of this template onto the same text.
-        private void Fill(string piece, bool keep)
-        {
-            var position = 0;
-            while (keep && position < piece.Length)
-            {
-                var dollar = piece.IndexOf('$', position);
-                if (dollar < 0)
-                {
-                    _text.Append(piece, position, piece.Length - position);
-                    return;
-                }
-
-                _text.Append(piece, position, dollar - position);
-                position = Expand(piece, dollar);
-            }
         }
 
         private void Write(Match token, double factor)

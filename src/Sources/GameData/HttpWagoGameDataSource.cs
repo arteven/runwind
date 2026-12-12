@@ -56,7 +56,7 @@ public sealed class HttpWagoGameDataSource(
     {
         // What a run that was cut short left behind goes first.
         var folder = new ScratchFiles(downloadDirectory, logger);
-        folder.Dispose();
+        folder.Delete();
         Directory.CreateDirectory(downloadDirectory);
 
         var whole = (double)files.Sum(file => file.TypicalBytes);
@@ -202,7 +202,9 @@ public sealed class HttpWagoGameDataSource(
             return File.Exists(path) ? File.OpenRead(path) : null;
         }
 
-        public void Dispose()
+        public void Dispose() => Delete();
+
+        public void Delete()
         {
             try
             {
