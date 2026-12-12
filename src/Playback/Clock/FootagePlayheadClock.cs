@@ -37,10 +37,12 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
     private readonly IFootagePlayer _player;
     private readonly TimeProvider _timeProvider;
     private readonly Sync _sync;
-    private readonly LogTime _end;
     private readonly ILogger<FootagePlayheadClock> _logger;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly Lock _gate = new();
+
+    // The end of the Run: the playhead never goes past it.
+    private LogTime _end;
 
     private bool _open;
     private bool _failed;
@@ -184,6 +186,15 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void EndAt(LogTime end)
+    {
+        lock (_gate)
+        {
+            _end = end;
+            _held = _held.Clamp(LogTime.Zero, end);
+        }
     }
 
     public void StepForward() => Step(+1);

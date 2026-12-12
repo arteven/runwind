@@ -1,13 +1,16 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
+using Runwind.Core.WarcraftLogs;
 
 namespace Runwind.ViewModels.Replay;
 
@@ -17,6 +20,9 @@ namespace Runwind.ViewModels.Replay;
 /// swaps it in whole, then follows the playhead clock: the one that follows the video, or the internal
 /// one when there is no Footage that can play. A new Near-death threshold builds the model again and
 /// swaps it, leaving the playhead, the view and whether it is playing as they were.
+///
+/// A Run without a Log has no timeline yet: the screen shows its Footage, still, and an attach block.
+/// Once the Log is in, however it got there, the model is built and takes the block's place.
 /// </summary>
 public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 {
@@ -32,24 +38,49 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>How long a rebuild may take before the ring shows over the timeline it will replace.</summary>
     public static readonly TimeSpan RebuildRingDelay = TimeSpan.FromSeconds(1);
 
-    private readonly RunRecord _run;
+    /// <summary>What the attach block's empty field says.</summary>
+    public const string AttachLinkPlaceholder = "https://www.warcraftlogs.com/reports/…";
+
     private readonly LoadReplayWorkflow _workflow;
     private readonly OpenFootageWorkflow _openFootage;
+    private readonly AttachLogWorkflow _attachLog;
+    private readonly RunLibrary _library;
+    private readonly WarcraftLogsSession _session;
     private readonly PlayheadClockRegistry _clocks;
     private readonly ViewSettingsSession _viewSettings;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ReplayViewModel> _logger;
     private readonly CancellationTokenSource _lifetime = new();
+    private RunRecord _run;
     private IPlayheadClock? _clock;
+
+    // Where the Run ends, once the model says; null while there is no Log to say it.
+    private LogTime? _end;
     private CancellationTokenSource? _load;
     private CancellationTokenSource? _footageLoad;
     private bool _disposed;
 
-    public ReplayViewModel(RunRecord run, LoadReplayWorkflow workflow, OpenFootageWorkflow openFootage, PlayheadClockRegistry clocks, ViewSettingsSession viewSettings, TimeProvider timeProvider, ILogger<ReplayViewModel> logger)
+    public ReplayViewModel(
+        RunRecord run,
+        LoadReplayWorkflow workflow,
+        OpenFootageWorkflow openFootage,
+        AttachLogWorkflow attachLog,
+        RunLibrary library,
+        LogStatus logStatus,
+        WarcraftLogsSession session,
+        PlayheadClockRegistry clocks,
+        ViewSettingsSession viewSettings,
+        TimeProvider timeProvider,
+        ILogger<ReplayViewModel> logger)
     {
         _run = run;
         _workflow = workflow;
         _openFootage = openFootage;
+        _attachLog = attachLog;
+        _library = library;
+        _session = session;
+        LogStatus = logStatus;
+        IsAwaitingLog = run.Log is null;
         _clocks = clocks;
         _viewSettings = viewSettings;
         _timeProvider = timeProvider;
@@ -72,6 +103,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         LoadTask = Task.CompletedTask;
         Footage = new ReplayFootage(run.Footage.Where(openFootage.CanOpen), run.Summary.Roster, SelectFootageCommand);
         FootageTask = Task.CompletedTask;
+
+        // Opening the Run is what a failure line waited for. The attach block starts clean.
+        logStatus.ClearFailure();
+        logStatus.PropertyChanged += OnLogStatusChanged;
+        library.Changed += OnLibraryChanged;
+        session.StatusChanged += OnSessionChanged;
     }
 
     /// <summary>Raised when the user presses the back arrow.</summary>
@@ -91,6 +128,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>The Run's model, once built. Replaced whole, never changed.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsTimeline))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
     [NotifyPropertyChangedFor(nameof(DurationText))]
     [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand))]
     [NotifyCanExecuteChangedFor(nameof(SeekBackCommand))]
@@ -137,6 +175,36 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     public bool ShowsError => ErrorMessage is not null;
 
     public bool ShowsTimeline => Model is not null;
+
+    /// <summary>
+    /// True for a Run without a Log, until its model is built: "No Log" in the header, and the attach
+    /// block where the play bar and the timeline will be.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
+    public partial bool IsAwaitingLog { get; private set; }
+
+    /// <summary>True when the screen has its Footage bar and video: over a timeline, or over the attach block.</summary>
+    public bool ShowsFootageArea => ShowsTimeline || IsAwaitingLog;
+
+    /// <summary>The attach's progress or why it failed, shared with the Run's Library row.</summary>
+    public LogStatus LogStatus { get; }
+
+    /// <summary>What is in the attach block's Warcraft Logs link field.</summary>
+    [ObservableProperty]
+    public partial string AttachLink { get; set; } = string.Empty;
+
+    /// <summary>False while the Log is on its way, or with no Warcraft Logs client to fetch it with.</summary>
+    public bool CanAttach => _run.Log is null && !LogStatus.IsUnderWay && _session.Credentials is not null;
+
+    public string AttachPlaceholder => _session.Credentials is null ? LibraryViewModel.ConnectFirstPlaceholder : AttachLinkPlaceholder;
+
+    /// <summary>The pages of the characters who may have logged the Run, for the user to look through.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFindLinks))]
+    public partial IReadOnlyList<FindLink> FindLinks { get; private set; } = [];
+
+    public bool HasFindLinks => FindLinks.Count > 0;
 
     /// <summary>The load that <see cref="StartLoading"/> began; completed when the model is in or the load has failed.</summary>
     public Task LoadTask { get; private set; }
@@ -259,8 +327,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             case ReplayLoadOutcome.Loaded loaded:
                 Swap(loaded.Model);
                 break;
-            case ReplayLoadOutcome.NoLog:
-                Fail("This Run has no Log yet.");
+            case ReplayLoadOutcome.NoLog noLog:
+                AwaitLog(noLog.FindOn);
                 break;
             case ReplayLoadOutcome.Unreadable:
                 Fail("Runwind can't read this Run's Log. Details are in the log.");
@@ -275,7 +343,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     // playhead and the view, which belong to the screen.
     private void Swap(RunModel model)
     {
-        var first = _clock is null;
+        var first = Model is null;
+        _end = model.End;
         Pulls = new PullStrip(model.Pulls);
         Party = new PartyTimeline(model.Party, model.NearDeathAt);
         Layout = new TimelineLayout(Party.Lanes);
@@ -287,9 +356,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         if (first)
         {
             ViewStart = ClampViewStart(LogTime.KeyStart, model);
-            if (Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } footage)
+            if (_clock is IFootagePlayheadClock onScreen)
             {
-                ShowFootage(footage, sync, model.End);
+                // The video that was on while the Log was awaited stays as it is.
+                onScreen.EndAt(model.End);
+            }
+            else if (Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } footage)
+            {
+                ShowFootage(footage, sync);
             }
             else
             {
@@ -302,10 +376,25 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         ErrorMessage = null;
         RebuildError = null;
         Model = model;
+        IsAwaitingLog = false;
+        RefreshStepping();
     }
 
+    // No timeline yet: the Footage is shown still, at Key start, so it is checked and can be chosen.
+    private void AwaitLog(ImmutableArray<LogSearchLink> findOn)
+    {
+        FindLinks = [.. findOn.Select(link => new FindLink(link.Name, link.Page.AbsoluteUri))];
+        if (_clock is null && Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } footage)
+        {
+            ShowFootage(footage, sync);
+        }
+    }
+
+    // Before the model there is only what Raider.IO says: the Run ends its clear time after Key start.
+    private LogTime RunEnd => _end ?? LogTime.KeyStart + _run.Summary.ClearTime;
+
     // Opens the Footage and has the playhead follow it, from where the playhead is and as it was.
-    private void ShowFootage(FootageItem item, Sync sync, LogTime end)
+    private void ShowFootage(FootageItem item, Sync sync)
     {
         // The video being left goes first, so that closing it can't close the one opened next.
         var (position, playing) = Release();
@@ -315,11 +404,11 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         var opening = _openFootage.OpenAsync(item.Footage, _footageLoad.Token);
         Footage.IsResolving = true;
         SyncStatus = SyncStatus.Of(sync);
-        Follow(new PlayheadSource.Footage(sync, opening), position, playing, end);
-        FootageTask = AwaitFootageAsync(item, opening, end, _footageLoad.Token);
+        Follow(new PlayheadSource.Footage(sync, opening), position, playing, RunEnd);
+        FootageTask = AwaitFootageAsync(item, opening, _footageLoad.Token);
     }
 
-    private async Task AwaitFootageAsync(FootageItem item, Task<FootageOpenOutcome> opening, LogTime end, CancellationToken cancellationToken)
+    private async Task AwaitFootageAsync(FootageItem item, Task<FootageOpenOutcome> opening, CancellationToken cancellationToken)
     {
         string problem;
         try
@@ -353,23 +442,28 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         // The Replay carries on along the timeline alone, playing if that was asked.
-        FallBack(item, problem, _clock?.IsPlaying ?? false, end);
+        FallBack(item, problem, _clock?.IsPlaying ?? false);
     }
 
     private void OnFootageFailed(object? sender, FootageFailedEventArgs e)
     {
-        if (ReferenceEquals(sender, _clock) && Footage.Selected is { } item && Model is { } model)
+        if (ReferenceEquals(sender, _clock) && Footage.Selected is { } item)
         {
             _logger.LogWarning("The Footage of {RunId} stopped working: {Reason}", _run.Id, e.Reason);
-            FallBack(item, $"{item.Platform}: {e.Reason.TrimEnd('.')}", playing: false, model.End);
+            FallBack(item, $"{item.Platform}: {e.Reason.TrimEnd('.')}", playing: false);
         }
     }
 
-    private void FallBack(FootageItem item, string problem, bool playing, LogTime end)
+    private void FallBack(FootageItem item, string problem, bool playing)
     {
         Footage.SetProblem(item, problem);
         var (position, _) = Release();
-        Follow(new PlayheadSource.Internal(), position, playing, end);
+
+        // With no model there is no timeline for a clock of its own to run along.
+        if (_end is { } end)
+        {
+            Follow(new PlayheadSource.Internal(), position, playing, end);
+        }
     }
 
     // Makes the clock for the source and follows it.
@@ -387,7 +481,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         _clock = clock;
-        CanStepFrames = clock is IFootagePlayheadClock;
+        RefreshStepping();
         if (playing)
         {
             clock.Play();
@@ -414,8 +508,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         _clock = null;
         (clock as IDisposable)?.Dispose();
+        RefreshStepping();
         return was;
     }
+
+    // Frames step only along a timeline: without one the keys belong to the attach field.
+    private void RefreshStepping() => CanStepFrames = Model is not null && _clock is IFootagePlayheadClock;
 
     private void CancelFootage()
     {
@@ -432,6 +530,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         if (Model is null)
         {
+            // A Log that is in but can't be shown is not an awaited one.
+            CancelFootage();
+            Release();
+            IsAwaitingLog = false;
             ErrorMessage = message;
         }
         else
@@ -442,8 +544,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     private void OnViewSettingsChanged(object? sender, EventArgs e)
     {
-        // Every setting here shapes the model, so the open Run is built again at once.
-        if (_load is not null)
+        // Every setting here shapes the model, so the open Run is built again at once. With no Log there is none.
+        if (_load is not null && _run.Log is not null)
         {
             StartLoading();
         }
@@ -473,10 +575,59 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SelectFootage(FootageItem item)
     {
-        if (Model is { } model && item is { IsSelected: false, IsUnavailable: false, Footage.Sync: { } sync })
+        if (ShowsFootageArea && item is { IsSelected: false, IsUnavailable: false, Footage.Sync: { } sync })
         {
-            ShowFootage(item, sync, model.End);
+            ShowFootage(item, sync);
         }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanAttach))]
+    private async Task AttachAsync(CancellationToken cancellationToken)
+    {
+        // The line is up, and the field off, before the first answer comes. The download is the Run's, not
+        // this screen's: it goes on if the screen is left, and its line is then on the Run's Library row.
+        LogStatus.ShowDownloading(new LogProgress(0, 0));
+        var outcome = await _attachLog.AttachAsync(_run, AttachLink, new InlineProgress<LogProgress>(LogStatus.ShowDownloading), cancellationToken);
+        LogStatus.Show(outcome);
+    }
+
+    // Editing the link takes the refusal of the last one away.
+    partial void OnAttachLinkChanged(string value) => LogStatus.ClearFailure();
+
+    private void OnLogStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LogStatus.IsUnderWay))
+        {
+            RefreshAttach();
+        }
+    }
+
+    private void OnSessionChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(AttachPlaceholder));
+        RefreshAttach();
+    }
+
+    // The Log can arrive from here or from a download the Library started: either way, build the timeline.
+    private void OnLibraryChanged(object? sender, EventArgs e)
+    {
+        if (_run.Log is not null || _library.Runs.FirstOrDefault(run => run.Id == _run.Id) is not { Log: not null } withLog)
+        {
+            return;
+        }
+
+        _run = withLog;
+        RefreshAttach();
+        if (_load is not null)
+        {
+            StartLoading();
+        }
+    }
+
+    private void RefreshAttach()
+    {
+        OnPropertyChanged(nameof(CanAttach));
+        AttachCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand(CanExecute = nameof(CanStepFrames))]
@@ -557,6 +708,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _viewSettings.Changed -= OnViewSettingsChanged;
+        _library.Changed -= OnLibraryChanged;
+        _session.StatusChanged -= OnSessionChanged;
+        LogStatus.PropertyChanged -= OnLogStatusChanged;
+
+        // A refusal shown in the attach block has been seen.
+        LogStatus.ClearFailure();
         _lifetime.Cancel();
         CancelLoad();
         Note.Dispose();
@@ -601,3 +758,6 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private LogTime ClampViewStart(LogTime start, RunModel model) =>
         start.Clamp(LogTime.Zero, LogTime.Max(LogTime.Zero, model.End - ViewSpan));
 }
+
+/// <summary>A character's page on Warcraft Logs, as the attach block links to it.</summary>
+public sealed record FindLink(string Name, string Url);

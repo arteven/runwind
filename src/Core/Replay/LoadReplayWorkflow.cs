@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
@@ -24,7 +25,7 @@ public sealed class LoadReplayWorkflow(
         if (run.Log is not { } log)
         {
             logger.LogInformation("{RunId} has no Log to replay", run.Id);
-            return new ReplayLoadOutcome.NoLog();
+            return new ReplayLoadOutcome.NoLog(await FindLinksAsync(run, cancellationToken));
         }
 
         try
@@ -76,6 +77,31 @@ public sealed class LoadReplayWorkflow(
         }
     }
 
+    // Only a help for finding the Log: a snapshot that can't be read leaves the links out and nothing else.
+    private async Task<ImmutableArray<LogSearchLink>> FindLinksAsync(RunRecord run, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var snapshot = await store.ReadSnapshotAsync(run.Id, cancellationToken);
+            if (origins.Parse(run.Origin, snapshot) is RunFactsResult.Parsed { Facts: var facts })
+            {
+                return [.. facts.CharactersToSearch().Select(character => new LogSearchLink(character.Name, LogLinks.CharacterPage(character)))];
+            }
+
+            logger.LogWarning("The Raider.IO snapshot of {RunId} can't be read, so there is nobody to search for", run.Id);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "The Raider.IO snapshot of {RunId} can't be read, so there is nobody to search for", run.Id);
+        }
+
+        return [];
+    }
+
     private ReplayLoadOutcome Build(RunRecord run, LogLocator log, byte[] snapshot, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt)
     {
         if (origins.Parse(run.Origin, snapshot) is not RunFactsResult.Parsed { Facts: var facts })
@@ -99,8 +125,8 @@ public abstract record ReplayLoadOutcome
 
     public sealed record Loaded(RunModel Model) : ReplayLoadOutcome;
 
-    /// <summary>The Run has no Log: there is nothing to replay yet.</summary>
-    public sealed record NoLog : ReplayLoadOutcome;
+    /// <summary>The Run has no Log: there is nothing to replay yet. <paramref name="FindOn"/> is where to look for one.</summary>
+    public sealed record NoLog(ImmutableArray<LogSearchLink> FindOn) : ReplayLoadOutcome;
 
     /// <summary>What the Library kept can't be read. <paramref name="Reason"/> is for the log.</summary>
     public sealed record Unreadable(string Reason) : ReplayLoadOutcome;

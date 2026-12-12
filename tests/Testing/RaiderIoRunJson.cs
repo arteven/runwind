@@ -80,14 +80,19 @@ public sealed class RaiderIoRunJson
                 ["name"] = player.Name,
                 ["class"] = new JsonObject { ["name"] = player.Class, ["slug"] = player.Class.ToLowerInvariant().Replace(' ', '-') },
                 ["spec"] = new JsonObject { ["name"] = player.Spec },
-                ["region"] = new JsonObject { ["short_name"] = Region },
+                ["region"] = new JsonObject { ["short_name"] = Region, ["slug"] = Region.ToLowerInvariant() },
+                ["realm"] = new JsonObject { ["slug"] = player.Realm },
             },
         })]),
         ["loggedSources"] = new JsonArray([.. Loggers.Select(name => (JsonNode)new JsonObject { ["characterName"] = name })]),
     };
 
     /// <param name="Role">"tank", "healer" or "dps".</param>
-    public sealed record Player(string Name, string Role, string Spec, string Class);
+    public sealed record Player(string Name, string Role, string Spec, string Class)
+    {
+        /// <summary>The slug of the character's realm.</summary>
+        public string Realm { get; init; } = "hyjal";
+    }
 
     /// <param name="Type">"twitch" or "youtube".</param>
     public sealed record Video(string Type, string VideoId, string Pov, double? StartSeconds = null);

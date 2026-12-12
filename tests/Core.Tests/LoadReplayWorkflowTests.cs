@@ -62,7 +62,19 @@ public class LoadReplayWorkflowTests
     {
         var outcome = await Workflow().LoadAsync(SeedRun(withLog: false), NearDeathThreshold.Default, CancellationToken.None);
 
-        outcome.ShouldBeOfType<ReplayLoadOutcome.NoLog>();
+        outcome.ShouldBeOfType<ReplayLoadOutcome.NoLog>().FindOn.Select(link => link.Name).ShouldBe(["Tank1", "Healer1", "Dps1", "Dps2", "Dps3"]);
+    }
+
+    [Fact]
+    public async Task A_snapshot_that_cannot_be_read_leaves_a_Run_without_a_Log_with_nobody_to_search_for()
+    {
+        var run = SeedRun(withLog: false);
+        _store.Seed(run, "not json"u8.ToArray());
+
+        var outcome = await Workflow().LoadAsync(run, NearDeathThreshold.Default, CancellationToken.None);
+
+        outcome.ShouldBeOfType<ReplayLoadOutcome.NoLog>().FindOn.ShouldBeEmpty();
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Warning);
     }
 
     [Fact]

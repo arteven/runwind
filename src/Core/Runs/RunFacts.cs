@@ -15,7 +15,26 @@ public sealed record RunFacts(
     TimeSpan Timer,
     RunResult Result,
     ImmutableArray<string> Loggers,
-    ImmutableArray<FootageOffer> Footage);
+    ImmutableArray<FootageOffer> Footage,
+    ImmutableArray<RunCharacter> Characters)
+{
+    /// <summary>
+    /// The characters whose pages may list this Run's Log: those who logged the Run, else everyone in it.
+    /// A logger the roster doesn't hold has no realm to be found on, so it is left out.
+    /// </summary>
+    public ImmutableArray<RunCharacter> CharactersToSearch()
+    {
+        var loggers = Loggers
+            .Select(name => Characters.FirstOrDefault(character => string.Equals(character.Name, name, StringComparison.OrdinalIgnoreCase)))
+            .OfType<RunCharacter>()
+            .Distinct()
+            .ToImmutableArray();
+        return loggers.IsEmpty ? Characters : loggers;
+    }
+}
+
+/// <summary>A character by where it plays: its region and realm, as lower-case slugs ("eu", "burning-legion").</summary>
+public sealed record RunCharacter(string Name, string Region, string Realm);
 
 public enum PartyRole
 {

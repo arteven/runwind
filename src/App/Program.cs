@@ -43,6 +43,8 @@ public static class Program
         var logger = LoggingSetup.CreateLogger(
             locations.LogDir,
             LoggingSetup.ResolveLevel(Environment.GetEnvironmentVariable(LoggingSetup.LevelVariable), ReadLogLevelSetting(locations)));
+        // The one logger for the controls, which the container doesn't build.
+        Log.Logger = logger;
         LoggingSetup.LogUnhandledExceptions(logger);
         logger.Information("Runwind {Version} starting", Version());
 

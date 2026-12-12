@@ -93,8 +93,9 @@ internal sealed class Harness
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
         var footage = new OpenFootageWorkflow(new FootageResolverRegistry([Resolver]), Player, FootageLogger);
         var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
-        Replays = new ReplayViewModelFactory(load, footage, playheads, ViewSettings, Time, NullLogger<ReplayViewModel>.Instance);
-        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), Time);
+        var logStatuses = new LogStatuses(Time);
+        Replays = new ReplayViewModelFactory(load, footage, attach, library, logStatuses, Session, playheads, ViewSettings, Time, NullLogger<ReplayViewModel>.Instance);
+        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, Time);
     }
 
     /// <summary>Makes Warcraft Logs know Run A's report, and returns the link to it, the Log of <paramref name="run"/>.</summary>

@@ -8,6 +8,12 @@ namespace Runwind.Core.Time;
 /// </summary>
 public interface IFootagePlayheadClock : IPlayheadClock
 {
+    /// <summary>
+    /// The Run turns out to end at <paramref name="end"/>: the playhead never goes past it from now on.
+    /// For a video that was opened before the Run's model was built, which stays open when it is.
+    /// </summary>
+    void EndAt(LogTime end);
+
     /// <summary>Pauses and shows the next frame.</summary>
     void StepForward();
 
