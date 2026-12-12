@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Runwind.App.Controls.Video;
 using Runwind.App.Snapshots;
@@ -45,6 +46,23 @@ public class VideoSurfaceTests
         var window = Show(new VideoSurface { Player = player, RenderMode = mode });
 
         CenterPixel(window).ShouldBe(Placeholder);
+        return 0;
+    });
+
+    // The headless compositor can't share an OpenGL surface, and here there is no libmpv to draw in software either.
+    [Fact]
+    public Task Why_the_surface_gave_up_on_OpenGL_is_logged_even_when_software_cannot_draw_either() => TestApp.OnUiThread(async () =>
+    {
+        var logger = new FakeLogger<MpvFootagePlayer>();
+        await using var player = new MpvFootagePlayer(
+            new MpvPlayerOptions(LibraryPath: "/no/such/place/libmpv.so.2", SearchUsualNames: false),
+            logger,
+            TimeProvider.System);
+
+        Show(new VideoSurface { Player = player, RenderMode = VideoRenderMode.OpenGl });
+
+        logger.Collector.GetSnapshot().ShouldContain(record =>
+            record.Level == LogLevel.Warning && record.Message.Contains("falls back to software rendering"));
         return 0;
     });
 

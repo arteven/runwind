@@ -105,6 +105,7 @@ public sealed class VideoSurface : Panel
         }
         catch (Exception ex)
         {
+            player.LogOpenGlFailure(ex);
             problem = $"asking the window for OpenGL failed: {ex.Message}";
         }
 

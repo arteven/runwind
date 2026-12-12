@@ -244,10 +244,19 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         }
     }
 
+    /// <summary>Logs, with its stack, that asking the window for OpenGL threw. The surface then draws in software.</summary>
+    public void LogOpenGlFailure(Exception failure) => _logger.LogWarning(failure, "Asking the window for OpenGL failed");
+
     /// <summary>Makes the render context for a video surface that draws into a bitmap.</summary>
     /// <param name="fallbackReason">Why software is drawing when OpenGL was asked for, for the log; null when it was asked for.</param>
     public RenderContextResult CreateSoftwareRenderContext(string? fallbackReason = null)
     {
+        // Said first: why OpenGL was given up on matters all the more if this can't draw either.
+        if (fallbackReason is not null)
+        {
+            _logger.LogWarning("Video falls back to software rendering: {Reason}", fallbackReason);
+        }
+
         lock (_initGate)
         {
             if (EnsureInitialized() is { } unavailable)
@@ -257,11 +266,6 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
             // Frames are read back to the CPU, which hardware decoding can't do without copying.
             MpvNative.mpv_set_property_string(_handle, "hwdec", "no");
-            if (fallbackReason is not null)
-            {
-                _logger.LogWarning("Video falls back to software rendering: {Reason}", fallbackReason);
-            }
-
             _logger.LogInformation("Video surface renders in software");
             var software = MpvRenderContext.CreateSoftware(_handle, _logger, ContextLeaving, ContextFreed);
             CountContext(software);
