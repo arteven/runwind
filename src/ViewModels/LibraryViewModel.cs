@@ -2,27 +2,32 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
+using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 
 namespace Runwind.ViewModels;
 
 /// <summary>
 /// Home: the Runs the user has opened, newest first, and the bar to open another from a Raider.IO
-/// link. Until a Warcraft Logs client is saved the paste field is off and the Connect Warcraft
-/// Logs form shows.
+/// link. Once a link is typed, a strip takes the Warcraft Logs link too, and the Log is attached to
+/// the new Run. Until a Warcraft Logs client is saved the paste field is off and the Connect
+/// Warcraft Logs form shows.
 /// </summary>
 public sealed partial class LibraryViewModel : ObservableObject
 {
     public const string ConnectFirstPlaceholder = "Connect Warcraft Logs first";
     public const string PastePlaceholder = "Paste a Raider.IO run link";
+    public const string LogLinkPlaceholder = "warcraftlogs.com report link (optional)";
+    public const string BadLogLinkText = "That isn't a Warcraft Logs report link. It should look like warcraftlogs.com/reports/…";
 
     private readonly WarcraftLogsSession _session;
     private readonly RunLibrary _library;
-    private readonly OpenRunWorkflow _openRun;
+    private readonly OpenRunWithLogWorkflow _openRun;
     private readonly TimeProvider _timeProvider;
     private List<RunRowViewModel> _rows = [];
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWorkflow openRun, TimeProvider timeProvider)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, TimeProvider timeProvider)
     {
         _session = session;
         _library = library;
@@ -67,6 +72,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>True once a Warcraft Logs client is saved: only then can a Run be opened.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Placeholder))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLinkStrip))]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     public partial bool CanPaste { get; private set; }
 
@@ -74,11 +80,24 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>What is in the paste field.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLinkStrip))]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     public partial string Link { get; set; } = string.Empty;
 
+    /// <summary>What is in the Warcraft Logs link field of the strip under the bar.</summary>
+    [ObservableProperty]
+    public partial string LogLink { get; set; } = string.Empty;
+
+    /// <summary>True once a Raider.IO link is typed: the strip for the optional Warcraft Logs link shows. An error under the bar hides it until the link is edited.</summary>
+    public bool ShowsLogLinkStrip => CanPaste && ErrorMessage is null && RunLinks.TryParse(Link, out _);
+
+    /// <summary>The red line under the Warcraft Logs link field, or null.</summary>
+    [ObservableProperty]
+    public partial string? LogLinkErrorMessage { get; private set; }
+
     /// <summary>The one red line under the bar, or null.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLinkStrip))]
     public partial string? ErrorMessage { get; private set; }
 
     /// <summary>A red line when the Library folder could not be read, or null. Separate from <see cref="ErrorMessage"/>, which typing clears.</summary>
@@ -102,6 +121,8 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     partial void OnLinkChanged(string value) => ErrorMessage = null;
 
+    partial void OnLogLinkChanged(string value) => LogLinkErrorMessage = null;
+
     partial void OnFilterChanged(string value)
     {
         ApplyFilter();
@@ -111,47 +132,86 @@ public sealed partial class LibraryViewModel : ObservableObject
     [RelayCommand]
     private void OpenSettings() => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
-    [RelayCommand(CanExecute = nameof(CanOpen))]
+    // Concurrent: the Run is in the table as soon as Raider.IO answers, and while its Log downloads
+    // another can be opened. IsOpening gates only the part that waits on Raider.IO.
+    [RelayCommand(CanExecute = nameof(CanOpen), AllowConcurrentExecutions = true)]
     private async Task OpenAsync(CancellationToken cancellationToken)
     {
-        IsOpening = true;
+        var logLink = ShowsLogLinkStrip ? LogLink : null;
         ErrorMessage = null;
+        LogLinkErrorMessage = null;
+        IsOpening = true;
+        var runIsIn = false;
         try
         {
-            var outcome = await _openRun.OpenAsync(Link, cancellationToken);
+            var outcome = await _openRun.OpenAsync(Link, logLink, new InlineProgress<OpenRunWithLogProgress>(progress =>
+            {
+                runIsIn |= progress is OpenRunWithLogProgress.RunOpened;
+                Show(progress);
+            }), cancellationToken);
             switch (outcome)
             {
-                case OpenRunOutcome.Created created:
-                    Select(created.Run);
-                    Link = string.Empty;
+                case OpenRunWithLogOutcome.BadLogLink:
+                    LogLinkErrorMessage = BadLogLinkText;
                     break;
-                case OpenRunOutcome.AlreadyInLibrary existing:
-                    Select(existing.Run);
-                    Link = string.Empty;
+                case OpenRunWithLogOutcome.RunRefused refused:
+                    ErrorMessage = ErrorText(refused.Outcome);
                     break;
-                default:
-                    ErrorMessage = ErrorText(outcome);
+                case OpenRunWithLogOutcome.Opened { Log: { } log } opened when RowOf(opened.Run) is { } row:
+                    if (log is AttachLogOutcome.Attached)
+                    {
+                        row.ClearLogStatus();
+                    }
+                    else
+                    {
+                        row.ShowLogFailure(LogFailureText(log));
+                    }
+
                     break;
             }
         }
         finally
         {
-            IsOpening = false;
+            // Once the Run is in, the gate was already opened for the next one; it is not this call's to close again.
+            if (!runIsIn)
+            {
+                IsOpening = false;
+            }
         }
     }
 
-    private bool CanOpen() => CanPaste && !IsOpening && Link.Trim().Length > 0;
-
-    private void Select(RunRecord run)
+    private void Show(OpenRunWithLogProgress progress)
     {
-        // A Run the filter hides would be opened out of sight: show everything instead.
+        switch (progress)
+        {
+            case OpenRunWithLogProgress.RunOpened opened:
+                ShowRow(opened.Run);
+                SelectedRun = RowOf(opened.Run);
+                Link = string.Empty;
+                LogLink = string.Empty;
+
+                // The Log, if any, takes longer: the next Run may open while it downloads.
+                IsOpening = false;
+                break;
+            case OpenRunWithLogProgress.LogDownloading downloading:
+                RowOf(downloading.Run)?.ShowLogDownloading(downloading.Progress);
+                break;
+        }
+    }
+
+    // Every Run's row, shown or filtered out: a Log's status line must be on its row when the filter lifts.
+    private RunRowViewModel? RowOf(RunRecord run) => _rows.FirstOrDefault(row => row.Id == run.Id);
+
+    // A Run the filter hides would be opened out of sight: show everything instead.
+    private void ShowRow(RunRecord run)
+    {
         if (!Runs.Any(row => row.Id == run.Id))
         {
             Filter = string.Empty;
         }
-
-        SelectedRun = Runs.FirstOrDefault(row => row.Id == run.Id);
     }
+
+    private bool CanOpen() => CanPaste && !IsOpening && Link.Trim().Length > 0;
 
     private void RefreshConnection()
     {
@@ -163,8 +223,20 @@ public sealed partial class LibraryViewModel : ObservableObject
     private void RefreshRuns()
     {
         var existing = _rows.ToDictionary(row => row.Id);
-        _rows = [.. _library.Runs.Select(run => existing.GetValueOrDefault(run.Id) ?? new RunRowViewModel(run, _timeProvider))];
+        _rows = [.. _library.Runs.Select(run => Refresh(existing.GetValueOrDefault(run.Id), run))];
         ApplyFilter();
+    }
+
+    // The same Run with a change (its Log was attached) keeps its row and status line.
+    private RunRowViewModel Refresh(RunRowViewModel? row, RunRecord run)
+    {
+        if (row is null)
+        {
+            return new RunRowViewModel(run, _timeProvider);
+        }
+
+        row.Update(run);
+        return row;
     }
 
     // Brings Runs to the rows the filter lets through, in Library order, one insert or remove at a time.
@@ -206,6 +278,36 @@ public sealed partial class LibraryViewModel : ObservableObject
         OpenRunOutcome.NotOpened => "Something went wrong. Details are in the log.",
         _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
     };
+
+    private static string LogFailureText(AttachLogOutcome outcome) => outcome switch
+    {
+        AttachLogOutcome.BadLink => BadLogLinkText,
+        AttachLogOutcome.Mismatched mismatched => $"This Log doesn't match the Run: {string.Join(", ", mismatched.Differences.Select(DifferenceText))}.",
+        AttachLogOutcome.Private => "This Log is private. Make it unlisted or public on Warcraft Logs.",
+        AttachLogOutcome.NotFound => "Warcraft Logs doesn't know this report. Check the link.",
+        AttachLogOutcome.RateLimited => "Warcraft Logs points used up.",
+        AttachLogOutcome.CredentialsRejected => "Warcraft Logs rejected the API client. Check it in Settings.",
+        AttachLogOutcome.Unavailable unavailable => $"{unavailable.Reason}. Try again later.",
+        AttachLogOutcome.Unreadable => "Warcraft Logs sent something Runwind can't read. Details are in the log.",
+        AttachLogOutcome.NotSaved => "Couldn't save the Log to the Library. Details are in the log.",
+        AttachLogOutcome.NotAttached => "Something went wrong. Details are in the log.",
+        _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
+    };
+
+    private static string DifferenceText(LogDifference difference) => difference switch
+    {
+        LogDifference.NotMythicPlus => "not a Mythic+ run",
+        LogDifference.Dungeon => "different dungeon",
+        LogDifference.KeyLevel => "different key level",
+        LogDifference.ClearTime => "different clear time",
+        _ => throw new InvalidOperationException($"Unhandled difference {difference}"),
+    };
+
+    // Progress<T> posts to the thread that made it; this reports where the download is, which is already the UI thread.
+    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
 
     private static string Wait(TimeSpan wait) => wait.TotalSeconds switch
     {

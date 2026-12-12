@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Sources.Library;
 using Runwind.Testing;
@@ -169,5 +170,99 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
             && stored.Result == facts.Result && stored.Roster.SequenceEqual(facts.Roster);
 
         public int GetHashCode(RunSummary obj) => 0;
+    }
+
+    // Attaching a Log
+
+    private async Task<RunRecord> AddedRunAsync()
+    {
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await CreateStore().AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        return run with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3), Summary = run.Summary with { HasLog = true } };
+    }
+
+    private static byte[] Gunzip(string path)
+    {
+        using var input = new GZipStream(File.OpenRead(path), CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        input.CopyTo(output);
+        return output.ToArray();
+    }
+
+    [Fact]
+    public async Task Each_response_of_a_Log_is_gzipped_into_the_Run_folder_under_the_report_and_fight()
+    {
+        var run = await AddedRunAsync();
+
+        await CreateStore().AttachLogAsync(
+            run,
+            [new LogFile("report", "{\"a\":1}"u8.ToArray()), new LogFile("events-buffs-1", "{\"b\":2}"u8.ToArray())],
+            TestContext.Current.CancellationToken);
+
+        var logFolder = Path.Combine(FolderOf(run.Id), "log", "aBcDeFgH12345678-3");
+        Directory.EnumerateFiles(logFolder).Select(Path.GetFileName).ShouldBe(["events-buffs-1.json.gz", "report.json.gz"], ignoreOrder: true);
+        Gunzip(Path.Combine(logFolder, "report.json.gz")).ShouldBe("{\"a\":1}"u8.ToArray());
+        Gunzip(Path.Combine(logFolder, "events-buffs-1.json.gz")).ShouldBe("{\"b\":2}"u8.ToArray());
+    }
+
+    [Fact]
+    public async Task A_Log_that_fails_to_write_leaves_the_Run_without_one_and_nothing_partial_behind()
+    {
+        var run = await AddedRunAsync();
+
+        // The second file's folder doesn't exist, so the write throws after the first is already down.
+        await Should.ThrowAsync<IOException>(() => CreateStore().AttachLogAsync(
+            run,
+            [new LogFile("report", "{}"u8.ToArray()), new LogFile("missing/folder", "{}"u8.ToArray())],
+            TestContext.Current.CancellationToken));
+
+        Directory.Exists(Path.Combine(FolderOf(run.Id), "log")).ShouldBeTrue();
+        Directory.EnumerateFileSystemEntries(Path.Combine(FolderOf(run.Id), "log")).ShouldBeEmpty();
+        var scanned = (await CreateStore().ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        scanned.Log.ShouldBeNull();
+        scanned.Summary.HasLog.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_Run_file_that_cannot_be_rewritten_removes_the_Log_folder_without_a_spurious_warning()
+    {
+        var run = await AddedRunAsync();
+
+        // run.json can't be replaced by a file when a non-empty folder stands in its place: the failure comes after the Log folder is in place.
+        var runFile = Path.Combine(FolderOf(run.Id), "run.json");
+        File.Delete(runFile);
+        Directory.CreateDirectory(runFile);
+        await File.WriteAllTextAsync(Path.Combine(runFile, "blocker"), "x", TestContext.Current.CancellationToken);
+
+        // Moving a file onto a folder is an IOException on Linux and an UnauthorizedAccessException on Windows.
+        var failure = await Should.ThrowAsync<Exception>(() => CreateStore().AttachLogAsync(run, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken));
+        failure.ShouldBeOfType(OperatingSystem.IsWindows() ? typeof(UnauthorizedAccessException) : typeof(IOException));
+
+        Directory.EnumerateFileSystemEntries(Path.Combine(FolderOf(run.Id), "log")).ShouldBeEmpty();
+        _logger.Collector.GetSnapshot().ShouldNotContain(record => record.Level == LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task A_Log_folder_left_by_an_attach_that_never_finished_is_replaced()
+    {
+        var run = await AddedRunAsync();
+        var logFolder = Path.Combine(FolderOf(run.Id), "log", "aBcDeFgH12345678-3");
+        Directory.CreateDirectory(logFolder);
+        await File.WriteAllTextAsync(Path.Combine(logFolder, "stale.json.gz"), "old", TestContext.Current.CancellationToken);
+
+        await CreateStore().AttachLogAsync(run, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        Directory.EnumerateFiles(logFolder).Select(Path.GetFileName).ShouldBe(["report.json.gz"]);
+    }
+
+    [Fact]
+    public async Task Attaching_a_Log_is_logged()
+    {
+        var run = await AddedRunAsync();
+
+        await CreateStore().AttachLogAsync(run, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Information && record.Message.Contains("Kept the Log", StringComparison.Ordinal));
     }
 }

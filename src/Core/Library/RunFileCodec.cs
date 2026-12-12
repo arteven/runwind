@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
 using static Runwind.Core.JsonFields;
@@ -57,6 +58,10 @@ public sealed class RunFileCodec
             },
             ["footage"] = new JsonArray([.. run.Footage.Select(EncodeFootage)]),
         };
+        if (run.Log is { } log)
+        {
+            root["log"] = LogRegistry.Encode(log);
+        }
 
         return Encoding.UTF8.GetBytes(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
@@ -129,7 +134,8 @@ public sealed class RunFileCodec
                 DecodeResult(Object(summary, "result")),
                 [.. Array(summary, "roster").Select(DecodeMember)],
                 Bool(summary, "hasLog")),
-            [.. Array(root, "footage").Select(DecodeFootage)]);
+            [.. Array(root, "footage").Select(DecodeFootage)],
+            root["log"] is JsonObject log ? LogRegistry.Decode(log) : null);
     }
 
     private static JsonObject EncodeResult(RunResult result) => result switch

@@ -1,13 +1,15 @@
 using System.IO.Compression;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 
 namespace Runwind.Sources.Library;
 
 /// <summary>
 /// The Library as folders on disk (ADR 0001): one folder per Run, named by its ULID, holding
-/// <c>run.json</c> and the gzipped Raider.IO snapshot <c>rio.json.gz</c>. Every file is written to a
+/// <c>run.json</c>, the gzipped Raider.IO snapshot <c>rio.json.gz</c> and, once attached, the gzipped
+/// responses of its Log in <c>log/&lt;report&gt;-&lt;fight&gt;/</c>. Every file is written to a
 /// temporary file and renamed into place, <c>run.json</c> last, so a crash leaves either a whole
 /// Run or a folder the scan ignores.
 /// </summary>
@@ -15,6 +17,9 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
 {
     public const string RunFileName = "run.json";
     public const string SnapshotFileName = "rio.json.gz";
+
+    /// <summary>The folder of a Run that holds its Logs, one folder per report and fight.</summary>
+    public const string LogFolderName = "log";
 
     public async Task<IReadOnlyList<RunRecord>> ScanAsync(CancellationToken cancellationToken)
     {
@@ -76,6 +81,58 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         using var output = new MemoryStream();
         await input.CopyToAsync(output, cancellationToken);
         return output.ToArray();
+    }
+
+    public async Task AttachLogAsync(RunRecord run, IReadOnlyList<LogFile> files, CancellationToken cancellationToken)
+    {
+        if (run.Log is not { } log)
+        {
+            throw new ArgumentException("The Run names no Log.", nameof(run));
+        }
+
+        if (!Directory.Exists(FolderOf(run.Id)))
+        {
+            throw new DirectoryNotFoundException($"The Library has no folder for {run.Id}.");
+        }
+
+        var logsFolder = Path.Combine(FolderOf(run.Id), LogFolderName);
+        var target = Path.Combine(logsFolder, LogRegistry.FolderName(log));
+        var staging = target + ".tmp";
+        var moved = false;
+        try
+        {
+            // The files go into a staging folder that is renamed into place whole, and the Run is
+            // rewritten last, so a failure leaves the Run without a Log and nothing of one beside it.
+            if (Directory.Exists(staging))
+            {
+                Directory.Delete(staging, recursive: true);
+            }
+
+            Directory.CreateDirectory(staging);
+            foreach (var file in files)
+            {
+                await WriteAtomicallyAsync(Path.Combine(staging, file.Name + ".json.gz"), Gzip(file.Body), cancellationToken);
+            }
+
+            if (Directory.Exists(target))
+            {
+                // Left by an attach that never reached run.json: the Run has no Log, so it is not one.
+                Directory.Delete(target, recursive: true);
+            }
+
+            Directory.Move(staging, target);
+            moved = true;
+            await WriteAtomicallyAsync(Path.Combine(FolderOf(run.Id), RunFileName), codec.Encode(run), cancellationToken);
+        }
+        catch
+        {
+            // After the move there is no staging folder any more, only the Log folder it became.
+            TryDelete(moved ? target : staging);
+
+            throw;
+        }
+
+        logger.LogInformation("Kept the Log of Run {RunId} ({Log}): {FileCount} responses", run.Id, log, files.Count);
     }
 
     private string FolderOf(RunId id) => Path.Combine(libraryDirectory, id.Value);
@@ -162,7 +219,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(ex, "Could not clean up the half-written Run folder {Folder}", Path.GetFileName(folder));
+            logger.LogWarning(ex, "Could not clean up the half-written folder {Folder}", Path.GetFileName(folder));
         }
     }
 }

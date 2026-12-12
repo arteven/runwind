@@ -156,6 +156,7 @@ public class LibraryTests
     [InlineData("twitch", "Den of Nalorakk +24")]
     [InlineData("depleted", "Blinding Vale +18")]
     [InlineData("dec 5", "Den of Nalorakk +24")]
+    [InlineData("no log", "Den of Nalorakk +24")]
     [InlineData("  vale   eu  ", "Blinding Vale +18")]
     public async Task The_filter_matches_what_the_table_shows_ignoring_case_and_extra_spaces(string filter, string expected)
     {

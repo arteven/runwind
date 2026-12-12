@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
 using Runwind.Testing;
@@ -31,6 +32,34 @@ public class RunFileCodecTests
         read.Run.ShouldBe(run, new RunRecordComparer());
         read.Run.Footage.ShouldBe(run.Footage);
         read.Run.Footage[0].TwitchStart.ShouldBe(new FootageTime(12_250));
+    }
+
+    [Fact]
+    public void A_Run_with_a_Log_keeps_where_it_is()
+    {
+        var run = Record(new RaiderIoRunJson()) with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Run.Log.ShouldBe(new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3));
+    }
+
+    [Fact]
+    public void A_Run_without_a_Log_has_none_in_its_file()
+    {
+        var bytes = RunFileCodec.Current.Encode(Record(new RaiderIoRunJson()));
+
+        Encoding.UTF8.GetString(bytes).ShouldNotContain("\"log\"");
+        RunFileCodec.Current.Decode(bytes).ShouldBeOfType<RunFileRead.Read>().Run.Log.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_Log_of_an_unknown_type_makes_the_file_unreadable()
+    {
+        var root = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!.AsObject();
+        root["log"] = new JsonObject { ["type"] = "tapedeck" };
+
+        RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(root.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Testing;
 using Shouldly;
@@ -57,5 +58,34 @@ public abstract class LibraryStoreContract
     public async Task The_snapshot_of_a_Run_that_was_never_added_is_an_error()
     {
         await Should.ThrowAsync<IOException>(() => CreateStore().ReadSnapshotAsync(RunId.Parse("01J0KEYCCCCCCCCCCCCCCCCCCC"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_Log_that_was_attached_is_scanned_back_with_its_Run()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        var withLog = run with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3), Summary = run.Summary with { HasLog = true } };
+
+        await store.AttachLogAsync(withLog, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        var scanned = (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
+        scanned.Log.ShouldBe(new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3));
+        scanned.Summary.HasLog.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_Log_for_a_Run_that_was_never_added_is_an_error_and_adds_no_Run()
+    {
+        var store = CreateStore();
+        var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"))
+            with
+        { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };
+
+        await Should.ThrowAsync<IOException>(() => store.AttachLogAsync(run, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken));
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
     }
 }
