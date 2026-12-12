@@ -1,6 +1,8 @@
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
@@ -8,7 +10,9 @@ using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Sources.Files;
+using Runwind.Sources.Footage;
 using Runwind.Sources.Library;
+using Runwind.Sources.Processes;
 using Runwind.Sources.RaiderIo;
 using Runwind.Sources.WarcraftLogs;
 
@@ -43,6 +47,9 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             UserAgent(),
             provider.GetRequiredService<ILogger<HttpWarcraftLogsLogSource>>()));
+        services.TryAddSingleton(new YtDlpOptions());
+        services.AddSingleton<IProcessRunner, SystemProcessRunner>();
+        services.AddSingleton<IFootageResolver, YtDlpFootageResolver>();
         services.AddSingleton<ILibraryStore>(provider => new FolderLibraryStore(
             provider.GetRequiredService<AppLocations>().LibraryDir,
             RunFileCodec.Current,

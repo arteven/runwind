@@ -58,7 +58,9 @@ public static class AssemblyDependencies
             : [];
     }
 
+    // Microsoft.Win32.Primitives is part of the framework under another prefix: it holds Win32Exception,
+    // which starting a process throws.
     private static bool IsBcl(string assemblyName) =>
-        assemblyName is "mscorlib" or "netstandard" or "System"
+        assemblyName is "mscorlib" or "netstandard" or "System" or "Microsoft.Win32.Primitives"
         || assemblyName.StartsWith("System.", StringComparison.Ordinal);
 }

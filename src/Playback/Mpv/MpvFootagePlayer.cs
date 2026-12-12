@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Diagnostics;
 using Runwind.Core.Footage;
 using Runwind.Core.Time;
 
@@ -756,7 +757,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         var level = message->LogLevel <= MpvNative.LogLevelError ? LogLevel.Error : LogLevel.Warning;
         var prefix = Marshal.PtrToStringUTF8((nint)message->Prefix);
         var text = Marshal.PtrToStringUTF8((nint)message->Text)?.TrimEnd() ?? string.Empty;
-        _logger.Log(level, "mpv {Prefix}: {Message}", prefix, MpvLogText.RedactAddresses(text));
+        _logger.Log(level, "mpv {Prefix}: {Message}", prefix, StreamAddresses.Redact(text));
     }
 
     internal enum PendingKind
