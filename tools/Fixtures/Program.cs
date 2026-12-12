@@ -40,7 +40,7 @@ var session = new WarcraftLogsSession(
     NullLogger<WarcraftLogsSession>.Instance);
 await session.LoadSavedAsync(CancellationToken.None);
 var logSource = new HttpWarcraftLogsLogSource(http, session, TimeProvider.System, "Runwind-fixtures/0", NullLogger<HttpWarcraftLogsLogSource>.Instance);
-var logs = new LogRegistry([], [logSource]);
+var logs = new LogRegistry([], [logSource], NullLoggerFactory.Instance);
 
 var denied = new SortedSet<string>(StringComparer.Ordinal);
 var written = new List<(FixtureRun Run, byte[] Body)>();
@@ -129,7 +129,7 @@ async Task<LogDownloadResult.Downloaded?> FindLogAsync(byte[] raiderIoBody, LogR
                 continue;
             }
 
-            var result = await logs.DownloadAsync(new LogLocator.WarcraftLogs(code, null), key, null, NullLogger.Instance, CancellationToken.None);
+            var result = await logs.DownloadAsync(new LogLocator.WarcraftLogs(code, null), key, null, CancellationToken.None);
             switch (result)
             {
                 case LogDownloadResult.Downloaded downloaded:

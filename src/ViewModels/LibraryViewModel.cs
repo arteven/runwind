@@ -23,16 +23,14 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     private readonly WarcraftLogsSession _session;
     private readonly RunLibrary _library;
-    private readonly OpenRunWorkflow _openRun;
-    private readonly AttachLogWorkflow _attachLog;
+    private readonly OpenRunWithLogWorkflow _openRun;
     private readonly TimeProvider _timeProvider;
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWorkflow openRun, AttachLogWorkflow attachLog, TimeProvider timeProvider)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, TimeProvider timeProvider)
     {
         _session = session;
         _library = library;
         _openRun = openRun;
-        _attachLog = attachLog;
         _timeProvider = timeProvider;
         ConnectForm = new ClientFormViewModel(session, changesSavedClient: false);
         session.StatusChanged += (_, _) => RefreshConnection();
@@ -121,71 +119,70 @@ public sealed partial class LibraryViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanOpen), AllowConcurrentExecutions = true)]
     private async Task OpenAsync(CancellationToken cancellationToken)
     {
-        var logLink = ShowsLogLinkStrip ? LogLink.Trim() : string.Empty;
+        var logLink = ShowsLogLinkStrip ? LogLink : null;
         ErrorMessage = null;
         LogLinkErrorMessage = null;
-        if (logLink.Length > 0 && !LogLinks.TryParse(logLink, out _))
-        {
-            // Refused before anything is fetched or kept.
-            LogLinkErrorMessage = BadLogLinkText;
-            return;
-        }
-
-        RunRecord? run;
         IsOpening = true;
+        var runIsIn = false;
         try
         {
-            var outcome = await _openRun.OpenAsync(Link, cancellationToken);
-            RunRecord opened;
+            var outcome = await _openRun.OpenAsync(Link, logLink, new InlineProgress<OpenRunWithLogProgress>(progress =>
+            {
+                runIsIn |= progress is OpenRunWithLogProgress.RunOpened;
+                Show(progress);
+            }), cancellationToken);
             switch (outcome)
             {
-                case OpenRunOutcome.Created created:
-                    opened = created.Run;
-                    run = opened;
+                case OpenRunWithLogOutcome.BadLogLink:
+                    LogLinkErrorMessage = BadLogLinkText;
                     break;
-                case OpenRunOutcome.AlreadyInLibrary existing:
-                    opened = existing.Run;
+                case OpenRunWithLogOutcome.RunRefused refused:
+                    ErrorMessage = ErrorText(refused.Outcome);
+                    break;
+                case OpenRunWithLogOutcome.Opened { Log: { } log } opened when RowOf(opened.Run) is { } row:
+                    if (log is AttachLogOutcome.Attached)
+                    {
+                        row.ClearLogStatus();
+                    }
+                    else
+                    {
+                        row.ShowLogFailure(LogFailureText(log));
+                    }
 
-                    // A Run that has no Log yet takes the one given, so a Log that failed once can be tried again.
-                    run = opened.Summary.HasLog ? null : opened;
                     break;
-                default:
-                    ErrorMessage = ErrorText(outcome);
-                    return;
             }
-
-            Select(opened);
-            Link = string.Empty;
-            LogLink = string.Empty;
         }
         finally
         {
-            IsOpening = false;
-        }
-
-        if (run is not null && logLink.Length > 0 && Runs.FirstOrDefault(row => row.Id == run.Id) is { } row)
-        {
-            await AttachLogAsync(row, logLink, cancellationToken);
+            // Once the Run is in, the gate was already opened for the next one; it is not this call's to close again.
+            if (!runIsIn)
+            {
+                IsOpening = false;
+            }
         }
     }
 
-    private async Task AttachLogAsync(RunRowViewModel row, string link, CancellationToken cancellationToken)
+    private void Show(OpenRunWithLogProgress progress)
     {
-        row.ShowLogDownloading(new LogProgress(0, 0));
-        var outcome = await _attachLog.AttachAsync(row.Run, link, new InlineProgress(row.ShowLogDownloading), cancellationToken);
-        if (outcome is AttachLogOutcome.Attached)
+        switch (progress)
         {
-            row.ClearLogStatus();
-        }
-        else
-        {
-            row.ShowLogFailure(LogFailureText(outcome));
+            case OpenRunWithLogProgress.RunOpened opened:
+                SelectedRun = RowOf(opened.Run);
+                Link = string.Empty;
+                LogLink = string.Empty;
+
+                // The Log, if any, takes longer: the next Run may open while it downloads.
+                IsOpening = false;
+                break;
+            case OpenRunWithLogProgress.LogDownloading downloading:
+                RowOf(downloading.Run)?.ShowLogDownloading(downloading.Progress);
+                break;
         }
     }
+
+    private RunRowViewModel? RowOf(RunRecord run) => Runs.FirstOrDefault(row => row.Id == run.Id);
 
     private bool CanOpen() => CanPaste && !IsOpening && Link.Trim().Length > 0;
-
-    private void Select(RunRecord run) => SelectedRun = Runs.FirstOrDefault(row => row.Id == run.Id);
 
     private void RefreshConnection()
     {
@@ -261,9 +258,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     };
 
     // Progress<T> posts to the thread that made it; this reports where the download is, which is already the UI thread.
-    private sealed class InlineProgress(Action<LogProgress> report) : IProgress<LogProgress>
+    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
     {
-        public void Report(LogProgress value) => report(value);
+        public void Report(T value) => report(value);
     }
 
     private static string Wait(TimeSpan wait) => wait.TotalSeconds switch

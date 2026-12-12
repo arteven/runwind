@@ -40,7 +40,7 @@ public sealed class AttachLogWorkflow(RunLibrary library, LogRegistry logs, ILog
 
         logger.LogInformation("Attaching {Log} to {RunId}", locator, run.Id);
         var key = new LogRunKey(run.Summary.Dungeon, run.Summary.Level, run.Summary.ClearTime);
-        var result = await logs.DownloadAsync(locator, key, progress, logger, cancellationToken);
+        var result = await logs.DownloadAsync(locator, key, progress, cancellationToken);
         switch (result)
         {
             case LogDownloadResult.Downloaded downloaded:

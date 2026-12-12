@@ -50,9 +50,9 @@ internal sealed class Harness
     {
         var library = new RunLibrary(Store, NullLogger<RunLibrary>.Instance);
         var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), library, Time, OpenLogger);
-        var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource]);
+        var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], NullLoggerFactory.Instance);
         var attach = new AttachLogWorkflow(library, logs, AttachLogger);
-        return new LibraryViewModel(Session, library, workflow, attach, Time);
+        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), Time);
     }
 
     /// <summary>Makes Raider.IO know a Run.</summary>

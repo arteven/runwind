@@ -10,8 +10,9 @@ namespace Runwind.Core.Logs;
 /// knows how each kind of Log is downloaded, and how a locator is written to and read from
 /// <c>run.json</c>. The one place that switches on the locator type.
 /// </summary>
-public sealed class LogRegistry(IEnumerable<ILogFinder> finders, IEnumerable<ILogSource> sources)
+public sealed class LogRegistry(IEnumerable<ILogFinder> finders, IEnumerable<ILogSource> sources, ILoggerFactory loggerFactory)
 {
+    private readonly WarcraftLogsDownload _warcraftLogsDownload = new(loggerFactory.CreateLogger<WarcraftLogsDownload>());
     private readonly ILogFinder[] _finders = [.. finders];
     private readonly ILogSource[] _sources = [.. sources];
 
@@ -30,19 +31,11 @@ public sealed class LogRegistry(IEnumerable<ILogFinder> finders, IEnumerable<ILo
         LogLocator locator,
         LogRunKey run,
         IProgress<LogProgress>? progress,
-        ILogger logger,
         CancellationToken cancellationToken) => locator switch
         {
-            LogLocator.WarcraftLogs warcraftLogs => WarcraftLogsDownload.RunAsync(warcraftLogs, run, SourceFor(locator), progress, logger, cancellationToken),
+            LogLocator.WarcraftLogs warcraftLogs => _warcraftLogsDownload.RunAsync(warcraftLogs, run, SourceFor(locator), progress, cancellationToken),
             _ => throw new InvalidOperationException($"No Log download for {locator.GetType().Name} ({locator})."),
         };
-
-    /// <summary>How many requests a download of <paramref name="locator"/> makes at least, for progress.</summary>
-    public static int StepsOf(LogLocator locator) => locator switch
-    {
-        LogLocator.WarcraftLogs => WarcraftLogsDownload.Steps,
-        _ => throw new InvalidOperationException($"No Log download for {locator.GetType().Name} ({locator})."),
-    };
 
     /// <summary>The locator as <c>run.json</c> keeps it. A kept locator names its fight.</summary>
     public static JsonObject Encode(LogLocator locator) => locator switch

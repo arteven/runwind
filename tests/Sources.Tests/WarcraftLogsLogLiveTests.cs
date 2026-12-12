@@ -36,18 +36,17 @@ public class WarcraftLogsLogLiveTests
             NullLogger<WarcraftLogsSession>.Instance);
         await session.LoadSavedAsync(TestContext.Current.CancellationToken);
         var source = new HttpWarcraftLogsLogSource(http, session, TimeProvider.System, "Runwind-tests/0", NullLogger<HttpWarcraftLogsLogSource>.Instance);
-        var logs = new LogRegistry([], [source]);
+        var logs = new LogRegistry([], [source], NullLoggerFactory.Instance);
 
         // The link names no fight: the report is searched, as for a pasted report link.
         var result = await logs.DownloadAsync(
             locator with { Fight = null },
             new LogRunKey(facts.Dungeon, facts.Level, facts.ClearTime),
             progress: null,
-            NullLogger.Instance,
             TestContext.Current.CancellationToken);
 
         var downloaded = result.ShouldBeOfType<LogDownloadResult.Downloaded>();
         downloaded.Resolved.ShouldBe(locator);
-        downloaded.Files.Count.ShouldBeGreaterThanOrEqualTo(LogRegistry.StepsOf(locator));
+        downloaded.Files.Select(file => file.Name).Take(3).ShouldBe(["report", "fight", "abilities"]);
     }
 }

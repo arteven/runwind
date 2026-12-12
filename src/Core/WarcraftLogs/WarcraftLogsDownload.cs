@@ -10,7 +10,7 @@ namespace Runwind.Core.WarcraftLogs;
 /// party-wide event streams every lane needs. Pages follow <c>nextPageTimestamp</c>. About 11
 /// requests. Answers nothing until all of it is in, so a failure keeps nothing.
 /// </summary>
-internal static class WarcraftLogsDownload
+internal sealed class WarcraftLogsDownload(ILogger<WarcraftLogsDownload> logger)
 {
     // A page that doesn't move on would loop forever; no real fight has this many.
     private const int MaxPagesPerStream = 200;
@@ -18,14 +18,13 @@ internal static class WarcraftLogsDownload
     private static readonly LogStream[] Streams = Enum.GetValues<LogStream>();
 
     /// <summary>Report fights, fight header, abilities and one request per stream, as the progress counts them.</summary>
-    public static readonly int Steps = 3 + Streams.Length;
+    private static readonly int Steps = 3 + Streams.Length;
 
-    public static async Task<LogDownloadResult> RunAsync(
+    public async Task<LogDownloadResult> RunAsync(
         LogLocator.WarcraftLogs locator,
         LogRunKey run,
         ILogSource source,
         IProgress<LogProgress>? progress,
-        ILogger logger,
         CancellationToken cancellationToken)
     {
         var code = locator.ReportCode;

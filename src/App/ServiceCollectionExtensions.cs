@@ -22,6 +22,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<RunOriginRegistry>()
             .AddSingleton<RunLibrary>()
             .AddSingleton<OpenRunWorkflow>()
+            .AddSingleton<OpenRunWithLogWorkflow>()
             .AddSingleton<MainWindow>();
     }
 }
