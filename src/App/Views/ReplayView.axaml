@@ -281,12 +281,15 @@
       </DockPanel>
     </Border>
 
-    <!-- The timeline takes all the height that is left: the row headers, then the plot. -->
+    <!-- The timeline takes all the height that is left: the row headers, then the plot. Rows that don't
+         fit, as an expanded Enemy row's may not, scroll. -->
     <Grid>
-      <Grid ColumnDefinitions="168,*" IsVisible="{Binding ShowsTimeline}">
-        <timeline:TimelineRowHeaders />
-        <timeline:TimelinePlot Grid.Column="1" />
-      </Grid>
+      <ScrollViewer x:Name="TimelineScroll" IsVisible="{Binding ShowsTimeline}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Grid ColumnDefinitions="168,*" MinHeight="{Binding #TimelineScroll.Viewport.Height}">
+          <timeline:TimelineRowHeaders />
+          <timeline:TimelinePlot Grid.Column="1" />
+        </Grid>
+      </ScrollViewer>
 
       <!-- Without a Log: where one is attached, in place of the play bar and the timeline. -->
       <Border x:Name="AttachBlock" BorderThickness="0,1,0,0" Classes="hairline" Padding="16,24,16,20" IsVisible="{Binding IsAwaitingLog}">

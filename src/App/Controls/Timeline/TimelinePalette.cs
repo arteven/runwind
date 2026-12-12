@@ -15,6 +15,11 @@ internal static class TimelinePalette
 
     public static readonly IBrush Warning = Brush("#f2c25b");
 
+    // An Enemy ability's mark: its icon square and, fainter, its cast bar.
+    public static readonly IBrush EnemyCast = Brush("#ff8a3d");
+    public static readonly IBrush EnemyCastBar = Brush("#8cff8a3d");
+    public static readonly IBrush EnemyCastEdge = Brush("#59000000");
+
     public static readonly IBrush Death = Brush("#ff4d4d");
     public static readonly IBrush NearDeath = Brush("#ff9f43");
     public static readonly IBrush Skull = Brush("#ffffff");
@@ -33,6 +38,8 @@ internal static class TimelinePalette
     public static readonly IPen DeathLinePen = new Pen(Brush("#8cff4d4d"), 1, new DashStyle([3, 3], 0));
     public static readonly IPen SelectionPen = new Pen(Accent, 1.5);
     public static readonly IPen ToothPen = new Pen(Death, 0.8);
+    public static readonly IPen EnemyCastEdgePen = new Pen(EnemyCastEdge, 1);
+    public static readonly IPen StrikePen = new Pen(Brush("#e4e9ec"), 1.5);
 
     private static SolidColorBrush Brush(string hex) => SolidColorBrush.Parse(hex);
 }
