@@ -247,6 +247,28 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task Only_the_last_zoom_s_save_says_whether_the_zoom_is_kept()
+    {
+        var replay = await ReplayOfRunAAsync();
+        var gate = _harness.ViewSettingsStore.SaveGate = new SemaphoreSlim(0);
+        replay.ZoomInCommand.Execute(null);
+        var first = replay.SaveTask;
+        replay.ZoomInCommand.Execute(null);
+
+        // The first zoom's write fails while the second zoom's still waits.
+        _harness.ViewSettingsStore.SaveFailure = new IOException("disk full");
+        gate.Release();
+        await first;
+
+        replay.ShowsZoomUnsaved.ShouldBeFalse();
+
+        gate.Release();
+        await replay.SaveTask;
+
+        replay.ShowsZoomUnsaved.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Dragging_the_overview_s_window_pans_and_its_edges_zoom()
     {
         var replay = await ReplayOfRunAAsync();
