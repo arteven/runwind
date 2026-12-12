@@ -21,6 +21,7 @@
     <KeyBinding Gesture="PageDown" Command="{Binding NextSpikeCommand}" />
     <KeyBinding Gesture="Shift+PageUp" Command="{Binding PreviousEventCommand}" />
     <KeyBinding Gesture="Shift+PageDown" Command="{Binding NextEventCommand}" />
+    <KeyBinding Gesture="Escape" Command="{Binding RestorePreviousSyncCommand}" />
     <!-- + with and without Shift, as one key has both on many layouts. The number pad's + and − count as these. -->
     <KeyBinding Gesture="OemPlus" Command="{Binding ZoomInCommand}" />
     <KeyBinding Gesture="Shift+OemPlus" Command="{Binding ZoomInCommand}" />
@@ -72,17 +73,17 @@
       <Setter Property="MinHeight" Value="24" />
       <Setter Property="Padding" Value="6,0" />
     </Style>
-    <Style Selector="Button.footage">
+    <Style Selector="Button.menu-item">
       <Setter Property="MinHeight" Value="28" />
       <Setter Property="Padding" Value="10,0" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
-    <Style Selector="Button.footage:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.menu-item:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
-    <!-- The picker's menu: a panel like the status popover's. -->
-    <Style Selector="FlyoutPresenter.footage">
+    <!-- The picker's and the Sync's menus: panels like the status popover's. -->
+    <Style Selector="FlyoutPresenter.menu">
       <Setter Property="Padding" Value="4" />
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
@@ -99,20 +100,81 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
-    <!-- The Sync status icon: amber while the Sync is estimated, teal once the user set it. -->
-    <Style Selector="Border.sync">
+    <!-- The Sync status icon: amber while the Sync is estimated, teal once the user set it, grey while unlinked. -->
+    <Style Selector="Button.sync">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="6,0,5,0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.sync.unlinked">
       <Setter Property="Height" Value="28" />
       <Setter Property="Width" Value="30" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Background" Value="#22292d" />
+      <Setter Property="BorderBrush" Value="#2f383d" />
     </Style>
-    <Style Selector="Border.sync.estimated">
+    <Style Selector="Button.sync.estimated /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#2b2410" />
       <Setter Property="BorderBrush" Value="#4a3c14" />
+      <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
     </Style>
-    <Style Selector="Border.sync.set">
+    <Style Selector="Button.sync.set /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#12302b" />
       <Setter Property="BorderBrush" Value="#1d4a42" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <!-- The teal Sync between the two players of a Resync: the mark, and the ▾ with the other marks. -->
+    <Style Selector="Button.mark">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.mark /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="Button.mark:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Opacity" Value="0.85" />
+    </Style>
+    <Style Selector="Button.mark.here">
+      <Setter Property="Width" Value="40" />
+      <Setter Property="CornerRadius" Value="6,0,0,6" />
+    </Style>
+    <Style Selector="Button.mark.more">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="CornerRadius" Value="0,6,6,0" />
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+    </Style>
+    <Style Selector="Button.mark.more /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#14796c" />
+    </Style>
+    <!-- A Resync's two players: the video's play is the strong one, the timeline's quiet. -->
+    <Style Selector="Button.play.video, Button.play.timeline">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="CornerRadius" Value="14" />
+    </Style>
+    <Style Selector="Button.play.video /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#e4e9ec" />
+      <Setter Property="Foreground" Value="#0f1214" />
+    </Style>
+    <Style Selector="Button.play.video:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#e4e9ec" />
+      <Setter Property="Foreground" Value="#0f1214" />
+    </Style>
+    <Style Selector="Button.play.timeline /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2a3237" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.play.timeline:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2a3237" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
     </Style>
     <!-- The attach block: its field, and the character links, which read as names until hovered. -->
     <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement">
@@ -180,7 +242,7 @@
             <PathIcon Width="10" Height="10" Data="{StaticResource Icon.ChevronDown}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
           </StackPanel>
           <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="footage">
+            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="menu">
               <ItemsControl Width="232" ItemsSource="{Binding Footage.Items}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:FootageItem">
@@ -192,7 +254,7 @@
                           <TextBlock Text="{Binding Problem}" Classes="muted small" MaxWidth="360" TextWrapping="Wrap" />
                         </StackPanel>
                       </ToolTip.Tip>
-                      <Button Classes="plain footage" Focusable="False" IsEnabled="{Binding !IsUnavailable}"
+                      <Button Classes="plain menu-item" Focusable="False" IsEnabled="{Binding !IsUnavailable}"
                               Command="{Binding SelectCommand}" CommandParameter="{Binding}" Click="OnFootageChosen">
                         <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
                           <Border Width="3" Height="12" CornerRadius="2" VerticalAlignment="Center"
@@ -227,21 +289,53 @@
           </ContentControl.ContentTemplate>
         </ContentControl>
       </Border>
+      <!-- The teal outline of a video that moves on its own. Over the band, so nothing in it moves. -->
+      <Border x:Name="UnlinkedOutline" BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" IsHitTestVisible="False"
+              IsVisible="{Binding IsResyncing}" />
     </Panel>
 
     <!-- The play bar: play or pause (between the two frame steps when there is video), where the playhead is
-         out of how long the Run lasts, then the Run overview. At its right end the Sync status. What a key
-         had to say shows over the overview's end, so that nothing moves to make room for it. -->
+         out of how long the Run lasts, then the Run overview. At its right end the Sync status, where all the
+         Sync controls start. What a key had to say shows over the overview's end, so that nothing moves to make
+         room for it. During a Resync the bar is two players, the video's and the timeline's, with Sync between. -->
     <Border x:Name="PlayBar" DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline" Background="{DynamicResource SurfaceBrush}"
             IsVisible="{Binding !IsAwaitingLog}">
       <DockPanel Margin="12,0,16,0">
       <Panel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
              IsVisible="{Binding SyncStatus, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <Border x:Name="SyncIcon" Classes="sync" Classes.estimated="{Binding ShowsEstimatedSync}" Classes.set="{Binding ShowsSetSync}">
-          <Panel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <PathIcon Width="16" Height="16" Data="{StaticResource Icon.SyncEstimated}" Foreground="{DynamicResource WarningBrush}" IsVisible="{Binding ShowsEstimatedSync}" />
-            <PathIcon Width="16" Height="16" Data="{StaticResource Icon.CheckmarkCircle}" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding ShowsSetSync}" />
-          </Panel>
+        <Button x:Name="SyncIcon" Classes="sync" Classes.estimated="{Binding ShowsEstimatedSync}" Classes.set="{Binding ShowsSetSync}"
+                Focusable="False" IsVisible="{Binding !ShowsUnlinked}">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <Panel Width="16" Height="16">
+              <PathIcon Width="16" Height="16" Data="{StaticResource Icon.SyncEstimated}" IsVisible="{Binding ShowsEstimatedSync}" />
+              <PathIcon Width="16" Height="16" Data="{StaticResource Icon.CheckmarkCircle}" IsVisible="{Binding ShowsSetSync}" />
+            </Panel>
+            <PathIcon Width="10" Height="10" Data="{StaticResource Icon.ChevronDown}" VerticalAlignment="Center" />
+          </StackPanel>
+          <ToolTip.Tip>
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding SyncStatus.Title}" />
+              <TextBlock Text="{Binding SyncStatus.Detail}" Classes="muted small" MaxWidth="280" TextWrapping="Wrap" />
+            </StackPanel>
+          </ToolTip.Tip>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu">
+              <StackPanel x:Name="SyncMenu" Width="192">
+                <TextBlock Text="{Binding SyncStatus.Title}" Classes="small" FontWeight="SemiBold" Margin="10,6"
+                           Foreground="{DynamicResource WarningBrush}" IsVisible="{Binding ShowsEstimatedSync}" />
+                <TextBlock Text="{Binding SyncStatus.Title}" Classes="small" FontWeight="SemiBold" Margin="10,6"
+                           Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding ShowsSetSync}" />
+                <Border Height="1" Margin="0,0,0,4" Background="{DynamicResource LineBrush}" />
+                <Button Classes="plain menu-item" Content="Resync" FontSize="12" Focusable="False" Command="{Binding ResyncCommand}" Click="OnSyncChosen"
+                        ToolTip.Tip="Moves video and timeline separately, to match them by hand" />
+                <Button Classes="plain menu-item" Content="Key start is here" FontSize="12" Focusable="False" Command="{Binding KeyStartIsHereCommand}" Click="OnSyncChosen"
+                        ToolTip.Tip="This frame is the first one where the countdown shows “1”" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Border x:Name="SyncUnlinked" Classes="sync unlinked" IsVisible="{Binding ShowsUnlinked}">
+          <PathIcon Width="16" Height="16" Data="{StaticResource Icon.LinkDismiss}" />
           <ToolTip.Tip>
             <StackPanel Spacing="2">
               <TextBlock Text="{Binding SyncStatus.Title}" />
@@ -262,38 +356,128 @@
           <TextBlock Text="{x:Static settings:SettingsViewModel.CouldNotSave}" />
         </ToolTip.Tip>
       </controls:StatusIcon>
-      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-        <Button x:Name="FrameBack" Classes="plain step" Command="{Binding StepFrameBackCommand}" IsVisible="{Binding CanStepFrames}" Focusable="False" VerticalAlignment="Center">
-          <PathIcon Width="14" Height="14" Data="{StaticResource Icon.FrameBack}" />
-          <ToolTip.Tip>
-            <TextBlock Text="Frame back (,)" />
-          </ToolTip.Tip>
-        </Button>
-        <Button Classes="play" Command="{Binding TogglePlayCommand}" Focusable="False" VerticalAlignment="Center">
-          <Panel>
-            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
-            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Pause}" IsVisible="{Binding IsPlaying}" />
+      <controls:StatusIcon x:Name="SyncUnsaved" DockPanel.Dock="Right" State="Error" VerticalAlignment="Center" Margin="12,0,0,0"
+                           IsVisible="{Binding ShowsSyncUnsaved}">
+        <ToolTip.Tip>
+          <TextBlock Text="{Binding SyncSaveError}" />
+        </ToolTip.Tip>
+      </controls:StatusIcon>
+
+      <!-- The first column is as wide as the linked player needs, and half of the bar during a Resync (see the code). -->
+      <Grid x:Name="Players" ColumnDefinitions="Auto,Auto,*">
+        <Panel>
+          <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="{Binding !IsResyncing}">
+            <Button x:Name="FrameBack" Classes="plain step" Command="{Binding StepFrameBackCommand}" IsVisible="{Binding CanStepFrames}" Focusable="False" VerticalAlignment="Center">
+              <PathIcon Width="14" Height="14" Data="{StaticResource Icon.FrameBack}" />
+              <ToolTip.Tip>
+                <TextBlock Text="Frame back (,)" />
+              </ToolTip.Tip>
+            </Button>
+            <Button Classes="play" Command="{Binding TogglePlayCommand}" Focusable="False" VerticalAlignment="Center">
+              <Panel>
+                <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
+                <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Pause}" IsVisible="{Binding IsPlaying}" />
+              </Panel>
+              <ToolTip.Tip>
+                <TextBlock Text="Play or pause (Space)" />
+              </ToolTip.Tip>
+            </Button>
+            <Button x:Name="FrameForward" Classes="plain step" Command="{Binding StepFrameForwardCommand}" IsVisible="{Binding CanStepFrames}" Focusable="False" VerticalAlignment="Center">
+              <PathIcon Width="14" Height="14" Data="{StaticResource Icon.FrameForward}" />
+              <ToolTip.Tip>
+                <TextBlock Text="Frame forward (.)" />
+              </ToolTip.Tip>
+            </Button>
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowsTimeline}">
+              <TextBlock Text="{Binding PositionText}" FontSize="14" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding DurationText}" Classes="muted" VerticalAlignment="Bottom" />
+            </StackPanel>
+          </StackPanel>
+          <Panel IsVisible="{Binding IsResyncing}">
+            <DockPanel x:Name="VideoPlayer" DataContext="{Binding Unlinked}" x:DataType="vm:UnlinkedVideo">
+              <TextBlock DockPanel.Dock="Left" Text="Video" Classes="muted small" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <Button DockPanel.Dock="Left" x:Name="VideoFrameBack" Classes="plain step" Margin="8,0,0,0" Command="{Binding StepBackCommand}" Focusable="False" VerticalAlignment="Center">
+                <PathIcon Width="14" Height="14" Data="{StaticResource Icon.FrameBack}" />
+                <ToolTip.Tip>
+                  <TextBlock Text="Frame back (,)" />
+                </ToolTip.Tip>
+              </Button>
+              <Button DockPanel.Dock="Left" x:Name="VideoPlay" Classes="play video" Margin="8,0,0,0" Command="{Binding TogglePlayCommand}" Focusable="False" VerticalAlignment="Center">
+                <Panel>
+                  <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
+                  <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Pause}" IsVisible="{Binding IsPlaying}" />
+                </Panel>
+                <ToolTip.Tip>
+                  <TextBlock Text="Play or pause the video (Space)" />
+                </ToolTip.Tip>
+              </Button>
+              <Button DockPanel.Dock="Left" x:Name="VideoFrameForward" Classes="plain step" Margin="8,0,0,0" Command="{Binding StepForwardCommand}" Focusable="False" VerticalAlignment="Center">
+                <PathIcon Width="14" Height="14" Data="{StaticResource Icon.FrameForward}" />
+                <ToolTip.Tip>
+                  <TextBlock Text="Frame forward (.)" />
+                </ToolTip.Tip>
+              </Button>
+              <TextBlock DockPanel.Dock="Left" Text="{Binding PositionText}" Classes="small" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
+              <video:VideoScrubber x:Name="Scrubber" Margin="8,0,12,0" VerticalAlignment="Center" Progress="{Binding Progress}" />
+            </DockPanel>
           </Panel>
-          <ToolTip.Tip>
-            <TextBlock Text="Play or pause (Space)" />
-          </ToolTip.Tip>
-        </Button>
-        <Button x:Name="FrameForward" Classes="plain step" Command="{Binding StepFrameForwardCommand}" IsVisible="{Binding CanStepFrames}" Focusable="False" VerticalAlignment="Center">
-          <PathIcon Width="14" Height="14" Data="{StaticResource Icon.FrameForward}" />
-          <ToolTip.Tip>
-            <TextBlock Text="Frame forward (.)" />
-          </ToolTip.Tip>
-        </Button>
-        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowsTimeline}">
-          <TextBlock Text="{Binding PositionText}" FontSize="14" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding DurationText}" Classes="muted" VerticalAlignment="Bottom" />
-        </StackPanel>
-      </StackPanel>
-      <Panel Margin="18,0,0,0" VerticalAlignment="Center">
-        <timeline:RunOverviewStrip x:Name="Overview" IsVisible="{Binding ShowsTimeline}" />
-        <controls:FadingNoteText Classes="muted small" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="8,2"
-                                 Background="{DynamicResource SurfaceBrush}" Text="{Binding Note.Text}" IsShown="{Binding Note.IsShown}" />
-      </Panel>
+        </Panel>
+
+        <Border x:Name="SyncMarks" Grid.Column="1" Padding="3" CornerRadius="8" Background="#12302b" BorderThickness="1" BorderBrush="#1f5a51"
+                VerticalAlignment="Center" IsVisible="{Binding IsResyncing}">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="SyncHere" Classes="mark here" Focusable="False" Command="{Binding SyncHereCommand}">
+              <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Link}" />
+              <ToolTip.Tip>
+                <TextBlock Text="Sync here: this frame = the timeline playhead" />
+              </ToolTip.Tip>
+            </Button>
+            <Button x:Name="SyncMore" Classes="mark more" Focusable="False">
+              <PathIcon Width="10" Height="10" Data="{StaticResource Icon.ChevronDown}" />
+              <ToolTip.Tip>
+                <TextBlock Text="More Sync options" />
+              </ToolTip.Tip>
+              <Button.Flyout>
+                <Flyout Placement="Bottom" FlyoutPresenterClasses="menu">
+                  <StackPanel x:Name="SyncMarkMenu" Width="192">
+                    <Button Classes="plain menu-item" Content="Sync here" FontSize="12" Focusable="False" Command="{Binding SyncHereCommand}" Click="OnSyncChosen"
+                            ToolTip.Tip="This frame = the timeline playhead" />
+                    <Button Classes="plain menu-item" Content="Key start is here" FontSize="12" Focusable="False" Command="{Binding KeyStartIsHereCommand}" Click="OnSyncChosen"
+                            ToolTip.Tip="This frame is the first one where the countdown shows “1”" />
+                    <StackPanel x:Name="RestoreSync" IsVisible="{Binding CanRestoreSync}">
+                      <Border Height="1" Margin="6,4" Background="{DynamicResource LineBrush}" />
+                      <Button Classes="plain menu-item" Content="Restore previous Sync" FontSize="12" Focusable="False" Command="{Binding RestorePreviousSyncCommand}" Click="OnSyncChosen"
+                              ToolTip.Tip="Esc" />
+                    </StackPanel>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+        </Border>
+
+        <DockPanel Grid.Column="2">
+          <Button DockPanel.Dock="Left" x:Name="TimelinePlay" Classes="play timeline" Margin="12,0,0,0" Command="{Binding ToggleTimelinePlayCommand}"
+                  Focusable="False" VerticalAlignment="Center" IsVisible="{Binding IsResyncing}">
+            <Panel>
+              <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
+              <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Pause}" IsVisible="{Binding IsPlaying}" />
+            </Panel>
+            <ToolTip.Tip>
+              <TextBlock Text="Play or pause the timeline" />
+            </ToolTip.Tip>
+          </Button>
+          <TextBlock DockPanel.Dock="Left" x:Name="TimelineTime" Text="{Binding PositionText}" Classes="small" FontWeight="SemiBold" Margin="8,0,0,0"
+                     VerticalAlignment="Center" IsVisible="{Binding IsResyncing}" />
+          <TextBlock DockPanel.Dock="Right" Text="Timeline" Classes="muted small" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"
+                     IsVisible="{Binding IsResyncing}" />
+          <Panel x:Name="OverviewPanel" Margin="18,0,0,0" VerticalAlignment="Center">
+            <timeline:RunOverviewStrip x:Name="Overview" IsVisible="{Binding ShowsTimeline}" />
+            <controls:FadingNoteText Classes="muted small" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="8,2"
+                                     Background="{DynamicResource SurfaceBrush}" Text="{Binding Note.Text}" IsShown="{Binding Note.IsShown}" />
+          </Panel>
+        </DockPanel>
+      </Grid>
       </DockPanel>
     </Border>
 

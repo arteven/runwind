@@ -62,6 +62,8 @@ public sealed class RunOverviewStrip : Control
             case nameof(ReplayViewModel.Model):
             case nameof(ReplayViewModel.Pulls):
             case nameof(ReplayViewModel.Party):
+            case nameof(ReplayViewModel.IsResyncing):
+            case nameof(ReplayViewModel.Position) when _replay is { IsResyncing: true }:
                 InvalidateVisual();
                 break;
         }
@@ -93,6 +95,13 @@ public sealed class RunOverviewStrip : Control
         var (windowLeft, windowWidth) = OverviewGesture.DrawnWindow(strip, _replay.View);
         var window = new Rect(windowLeft, 0, windowWidth, bounds.Height);
         context.DrawRectangle(TimelinePalette.ViewWindowFill, TimelinePalette.ViewWindowPen, window.Deflate(0.75), 3, 3);
+
+        // During a Resync this is the timeline's own player, so it shows where the timeline is.
+        if (_replay.IsResyncing)
+        {
+            var x = Math.Round(strip.XOf(_replay.Position));
+            context.DrawLine(TimelinePalette.UnlinkedPen, new Point(x, 0), new Point(x, bounds.Height));
+        }
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

@@ -12,6 +12,12 @@ public interface ILibraryStore
     /// <summary>Keeps a new Run and its Raider.IO snapshot (the raw response body).</summary>
     Task AddAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Keeps a change to a Run the store already has, such as a Footage's Sync. All or nothing: if this
+    /// throws, the Run is as it was.
+    /// </summary>
+    Task SaveAsync(RunRecord run, CancellationToken cancellationToken);
+
     /// <summary>The Raider.IO snapshot kept with a Run.</summary>
     Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken);
 

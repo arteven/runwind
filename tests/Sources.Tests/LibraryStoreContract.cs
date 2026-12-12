@@ -1,6 +1,7 @@
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
+using Runwind.Core.Time;
 using Runwind.Testing;
 using Shouldly;
 
@@ -114,5 +115,30 @@ public abstract class LibraryStoreContract
         await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
 
         await Should.ThrowAsync<IOException>(() => store.ReadLogAsync(run, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_saved_change_to_a_Run_is_scanned_back_with_its_snapshot_as_it_was()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5, Videos = [new("twitch", "2100000001", "Healer1", 95)] };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        var sync = Sync.Here(new FootageTime(500_000), new LogTime(60_000), new DateTimeOffset(2026, 12, 9, 18, 30, 0, TimeSpan.Zero));
+
+        await store.SaveAsync(run with { Footage = [run.Footage[0] with { Sync = sync }] }, TestContext.Current.CancellationToken);
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Footage[0].Sync.ShouldBe(sync);
+        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(json.ToBytes());
+    }
+
+    [Fact]
+    public async Task Saving_a_Run_that_was_never_added_is_an_error_and_adds_no_Run()
+    {
+        var store = CreateStore();
+
+        await Should.ThrowAsync<IOException>(() => store.SaveAsync(NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")), TestContext.Current.CancellationToken));
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
     }
 }

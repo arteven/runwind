@@ -25,6 +25,9 @@ namespace Runwind.ViewModels.Replay;
 /// overview, and the last span zoomed to is the one every Run opens with. It follows a playhead that is
 /// sought or plays out of it, and otherwise stays where it was put.
 ///
+/// A Resync unlinks the two: the video moves on its own (<see cref="Unlinked"/>) and the playhead on the
+/// internal clock, until a mark links them again through a new Sync.
+///
 /// A Run without a Log has no timeline yet: the screen shows its Footage, still, and an attach block.
 /// Once the Log is in, however it got there, the model is built and takes the block's place.
 /// </summary>
@@ -145,6 +148,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
     [NotifyPropertyChangedFor(nameof(DurationText))]
     [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleTimelinePlayCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResyncCommand))]
+    [NotifyCanExecuteChangedFor(nameof(KeyStartIsHereCommand))]
     [NotifyCanExecuteChangedFor(nameof(SeekBackCommand))]
     [NotifyCanExecuteChangedFor(nameof(SeekForwardCommand))]
     [NotifyCanExecuteChangedFor(nameof(ZoomInCommand))]
@@ -256,11 +262,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsEstimatedSync))]
     [NotifyPropertyChangedFor(nameof(ShowsSetSync))]
+    [NotifyPropertyChangedFor(nameof(ShowsUnlinked))]
     public partial SyncStatus? SyncStatus { get; private set; }
 
-    public bool ShowsEstimatedSync => SyncStatus is { IsEstimated: true };
+    public bool ShowsEstimatedSync => SyncStatus is { State: SyncState.Estimated };
 
-    public bool ShowsSetSync => SyncStatus is { IsEstimated: false };
+    public bool ShowsSetSync => SyncStatus is { State: SyncState.SetByUser };
+
+    public bool ShowsUnlinked => SyncStatus is { State: SyncState.Unlinked };
 
     /// <summary>True when the playhead follows video, which can step by frames.</summary>
     [ObservableProperty]
@@ -444,13 +453,16 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private void ShowFootage(FootageItem item, Sync sync)
     {
         // The video being left goes first, so that closing it can't close the one opened next.
+        DropResync();
         var (position, playing) = Release();
         CancelFootage();
         Footage.Select(item);
+        SyncSaveError = null;
         _footageLoad = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         var opening = _openFootage.OpenAsync(item.Footage, _footageLoad.Token);
+        _opening = opening;
         Footage.IsResolving = true;
-        SyncStatus = SyncStatus.Of(sync);
+        SyncStatus = StatusOf(sync);
         Follow(new PlayheadSource.Footage(sync, opening), position, playing, RunEnd);
         FootageTask = AwaitFootageAsync(item, opening, _footageLoad.Token);
     }
@@ -465,6 +477,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             Footage.IsResolving = false;
             if (outcome is FootageOpenOutcome.Ready)
             {
+                IsVideoReady = true;
                 return;
             }
 
@@ -494,7 +507,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     private void OnFootageFailed(object? sender, FootageFailedEventArgs e)
     {
-        if (ReferenceEquals(sender, _clock) && Footage.Selected is { } item)
+        if ((ReferenceEquals(sender, _clock) || ReferenceEquals(sender, Unlinked)) && Footage.Selected is { } item)
         {
             _logger.LogWarning("The Footage of {RunId} stopped working: {Reason}", _run.Id, e.Reason);
             FallBack(item, $"{item.Platform}: {e.Reason.TrimEnd('.')}", playing: false);
@@ -503,7 +516,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     private void FallBack(FootageItem item, string problem, bool playing)
     {
+        IsVideoReady = false;
         Footage.SetProblem(item, problem);
+        DropResync();
         var (position, _) = Release();
 
         // With no model there is no timeline for a clock of its own to run along.
@@ -560,7 +575,11 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     // Frames step only along a timeline: without one the keys belong to the attach field.
-    private void RefreshStepping() => CanStepFrames = Model is not null && _clock is IFootagePlayheadClock;
+    private void RefreshStepping()
+    {
+        CanStepFrames = Model is not null && (IsResyncing || _clock is IFootagePlayheadClock);
+        RefreshSyncCommands();
+    }
 
     private void CancelFootage()
     {
@@ -570,6 +589,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         // A cancelled open says nothing more, so the ring it put up goes with it.
         Footage.IsResolving = false;
+        IsVideoReady = false;
     }
 
     // With a timeline already on screen it stays, and the failure is said beside it.
@@ -711,8 +731,21 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Back() => BackRequested?.Invoke(this, EventArgs.Empty);
 
+    // The play key and button: the video's during a Resync.
     [RelayCommand(CanExecute = nameof(ShowsTimeline))]
     private void TogglePlay()
+    {
+        if (Unlinked is { } video)
+        {
+            video.TogglePlayCommand.Execute(null);
+        }
+        else
+        {
+            TogglePlayhead();
+        }
+    }
+
+    private void TogglePlayhead()
     {
         if (_clock is null)
         {
@@ -788,10 +821,30 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanStepFrames))]
-    private void StepFrameBack() => StepFrame(clock => clock.StepBack());
+    private void StepFrameBack()
+    {
+        if (Unlinked is { } video)
+        {
+            video.StepBackCommand.Execute(null);
+        }
+        else
+        {
+            StepFrame(clock => clock.StepBack());
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(CanStepFrames))]
-    private void StepFrameForward() => StepFrame(clock => clock.StepForward());
+    private void StepFrameForward()
+    {
+        if (Unlinked is { } video)
+        {
+            video.StepForwardCommand.Execute(null);
+        }
+        else
+        {
+            StepFrame(clock => clock.StepForward());
+        }
+    }
 
     // Stepping is for looking at the playhead, so a view that was elsewhere comes to it.
     private void StepFrame(Action<IFootagePlayheadClock> step)
@@ -854,10 +907,23 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(ShowsTimeline))]
-    private void SeekBack() => SeekTo(Position - SeekStep);
+    private void SeekBack() => SeekBy(-SeekStep);
 
     [RelayCommand(CanExecute = nameof(ShowsTimeline))]
-    private void SeekForward() => SeekTo(Position + SeekStep);
+    private void SeekForward() => SeekBy(SeekStep);
+
+    // ← and → are transport keys: during a Resync they are the video's, like play and the frame steps.
+    private void SeekBy(TimeSpan by)
+    {
+        if (Unlinked is { } video)
+        {
+            video.SeekBy(by);
+        }
+        else
+        {
+            SeekTo(Position + by);
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(ShowsTimeline))]
     private void PreviousSpike() => StepToSpike(Spikes.Previous, "No earlier Spike");
@@ -917,7 +983,11 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Pauses the playhead, as when the screen is left for a while.</summary>
-    public void Pause() => _clock?.Pause();
+    public void Pause()
+    {
+        Unlinked?.Pause();
+        _clock?.Pause();
+    }
 
     /// <summary>
     /// A click on the timeline at <paramref name="time"/>: the playhead goes there, and the mark under
@@ -1018,6 +1088,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         CancelLoad();
         Note.Dispose();
         CancelFootage();
+        DropResync();
         Release();
 
         _lifetime.Dispose();
