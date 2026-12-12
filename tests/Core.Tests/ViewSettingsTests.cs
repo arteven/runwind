@@ -26,4 +26,22 @@ public class ViewSettingsTests
     {
         Encoding.UTF8.GetString(new ViewSettings("Debug").ToJson()).ShouldNotContain("secret", Case.Insensitive);
     }
+
+    [Fact]
+    public void The_video_render_setting_survives_a_round_trip_and_is_optional()
+    {
+        ViewSettings.TryParse(new ViewSettings(VideoRender: "Software").ToJson())!.VideoRender.ShouldBe("Software");
+        ViewSettings.TryParse("""{"logLevel":"Debug"}"""u8)!.VideoRender.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("software", VideoRenderMode.Software)]
+    [InlineData(" OpenGl ", VideoRenderMode.OpenGl)]
+    [InlineData("opengl", VideoRenderMode.OpenGl)]
+    [InlineData(null, VideoRenderModes.Default)]
+    [InlineData("", VideoRenderModes.Default)]
+    [InlineData("vulkan", VideoRenderModes.Default)]
+    [InlineData("7", VideoRenderModes.Default)]
+    public void The_render_mode_comes_from_the_setting_and_falls_back_to_the_default(string? setting, VideoRenderMode expected) =>
+        VideoRenderModes.Resolve(setting).ShouldBe(expected);
 }

@@ -3,6 +3,7 @@ using Avalonia;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Runwind.App.Diagnostics;
 using Runwind.App.Logging;
 using Runwind.App.Snapshots;
 using Runwind.Core.Locations;
@@ -24,6 +25,12 @@ public static class Program
         if (SnapshotCommand.Handles(args))
         {
             return SnapshotCommand.Run(args, Console.Out, Console.Error);
+        }
+
+        // `--video-check` is a developer mode too: it plays a clip through the video surface and exits.
+        if (VideoCheckCommand.Handles(args))
+        {
+            return VideoCheckCommand.Run(args, Console.Out, Console.Error);
         }
 
         var locations = AppLocations.Resolve(

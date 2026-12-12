@@ -28,6 +28,16 @@ flag "--out <file>" help="Where to write the PNG (default artifacts/snapshots/<s
 '''
 run = 'dotnet run --project src/App/App.csproj -- --snapshot "${usage_state}" ${usage_out:+--out "$usage_out"}'
 
+[tasks."video-check"]
+description = "Play a clip through the video surface in a real window and report what was drawn: `mise run video-check <clip> [--render opengl|software] [--egl]`. See docs/dev/video-check.md"
+usage = '''
+arg "<clip>" help="A video file to play"
+flag "--render <mode>" help="opengl (default) or software"
+flag "--egl" help="Try EGL before GLX on X11 (zero-copy VA-API)"
+flag "--seconds <n>" help="How long to play (default 3)"
+'''
+run = 'dotnet run --project src/App/App.csproj -- --video-check "${usage_clip}" ${usage_render:+--render "$usage_render"} ${usage_egl:+--egl} ${usage_seconds:+--seconds "$usage_seconds"}'
+
 [tasks.goldens]
 description = "Regenerate every golden image from the design-data states (local only: CI never writes goldens). Review the PNG diff in the PR"
 run = "dotnet run --project src/App/App.csproj -- --snapshot-all --out tests/App.Tests/Goldens"

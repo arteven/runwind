@@ -4,6 +4,10 @@ Runwind is licensed under GPL-3.0-or-later (see [`LICENSE`](LICENSE)). It includ
 
 A new dependency, or any vendored third-party file, adds its entry here in the same change. Its licence must be compatible with GPL-3.0.
 
+## libmpv (loaded at run time, not shipped)
+
+Footage plays through [libmpv](https://github.com/mpv-player/mpv), which Runwind loads from the system when it first needs it (`libmpv.so.2` on Linux, `libmpv-2.dll` on Windows). It is not bundled, vendored or linked at build time: Runwind carries its own small P/Invoke binding (`src/Playback/Mpv/`), written against mpv's public `client.h` and `render.h`. mpv is licensed GPL-2.0-or-later (LGPL-2.1-or-later for builds made without GPL-only parts), which is compatible with Runwind's GPL-3.0-or-later. The libmpv build is the user's to install.
+
 ## Vendored agent skills
 
 The skills under [`.agents/skills/`](.agents/skills/) (symlinked into `.claude/skills/`) come from [`mattpocock/skills`](https://github.com/mattpocock/skills). They are licensed under the MIT licence, which is reproduced in full below. [`skills-lock.json`](skills-lock.json) records the upstream commit and path of each skill.
