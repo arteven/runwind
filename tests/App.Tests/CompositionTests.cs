@@ -1,8 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Footage;
 using Runwind.Core.Locations;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Playback;
+using Runwind.Playback.Mpv;
 using Runwind.Sources;
 using Runwind.ViewModels;
 using Shouldly;
@@ -29,5 +31,22 @@ public class CompositionTests
         provider.GetRequiredService<WarcraftLogsSession>().ShouldBeSameAs(provider.GetRequiredService<WarcraftLogsSession>());
         provider.GetRequiredService<IWarcraftLogsAuthSource>().ShouldNotBeNull();
         provider.GetRequiredService<ICredentialsStore>().ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task The_app_builds_and_the_player_answers_with_a_result_when_libmpv_is_absent()
+    {
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton(new MpvPlayerOptions(LibraryPath: "/no/such/place/libmpv.so.2", SearchUsualNames: false))
+            .AddRunwindPlayback();
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+
+        var player = provider.GetRequiredService<IFootagePlayer>();
+
+        player.ShouldBeSameAs(provider.GetRequiredService<MpvFootagePlayer>());
+        var result = await player.OpenAsync(new FootageSource.LocalFile("clip.mp4"), TestContext.Current.CancellationToken);
+        result.ShouldBeOfType<FootagePlayerResult.PlayerUnavailable>();
     }
 }

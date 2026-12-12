@@ -13,7 +13,7 @@ How Runwind code is written. Code review checks changes against this file. Domai
 |---|---|---|
 | `src/Core` | BCL, System.Text.Json, `Microsoft.Extensions.Logging.Abstractions` | HTTP, filesystem, processes, native code, Avalonia, a DI container |
 | `src/Sources` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | Raider.IO/WCL JSON deserialization (Core owns those shapes) |
-| `src/Playback` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions` | domain logic |
+| `src/Playback` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | domain logic |
 | `src/ViewModels` | Core, CommunityToolkit.Mvvm, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | Avalonia, I/O |
 | `src/App` | everything | domain logic, orchestration |
 | `tests/Testing` | Core | production code paths |
