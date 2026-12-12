@@ -5,7 +5,7 @@
              x:Class="Runwind.App.Controls.StatusIcon"
              x:Name="Root"
              Width="14" Height="14">
-  <!-- One icon per state (see the design guidelines): check, clock, ! in a circle, teal ring. -->
+  <!-- One icon per state (see the design guidelines): check, clock, ! in a circle, × in a circle, teal ring. -->
   <Panel>
     <PathIcon Width="14" Height="14" Data="{StaticResource Icon.CheckmarkCircle}" Foreground="{DynamicResource MutedBrush}"
               IsVisible="{Binding #Root.State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static status:StatusState.Ok}}" />
@@ -13,6 +13,8 @@
               IsVisible="{Binding #Root.State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static status:StatusState.Warning}}" />
     <PathIcon Width="14" Height="14" Data="{StaticResource Icon.ErrorCircle}" Foreground="{DynamicResource ErrorBrush}"
               IsVisible="{Binding #Root.State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static status:StatusState.Error}}" />
+    <PathIcon Width="14" Height="14" Data="{StaticResource Icon.DismissCircle}" Foreground="{DynamicResource ErrorBrush}"
+              IsVisible="{Binding #Root.State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static status:StatusState.Missing}}" />
     <Panel IsVisible="{Binding #Root.State, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static status:StatusState.Busy}}">
       <Ellipse Width="12" Height="12" Stroke="{DynamicResource LineBrush}" StrokeThickness="2" />
       <shapes:Arc Width="12" Height="12" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using Runwind.Core.GameData;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
@@ -15,10 +16,12 @@ public sealed class PartyTimeline
     private readonly NearDeathThreshold _threshold;
     private readonly ImmutableArray<PartyEvent> _inTimeOrder;
     private readonly ImmutableArray<LogTime> _deaths;
+    private readonly ImmutableDictionary<int, GameSpell> _spells;
 
-    public PartyTimeline(ImmutableArray<PartyLane> party, NearDeathThreshold threshold)
+    public PartyTimeline(ImmutableArray<PartyLane> party, NearDeathThreshold threshold, ImmutableDictionary<int, GameSpell>? spells = null)
     {
         _threshold = threshold;
+        _spells = spells ?? ImmutableDictionary<int, GameSpell>.Empty;
 
         // Tank, healer, then the DPS, each in the roster's order.
         Lanes = [.. party.OrderBy(lane => RankOf(lane.Member.Role))];
@@ -64,7 +67,11 @@ public sealed class PartyTimeline
         var time = ReplayTime.Clock(item.Time);
         var what = item.Ability.Length > 0 ? $"{item.Ability} · {time}" : time;
         var who = item.Source.Length > 0 ? $"{item.Source} → {item.Player}" : item.Player;
-        return new MarkTooltip(title, $"{what}\n{who}");
+        var spell = _spells.GetValueOrDefault(item.AbilityId);
+        return new MarkTooltip(title, string.Join('\n', new[] { what, who }.Concat(SpellWords.Facts(spell, withCastTime: true))))
+        {
+            Description = SpellWords.Description(spell),
+        };
     }
 
     /// <summary>The presses a lane's <paramref name="row"/> draws from <paramref name="from"/> to <paramref name="to"/>.</summary>
@@ -130,7 +137,14 @@ public sealed class PartyTimeline
             .. press.IsMissedInterrupt ? ["Interrupted nothing"] : Array.Empty<string>(),
             .. press.Dispelled.Select(removal => $"Removed {Named(removal.What, "an effect")} from {Named(removal.From, "an unknown actor")}").Distinct(),
         ];
-        return new MarkTooltip(Named(press.Ability, "Unknown ability"), string.Join('\n', lines));
+        var spell = _spells.GetValueOrDefault(press.AbilityId);
+
+        // The Log's own cast time is the one that happened: game data's is for a press it gives none.
+        var facts = SpellWords.Facts(spell, withCastTime: press.CastTime == TimeSpan.Zero);
+        return new MarkTooltip(Named(press.Ability, "Unknown ability"), string.Join('\n', lines.Concat(facts)))
+        {
+            Description = SpellWords.Description(spell),
+        };
     }
 
     /// <summary>The words for a debuff's tooltip: what it is, when and how long, from whom to whom, and why it is shown.</summary>
@@ -143,10 +157,15 @@ public sealed class PartyTimeline
         [
             on.Stacks > 1 ? $"{when} · {on.Stacks} stacks" : when,
             on.Source.Length > 0 ? $"{on.Source} → {player}" : player,
+            .. debuff.Dispel != DispelType.None ? [debuff.Dispel.ToString()] : Array.Empty<string>(),
             .. debuff.DispelledBy.Length > 0 ? [$"Dispelled by {debuff.DispelledBy}"] : Array.Empty<string>(),
             .. debuff.Dangers.Select(reason => $"Dangerous: {DangerWords.Of(reason)}"),
         ];
-        return new MarkTooltip(Named(on.Ability, "Unknown ability"), string.Join('\n', lines));
+        var spell = _spells.GetValueOrDefault(on.AbilityId);
+        return new MarkTooltip(Named(on.Ability, "Unknown ability"), string.Join('\n', lines.Concat(SpellWords.Facts(spell, withCastTime: true))))
+        {
+            Description = SpellWords.DebuffDescription(spell),
+        };
     }
 
     /// <summary>The words for the mana row's tooltip at <paramref name="time"/>.</summary>

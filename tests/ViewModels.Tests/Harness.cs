@@ -2,6 +2,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Footage;
+using Runwind.Core.GameData;
+using Runwind.Core.GameData.Db2;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
@@ -12,6 +14,7 @@ using Runwind.Core.WarcraftLogs;
 using Runwind.Playback.Clock;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
+using Runwind.ViewModels.Status;
 
 namespace Runwind.ViewModels.Tests;
 
@@ -23,8 +26,13 @@ internal sealed class Harness
 {
     /// <param name="parser">The Log parser the Replay uses. The real Warcraft Logs one when none.</param>
     /// <param name="clocks">The playhead clock adapter the Replay uses. The internal clock on the fake time when none.</param>
-    public Harness(WarcraftLogsSession session, ILogParser? parser = null, IPlayheadClockFactory? clocks = null)
+    /// <param name="gameData">Whether there is a game-data source at all: without one there is never a catalog.</param>
+    public Harness(WarcraftLogsSession session, ILogParser? parser = null, IPlayheadClockFactory? clocks = null, bool gameData = false)
     {
+        _hasGameData = gameData;
+        GameDataSource = new InMemoryGameDataSource();
+        GameDataStore = new InMemoryGameDataStore();
+        GameDataLogger = new FakeLogger<GameDataSession>();
         Session = session;
         _parser = parser ?? new WarcraftLogsLogParser();
         _clocks = clocks;
@@ -45,9 +53,22 @@ internal sealed class Harness
     }
 
     private readonly ILogParser _parser;
+    private readonly bool _hasGameData;
     private readonly IPlayheadClockFactory? _clocks;
 
     public WarcraftLogsSession Session { get; }
+
+    public InMemoryGameDataSource GameDataSource { get; }
+
+    /// <summary>The game-data cache, which outlives a <see cref="Restart"/>.</summary>
+    public InMemoryGameDataStore GameDataStore { get; }
+
+    public FakeLogger<GameDataSession> GameDataLogger { get; }
+
+    /// <summary>The game data the running app goes by. A new one after a <see cref="Restart"/>.</summary>
+    public GameDataSession GameData { get; private set; } = null!;
+
+    public GameDataViewModel GameDataView { get; private set; } = null!;
 
     public FakeTimeProvider Time { get; }
 
@@ -98,13 +119,20 @@ internal sealed class Harness
         var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), [new LogPromotionRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
         var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
+        GameData = new GameDataSession(
+            _hasGameData ? [GameDataSource] : [],
+            new GameDataReaderRegistry([new Db2GameDataReader(Db2Expectations.None)]),
+            GameDataStore,
+            Time,
+            GameDataLogger);
+        GameDataView = new GameDataViewModel(GameData, Time);
         var resolvers = new FootageResolverRegistry([Resolver]);
         var footage = new OpenFootageWorkflow(resolvers, Player, FootageLogger);
         var footageStatuses = new FootageStatuses(new CheckFootageWorkflow(resolvers, library, Time, CheckLogger));
         var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
         var logStatuses = new LogStatuses(Time);
         var logActions = new LogActions(logStatuses, attach, new RedownloadLogWorkflow(attach, NullLogger<RedownloadLogWorkflow>.Instance), NullLogger<LogActions>.Instance);
-        Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, Session, playheads, ViewSettings, Time, NullLogger<ReplayViewModel>.Instance);
+        Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, Session, playheads, ViewSettings, GameData, Time, NullLogger<ReplayViewModel>.Instance);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, Time);
     }
 

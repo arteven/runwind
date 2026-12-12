@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Runwind.Core.GameData;
 using Runwind.Core.Replay;
 using Runwind.Core.Time;
 
@@ -13,12 +14,15 @@ public sealed class EnemyRow
     // The casts drawn on the row itself, and those on the ability rows under it.
     private readonly ImmutableArray<EnemyAbilityCast> _onRow;
     private readonly ImmutableArray<EnemyAbilityCast> _onAbilityRows;
+    private readonly ImmutableDictionary<int, GameSpell> _spells;
 
     /// <param name="casts">Every cast of the model, in time order.</param>
     /// <param name="showAll">"Show all casts": the danger rule is ignored.</param>
     /// <param name="expandedOn">The Pull the row is expanded on, null when it has no ability rows.</param>
-    public EnemyRow(ImmutableArray<EnemyAbilityCast> casts, bool showAll, Pull? expandedOn = null)
+    /// <param name="spells">What game data says of the abilities, none without it.</param>
+    public EnemyRow(ImmutableArray<EnemyAbilityCast> casts, bool showAll, Pull? expandedOn = null, ImmutableDictionary<int, GameSpell>? spells = null)
     {
+        _spells = spells ?? ImmutableDictionary<int, GameSpell>.Empty;
         Casts = showAll ? casts : [.. casts.Where(cast => cast.ShowsByDefault)];
         ExpandedOn = expandedOn;
         _onAbilityRows = expandedOn is null ? [] : [.. Casts.Where(cast => cast.Pull?.Number == expandedOn.Number)];
@@ -50,7 +54,7 @@ public sealed class EnemyRow
     /// <summary>The name of an ability as the row writes it.</summary>
     public static string NameOf(string ability) => ability.Length > 0 ? ability : "Unknown ability";
 
-    public static MarkTooltip TooltipOf(EnemyAbilityCast cast)
+    public MarkTooltip TooltipOf(EnemyAbilityCast cast)
     {
         var caster = cast.Caster.Length > 0 ? cast.Caster : "Unknown enemy";
         IEnumerable<string> lines =
@@ -60,6 +64,10 @@ public sealed class EnemyRow
             .. cast.IsInterrupted ? ["Interrupted"] : Array.Empty<string>(),
             .. cast.Dangers.Select(reason => $"Dangerous: {DangerWords.Of(reason)}"),
         ];
-        return new MarkTooltip(NameOf(cast.Ability), string.Join('\n', lines));
+        var spell = _spells.GetValueOrDefault(cast.Cast.AbilityId);
+        return new MarkTooltip(NameOf(cast.Ability), string.Join('\n', lines.Concat(SpellWords.Facts(spell, withCastTime: true))))
+        {
+            Description = SpellWords.Description(spell),
+        };
     }
 }

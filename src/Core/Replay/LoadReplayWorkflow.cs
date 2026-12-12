@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
+using Runwind.Core.GameData;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
@@ -21,7 +22,8 @@ public sealed class LoadReplayWorkflow(
     ILogger<LoadReplayWorkflow> logger)
 {
     /// <param name="nearDeathAt">The Near-death threshold to build with. A new one needs a new load.</param>
-    public async Task<ReplayLoadOutcome> LoadAsync(RunRecord run, NearDeathThreshold nearDeathAt, CancellationToken cancellationToken)
+    /// <param name="catalog">The game data there is now, or null. A new catalog needs a new load.</param>
+    public async Task<ReplayLoadOutcome> LoadAsync(RunRecord run, NearDeathThreshold nearDeathAt, GameDataCatalog? catalog, CancellationToken cancellationToken)
     {
         if (run.Log is not { } log)
         {
@@ -32,7 +34,7 @@ public sealed class LoadReplayWorkflow(
         try
         {
             var files = await store.ReadLogAsync(run, cancellationToken);
-            var outcome = await BuildAsync(run, log, files, nearDeathAt, cancellationToken);
+            var outcome = await BuildAsync(run, log, files, nearDeathAt, catalog, cancellationToken);
             return outcome;
         }
         catch (OperationCanceledException)
@@ -57,13 +59,19 @@ public sealed class LoadReplayWorkflow(
     /// see that they can be: a new copy of a Log is only kept once this says <see cref="ReplayLoadOutcome.Loaded"/>.
     /// The parsing and the build run on a thread-pool thread. Reading the Raider.IO snapshot is the only I/O.
     /// </summary>
-    internal async Task<ReplayLoadOutcome> BuildAsync(RunRecord run, LogLocator log, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt, CancellationToken cancellationToken)
+    internal async Task<ReplayLoadOutcome> BuildAsync(
+        RunRecord run,
+        LogLocator log,
+        IReadOnlyList<LogFile> files,
+        NearDeathThreshold nearDeathAt,
+        GameDataCatalog? catalog,
+        CancellationToken cancellationToken)
     {
         var started = timeProvider.GetTimestamp();
         var snapshot = await store.ReadSnapshotAsync(run.Id, cancellationToken);
 
         // Off the caller's thread, which is the UI's: nothing past this point touches it.
-        var outcome = await Task.Run(() => Build(run, log, snapshot, files, nearDeathAt), cancellationToken);
+        var outcome = await Task.Run(() => Build(run, log, snapshot, files, nearDeathAt, catalog), cancellationToken);
         switch (outcome)
         {
             case ReplayLoadOutcome.Loaded loaded:
@@ -117,7 +125,7 @@ public sealed class LoadReplayWorkflow(
         return [];
     }
 
-    private ReplayLoadOutcome Build(RunRecord run, LogLocator log, byte[] snapshot, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt)
+    private ReplayLoadOutcome Build(RunRecord run, LogLocator log, byte[] snapshot, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt, GameDataCatalog? catalog)
     {
         if (origins.Parse(run.Origin, snapshot) is not RunFactsResult.Parsed { Facts: var facts })
         {
@@ -126,7 +134,7 @@ public sealed class LoadReplayWorkflow(
 
         return parsers.ParserFor(log).Parse(files) switch
         {
-            LogParseResult.Parsed parsed => new ReplayLoadOutcome.Loaded(RunModel.Build(facts, parsed.Events, catalog: null, nearDeathAt, dangerRules)),
+            LogParseResult.Parsed parsed => new ReplayLoadOutcome.Loaded(RunModel.Build(facts, parsed.Events, catalog, nearDeathAt, dangerRules)),
             LogParseResult.Unreadable unreadable => new ReplayLoadOutcome.Unreadable(unreadable.Reason),
             var other => throw new InvalidOperationException($"Unhandled parse result {other.GetType().Name}"),
         };

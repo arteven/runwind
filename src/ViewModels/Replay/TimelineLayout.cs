@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Runwind.Core.GameData;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
@@ -34,9 +35,10 @@ public sealed record EnemyHeader(string Sublabel, MarkTooltip? Warning, Immutabl
 
 /// <summary>How the party lanes are shown beside what the model holds.</summary>
 /// <param name="Collapsed">The lanes, by their place from 0, that the user has collapsed.</param>
-public sealed record LaneView(NearDeathThreshold NearDeathAt, IReadOnlySet<int> Collapsed, bool HasGameData)
+/// <param name="GameData">What the model's game data can tell.</param>
+public sealed record LaneView(NearDeathThreshold NearDeathAt, IReadOnlySet<int> Collapsed, GameDataKinds GameData)
 {
-    public static LaneView Default { get; } = new(NearDeathThreshold.Default, new HashSet<int>(), HasGameData: false);
+    public static LaneView Default { get; } = new(NearDeathThreshold.Default, new HashSet<int>(), GameDataKinds.None);
 }
 
 /// <summary>
@@ -137,12 +139,12 @@ public sealed class TimelineLayout
 
         foreach (var row in expanded ? rows : [])
         {
-            var needsGameData = TrackedRows.NeedsGameData(row) && !view.HasGameData;
+            var needsGameData = TrackedRows.NeedsGameData(row) && !view.GameData.HasFlag(GameDataKinds.CooldownCategories);
             yield return new TimelineRowLayout(row, TrackedRows.LabelOf(row), TrackedRowHeight)
             {
                 Lane = index,
                 Note = needsGameData ? "Needs game data" : lane.Gap != LaneGap.None ? "Unknown" : "",
-                Help = TrackedRows.HelpOf(row, view.HasGameData),
+                Help = TrackedRows.HelpOf(row, view.GameData),
             };
         }
     }

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
+using Runwind.Core.GameData;
 using Runwind.Core.Library;
 using Runwind.Core.Replay;
 using Runwind.Core.Settings;
@@ -19,9 +20,10 @@ public sealed class ReplayViewModelFactory(
     WarcraftLogsSession session,
     PlayheadClockRegistry clocks,
     ViewSettingsSession viewSettings,
+    GameDataSession gameData,
     TimeProvider timeProvider,
     ILogger<ReplayViewModel> logger)
 {
     public ReplayViewModel Create(RunRecord run) =>
-        new(run, workflow, footage, footageStatuses, logActions, library, logStatuses.Of(run.Id), session, clocks, viewSettings, timeProvider, logger);
+        new(run, workflow, footage, footageStatuses, logActions, library, logStatuses.Of(run.Id), session, clocks, viewSettings, gameData, timeProvider, logger);
 }

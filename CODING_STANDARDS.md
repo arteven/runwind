@@ -39,10 +39,10 @@ The current extension points:
 - playhead clock;
 - timeline providers;
 - danger rules;
-- `IGameDataSource`;
+- `IGameDataSource` (a source's raw files) with `IGameDataReader` (their check, and the copy the cache keeps);
 - Library store;
 - Run attachments;
-- Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`) and view-settings store (`IViewSettingsStore`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
+- Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`), view-settings store (`IViewSettingsStore`) and game-data cache (`IGameDataStore`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
 
 Rules:
 - Adding a source or consumer means adding a new case to the closed type plus a new adapter. Callers don't change.

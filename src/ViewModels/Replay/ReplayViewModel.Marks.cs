@@ -155,14 +155,14 @@ public sealed partial class ReplayViewModel
         return casting switch
         {
             [] => null,
-            [var only] => EnemyRow.TooltipOf(only),
+            [var only] => Enemies.TooltipOf(only),
             _ => SummaryOf([.. casting.Select(MarkOf)]),
         };
     }
 
     private MarkTooltip TooltipOf(PointMark mark, int lane) => mark.Subject switch
     {
-        EnemyAbilityCast cast => EnemyRow.TooltipOf(cast),
+        EnemyAbilityCast cast => Enemies.TooltipOf(cast),
         PlayerPress press => Party.TooltipOf(press, lane),
         PartyEvent item => Party.TooltipOf(item),
         _ => throw new InvalidOperationException($"Unhandled mark subject {mark.Subject.GetType().Name}"),

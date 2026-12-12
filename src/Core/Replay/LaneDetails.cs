@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Runwind.Core.GameData;
 using Runwind.Core.Time;
 
 namespace Runwind.Core.Replay;
@@ -49,8 +50,11 @@ public sealed record LaneDebuff(PlayerDebuff Debuff, ImmutableArray<DangerReason
     /// <summary>The name of the player who dispelled it, empty when nobody did.</summary>
     public string DispelledBy { get; init; } = string.Empty;
 
-    /// <summary>Whether the Debuffs row shows it. Dispellable ones will join with game data.</summary>
-    public bool ShowsByDefault => !Dangers.IsEmpty;
+    /// <summary>How it can be dispelled, as game data says; none without it.</summary>
+    public DispelType Dispel { get; init; }
+
+    /// <summary>Whether the Debuffs row shows it: it can be dispelled, or its ability is dangerous.</summary>
+    public bool ShowsByDefault => Dispel != DispelType.None || !Dangers.IsEmpty;
 }
 
 /// <summary>How full a player's mana was at a moment, from 0 to 1.</summary>
@@ -144,7 +148,12 @@ internal static class LaneDetails
     }
 
     /// <summary>The debuffs on the player with the Log ids <paramref name="ids"/>, in the order they went on.</summary>
-    public static ImmutableArray<LaneDebuff> Debuffs(CombatEvents events, IReadOnlySet<int> ids, DangerousAbilities dangers, IReadOnlyDictionary<int, string> players)
+    public static ImmutableArray<LaneDebuff> Debuffs(
+        CombatEvents events,
+        IReadOnlySet<int> ids,
+        DangerousAbilities dangers,
+        IReadOnlyDictionary<int, string> players,
+        IReadOnlyDictionary<int, GameSpell> spells)
     {
         var dispels = events.InterruptsAndDispels
             .Where(done => done.Kind == InterruptOrDispelKind.Dispel && ids.Contains(done.FromId))
@@ -156,6 +165,7 @@ internal static class LaneDetails
                 .OrderBy(debuff => debuff.Start)
                 .Select(debuff => new LaneDebuff(debuff, dangers.ReasonsFor(debuff.AbilityId, debuff.SourceId, debuff.Ability))
                 {
+                    Dispel = spells.TryGetValue(debuff.AbilityId, out var spell) ? spell.Dispel : DispelType.None,
                     DispelledBy = dispels[debuff.AbilityId]
                         .Where(done => (done.Time - debuff.End).Duration() <= DispelSlack)
                         .Select(done => players.GetValueOrDefault(done.PlayerId, string.Empty))

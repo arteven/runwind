@@ -55,11 +55,13 @@ public partial class ReplayTests
         _credentials.Saved = new WarcraftLogsCredentials(ClientId, ClientSecret);
         var session = new WarcraftLogsSession(_auth, _credentials, TimeProvider.System, NullLogger<WarcraftLogsSession>.Instance);
         _session = session;
-        _harness = new Harness(session);
+        // Out of reach until a test downloads: most Replays here are built with no game data.
+        _harness = new Harness(session, gameData: true);
+        _harness.GameDataSource.Offline = "offline";
         _harness.Know(RunA);
         _harness.Know(RunB);
         _runALogLink = _harness.KnowLogOf(RunA);
-        _shell = new ShellViewModel(session, _harness.Library, new SettingsViewModel(session, _harness.ViewSettings), new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0")), _harness.Replays, _harness.ViewSettings);
+        _shell = new ShellViewModel(session, _harness.Library, new SettingsViewModel(session, _harness.ViewSettings, _harness.GameDataView), new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView), _harness.Replays, _harness.ViewSettings, _harness.GameData);
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

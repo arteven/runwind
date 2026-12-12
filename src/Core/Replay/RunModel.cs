@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Runwind.Core.GameData;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
 
@@ -54,8 +55,14 @@ public sealed record RunModel(
     /// <summary>Every cast of an Enemy ability in the Run, in the order they began, whether or not it shows by default.</summary>
     public ImmutableArray<EnemyAbilityCast> EnemyCasts { get; init; } = [];
 
-    /// <summary>Whether game data went into the model. Without it only the Log says which abilities are dangerous.</summary>
-    public bool HasGameData { get; init; }
+    /// <summary>
+    /// What the game data that went into the model can tell. Without danger flags only the Log says which abilities
+    /// are dangerous, and without cooldown categories no press is a cooldown.
+    /// </summary>
+    public GameDataKinds GameData { get; init; }
+
+    /// <summary>What game data says of the abilities this Run has in it, by the Log's ids.</summary>
+    public ImmutableDictionary<int, GameSpell> Spells { get; init; } = ImmutableDictionary<int, GameSpell>.Empty;
 
     /// <summary>
     /// The model of a Run. Pure: the same input always gives an equal model, and it reads no file,
@@ -63,7 +70,7 @@ public sealed record RunModel(
     /// the ones that make no sense (they end before they start, or lie outside the Log) left out
     /// and reported in <see cref="Warnings"/>.
     /// </summary>
-    /// <param name="catalog">Game data, when it has been downloaded. Only the danger rules are given it yet.</param>
+    /// <param name="catalog">Game data, when it has been downloaded; whatever of it there is.</param>
     /// <param name="nearDeathAt">How low health must fall to be a Near-death. The default when null. A model parameter, not a view filter: a new one needs a new model.</param>
     /// <param name="dangerRules">What makes an Enemy ability dangerous. With none, nothing is.</param>
     public static RunModel Build(
@@ -113,7 +120,8 @@ public sealed record RunModel(
         }
 
         var dangers = new DangerousAbilities(dangerRules ?? [], new DangerContext(events, party, catalog));
-        party = WithDetails(party, events, dangers);
+        var spells = SpellsIn(events, catalog);
+        party = WithDetails(party, events, dangers, spells);
         var casts = events.EnemyCasts
             .OrderBy(cast => cast.Time)
             .Select(cast => new EnemyAbilityCast(cast, PullOf(pulls, cast), dangers.ReasonsFor(cast)))
@@ -122,8 +130,35 @@ public sealed record RunModel(
         return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, SpikeRule.Find(events), threshold, [.. warnings])
         {
             EnemyCasts = casts,
-            HasGameData = catalog is not null,
+            GameData = catalog?.Provides ?? GameDataKinds.None,
+            Spells = spells,
         };
+    }
+
+    // What the catalog knows of the abilities the Run has in it: the model keeps that much of it and no more.
+    private static ImmutableDictionary<int, GameSpell> SpellsIn(CombatEvents events, GameDataCatalog? catalog)
+    {
+        if (catalog is null)
+        {
+            return ImmutableDictionary<int, GameSpell>.Empty;
+        }
+
+        var ids = new HashSet<int>(events.EnemyCasts.Select(cast => cast.AbilityId));
+        ids.UnionWith(events.PlayerCasts.Select(cast => cast.AbilityId));
+        ids.UnionWith(events.Debuffs.Select(debuff => debuff.AbilityId));
+        ids.UnionWith(events.Deaths.Select(death => death.AbilityId));
+        ids.UnionWith(events.Hits.Select(hit => hit.AbilityId));
+
+        var known = ImmutableDictionary.CreateBuilder<int, GameSpell>();
+        foreach (var id in ids)
+        {
+            if (id > 0 && catalog.Spell(id) is { } spell)
+            {
+                known[id] = spell;
+            }
+        }
+
+        return known.ToImmutable();
     }
 
     // The Pull a cast belongs to, of those it falls in with their edges widened: one it is inside before any it is
@@ -138,7 +173,7 @@ public sealed record RunModel(
         time < pull.Start ? pull.Start - time : time > pull.End ? time - pull.End : TimeSpan.Zero;
 
     // What each lane holds beside deaths and Near-deaths: what was pressed, the debuffs and the mana.
-    private static ImmutableArray<PartyLane> WithDetails(ImmutableArray<PartyLane> party, CombatEvents events, DangerousAbilities dangers)
+    private static ImmutableArray<PartyLane> WithDetails(ImmutableArray<PartyLane> party, CombatEvents events, DangerousAbilities dangers, ImmutableDictionary<int, GameSpell> spells)
     {
         var interrupts = events.InterruptsAndDispels
             .Where(done => done.Kind == InterruptOrDispelKind.Interrupt)
@@ -154,7 +189,7 @@ public sealed record RunModel(
                 return lane with
                 {
                     Presses = LaneDetails.Presses(events, ids, interrupts),
-                    Debuffs = LaneDetails.Debuffs(events, ids, dangers, players),
+                    Debuffs = LaneDetails.Debuffs(events, ids, dangers, players, spells),
                     Mana = LaneDetails.Mana(events, ids),
                 };
             }),
@@ -248,8 +283,3 @@ public sealed record RunModel(
     public TimeSpan Duration => End - LogTime.KeyStart;
 }
 
-/// <summary>
-/// The game data Runwind downloads (ability categories, cooldown lengths, danger flags). There is none
-/// yet: it arrives with the game data tickets, and <see cref="RunModel.Build"/> already takes it.
-/// </summary>
-public sealed record GameDataCatalog;

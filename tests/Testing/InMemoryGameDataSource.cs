@@ -1,0 +1,67 @@
+using System.Text;
+using Runwind.Core.GameData;
+
+namespace Runwind.Testing;
+
+/// <summary>A game-data source that serves the files it is given, as the DB2 one.</summary>
+public sealed class InMemoryGameDataSource : IGameDataSource
+{
+    public GameDataSourceId Id => GameDataSourceId.Db2;
+
+    /// <summary>The version that is out now.</summary>
+    public string Version { get; set; } = "12.1.7.71423";
+
+    /// <summary>The files of that version, by name.</summary>
+    public IReadOnlyDictionary<string, string> Files { get; set; } = new Dictionary<string, string>();
+
+    /// <summary>While set, nothing is reached and this is why.</summary>
+    public string? Offline { get; set; }
+
+    /// <summary>While set, asking which version is out throws this.</summary>
+    public Exception? Failure { get; set; }
+
+    /// <summary>While set, a download waits for it once it has told <see cref="ProgressAtGate"/>.</summary>
+    public TaskCompletionSource? Gate { get; set; }
+
+    public double ProgressAtGate { get; set; }
+
+    /// <summary>How often the version was asked for.</summary>
+    public int ReleaseRequests { get; private set; }
+
+    /// <summary>The versions downloaded, oldest first.</summary>
+    public List<string> Downloads { get; } = [];
+
+    public Task<GameDataRelease> FetchReleaseAsync(CancellationToken cancellationToken)
+    {
+        ReleaseRequests++;
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        return Task.FromResult<GameDataRelease>(Offline is { } reason
+            ? new GameDataRelease.Unavailable(reason)
+            : new GameDataRelease.Fetched(Encoding.UTF8.GetBytes($"{{\"wow\":{{\"product\":\"wow\",\"version\":\"{Version}\"}}}}")));
+    }
+
+    public async Task<GameDataDownload> DownloadAsync(
+        string version,
+        IReadOnlyList<GameDataFileRequest> files,
+        IProgress<double> progress,
+        CancellationToken cancellationToken)
+    {
+        if (Gate is { } gate)
+        {
+            progress.Report(ProgressAtGate);
+            await gate.Task.WaitAsync(cancellationToken);
+        }
+
+        if (Offline is { } reason)
+        {
+            return new GameDataDownload.Unavailable(reason);
+        }
+
+        Downloads.Add(version);
+        return new GameDataDownload.Downloaded(new InMemoryGameDataFiles(Files));
+    }
+}

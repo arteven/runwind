@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Runwind.Core.GameData;
 using Runwind.Core.Library;
 using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
@@ -16,11 +17,13 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly WarcraftLogsSession _session;
     private readonly ReplayViewModelFactory _replays;
     private readonly ViewSettingsSession _viewSettings;
+    private readonly GameDataSession _gameData;
     private ReplayViewModel? _replay;
     private object _behindSettings;
 
-    public ShellViewModel(WarcraftLogsSession session, LibraryViewModel library, SettingsViewModel settings, StatusBarViewModel statusBar, ReplayViewModelFactory replays, ViewSettingsSession viewSettings)
+    public ShellViewModel(WarcraftLogsSession session, LibraryViewModel library, SettingsViewModel settings, StatusBarViewModel statusBar, ReplayViewModelFactory replays, ViewSettingsSession viewSettings, GameDataSession gameData)
     {
+        _gameData = gameData;
         _session = session;
         _replays = replays;
         _viewSettings = viewSettings;
@@ -46,11 +49,17 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty]
     public partial object CurrentScreen { get; private set; }
 
-    /// <summary>Starts the app: reads the view settings and the Library from disk, then the saved Warcraft Logs client, and checks it.</summary>
+    /// <summary>
+    /// Starts the app: reads the view settings, the Library and the game data from disk, then the saved Warcraft Logs
+    /// client, and checks it. Game data that is missing or old downloads in the background meanwhile
+    /// (<see cref="GameDataSession.UpdateTask"/>); nothing waits for it.
+    /// </summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await _viewSettings.LoadAsync(cancellationToken);
         await Library.LoadAsync(cancellationToken);
+        await _gameData.LoadAsync(cancellationToken);
+        _ = _gameData.UpdateIfDueAsync(cancellationToken);
         await _session.LoadSavedAsync(cancellationToken);
     }
 

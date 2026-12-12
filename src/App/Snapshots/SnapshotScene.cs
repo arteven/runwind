@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Runwind.Core.Footage;
+using Runwind.Core.GameData;
+using Runwind.Core.GameData.Db2;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
@@ -84,6 +86,9 @@ public sealed class SnapshotScene : IDisposable
         },
     ];
 
+    /// <summary>The build of the design game data.</summary>
+    public const string GameDataVersion = "12.1.7.71423";
+
     /// <summary>The report the design Runs' Log links name: its fight is the first design Run.</summary>
     public const string DesignReportCode = SampleLogs.RunACode;
 
@@ -103,6 +108,11 @@ public sealed class SnapshotScene : IDisposable
         LibraryStore = new InMemoryLibraryStore();
         LogSource = new InMemoryLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
+        GameDataSource = new InMemoryGameDataSource();
+        GameDataStore = new InMemoryGameDataStore();
+        // Nothing to download and nothing to say of any spell, so a state looks as with the Log alone and the status
+        // icon is calm: a state about game data says which it has.
+        HaveGameData(SampleGameData.Empty());
         Player = new ScriptedFootagePlayer();
         // Most Replay states are the boards' timeline alone: a state with video calls EnableFootage.
         Resolver = new ScriptedFootageResolver { HandlesTwitch = false };
@@ -122,6 +132,9 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<ILibraryStore>(LibraryStore)
             .AddSingleton<ILogSource>(LogSource)
             .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
+            .AddSingleton<IGameDataSource>(GameDataSource)
+            .AddSingleton<IGameDataStore>(GameDataStore)
+            .AddSingleton(Db2Expectations.None)
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
             // The player and resolver stand in for the mpv and yt-dlp ones: the later registration wins.
@@ -152,6 +165,13 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryViewSettingsStore ViewSettingsStore { get; }
 
+    public InMemoryGameDataSource GameDataSource { get; }
+
+    /// <summary>The game data the scene's app goes by.</summary>
+    public GameDataSession GameData => _services.GetRequiredService<GameDataSession>();
+
+    public InMemoryGameDataStore GameDataStore { get; }
+
     public ScriptedFootagePlayer Player { get; }
 
     public ScriptedFootageResolver Resolver { get; }
@@ -159,6 +179,18 @@ public sealed class SnapshotScene : IDisposable
     public ShellViewModel Shell { get; }
 
     public MainWindow Window { get; }
+
+    /// <summary>The cache holds <paramref name="tables"/>, downloaded and checked <paramref name="daysOld"/> days ago.</summary>
+    public void HaveGameData(IReadOnlyDictionary<string, string> tables, int daysOld = 2) =>
+        GameDataStore.Copies[GameDataSourceId.Db2] = SampleGameData.Copy(tables, GameDataVersion, DesignTimeProvider.Now.AddDays(-daysOld));
+
+    /// <summary>A first run: the cache is empty, and the download stops part of the way and stays there.</summary>
+    public void HoldFirstDownload()
+    {
+        GameDataStore.Copies.Clear();
+        GameDataSource.Gate = new TaskCompletionSource();
+        GameDataSource.ProgressAtGate = 0.62;
+    }
 
     /// <summary>The Warcraft Logs client is saved and valid, as after a first connect.</summary>
     public void SaveValidClient()

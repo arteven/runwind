@@ -1,8 +1,10 @@
+using System.Net;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
+using Runwind.Core.GameData;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
@@ -11,6 +13,7 @@ using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Sources.Files;
 using Runwind.Sources.Footage;
+using Runwind.Sources.GameData;
 using Runwind.Sources.Library;
 using Runwind.Sources.Processes;
 using Runwind.Sources.RaiderIo;
@@ -47,6 +50,16 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             UserAgent(),
             provider.GetRequiredService<ILogger<HttpWarcraftLogsLogSource>>()));
+        services.AddSingleton<IGameDataSource>(provider => new HttpWagoGameDataSource(
+            // The tables are text and compress to a fraction. The timeout covers the answer's headers; a stalled body is the source's to notice.
+            new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(60) },
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            Path.Combine(provider.GetRequiredService<AppLocations>().GameDataDir, GameDataSourceId.Db2.Key, "download"),
+            provider.GetRequiredService<ILogger<HttpWagoGameDataSource>>()));
+        services.AddSingleton<IGameDataStore>(provider => new FolderGameDataStore(
+            provider.GetRequiredService<AppLocations>().GameDataDir,
+            provider.GetRequiredService<ILogger<FolderGameDataStore>>()));
         services.TryAddSingleton(new YtDlpOptions());
         services.AddSingleton<IProcessRunner, SystemProcessRunner>();
         services.AddSingleton<IFootageResolver, YtDlpFootageResolver>();
