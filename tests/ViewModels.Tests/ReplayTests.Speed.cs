@@ -126,6 +126,22 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task A_later_save_of_another_setting_writes_the_one_that_failed_before_the_icon_clears()
+    {
+        var replay = await ReplayOfRunAAsync();
+        _harness.ViewSettingsStore.SaveFailure = new IOException("disk full");
+        replay.SpeedUpCommand.Execute(null);
+        await replay.SaveTask;
+
+        _harness.ViewSettingsStore.SaveFailure = null;
+        replay.ZoomInCommand.Execute(null);
+        await replay.SaveTask;
+
+        _harness.ViewSettingsStore.Saved.Speed.ShouldBe(2);
+        replay.ShowsViewSettingUnsaved.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Footage_plays_at_the_chosen_speed_and_the_playhead_keeps_with_it()
     {
         var replay = await ReplayWithAsync(HealerTwitch);

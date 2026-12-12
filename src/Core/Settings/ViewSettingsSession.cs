@@ -17,6 +17,10 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
     // One save at a time: each writes the whole file.
     private readonly SemaphoreSlim _saving = new(1, 1);
 
+    // The changes no save has written yet because one failed, by setting. The next save writes them too, so one that
+    // succeeds leaves nothing unsaved. Each reads its setting as it is by then.
+    private readonly Dictionary<string, Func<ViewSettings, ViewSettings>> _unsaved = [];
+
     // How many times the zoom span has changed, so a save waiting its turn knows a later one will say more.
     private int _zoomChanges;
 
@@ -81,7 +85,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
         logger.LogInformation("Near-death threshold set to {Percent}%", threshold.Percent);
         Apply(threshold);
-        return await SaveAsync(settings => settings with { NearDeathAt = NearDeathAt.Percent }, overtaken: null, cancellationToken);
+        return await SaveAsync(nameof(NearDeathAt), settings => settings with { NearDeathAt = NearDeathAt.Percent }, overtaken: null, cancellationToken);
     }
 
     /// <summary>Turns "Show all casts" on or off and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
@@ -94,7 +98,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
         logger.LogInformation("Show all casts set to {ShowAllCasts}", showAllCasts);
         ApplyShowAllCasts(showAllCasts);
-        return await SaveAsync(settings => settings with { ShowAllCasts = ShowAllCasts }, overtaken: null, cancellationToken);
+        return await SaveAsync(nameof(ShowAllCasts), settings => settings with { ShowAllCasts = ShowAllCasts }, overtaken: null, cancellationToken);
     }
 
     /// <summary>Changes what the mouse wheel does and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
@@ -107,7 +111,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
         logger.LogInformation("Mouse wheel set to {MouseWheel}", mode);
         MouseWheel = mode;
-        return await SaveAsync(settings => settings with { MouseWheel = NameOf(MouseWheel) }, overtaken: null, cancellationToken);
+        return await SaveAsync(nameof(MouseWheel), settings => settings with { MouseWheel = NameOf(MouseWheel) }, overtaken: null, cancellationToken);
     }
 
     /// <summary>Changes how the view tracks the playhead and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
@@ -120,7 +124,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
         logger.LogInformation("Follow mode set to {FollowMode}", mode);
         ApplyFollowMode(mode);
-        return await SaveAsync(settings => settings with { FollowMode = NameOf(FollowMode) }, overtaken: null, cancellationToken);
+        return await SaveAsync(nameof(FollowMode), settings => settings with { FollowMode = NameOf(FollowMode) }, overtaken: null, cancellationToken);
     }
 
     /// <summary>Changes how fast the Replay plays and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
@@ -133,7 +137,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
         logger.LogInformation("Speed set to {Rate}", speed.Rate);
         ApplySpeed(speed);
-        return await SaveAsync(settings => settings with { Speed = Speed.Rate }, overtaken: null, cancellationToken);
+        return await SaveAsync(nameof(Speed), settings => settings with { Speed = Speed.Rate }, overtaken: null, cancellationToken);
     }
 
     /// <summary>
@@ -152,12 +156,17 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         ZoomSpan = span;
         var change = ++_zoomChanges;
         return await SaveAsync(
-            settings => settings with { ZoomSpanMs = (long)span.TotalMilliseconds },
+            nameof(ZoomSpan),
+            settings => settings with { ZoomSpanMs = (long?)ZoomSpan?.TotalMilliseconds },
             overtaken: () => change != _zoomChanges,
             cancellationToken);
     }
 
-    private async Task<bool> SaveAsync(Func<ViewSettings, ViewSettings> change, Func<bool>? overtaken, CancellationToken cancellationToken)
+    private async Task<bool> SaveAsync(
+        string setting,
+        Func<ViewSettings, ViewSettings> change,
+        Func<bool>? overtaken,
+        CancellationToken cancellationToken)
     {
         await _saving.WaitAsync(cancellationToken);
         try
@@ -169,12 +178,19 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
             // Read again, so a setting edited in the file since the start is kept.
             var settings = await store.LoadAsync(cancellationToken);
+            foreach (var earlier in _unsaved.Values)
+            {
+                settings = earlier(settings);
+            }
+
             await store.SaveAsync(change(settings), cancellationToken);
+            _unsaved.Clear();
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogError(ex, "The view settings can't be saved");
+            _unsaved[setting] = change;
             return false;
         }
         finally
