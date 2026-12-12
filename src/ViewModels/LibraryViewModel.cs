@@ -62,6 +62,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>True once a Warcraft Logs client is saved: only then can a Run be opened.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Placeholder))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLinkStrip))]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     public partial bool CanPaste { get; private set; }
 
@@ -69,6 +70,7 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>What is in the paste field.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLinkStrip))]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     public partial string Link { get; set; } = string.Empty;
 
@@ -76,9 +78,8 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial string LogLink { get; set; } = string.Empty;
 
-    /// <summary>True once a Raider.IO link is typed: the strip for the optional Warcraft Logs link shows.</summary>
-    [ObservableProperty]
-    public partial bool ShowsLogLinkStrip { get; private set; }
+    /// <summary>True once a Raider.IO link is typed: the strip for the optional Warcraft Logs link shows. An error under the bar hides it until the link is edited.</summary>
+    public bool ShowsLogLinkStrip => CanPaste && ErrorMessage is null && RunLinks.TryParse(Link, out _);
 
     /// <summary>The red line under the Warcraft Logs link field, or null.</summary>
     [ObservableProperty]
@@ -86,6 +87,7 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>The one red line under the bar, or null.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLinkStrip))]
     public partial string? ErrorMessage { get; private set; }
 
     /// <summary>A red line when the Library folder could not be read, or null. Separate from <see cref="ErrorMessage"/>, which typing clears.</summary>
@@ -107,11 +109,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         LoadErrorMessage = _library.LoadFailed ? "Couldn't read the Library folder, so no Runs are shown. Details are in the log." : null;
     }
 
-    partial void OnLinkChanged(string value)
-    {
-        ErrorMessage = null;
-        ShowsLogLinkStrip = CanPaste && RunLinks.TryParse(value, out _);
-    }
+    partial void OnLinkChanged(string value) => ErrorMessage = null;
 
     partial void OnLogLinkChanged(string value) => LogLinkErrorMessage = null;
 
@@ -193,7 +191,6 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         ShowsConnectForm = _session.HasLoadedCredentials && _session.Credentials is null;
         CanPaste = _session.Credentials is not null;
-        ShowsLogLinkStrip = CanPaste && RunLinks.TryParse(Link, out _);
     }
 
     // The library only grows at the top, one Run at a time, so a change either appends the new first

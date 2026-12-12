@@ -85,6 +85,21 @@ public class AttachLogTests
     }
 
     [Fact]
+    public async Task An_error_under_the_bar_hides_the_strip_until_the_link_is_edited()
+    {
+        await ConnectedAsync();
+        Library.Link = "https://raiderio.com/mythic-plus-runs/season-tww-3/9999-24-nowhere";
+        Library.ShowsLogLinkStrip.ShouldBeTrue();
+
+        await Library.OpenCommand.ExecuteAsync(null);
+        Library.ErrorMessage.ShouldNotBeNull();
+        Library.ShowsLogLinkStrip.ShouldBeFalse();
+
+        Library.Link = Run.Link;
+        Library.ShowsLogLinkStrip.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task A_bad_Raider_IO_link_is_refused_without_asking_Warcraft_Logs_for_anything()
     {
         await ConnectedAsync();

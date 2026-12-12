@@ -66,6 +66,54 @@ public sealed record SnapshotState(
                 await scene.Shell.Library.OpenCommand.ExecuteAsync(null);
             }),
 
+        new("open-run-log-strip",
+            "A Raider.IO link typed: the optional Warcraft Logs link strip shows under the bar",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(2);
+                scene.Shell.Library.Link = SnapshotScene.DesignRuns[0].Link;
+            }),
+
+        // The Log's request stops at the third, so the line shows "Downloading 3 of 11" and the ring.
+        new("opening-log",
+            "A Run just opened with both links: the top row with its Log status line, a ring and the download part-way",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.Gate = new TaskCompletionSource().Task;
+                scene.LogSource.RequestsBeforeGate = 2;
+                _ = scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
+
+        new("log-private",
+            "A Run opened with a private Log's link: the Run is kept without a Log, with a red line under its row",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.MakePrivate(SnapshotScene.DesignReportCode);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
+
+        new("log-link-error",
+            "A Warcraft Logs link that isn't one: one red line under the strip, no Run created",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, "https://example.com/reports/abc");
+            }),
+
         new("status-popover",
             "The Library with the status popover open: Warcraft Logs is fine",
             async scene =>

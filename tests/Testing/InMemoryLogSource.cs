@@ -21,6 +21,9 @@ public sealed class InMemoryLogSource : ILogSource
     /// <summary>While set, a request waits for this task before it answers, so a test can look at the app mid-download.</summary>
     public Task? Gate { get; set; }
 
+    /// <summary>How many requests are answered before <see cref="Gate"/> holds the next, so a state can stop part-way.</summary>
+    public int RequestsBeforeGate { get; set; }
+
     /// <summary>How many pages each event stream is answered in: all but the last point to the next.</summary>
     public int PagesPerStream { get; set; } = 1;
 
@@ -37,7 +40,7 @@ public sealed class InMemoryLogSource : ILogSource
     public async Task<LogResponse> FetchAsync(LogRequest request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
-        if (Gate is not null)
+        if (Gate is not null && Requests.Count > RequestsBeforeGate)
         {
             await Gate;
         }

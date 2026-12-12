@@ -97,12 +97,14 @@ public sealed partial class RunRowViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsLogStatus))]
     [NotifyPropertyChangedFor(nameof(ShowsLogProgress))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogFailure))]
     [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
     public partial string? LogStatusText { get; private set; }
 
     /// <summary><see cref="StatusState.Busy"/> (the ring) while downloading, <see cref="StatusState.Error"/> when the Log failed to attach.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsLogProgress))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogFailure))]
     [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
     public partial StatusState LogStatusState { get; private set; }
 
@@ -113,6 +115,9 @@ public sealed partial class RunRowViewModel : ObservableObject
     public bool ShowsLogStatus => LogStatusText is not null;
 
     public bool ShowsLogProgress => ShowsLogStatus && LogStatusState == StatusState.Busy;
+
+    /// <summary>True when the status line is a red failure, which stays on screen until the Library is left.</summary>
+    public bool ShowsLogFailure => ShowsLogStatus && LogStatusState == StatusState.Error;
 
     /// <summary>Takes the Library's current record of this Run.</summary>
     public void Update(RunRecord run)

@@ -24,8 +24,7 @@
     </Style>
     <Style Selector="ListBox.runs ListBoxItem">
       <Setter Property="Padding" Value="0" />
-      <Setter Property="MinHeight" Value="0" />
-      <Setter Property="Height" Value="31" />
+      <Setter Property="MinHeight" Value="31" />
       <Setter Property="CornerRadius" Value="0" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
@@ -70,6 +69,26 @@
       </Grid>
     </Border>
 
+    <!-- The optional Warcraft Logs link, once a Raider.IO link is typed. -->
+    <Border DockPanel.Dock="Top" Height="40" BorderThickness="0,0,0,1" Classes="hairline"
+            IsVisible="{Binding ShowsLogLinkStrip}">
+      <Grid ColumnDefinitions="160,Auto" Margin="16,0,8,0" ColumnSpacing="12">
+        <TextBlock Text="Warcraft Logs link" Classes="muted small" VerticalAlignment="Center" />
+        <TextBox Grid.Column="1" Width="420" VerticalAlignment="Center"
+                 Text="{Binding LogLink, Mode=TwoWay}"
+                 PlaceholderText="{x:Static vm:LibraryViewModel.LogLinkPlaceholder}"
+                 Classes.invalid="{Binding LogLinkErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding OpenCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+      </Grid>
+    </Border>
+
+    <TextBlock DockPanel.Dock="Top" Classes="error small" Margin="188,6,16,0"
+               Text="{Binding LogLinkErrorMessage}"
+               IsVisible="{Binding LogLinkErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
     <!-- One red line under the paste field, whatever went wrong. -->
     <TextBlock DockPanel.Dock="Top" Classes="error small" Margin="188,6,16,0"
                Text="{Binding ErrorMessage}"
@@ -108,28 +127,43 @@
       <ListBox Classes="runs" ItemsSource="{Binding Runs}" SelectedItem="{Binding SelectedRun, Mode=TwoWay}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:RunRowViewModel">
-            <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60" Classes="row" Margin="16,0,16,0">
-              <TextBlock Grid.Column="0" Text="{Binding DungeonLevel}" />
-              <TextBlock Grid.Column="1" Text="{Binding Region}" Classes="muted" />
-              <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
-              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Clear}" />
-                <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" />
-              </StackPanel>
-              <TextBlock Grid.Column="4" Text="{Binding Result}"
-                         Classes.muted="{Binding IsDepleted}" />
-              <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
-                          ToolTip.Tip="{Binding HealerTooltip}">
-                <Border Width="3" Height="12" Background="{Binding HealerClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
-                <TextBlock Text="{Binding HealerName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-              <TextBlock Grid.Column="6" Text="{Binding Party}" Classes="muted" Margin="0,0,12,0" />
-              <TextBlock Grid.Column="7" Text="{Binding FootagePlatforms}" Classes="muted"
-                         ToolTip.Tip="{Binding FootageTooltip}" />
-              <TextBlock Grid.Column="8" Text="No Log" Foreground="{DynamicResource WarningBrush}"
-                         IsVisible="{Binding ShowsNoLog}"
-                         ToolTip.Tip="Replay is off until a Log is attached" />
-            </Grid>
+            <StackPanel>
+              <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60" Classes="row" Margin="16,0,16,0" Height="30">
+                <TextBlock Grid.Column="0" Text="{Binding DungeonLevel}" />
+                <TextBlock Grid.Column="1" Text="{Binding Region}" Classes="muted" />
+                <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Clear}" />
+                  <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" />
+                </StackPanel>
+                <TextBlock Grid.Column="4" Text="{Binding Result}"
+                           Classes.muted="{Binding IsDepleted}" />
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                            ToolTip.Tip="{Binding HealerTooltip}">
+                  <Border Width="3" Height="12" Background="{Binding HealerClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
+                  <TextBlock Text="{Binding HealerName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="6" Text="{Binding Party}" Classes="muted" Margin="0,0,12,0" />
+                <TextBlock Grid.Column="7" Text="{Binding FootagePlatforms}" Classes="muted"
+                           ToolTip.Tip="{Binding FootageTooltip}" />
+                <TextBlock Grid.Column="8" Text="No Log" Foreground="{DynamicResource WarningBrush}"
+                           IsVisible="{Binding ShowsNoLog}"
+                           ToolTip.Tip="Replay is off until a Log is attached" />
+              </Grid>
+
+              <!-- The Log status line: a ring and how far the download is, or the reason it failed. It goes when the Log is in. -->
+              <Grid ColumnDefinitions="200,Auto,*" Margin="16,0,16,8" ColumnSpacing="8" IsVisible="{Binding ShowsLogStatus}">
+                <TextBlock Text="Log" Classes="muted" VerticalAlignment="Center" />
+                <controls:StatusIcon Grid.Column="1" State="{Binding LogStatusState}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding LogStatusText}" IsVisible="{Binding ShowsLogProgress}" />
+                  <TextBlock Text="{Binding LogStatusText}" Classes="error" IsVisible="{Binding ShowsLogFailure}" />
+                  <ProgressBar Width="160" Height="2" MinHeight="2" Minimum="0" Maximum="1" Value="{Binding LogProgressFraction}"
+                               Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource LineBrush}"
+                               VerticalAlignment="Center" IsVisible="{Binding ShowsLogProgress}" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
