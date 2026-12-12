@@ -446,7 +446,6 @@ public sealed record SnapshotState(
                 await replay.SaveTask;
             }),
 
-        // The board's NoGameData.
         // The boards draw no other zoomed-out look than the stacked marks Merge replaced; the prototype's shots show these.
         new("replay-whole-run-bin",
             "The Replay zoomed out to the whole Run with the Bin look: marks that would overlap counted in columns",
@@ -496,6 +495,7 @@ public sealed record SnapshotState(
                 await replay.SaveTask;
             }),
 
+        // The board's NoGameData.
         new("replay-no-game-data",
             "The Replay at 10:02.4 with no game data: the healer's lane expanded, its category rows reading Needs game data, and the dispels, debuffs, casts and mana from the Log",
             async scene =>
