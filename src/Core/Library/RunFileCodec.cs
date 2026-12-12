@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
+using static Runwind.Core.JsonFields;
 
 namespace Runwind.Core.Library;
 
@@ -41,7 +42,7 @@ public sealed class RunFileCodec
         {
             ["schemaVersion"] = _currentVersion,
             ["id"] = run.Id.Value,
-            ["origin"] = EncodeOrigin(run.Origin),
+            ["origin"] = RunOriginRegistry.Encode(run.Origin),
             ["summary"] = new JsonObject
             {
                 ["dungeon"] = summary.Dungeon,
@@ -72,7 +73,16 @@ public sealed class RunFileCodec
             return new RunFileRead.Unreadable($"Not valid JSON: {ex.Message}");
         }
 
-        var version = root["schemaVersion"]?.GetValueKind() == JsonValueKind.Number ? root["schemaVersion"]!.GetValue<int>() : 0;
+        int version;
+        try
+        {
+            version = root["schemaVersion"] is null ? 0 : Int(root, "schemaVersion");
+        }
+        catch (FormatException ex)
+        {
+            return new RunFileRead.Unreadable($"Not a Run file: {ex.Message}");
+        }
+
         if (version > _currentVersion)
         {
             return new RunFileRead.TooNew(version);
@@ -95,7 +105,7 @@ public sealed class RunFileCodec
 
             return new RunFileRead.Read(DecodeRecord(root), Upgraded: from != _currentVersion, from);
         }
-        catch (Exception ex) when (ex is FormatException or InvalidOperationException or KeyNotFoundException or JsonException or NullReferenceException)
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException or KeyNotFoundException or JsonException or OverflowException)
         {
             return new RunFileRead.Unreadable($"Not a Run file: {ex.Message}");
         }
@@ -104,7 +114,7 @@ public sealed class RunFileCodec
     private static RunRecord DecodeRecord(JsonObject root)
     {
         var summary = Object(root, "summary");
-        var origin = DecodeOrigin(Object(root, "origin"));
+        var origin = RunOriginRegistry.Decode(Object(root, "origin"));
         var id = RunId.TryParse(Str(root, "id"), out var parsed) ? parsed : throw new FormatException("id is not a Run id");
         return new RunRecord(
             id,
@@ -118,21 +128,9 @@ public sealed class RunFileCodec
                 TimeSpan.FromMilliseconds(Long(summary, "timerMs")),
                 DecodeResult(Object(summary, "result")),
                 [.. Array(summary, "roster").Select(DecodeMember)],
-                summary["hasLog"]?.GetValue<bool>() ?? false),
+                Bool(summary, "hasLog")),
             [.. Array(root, "footage").Select(DecodeFootage)]);
     }
-
-    private static JsonObject EncodeOrigin(RunOrigin origin) => origin switch
-    {
-        RunOrigin.RaiderIo raiderIo => new JsonObject { ["type"] = "raiderio", ["season"] = raiderIo.Season, ["id"] = raiderIo.Id },
-        _ => throw new InvalidOperationException($"Cannot save a Run of origin {origin.GetType().Name}."),
-    };
-
-    private static RunOrigin DecodeOrigin(JsonObject origin) => Str(origin, "type") switch
-    {
-        "raiderio" => new RunOrigin.RaiderIo(Str(origin, "season"), Long(origin, "id")),
-        var type => throw new FormatException($"unknown origin type '{type}'"),
-    };
 
     private static JsonObject EncodeResult(RunResult result) => result switch
     {
@@ -196,20 +194,6 @@ public sealed class RunFileCodec
         Str(footage, "videoId"),
         footage["twitchStartMs"] is { } start ? new FootageTime(start.GetValue<long>()) : null,
         Str(footage, "pov"));
-
-    private static JsonObject Object(JsonObject parent, string name) =>
-        parent[name] as JsonObject ?? throw new FormatException($"'{name}' is missing");
-
-    private static IEnumerable<JsonObject> Array(JsonObject parent, string name) =>
-        (parent[name] as JsonArray ?? throw new FormatException($"'{name}' is missing")).Select(item => item as JsonObject ?? throw new FormatException($"'{name}' holds a non-object"));
-
-    private static string Str(JsonObject parent, string name) =>
-        parent[name] is JsonValue { } value && value.TryGetValue<string>(out var text) ? text : throw new FormatException($"'{name}' is missing");
-
-    private static int Int(JsonObject parent, string name) => checked((int)Long(parent, name));
-
-    private static long Long(JsonObject parent, string name) =>
-        parent[name] is JsonValue { } value && value.TryGetValue<long>(out var number) ? number : throw new FormatException($"'{name}' is missing");
 }
 
 /// <summary>What reading a <c>run.json</c> gave.</summary>

@@ -90,9 +90,38 @@ public class RunFileCodecTests
     [InlineData("[]")]
     [InlineData("{}")]
     [InlineData("""{"schemaVersion":1,"id":"nope"}""")]
+    [InlineData("""{"schemaVersion":1.5}""")]
+    [InlineData("""{"schemaVersion":"1"}""")]
     public void A_file_that_is_not_a_Run_is_unreadable(string text)
     {
         RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(text)).ShouldBeOfType<RunFileRead.Unreadable>();
+    }
+
+    [Fact]
+    public void A_field_of_the_wrong_kind_is_unreadable()
+    {
+        var file = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!.AsObject();
+        file["summary"]!["hasLog"] = "yes";
+
+        RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(file.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
+    }
+
+    [Fact]
+    public void A_number_out_of_range_is_unreadable()
+    {
+        var file = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!.AsObject();
+        file["summary"]!["level"] = long.MaxValue;
+
+        RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(file.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
+    }
+
+    [Fact]
+    public void An_origin_of_an_unknown_type_is_unreadable()
+    {
+        var file = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!.AsObject();
+        file["origin"]!["type"] = "somewhere-else";
+
+        RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(file.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
     }
 
     private static void Rename(JsonObject parent, string from, string to)
