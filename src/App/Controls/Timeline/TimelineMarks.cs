@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Media;
 
@@ -32,7 +33,14 @@ internal static class TimelineMarks
     /// <summary>How far below a line of the Enemy row the next one starts.</summary>
     public const double StackStep = 14;
 
+    /// <summary>The width of a press's mark on a Casts row, and on the Dispels &amp; interrupts row.</summary>
+    public const double CastTickWidth = 3;
+
+    /// <inheritdoc cref="CastTickWidth"/>
+    public const double CounterWidth = 5;
+
     private const double CastBarHeight = 4;
+    private const double RowMarkInset = 3;
 
     private const double DiscRadius = 8;
 
@@ -70,6 +78,29 @@ internal static class TimelineMarks
     /// <summary>A Spike's chip on the axis, <paramref name="width"/> wide from <paramref name="left"/>, at least <see cref="ChipMinWidth"/>.</summary>
     public static void DrawSpikeChip(DrawingContext context, double left, double width) =>
         context.DrawRectangle(TimelinePalette.SpikeChip, null, new Rect(left, -2, Math.Max(width, ChipMinWidth), ChipHeight + 2), 2, 2);
+
+    /// <summary>
+    /// A press on one of a Tracked player's rows, <paramref name="width"/> wide and centred on <paramref name="x"/>, in the
+    /// row from <paramref name="top"/>. A faint one is an interrupt that stopped nothing.
+    /// </summary>
+    public static void DrawPress(DrawingContext context, IBrush brush, double x, double width, double top, double height, bool faint = false)
+    {
+        using var dimmed = context.PushOpacity(faint ? 0.4 : 1);
+        context.DrawRectangle(brush, null, new Rect(x - (width / 2), top + RowMarkInset, width, height - (2 * RowMarkInset)), 1, 1);
+    }
+
+    /// <summary>A debuff's bar in the row from <paramref name="top"/>, with its name inside when that fits.</summary>
+    public static void DrawDebuff(DrawingContext context, Typeface typeface, string name, double left, double right, double top, double height)
+    {
+        var bar = new Rect(left, top + RowMarkInset, Math.Max(right - left, 4), height - (2 * RowMarkInset));
+        context.DrawRectangle(TimelinePalette.Debuff, null, bar, 2, 2);
+
+        var label = new FormattedText(name, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 9, TimelinePalette.OnMark);
+        if (label.Width + 6 <= bar.Width)
+        {
+            context.DrawText(label, new Point(bar.X + 3, bar.Y + ((bar.Height - label.Height) / 2)));
+        }
+    }
 
     public static void DrawDeath(DrawingContext context, Point centre)
     {

@@ -26,6 +26,9 @@ public sealed record WarcraftLogsReportJson
     /// <summary>The report's actors that are players' pets and guardians: (actor id, name).</summary>
     public IReadOnlyList<(int Id, string Name)> Pets { get; init; } = [];
 
+    /// <summary>Which player each pet or guardian of <see cref="Pets"/> is of: pet id to player id. One not here names no owner.</summary>
+    public IReadOnlyDictionary<int, int> PetOwners { get; init; } = new Dictionary<int, int>();
+
     /// <summary>The abilities the report names: (game id, name).</summary>
     public IReadOnlyList<(int Id, string Name)> Abilities { get; init; } = [];
 
@@ -37,6 +40,15 @@ public sealed record WarcraftLogsReportJson
 
     /// <summary>What enemies cast, timed from the fight's start.</summary>
     public IReadOnlyList<EnemyCasting> EnemyCasts { get; init; } = [];
+
+    /// <summary>What players (or their pets) cast, timed from the fight's start.</summary>
+    public IReadOnlyList<PlayerCasting> PlayerCasts { get; init; } = [];
+
+    /// <summary>The dispels that landed, timed from the fight's start.</summary>
+    public IReadOnlyList<Dispelling> Dispels { get; init; } = [];
+
+    /// <summary>The debuffs put on players, timed from the fight's start.</summary>
+    public IReadOnlyList<Debuffing> Debuffs { get; init; } = [];
 
     public JsonObject FightsAnswer() => Report(new JsonObject
     {
@@ -66,7 +78,7 @@ public sealed record WarcraftLogsReportJson
                 .. Players.Select(player => (JsonNode)new JsonObject { ["id"] = player.Id, ["name"] = player.Name, ["type"] = "Player", ["subType"] = "Priest" }),
                 .. Enemies.Select(enemy => (JsonNode)new JsonObject { ["id"] = enemy.Id, ["name"] = enemy.Name, ["type"] = "NPC", ["subType"] = "Boss" }),
                 .. Adds.Select(add => (JsonNode)new JsonObject { ["id"] = add.Id, ["name"] = add.Name, ["type"] = "NPC", ["subType"] = "NPC" }),
-                .. Pets.Select(pet => (JsonNode)new JsonObject { ["id"] = pet.Id, ["name"] = pet.Name, ["type"] = "Pet", ["subType"] = "Pet" }),
+                .. Pets.Select(pet => (JsonNode)new JsonObject { ["id"] = pet.Id, ["name"] = pet.Name, ["type"] = "Pet", ["subType"] = "Pet", ["petOwner"] = PetOwners.TryGetValue(pet.Id, out var owner) ? owner : null }),
             ]),
         },
     });
@@ -139,6 +151,104 @@ public sealed record WarcraftLogsReportJson
         .OrderBy(item => item.At)
         .Select(item => (JsonNode)item.Event);
 
+    /// <summary>
+    /// The player cast events of a fight, with report-relative timestamps: a <c>begincast</c> for a cast with a cast
+    /// time, and a <c>cast</c> that carries the caster's resources when given.
+    /// </summary>
+    public IEnumerable<JsonNode> PlayerCastEvents(Fight fight) => PlayerCasts
+        .SelectMany(casting =>
+        {
+            var events = new List<(long At, JsonObject Event)>();
+            JsonObject Event(string type, long at) => new()
+            {
+                ["timestamp"] = fight.Start + at,
+                ["type"] = type,
+                ["sourceID"] = casting.PlayerId,
+                ["targetID"] = type == "cast" ? casting.TargetId : -1,
+                ["abilityGameID"] = casting.AbilityId,
+            };
+
+            if (casting.CastMs > 0)
+            {
+                events.Add((casting.AtMs, Event("begincast", casting.AtMs)));
+            }
+
+            if (!casting.Unfinished)
+            {
+                var cast = Event("cast", casting.AtMs + casting.CastMs);
+                if (casting.Mana is not null || casting.Resource != 0)
+                {
+                    cast["resourceActor"] = 1;
+                    cast["classResources"] = new JsonArray(casting.Mana is { } mana
+                        ? new JsonObject { ["type"] = 0, ["amount"] = (long)Math.Round(mana * 2500), ["max"] = 250_000 }
+                        : new JsonObject { ["type"] = casting.Resource, ["amount"] = 40, ["max"] = 100 });
+                }
+
+                if (casting.Fake)
+                {
+                    cast["fake"] = true;
+                }
+
+                events.Add((casting.AtMs + casting.CastMs, cast));
+            }
+
+            return events;
+        })
+        .OrderBy(item => item.At)
+        .Select(item => (JsonNode)item.Event);
+
+    /// <summary>The dispel events of a fight, with report-relative timestamps.</summary>
+    public IEnumerable<JsonNode> DispelEvents(Fight fight) => Dispels
+        .OrderBy(dispel => dispel.AtMs)
+        .Select(dispel => (JsonNode)new JsonObject
+        {
+            ["timestamp"] = fight.Start + dispel.AtMs,
+            ["type"] = "dispel",
+            ["sourceID"] = dispel.SourceId,
+            ["targetID"] = dispel.TargetId,
+            ["abilityGameID"] = dispel.AbilityId,
+            ["extraAbilityGameID"] = dispel.RemovedId,
+        });
+
+    /// <summary>The debuff events of a fight (<c>applydebuff</c>, <c>applydebuffstack</c>, <c>removedebuff</c>), with report-relative timestamps.</summary>
+    public IEnumerable<JsonNode> DebuffEvents(Fight fight) => Debuffs
+        .SelectMany(debuff =>
+        {
+            var events = new List<(long At, JsonObject Event)>();
+            void Add(long at, string type, int? stack = null)
+            {
+                var node = new JsonObject
+                {
+                    ["timestamp"] = fight.Start + at,
+                    ["type"] = type,
+                    ["sourceID"] = debuff.SourceId,
+                    ["targetID"] = debuff.PlayerId,
+                    ["abilityGameID"] = debuff.AbilityId,
+                };
+                if (stack is not null)
+                {
+                    node["stack"] = stack;
+                }
+
+                events.Add((at, node));
+            }
+
+            Add(debuff.AtMs, "applydebuff");
+            if (debuff.Stacks > 1)
+            {
+                Add(debuff.AtMs, "applydebuffstack", debuff.Stacks);
+            }
+
+            if (debuff.DurationMs is { } duration)
+            {
+                Add(debuff.AtMs + duration, "removedebuff");
+            }
+
+            return events;
+        })
+        .OrderBy(item => item.At)
+        .Select(item => (JsonNode)item.Event);
+
     /// <summary>The interrupt events of a fight, one for each enemy cast that was interrupted, with report-relative timestamps.</summary>
     public IEnumerable<JsonNode> InterruptEvents(Fight fight) => EnemyCasts
         .Where(casting => casting.InterruptedAfterMs is not null)
@@ -149,9 +259,9 @@ public sealed record WarcraftLogsReportJson
             {
                 ["timestamp"] = fight.Start + casting.AtMs + casting.InterruptedAfterMs,
                 ["type"] = "interrupt",
-                ["sourceID"] = Players.Count > 0 ? Players[0].Id : 1,
+                ["sourceID"] = casting.InterruptedBy ?? (Players.Count > 0 ? Players[0].Id : 1),
                 ["targetID"] = casting.SourceId,
-                ["abilityGameID"] = 6552,
+                ["abilityGameID"] = casting.InterruptedWith,
                 ["extraAbilityGameID"] = casting.AbilityId,
             };
             if (casting.Instance > 0)
@@ -222,6 +332,12 @@ public sealed record WarcraftLogsReportJson
 
         public int? InterruptedAfterMs { get; init; }
 
+        /// <summary>Who interrupted it: an actor id, the first player when null.</summary>
+        public int? InterruptedBy { get; init; }
+
+        /// <summary>The ability they interrupted it with.</summary>
+        public int InterruptedWith { get; init; } = 6552;
+
         public bool Unfinished { get; init; }
 
         /// <summary>Who the finished cast was on: an actor id, or -1 for nobody.</summary>
@@ -229,6 +345,42 @@ public sealed record WarcraftLogsReportJson
 
         /// <summary>Which copy of the enemy cast it, from 1, or 0 when there is only one.</summary>
         public int Instance { get; init; }
+    }
+
+    /// <summary>
+    /// A player (or a pet) pressing an ability, <paramref name="AtMs"/> from the fight's start: instant with no
+    /// <see cref="CastMs"/>.
+    /// </summary>
+    public sealed record PlayerCasting(long AtMs, int PlayerId, int AbilityId)
+    {
+        public int CastMs { get; init; }
+
+        /// <summary>Who it was on: an actor id, or -1 for nobody.</summary>
+        public int TargetId { get; init; } = -1;
+
+        /// <summary>How full their mana was, in percent; null when the event says nothing of mana.</summary>
+        public double? Mana { get; init; }
+
+        /// <summary>The other resource they cast with (1 is rage, 3 energy), when <see cref="Mana"/> is null. 0 for none.</summary>
+        public int Resource { get; init; }
+
+        /// <summary>The host's second record of a press.</summary>
+        public bool Fake { get; init; }
+
+        /// <summary>A cast begun and never finished.</summary>
+        public bool Unfinished { get; init; }
+    }
+
+    /// <summary>A dispel landing, <paramref name="AtMs"/> from the fight's start.</summary>
+    public sealed record Dispelling(long AtMs, int SourceId, int AbilityId, int TargetId, int RemovedId);
+
+    /// <summary>
+    /// A debuff going on a player, <paramref name="AtMs"/> from the fight's start, and coming off <paramref name="DurationMs"/>
+    /// later; with none it stays on.
+    /// </summary>
+    public sealed record Debuffing(long AtMs, int PlayerId, int SourceId, int AbilityId, long? DurationMs)
+    {
+        public int Stacks { get; init; } = 1;
     }
 
     /// <summary>A player dying, <paramref name="AtMs"/> from the fight's start.</summary>

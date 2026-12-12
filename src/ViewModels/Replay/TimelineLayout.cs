@@ -1,10 +1,14 @@
 using System.Collections.Immutable;
 using Runwind.Core.Replay;
+using Runwind.Core.Settings;
 using Runwind.Core.Runs;
 
 namespace Runwind.ViewModels.Replay;
 
-/// <summary>The kinds of row of the timeline, top to bottom: the axis, the Pull strip, the Enemy row, its ability rows when expanded, and a lane per party member.</summary>
+/// <summary>
+/// The kinds of row of the timeline, top to bottom: the axis, the Pull strip, the Enemy row, its ability rows when expanded,
+/// and a lane per party member, a Tracked one followed by its rows (<see cref="TrackedRows"/>).
+/// </summary>
 public enum TimelineRow
 {
     Axis,
@@ -12,10 +16,28 @@ public enum TimelineRow
     Enemy,
     EnemyAbility,
     Lane,
+    HealingCooldowns,
+    Defensives,
+    Externals,
+    DispelsAndInterrupts,
+    Debuffs,
+    Casts,
+    Mana,
 }
 
 /// <summary>What the Enemy row's header says, and the abilities it has a row for when expanded (none when it is not).</summary>
-public sealed record EnemyHeader(string Sublabel, MarkTooltip? Warning, ImmutableArray<string> Abilities);
+public sealed record EnemyHeader(string Sublabel, MarkTooltip? Warning, ImmutableArray<string> Abilities)
+{
+    /// <summary>What the header explains: what the row holds and which filters apply.</summary>
+    public MarkTooltip? Help { get; init; }
+}
+
+/// <summary>How the party lanes are shown beside what the model holds.</summary>
+/// <param name="Collapsed">The lanes, by their place from 0, that the user has collapsed.</param>
+public sealed record LaneView(NearDeathThreshold NearDeathAt, IReadOnlySet<int> Collapsed, bool HasGameData)
+{
+    public static LaneView Default { get; } = new(NearDeathThreshold.Default, new HashSet<int>(), HasGameData: false);
+}
 
 /// <summary>
 /// The rows' labels and heights, shared by the row-header column and the plot so the two always
@@ -35,23 +57,21 @@ public sealed class TimelineLayout
     /// <summary>The height of one ability's row under an expanded Enemy row, in pixels.</summary>
     public const double AbilityHeight = 18;
 
+    /// <summary>The height of one row of a Tracked player's lane, in pixels.</summary>
+    public const double TrackedRowHeight = 16;
+
     private const string Unknown = "Deaths and Near-deaths are unknown";
 
     /// <param name="enemies">The Enemy row; none before there is a model.</param>
-    public TimelineLayout(ImmutableArray<PartyLane> lanes, EnemyHeader? enemies = null)
+    /// <param name="view">How the lanes are shown; every Tracked one expanded when null.</param>
+    public TimelineLayout(ImmutableArray<PartyLane> lanes, EnemyHeader? enemies = null, LaneView? view = null)
     {
         Rows =
         [
             new(TimelineRow.Axis, "", 22),
-            new(TimelineRow.Pulls, "Pulls", 22),
+            new(TimelineRow.Pulls, "Pulls", 22) { Help = new MarkTooltip("Pulls", "Boss Pulls in purple, trash in slate") },
             .. EnemyRows(enemies),
-            .. lanes.Select((lane, index) => new TimelineRowLayout(TimelineRow.Lane, lane.Member.Name, LaneHeight)
-            {
-                Lane = index,
-                Sublabel = RoleName(lane.Member.Role),
-                ClassSlug = lane.Member.ClassSlug,
-                Warning = WarningOf(lane.Gap),
-            }),
+            .. lanes.SelectMany((lane, index) => LaneRows(lane, index, view ?? LaneView.Default)),
         ];
     }
 
@@ -89,13 +109,43 @@ public sealed class TimelineLayout
         ? []
         :
         [
-            new(TimelineRow.Enemy, "Enemy abilities", EnemyHeight) { Sublabel = enemies.Sublabel, Warning = enemies.Warning },
+            new(TimelineRow.Enemy, "Enemy abilities", EnemyHeight) { Sublabel = enemies.Sublabel, Warning = enemies.Warning, Help = enemies.Help },
             .. enemies.Abilities.Select((ability, index) => new TimelineRowLayout(TimelineRow.EnemyAbility, EnemyRow.NameOf(ability), AbilityHeight)
             {
                 Lane = index,
                 Ability = ability,
+                Help = new MarkTooltip(EnemyRow.NameOf(ability), "Its casts in the Pull in view"),
             }),
         ];
+
+    // A lane's header, and under it the rows of a Tracked one that is expanded.
+    private static IEnumerable<TimelineRowLayout> LaneRows(PartyLane lane, int index, LaneView view)
+    {
+        var rows = TrackedRows.For(lane);
+        var expanded = !rows.IsEmpty && !view.Collapsed.Contains(index);
+        var help = $"Near-death: health at or under {view.NearDeathAt.Percent}% without dying";
+        yield return new TimelineRowLayout(TimelineRow.Lane, lane.Member.Name, LaneHeight)
+        {
+            Lane = index,
+            Sublabel = RoleName(lane.Member.Role),
+            ClassSlug = lane.Member.ClassSlug,
+            Warning = WarningOf(lane.Gap),
+            CanExpand = !rows.IsEmpty,
+            IsExpanded = expanded,
+            Help = new MarkTooltip("Deaths and Near-deaths", rows.IsEmpty ? help : $"{help}\nClick to {(expanded ? "collapse" : "expand")}"),
+        };
+
+        foreach (var row in expanded ? rows : [])
+        {
+            var needsGameData = TrackedRows.NeedsGameData(row) && !view.HasGameData;
+            yield return new TimelineRowLayout(row, TrackedRows.LabelOf(row), TrackedRowHeight)
+            {
+                Lane = index,
+                Note = needsGameData ? "Needs game data" : lane.Gap != LaneGap.None ? "Unknown" : "",
+                Help = TrackedRows.HelpOf(row, view.HasGameData),
+            };
+        }
+    }
 
     private static MarkTooltip? WarningOf(LaneGap gap) => gap switch
     {
@@ -116,7 +166,10 @@ public sealed class TimelineLayout
 /// <summary>One row's label (empty for none) and height in pixels.</summary>
 public sealed record TimelineRowLayout(TimelineRow Row, string Label, double Height)
 {
-    /// <summary>Which of its kind, from 0: the party lane of a <see cref="TimelineRow.Lane"/>, the row of a <see cref="TimelineRow.EnemyAbility"/>.</summary>
+    /// <summary>
+    /// Which of its kind, from 0: the party lane of a <see cref="TimelineRow.Lane"/> and of the rows under it, the row of
+    /// a <see cref="TimelineRow.EnemyAbility"/>.
+    /// </summary>
     public int Lane { get; init; }
 
     /// <summary>The ability a <see cref="TimelineRow.EnemyAbility"/> row is for.</summary>
@@ -130,4 +183,22 @@ public sealed record TimelineRowLayout(TimelineRow Row, string Label, double Hei
 
     /// <summary>What is wrong with the row (a lane the Log says nothing about, a setting that wasn't saved), behind an amber icon; null for no icon.</summary>
     public MarkTooltip? Warning { get; init; }
+
+    /// <summary>What the row holds and which filters apply to it; null for the axis, which has no header of its own.</summary>
+    public MarkTooltip? Help { get; init; }
+
+    /// <summary>The header's tooltip: what is wrong with the row, if anything, then what it holds.</summary>
+    public MarkTooltip? Tip => (Warning, Help) switch
+    {
+        ({ } warning, { } help) => new MarkTooltip(warning.Title, $"{warning.Detail}\n{help.Title}\n{help.Detail}"),
+        _ => Warning ?? Help,
+    };
+
+    /// <summary>What a row with nothing to draw says across itself, empty for a row that draws its marks.</summary>
+    public string Note { get; init; } = "";
+
+    /// <summary>Whether this lane has rows to expand into.</summary>
+    public bool CanExpand { get; init; }
+
+    public bool IsExpanded { get; init; }
 }

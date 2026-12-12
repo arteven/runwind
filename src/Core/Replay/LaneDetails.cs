@@ -1,0 +1,166 @@
+using System.Collections.Immutable;
+using Runwind.Core.Time;
+
+namespace Runwind.Core.Replay;
+
+/// <summary>What an interrupt or dispel took off whom. Names are empty when the Log has none.</summary>
+public sealed record Removal(string What, string From);
+
+/// <summary>
+/// One mark's worth of what a player pressed: presses of the same ability close together are one. <paramref name="Time"/>
+/// is when the first began. <paramref name="Ability"/> is a name, empty when the Log has none.
+/// </summary>
+public sealed record PlayerPress(LogTime Time, string Ability)
+{
+    /// <summary>The Log's id of the ability of the first press, or 0 when the Log has none.</summary>
+    public int AbilityId { get; init; }
+
+    /// <summary>Who the first press was on, empty for nobody.</summary>
+    public string Target { get; init; } = string.Empty;
+
+    /// <summary>How long the first press's cast bar ran; zero for an instant one.</summary>
+    public TimeSpan CastTime { get; init; }
+
+    /// <summary>
+    /// How many casts this mark stands for. 0 for an interrupt or dispel the Log gives no cast of the player's own for,
+    /// as of a totem's.
+    /// </summary>
+    public int Casts { get; init; }
+
+    /// <summary>The casts it stopped.</summary>
+    public ImmutableArray<Removal> Interrupted { get; init; } = [];
+
+    /// <summary>The buffs and debuffs it removed.</summary>
+    public ImmutableArray<Removal> Dispelled { get; init; } = [];
+
+    /// <summary>
+    /// Whether its ability interrupts: it stopped a cast here or elsewhere in this Run. So a press that stopped
+    /// nothing is known to be a missed interrupt.
+    /// </summary>
+    public bool IsInterrupt { get; init; }
+}
+
+/// <summary>A debuff on a party member, with why the ability behind it is dangerous in this Run, if it is.</summary>
+public sealed record LaneDebuff(PlayerDebuff Debuff, ImmutableArray<DangerReason> Dangers)
+{
+    /// <summary>The name of the player who dispelled it, empty when nobody did.</summary>
+    public string DispelledBy { get; init; } = string.Empty;
+
+    /// <summary>Whether the Debuffs row shows it. Dispellable ones will join with game data.</summary>
+    public bool ShowsByDefault => !Dangers.IsEmpty;
+}
+
+/// <summary>How full a player's mana was at a moment, from 0 to 1.</summary>
+public sealed record ManaPoint(LogTime Time, double Fraction);
+
+/// <summary>What <see cref="RunModel.Build"/> puts on a lane beside its deaths and Near-deaths. Pure.</summary>
+internal static class LaneDetails
+{
+    /// <summary>Presses of one ability this close to the first of them are one mark.</summary>
+    public static readonly TimeSpan SamePress = TimeSpan.FromSeconds(1.5);
+
+    // A debuff comes off with the dispel that removed it, give or take the Log's own timing.
+    private static readonly TimeSpan DispelSlack = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// The presses of the player with the Log ids <paramref name="ids"/>: their casts, each with what it interrupted or
+    /// dispelled. An interrupt or dispel with no cast of that name by then (a totem's, a pet's) is a press of its own.
+    /// </summary>
+    /// <param name="interrupts">The names of the abilities that interrupted something in the Run.</param>
+    public static ImmutableArray<PlayerPress> Presses(CombatEvents events, IReadOnlySet<int> ids, IReadOnlySet<string> interrupts)
+    {
+        var presses = events.PlayerCasts
+            .Where(cast => ids.Contains(cast.PlayerId))
+            .OrderBy(cast => cast.Time)
+            .Select(cast => new PlayerPress(cast.Time, cast.Ability) { AbilityId = cast.AbilityId, Target = cast.Target, CastTime = cast.CastTime, Casts = 1 })
+            .ToList();
+        var named = presses.Select((press, index) => (press, index)).ToLookup(item => item.press.Ability, item => item.index);
+
+        foreach (var done in events.InterruptsAndDispels.Where(done => ids.Contains(done.PlayerId)).OrderBy(done => done.Time))
+        {
+            var removal = new Removal(done.Removed, done.From);
+
+            // How far the event is from when the cast went off: the nearest cast of the name, near enough.
+            TimeSpan Off(int index) => (done.Time - (presses[index].Time + presses[index].CastTime)).Duration();
+            var near = done.Ability.Length == 0 ? [] : named[done.Ability].Where(index => Off(index) <= SamePress).OrderBy(Off).Take(1).ToList();
+            if (near.Count > 0)
+            {
+                presses[near[0]] = With(presses[near[0]], done.Kind, removal);
+            }
+            else
+            {
+                presses.Add(With(new PlayerPress(done.Time, done.Ability), done.Kind, removal));
+            }
+        }
+
+        return Collapse(presses, interrupts);
+    }
+
+    private static PlayerPress With(PlayerPress press, InterruptOrDispelKind kind, Removal removal) => kind switch
+    {
+        InterruptOrDispelKind.Interrupt => press with { Interrupted = press.Interrupted.Add(removal) },
+        InterruptOrDispelKind.Dispel => press with { Dispelled = press.Dispelled.Add(removal) },
+        _ => throw new InvalidOperationException($"Unhandled kind {kind}"),
+    };
+
+    // The same ability within SamePress of the first press of a mark is that mark. Counting from the first, not the
+    // last, keeps a long run of one ability from becoming a single mark.
+    private static ImmutableArray<PlayerPress> Collapse(List<PlayerPress> presses, IReadOnlySet<string> interrupts)
+    {
+        var marks = new List<PlayerPress>(presses.Count);
+        var latest = new Dictionary<(string Ability, int Id), int>();
+        foreach (var press in presses.OrderBy(press => press.Time))
+        {
+            // An ability with no name is told apart by its id.
+            var key = (press.Ability, press.Ability.Length > 0 ? 0 : press.AbilityId);
+            if (latest.TryGetValue(key, out var index) && press.Time - marks[index].Time <= SamePress)
+            {
+                var mark = marks[index];
+                marks[index] = mark with
+                {
+                    Casts = mark.Casts + press.Casts,
+                    Interrupted = mark.Interrupted.AddRange(press.Interrupted),
+                    Dispelled = mark.Dispelled.AddRange(press.Dispelled),
+                };
+                continue;
+            }
+
+            latest[key] = marks.Count;
+            marks.Add(press);
+        }
+
+        return [.. marks.Select(mark => mark with { IsInterrupt = !mark.Interrupted.IsEmpty || interrupts.Contains(mark.Ability) })];
+    }
+
+    /// <summary>The debuffs on the player with the Log ids <paramref name="ids"/>, in the order they went on.</summary>
+    public static ImmutableArray<LaneDebuff> Debuffs(CombatEvents events, IReadOnlySet<int> ids, DangerousAbilities dangers, IReadOnlyDictionary<int, string> players)
+    {
+        var dispels = events.InterruptsAndDispels
+            .Where(done => done.Kind == InterruptOrDispelKind.Dispel && ids.Contains(done.FromId))
+            .ToLookup(done => done.RemovedId);
+        return
+        [
+            .. events.Debuffs
+                .Where(debuff => ids.Contains(debuff.PlayerId))
+                .OrderBy(debuff => debuff.Start)
+                .Select(debuff => new LaneDebuff(debuff, dangers.ReasonsFor(debuff.AbilityId, debuff.SourceId, debuff.Ability))
+                {
+                    DispelledBy = dispels[debuff.AbilityId]
+                        .Where(done => (done.Time - debuff.End).Duration() <= DispelSlack)
+                        .Select(done => players.GetValueOrDefault(done.PlayerId, string.Empty))
+                        .FirstOrDefault(string.Empty),
+                }),
+        ];
+    }
+
+    /// <summary>
+    /// The mana of the player with the Log ids <paramref name="ids"/> over the Run, when mana is what they use: what
+    /// more than half of their casts were made with. A druid who shifts now and then, a tank or a rogue has none.
+    /// </summary>
+    public static ImmutableArray<ManaPoint> Mana(CombatEvents events, IReadOnlySet<int> ids)
+    {
+        var readings = events.Resources.Where(reading => ids.Contains(reading.PlayerId)).OrderBy(reading => reading.Time).ToList();
+        ImmutableArray<ManaPoint> mana = [.. readings.Where(reading => reading.Mana is not null).Select(reading => new ManaPoint(reading.Time, reading.Mana!.Value))];
+        return mana.Length * 2 > readings.Count ? mana : [];
+    }
+}

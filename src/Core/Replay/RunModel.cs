@@ -113,6 +113,7 @@ public sealed record RunModel(
         }
 
         var dangers = new DangerousAbilities(dangerRules ?? [], new DangerContext(events, party, catalog));
+        party = WithDetails(party, events, dangers);
         var casts = events.EnemyCasts
             .OrderBy(cast => cast.Time)
             .Select(cast => new EnemyAbilityCast(cast, PullOf(pulls, cast), dangers.ReasonsFor(cast)))
@@ -136,13 +137,40 @@ public sealed record RunModel(
     private static TimeSpan Outside(Pull pull, LogTime time) =>
         time < pull.Start ? pull.Start - time : time > pull.End ? time - pull.End : TimeSpan.Zero;
 
+    // What each lane holds beside deaths and Near-deaths: what was pressed, the debuffs and the mana.
+    private static ImmutableArray<PartyLane> WithDetails(ImmutableArray<PartyLane> party, CombatEvents events, DangerousAbilities dangers)
+    {
+        var interrupts = events.InterruptsAndDispels
+            .Where(done => done.Kind == InterruptOrDispelKind.Interrupt)
+            .Select(done => done.Ability)
+            .Where(ability => ability.Length > 0)
+            .ToHashSet(StringComparer.Ordinal);
+        var players = events.Players.DistinctBy(player => player.Id).ToDictionary(player => player.Id, player => player.Name);
+        return
+        [
+            .. party.Select(lane =>
+            {
+                var ids = IdsOf(lane.Member, events);
+                return lane with
+                {
+                    Presses = LaneDetails.Presses(events, ids, interrupts),
+                    Debuffs = LaneDetails.Debuffs(events, ids, dangers, players),
+                    Mana = LaneDetails.Mana(events, ids),
+                };
+            }),
+        ];
+    }
+
+    // The Log's ids for a party member: the roster names them, the Log's players carry the ids.
+    private static HashSet<int> IdsOf(RosterMember member, CombatEvents events) => events.Players
+        .Where(player => string.Equals(player.Name, member.Name, StringComparison.OrdinalIgnoreCase))
+        .Select(player => player.Id)
+        .ToHashSet();
+
     // A player's deaths, and the Near-deaths that did not end in one. The Log names players; the roster says which are the party.
     private static PartyLane Lane(RosterMember member, CombatEvents events, NearDeathThreshold threshold)
     {
-        var ids = events.Players
-            .Where(player => string.Equals(player.Name, member.Name, StringComparison.OrdinalIgnoreCase))
-            .Select(player => player.Id)
-            .ToHashSet();
+        var ids = IdsOf(member, events);
         if (ids.Count == 0)
         {
             return new PartyLane(member, events.Players.IsEmpty ? LaneGap.NoPlayerNames : LaneGap.NotInLog, []);
