@@ -148,6 +148,53 @@ public class RunModelTests
         near.HealthPercent.ShouldBe(4);
     }
 
+    // 8% at 100 s, then 15% every 4 s until 116 s, then the death at 120 s.
+    [Theory]
+    [InlineData(5, new int[0])]
+    [InlineData(10, new[] { 100 })]
+    [InlineData(20, new[] { 100 })] // The hits at 15% lead on to the death, but they don't take the 8% moment with them.
+    public void A_higher_threshold_keeps_the_Near_deaths_of_a_lower_one(int percent, int[] seconds)
+    {
+        var model = ModelOfRunAWith(
+            NearDeathThreshold.FromPercent(percent),
+            [(1, 120_000)],
+            Low(100_000, 80_000),
+            Low(104_000, 150_000),
+            Low(108_000, 150_000),
+            Low(112_000, 150_000),
+            Low(116_000, 150_000));
+
+        NearDeathSeconds(model).ShouldBe(seconds);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(20)] // The hit at 15% is now low too, but it doesn't make the two moments one.
+    public void Two_Near_deaths_are_not_made_one_by_a_higher_threshold(int percent)
+    {
+        var model = ModelOfRunAWith(
+            NearDeathThreshold.FromPercent(percent),
+            [],
+            Low(100_000, 80_000),
+            Low(104_000, 150_000),
+            Low(108_000, 90_000));
+
+        NearDeathSeconds(model).ShouldBe([100, 108]);
+    }
+
+    [Fact]
+    public void Low_health_after_a_death_is_not_part_of_the_run_up_to_it()
+    {
+        var model = ModelOfRunAWith(null, [(1, 102_000)], Low(100_000, 50_000), Low(104_000, 80_000));
+
+        NearDeathSeconds(model).ShouldBe([104]);
+    }
+
+    private static WarcraftLogsReportJson.DamageTaken Low(long at, long hitPoints) => new(at, 1, 40, 9001, hitPoints);
+
+    private static int[] NearDeathSeconds(RunModel model) =>
+        [.. model.Party.SelectMany(lane => lane.Events).OfType<PartyEvent.NearDeath>().Select(near => (int)((near.Time - LogTime.Zero).TotalSeconds))];
+
     [Fact]
     public void A_party_member_the_Log_does_not_name_has_an_empty_lane_marked_as_such_and_is_reported()
     {
@@ -159,7 +206,12 @@ public class RunModelTests
     }
 
     // Run A's roster against a Log that names it, with the given damage.
-    private static RunModel ModelOfRunAWith(params WarcraftLogsReportJson.DamageTaken[] damage)
+    private static RunModel ModelOfRunAWith(params WarcraftLogsReportJson.DamageTaken[] damage) => ModelOfRunAWith(null, [], damage);
+
+    private static RunModel ModelOfRunAWith(
+        NearDeathThreshold? nearDeathAt,
+        (int Player, long At)[] deaths,
+        params WarcraftLogsReportJson.DamageTaken[] damage)
     {
         var report = new WarcraftLogsReportJson
         {
@@ -167,6 +219,7 @@ public class RunModelTests
             Enemies = [(40, "Territorial Matriarch")],
             Abilities = [(9001, "Crushing Smash")],
             Damage = damage,
+            Deaths = [.. deaths.Select(death => new WarcraftLogsReportJson.Death(death.At, death.Player, 40, 9001))],
             Fights = SampleLogs.RunA(Facts.Dungeon, Facts.Level, (long)Facts.ClearTime.TotalMilliseconds).Fights,
         };
         var fight = report.Fights[0];
@@ -175,8 +228,9 @@ public class RunModelTests
             new(WarcraftLogsLogParser.FightFileName, WarcraftLogsReportJson.Bytes(report.FightHeaderAnswer(SampleLogs.RunAFight))),
             new(WarcraftLogsLogParser.AbilitiesFileName, WarcraftLogsReportJson.Bytes(report.AbilitiesAnswer())),
             new($"{WarcraftLogsLogParser.DamageTakenFilePrefix}1", WarcraftLogsReportJson.Bytes(WarcraftLogsReportJson.EventsAnswer(null, report.DamageEvents(fight)))),
+            new($"{WarcraftLogsLogParser.DeathsFilePrefix}1", WarcraftLogsReportJson.Bytes(WarcraftLogsReportJson.EventsAnswer(null, report.DeathEvents(fight)))),
         ];
         var events = new WarcraftLogsLogParser().Parse(files).ShouldBeOfType<Logs.LogParseResult.Parsed>().Events;
-        return RunModel.Build(Facts, events, catalog: null);
+        return RunModel.Build(Facts, events, catalog: null, nearDeathAt);
     }
 }

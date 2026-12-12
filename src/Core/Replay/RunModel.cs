@@ -38,8 +38,8 @@ public sealed record RunModel(
     ImmutableArray<BuildWarning> Warnings)
 {
     /// <summary>
-    /// Damage this close together (or a death this soon after it) belongs to the same low stretch of
-    /// health: it is one Near-death, or the run-up to one death, not several.
+    /// Damage this close together belongs to the same low stretch of health, which is one Near-death at its
+    /// lowest point. A death this soon after a hit makes that hit the run-up to it, not a Near-death.
     /// </summary>
     public static readonly TimeSpan LowStretchGap = TimeSpan.FromSeconds(5);
 
@@ -108,29 +108,65 @@ public sealed record RunModel(
             .Where(hit => ids.Contains(hit.PlayerId) && threshold.Reaches(hit.HitPoints, hit.MaxHitPoints))
             .OrderBy(hit => hit.Time)
             .ToList();
-        for (var from = 0; from < low.Count;)
+        for (var index = 0; index < low.Count; index++)
         {
-            var to = from;
-            while (to + 1 < low.Count && low[to + 1].Time - low[to].Time <= LowStretchGap)
+            var hit = low[index];
+            var dies = deaths.Any(death => death.Time >= hit.Time && death.Time <= hit.Time + LowStretchGap);
+            if (!dies && IsLowestOfItsStretch(low, index, deaths))
             {
-                to++;
+                found.Add(new PartyEvent.NearDeath(member.Name, hit.Time, hit.Source, hit.Ability, Math.Round(100.0 * hit.HealthFraction, 1)));
             }
+        }
 
-            var stretch = low.GetRange(from, to - from + 1);
-            from = to + 1;
+        return new PartyLane(member, InLog: true, [.. found.OrderBy(item => item.Time)]);
+    }
 
-            // A death in the stretch, or just after it, makes it the run-up to that death.
-            var end = stretch[^1].Time + LowStretchGap;
-            if (deaths.Any(death => death.Time >= stretch[0].Time && death.Time <= end))
+    // The stretch of a hit is the damage around it that left health at or under its own, each within
+    // LowStretchGap of the next and with no death between. Only the lowest of it, the first of equals, is a
+    // moment of its own. The threshold has no part in this, so a higher one only ever adds Near-deaths.
+    private static bool IsLowestOfItsStretch(List<PlayerHit> low, int index, List<PlayerDeath> deaths)
+    {
+        var hit = low[index];
+        bool SameStretch(PlayerHit other, PlayerHit next) =>
+            (next.Time - other.Time).Duration() <= LowStretchGap
+            && !deaths.Any(death => death.Time >= LogTime.Min(other.Time, next.Time) && death.Time < LogTime.Max(other.Time, next.Time));
+
+        // Backwards, the nearest hit at least as low decides it: an earlier one of the stretch wins.
+        for (var before = index - 1; before >= 0; before--)
+        {
+            if (low[before].HealthFraction <= hit.HealthFraction)
+            {
+                if (SameStretch(low[before], hit))
+                {
+                    return false;
+                }
+
+                break;
+            }
+        }
+
+        var last = hit;
+        for (var after = index + 1; after < low.Count; after++)
+        {
+            if (low[after].HealthFraction > hit.HealthFraction)
             {
                 continue;
             }
 
-            var lowest = stretch.MinBy(hit => (double)hit.HitPoints / hit.MaxHitPoints)!;
-            found.Add(new PartyEvent.NearDeath(member.Name, lowest.Time, lowest.Source, lowest.Ability, Math.Round(100.0 * lowest.HitPoints / lowest.MaxHitPoints, 1)));
+            if (!SameStretch(last, low[after]))
+            {
+                break;
+            }
+
+            if (low[after].HealthFraction < hit.HealthFraction)
+            {
+                return false;
+            }
+
+            last = low[after];
         }
 
-        return new PartyLane(member, InLog: true, [.. found.OrderBy(item => item.Time)]);
+        return true;
     }
 
     /// <summary>How long the Run lasts on the Replay's clock, counted from Key start.</summary>

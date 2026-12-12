@@ -32,7 +32,11 @@ public sealed record LogPlayer(int Id, string Name);
 /// Damage that took health from a player. <paramref name="HitPoints"/> is what they had left after it, of
 /// <paramref name="MaxHitPoints"/>. <paramref name="Source"/> and <paramref name="Ability"/> are names, empty when the Log has none.
 /// </summary>
-public sealed record PlayerHit(LogTime Time, int PlayerId, string Source, string Ability, long HitPoints, long MaxHitPoints);
+public sealed record PlayerHit(LogTime Time, int PlayerId, string Source, string Ability, long HitPoints, long MaxHitPoints)
+{
+    /// <summary>What they had left as a part of their maximum, from 0 to 1.</summary>
+    public double HealthFraction => (double)HitPoints / MaxHitPoints;
+}
 
 /// <summary>A player's death. <paramref name="Source"/> and <paramref name="Ability"/> are what killed them, empty when the Log has none.</summary>
 public sealed record PlayerDeath(LogTime Time, int PlayerId, string Source, string Ability);

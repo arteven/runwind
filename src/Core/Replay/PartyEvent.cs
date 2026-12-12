@@ -11,9 +11,9 @@ namespace Runwind.Core.Replay;
 public sealed record PartyLane(RosterMember Member, bool InLog, IReadOnlyList<PartyEvent> Events);
 
 /// <summary>
-/// A moment on a party member's lane that matters most: a death or a Near-death. Neither is ever
-/// merged or dropped. <see cref="Source"/> and <see cref="Ability"/> say what did the damage, and are
-/// empty when the Log doesn't know.
+/// A moment on a party member's lane that matters most: a death or a Near-death. However far the
+/// timeline is zoomed out, neither is merged with another mark or left out of the drawing.
+/// <see cref="Source"/> and <see cref="Ability"/> say what did the damage, and are empty when the Log doesn't know.
 /// </summary>
 public abstract record PartyEvent
 {
@@ -39,7 +39,8 @@ public abstract record PartyEvent
 
     /// <summary>
     /// The player's health fell to <paramref name="HealthPercent"/> of their maximum, at or under the
-    /// threshold the model was built with, and they did not die of it. It is the lowest point of that low stretch.
+    /// threshold the model was built with, and they did not die of it. It is the lowest point of its low stretch:
+    /// no damage around it, at or under its own health, went lower.
     /// </summary>
     public sealed record NearDeath(string Player, LogTime Time, string Source, string Ability, double HealthPercent) : PartyEvent(Player, Time, Source, Ability);
 }
