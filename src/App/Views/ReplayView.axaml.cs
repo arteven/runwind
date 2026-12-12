@@ -108,8 +108,8 @@ public partial class ReplayView : UserControl
         Focus();
     });
 
-    // Choosing a follow mode or "Timeline settings…" closes the View settings menu; speed and zoom leave it open.
-    private void OnViewChoiceChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() => ViewSettings.Flyout?.Hide());
+    // Only "Timeline settings…" closes the View settings menu: it goes to another screen. The rest leave it open.
+    private void OnTimelineSettingsChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() => ViewSettings.Flyout?.Hide());
 
     // However the View settings menu closed, the keys go on working.
     private void OnViewMenuClosed(object? sender, EventArgs e) => Focus();

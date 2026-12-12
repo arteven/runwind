@@ -129,7 +129,7 @@ public partial class ReplayViewTests
     }
 
     [Fact]
-    public async Task Choosing_a_follow_mode_in_the_menu_closes_it()
+    public async Task Choosing_a_follow_mode_in_the_menu_leaves_it_open_to_show_the_choice()
     {
         var (mode, open) = await InReplayAsync((scene, replay, _) =>
         {
@@ -140,7 +140,7 @@ public partial class ReplayViewTests
         });
 
         mode.ShouldBe(FollowMode.EdgeScroll);
-        open.ShouldBeFalse();
+        open.ShouldBeTrue();
     }
 
     [Fact]
