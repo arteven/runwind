@@ -56,6 +56,26 @@ public sealed record SnapshotState(
                 await scene.OpenDesignRunsAsync();
             }),
 
+        new("library-filtered",
+            "The Library with \"blinding\" typed in the filter: only the matching Run, and the count in the title follows",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+                scene.Shell.Library.Filter = "blinding";
+            }),
+
+        new("library-filter-no-match",
+            "The Library with a filter that matches no Run: an empty table with a quiet note",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+                scene.Shell.Library.Filter = "nowhere";
+            }),
+
         new("open-error",
             "The paste field after Open on a link Raider.IO doesn't know: one red line under the bar, no Run",
             async scene =>

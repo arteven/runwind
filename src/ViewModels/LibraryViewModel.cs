@@ -25,6 +25,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly RunLibrary _library;
     private readonly OpenRunWithLogWorkflow _openRun;
     private readonly TimeProvider _timeProvider;
+    private List<RunRowViewModel> _rows = [];
 
     public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, TimeProvider timeProvider)
     {
@@ -43,12 +44,23 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     public ClientFormViewModel ConnectForm { get; }
 
-    /// <summary>The table, newest first.</summary>
+    /// <summary>The table, newest first: the Runs that match <see cref="Filter"/>.</summary>
     public ObservableCollection<RunRowViewModel> Runs { get; } = [];
 
+    /// <summary>The count in the title: the Runs shown.</summary>
     public int RunCount => Runs.Count;
 
-    public bool HasRuns => Runs.Count > 0;
+    /// <summary>True when the Library holds any Run at all, shown or not: the table and the filter are there.</summary>
+    public bool HasLibraryRuns => _rows.Count > 0;
+
+    /// <summary>True when a filter hides every Run: the table says so instead of showing rows.</summary>
+    public bool ShowsNoMatch => HasLibraryRuns && Runs.Count == 0;
+
+    public string NoMatchText => $"No Run matches “{Filter.Trim()}”.";
+
+    /// <summary>What is in the filter field. Not saved: a new session starts with every Run.</summary>
+    [ObservableProperty]
+    public partial string Filter { get; set; } = string.Empty;
 
     /// <summary>
     /// True once the saved client has been read and there is none. While it is still being read
@@ -111,6 +123,12 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     partial void OnLogLinkChanged(string value) => LogLinkErrorMessage = null;
 
+    partial void OnFilterChanged(string value)
+    {
+        ApplyFilter();
+        OnPropertyChanged(nameof(NoMatchText));
+    }
+
     [RelayCommand]
     private void OpenSettings() => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
@@ -167,6 +185,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         switch (progress)
         {
             case OpenRunWithLogProgress.RunOpened opened:
+                ShowRow(opened.Run);
                 SelectedRun = RowOf(opened.Run);
                 Link = string.Empty;
                 LogLink = string.Empty;
@@ -180,7 +199,17 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
     }
 
-    private RunRowViewModel? RowOf(RunRecord run) => Runs.FirstOrDefault(row => row.Id == run.Id);
+    // Every Run's row, shown or filtered out: a Log's status line must be on its row when the filter lifts.
+    private RunRowViewModel? RowOf(RunRecord run) => _rows.FirstOrDefault(row => row.Id == run.Id);
+
+    // A Run the filter hides would be opened out of sight: show everything instead.
+    private void ShowRow(RunRecord run)
+    {
+        if (!Runs.Any(row => row.Id == run.Id))
+        {
+            Filter = string.Empty;
+        }
+    }
 
     private bool CanOpen() => CanPaste && !IsOpening && Link.Trim().Length > 0;
 
@@ -190,34 +219,51 @@ public sealed partial class LibraryViewModel : ObservableObject
         CanPaste = _session.Credentials is not null;
     }
 
-    // The library only grows at the top, one Run at a time, so a change either appends the new first
-    // row or (at startup) rebuilds the lot.
+    // Rows are kept per Run, so a change to the Library leaves the others (and the selection) alone.
     private void RefreshRuns()
     {
-        var runs = _library.Runs;
-        if (Runs.Count > 0 && runs.Count == Runs.Count && Runs.Select(row => row.Id).SequenceEqual(runs.Select(run => run.Id)))
+        var existing = _rows.ToDictionary(row => row.Id);
+        _rows = [.. _library.Runs.Select(run => Refresh(existing.GetValueOrDefault(run.Id), run))];
+        ApplyFilter();
+    }
+
+    // The same Run with a change (its Log was attached) keeps its row and status line.
+    private RunRowViewModel Refresh(RunRowViewModel? row, RunRecord run)
+    {
+        if (row is null)
         {
-            // The same Runs, one of them changed (its Log was attached): the rows stay, with their status lines.
-            for (var i = 0; i < runs.Count; i++)
+            return new RunRowViewModel(run, _timeProvider);
+        }
+
+        row.Update(run);
+        return row;
+    }
+
+    // Brings Runs to the rows the filter lets through, in Library order, one insert or remove at a time.
+    private void ApplyFilter()
+    {
+        var terms = Filter.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var wanted = terms.Length == 0 ? _rows : _rows.Where(row => row.Matches(terms)).ToList();
+
+        for (var i = Runs.Count - 1; i >= 0; i--)
+        {
+            if (!wanted.Contains(Runs[i]))
             {
-                Runs[i].Update(runs[i]);
+                Runs.RemoveAt(i);
             }
         }
-        else if (Runs.Count > 0 && runs.Count == Runs.Count + 1 && Runs.Select(row => row.Id).SequenceEqual(runs.Skip(1).Select(run => run.Id)))
+
+        for (var i = 0; i < wanted.Count; i++)
         {
-            Runs.Insert(0, new RunRowViewModel(runs[0], _timeProvider));
-        }
-        else
-        {
-            Runs.Clear();
-            foreach (var run in runs)
+            if (i >= Runs.Count || !ReferenceEquals(Runs[i], wanted[i]))
             {
-                Runs.Add(new RunRowViewModel(run, _timeProvider));
+                Runs.Insert(i, wanted[i]);
             }
         }
 
         OnPropertyChanged(nameof(RunCount));
-        OnPropertyChanged(nameof(HasRuns));
+        OnPropertyChanged(nameof(HasLibraryRuns));
+        OnPropertyChanged(nameof(ShowsNoMatch));
     }
 
     private static string ErrorText(OpenRunOutcome outcome) => outcome switch

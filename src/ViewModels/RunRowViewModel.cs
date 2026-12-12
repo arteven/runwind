@@ -94,6 +94,19 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
     public partial bool HasLog { get; private set; }
 
+    /// <summary>
+    /// The text of the row's cells in one string, as they read on screen, for the filter to search.
+    /// Computed, because a Log attaching changes the Log cell.
+    /// </summary>
+    public string SearchText => string.Join(' ', DungeonLevel, Region, Date, Result, HealerName, Party, Run.Footage.Length == 0 ? string.Empty : FootagePlatforms, ShowsNoLog ? "No Log" : string.Empty);
+
+    /// <summary>True when every word of <paramref name="terms"/> is in the row's text, ignoring case.</summary>
+    public bool Matches(IReadOnlyList<string> terms)
+    {
+        var text = SearchText;
+        return terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>True when the Log column shows its amber "No Log". A Log that is downloading is not missing.</summary>
     public bool ShowsNoLog => !HasLog && !ShowsLogProgress;
 
