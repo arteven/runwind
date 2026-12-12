@@ -280,6 +280,26 @@ public sealed record SnapshotState(
                     plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(new LogTime(1_371_000)), healer));
             }),
 
+        new("replay-no-player-names",
+            "A Replay of a Log saved without player names: an amber icon on every lane, with the tooltip of the healer's open",
+            async scene =>
+            {
+                var run = SnapshotScene.DesignRuns[0];
+                scene.LogSource.Add(SampleLogs.RunA(run.Dungeon, run.Level, (long)run.ClearTime.TotalMilliseconds, playerNames: false));
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var healer = replay.Layout.TopOf(TimelineRow.Lane, 1) + (TimelineLayout.LaneHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
+                    _ => new Point(TimelineLayout.LabelWidth - 17, healer));
+            }),
+
         // The note fades after a second and a half, so the key is pressed once the window is up.
         new("replay-step-end-note",
             "Shift+PageUp at the start of the Run: nothing moves and a muted note says there is nothing earlier",

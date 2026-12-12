@@ -84,9 +84,9 @@ internal sealed class Harness
     }
 
     /// <summary>Makes Warcraft Logs know Run A's report, and returns the link to it, the Log of <paramref name="run"/>.</summary>
-    public string KnowLogOf(RaiderIoRunJson run)
+    public string KnowLogOf(RaiderIoRunJson run, bool playerNames = true)
     {
-        LogSource.Add(SampleLogs.RunA(run.Dungeon, run.Level, (long)run.ClearTime.TotalMilliseconds));
+        LogSource.Add(SampleLogs.RunA(run.Dungeon, run.Level, (long)run.ClearTime.TotalMilliseconds, playerNames));
         return $"https://www.warcraftlogs.com/reports/{SampleLogs.RunACode}#fight={SampleLogs.RunAFight}";
     }
 

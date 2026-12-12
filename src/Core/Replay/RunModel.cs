@@ -80,7 +80,13 @@ public sealed record RunModel(
             .ToImmutableArray();
 
         var party = facts.Roster.Select(member => Lane(member, events, threshold)).ToImmutableArray();
-        var unnamed = party.Count(lane => !lane.InLog);
+        var nameless = party.Count(lane => lane.Gap == LaneGap.NoPlayerNames);
+        if (nameless > 0)
+        {
+            warnings.Add(new BuildWarning("The Log holds no player names, so there are no deaths or Near-deaths", nameless));
+        }
+
+        var unnamed = party.Count(lane => lane.Gap == LaneGap.NotInLog);
         if (unnamed > 0)
         {
             warnings.Add(new BuildWarning("Party members the Log does not name have no deaths or Near-deaths", unnamed));
@@ -98,7 +104,7 @@ public sealed record RunModel(
             .ToHashSet();
         if (ids.Count == 0)
         {
-            return new PartyLane(member, InLog: false, []);
+            return new PartyLane(member, events.Players.IsEmpty ? LaneGap.NoPlayerNames : LaneGap.NotInLog, []);
         }
 
         var deaths = events.Deaths.Where(death => ids.Contains(death.PlayerId)).OrderBy(death => death.Time).ToList();
@@ -118,7 +124,7 @@ public sealed record RunModel(
             }
         }
 
-        return new PartyLane(member, InLog: true, [.. found.OrderBy(item => item.Time)]);
+        return new PartyLane(member, LaneGap.None, [.. found.OrderBy(item => item.Time)]);
     }
 
     // The stretch of a hit is the damage around it that left health at or under its own, each within

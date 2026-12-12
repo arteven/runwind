@@ -70,10 +70,11 @@ public static class SampleLogs
     ];
 
     /// <summary>The report for Run A: one fight, <see cref="RunAFight"/>, with <see cref="RunAPulls"/>.</summary>
-    public static WarcraftLogsReportJson RunA(string dungeon, int level, long keystoneTimeMs) => new()
+    /// <param name="playerNames">False for a report that names no players, as in a Log saved before Runwind fetched them.</param>
+    public static WarcraftLogsReportJson RunA(string dungeon, int level, long keystoneTimeMs, bool playerNames = true) => new()
     {
         Code = RunACode,
-        Players = [(Tank, "Tank1"), (Healer, "Healer1"), (3, "Dps1"), (Dps2, "Dps2"), (5, "Dps3")],
+        Players = playerNames ? [(Tank, "Tank1"), (Healer, "Healer1"), (3, "Dps1"), (Dps2, "Dps2"), (5, "Dps3")] : [],
         Enemies = [(Matriarch, "Territorial Matriarch"), (Nalorakk, "Nalorakk")],
         Abilities = [(Smash, "Crushing Smash"), (Roar, "Primal Roar"), (Rend, "Savage Rend")],
         Damage = RunADamage,

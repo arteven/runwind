@@ -198,11 +198,22 @@ public class RunModelTests
     [Fact]
     public void A_party_member_the_Log_does_not_name_has_an_empty_lane_marked_as_such_and_is_reported()
     {
-        var model = RunModel.Build(Facts, new CombatEvents(new LogTime(600_000), []), catalog: null);
+        var events = new CombatEvents(new LogTime(600_000), []) { Players = [new LogPlayer(1, "Somebody else")] };
+
+        var model = RunModel.Build(Facts, events, catalog: null);
 
         model.Party.Select(lane => lane.Member).ShouldBe(Facts.Roster);
-        model.Party.ShouldAllBe(lane => !lane.InLog && lane.Events.Count == 0);
-        model.Warnings.ShouldContain(warning => warning.Count == Facts.Roster.Length);
+        model.Party.ShouldAllBe(lane => lane.Gap == LaneGap.NotInLog && lane.Events.Count == 0);
+        model.Warnings.ShouldBe([new BuildWarning("Party members the Log does not name have no deaths or Near-deaths", Facts.Roster.Length)]);
+    }
+
+    [Fact]
+    public void A_Log_with_no_player_names_is_marked_and_reported_as_that()
+    {
+        var model = RunModel.Build(Facts, new CombatEvents(new LogTime(600_000), []), catalog: null);
+
+        model.Party.ShouldAllBe(lane => lane.Gap == LaneGap.NoPlayerNames && lane.Events.Count == 0);
+        model.Warnings.ShouldBe([new BuildWarning("The Log holds no player names, so there are no deaths or Near-deaths", Facts.Roster.Length)]);
     }
 
     // Run A's roster against a Log that names it, with the given damage.

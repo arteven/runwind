@@ -52,7 +52,7 @@ public sealed class TimelineLayer : Control
         DrawAxis(context, typeface, viewport);
         DrawPulls(context, typeface, viewport);
         DrawDeathLines(context, viewport);
-        DrawLanes(context, typeface, viewport);
+        DrawLanes(context, viewport);
     }
 
     private void DrawRowLines(DrawingContext context)
@@ -120,7 +120,7 @@ public sealed class TimelineLayer : Control
         }
     }
 
-    private void DrawLanes(DrawingContext context, Typeface typeface, TimelineViewport viewport)
+    private void DrawLanes(DrawingContext context, TimelineViewport viewport)
     {
         // A mark just past an edge still shows the half of it that is inside.
         var margin = viewport.LengthOf(TimelineMarks.HalfWidth);
@@ -131,13 +131,6 @@ public sealed class TimelineLayer : Control
             top += row.Height;
             if (row.Row != TimelineRow.Lane)
             {
-                continue;
-            }
-
-            if (row.NotInLog)
-            {
-                var note = new FormattedText("Not in this Log", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Faint);
-                context.DrawText(note, new Point(6, middle - (note.Height / 2)));
                 continue;
             }
 

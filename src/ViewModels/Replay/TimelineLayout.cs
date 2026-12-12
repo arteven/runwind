@@ -24,6 +24,8 @@ public sealed class TimelineLayout
     /// <summary>The height of a party member's compact lane, in pixels.</summary>
     public const double LaneHeight = 26;
 
+    private const string Unknown = "Deaths and Near-deaths are unknown";
+
     public TimelineLayout(ImmutableArray<PartyLane> lanes)
     {
         Rows =
@@ -35,7 +37,7 @@ public sealed class TimelineLayout
                 Lane = index,
                 Sublabel = RoleName(lane.Member.Role),
                 ClassSlug = lane.Member.ClassSlug,
-                NotInLog = !lane.InLog,
+                Warning = WarningOf(lane.Gap),
             }),
         ];
     }
@@ -70,6 +72,14 @@ public sealed class TimelineLayout
         return null;
     }
 
+    private static MarkTooltip? WarningOf(LaneGap gap) => gap switch
+    {
+        LaneGap.None => null,
+        LaneGap.NotInLog => new("Not in this Log", Unknown),
+        LaneGap.NoPlayerNames => new("Log saved without player names", Unknown),
+        _ => throw new InvalidOperationException($"Unhandled lane gap {gap}"),
+    };
+
     private static string RoleName(PartyRole role) => role switch
     {
         PartyRole.Tank => "Tank",
@@ -90,6 +100,6 @@ public sealed record TimelineRowLayout(TimelineRow Row, string Label, double Hei
     /// <summary>A lane's class, for the bar beside the name; empty for no bar.</summary>
     public string ClassSlug { get; init; } = "";
 
-    /// <summary>The Log names no such player, so the lane says so instead of looking uneventful.</summary>
-    public bool NotInLog { get; init; }
+    /// <summary>Why a lane is empty when the Log can't say what happened on it, shown behind an amber icon; null for no icon.</summary>
+    public MarkTooltip? Warning { get; init; }
 }

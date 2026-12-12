@@ -4,7 +4,7 @@ using Runwind.Core.Time;
 
 namespace Runwind.ViewModels.Replay;
 
-/// <summary>What the plot's tooltip says about the mark under the pointer.</summary>
+/// <summary>What a timeline tooltip says: about the mark under the pointer, or about a row with a warning.</summary>
 public sealed record MarkTooltip(string Title, string Detail);
 
 /// <summary>The Pull strip's queries: which Pulls are in a window, and which is under a time. Pure, in <see cref="LogTime"/>.</summary>

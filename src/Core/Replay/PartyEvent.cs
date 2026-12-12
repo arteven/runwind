@@ -3,12 +3,24 @@ using Runwind.Core.Time;
 
 namespace Runwind.Core.Replay;
 
+/// <summary>Why the Log can say nothing about a party member, if it can't.</summary>
+public enum LaneGap
+{
+    /// <summary>The Log names them.</summary>
+    None,
+
+    /// <summary>The Log names players, but none by this name.</summary>
+    NotInLog,
+
+    /// <summary>The Log's saved responses name no players at all.</summary>
+    NoPlayerNames,
+}
+
 /// <summary>
 /// One party member's lane of the model: who they are, and the deaths and Near-deaths the Log shows
-/// for them, in time order. <see cref="InLog"/> is false when the Log names no such player, so an
-/// empty lane then means "unknown", not "nothing happened".
+/// for them, in time order. With a <see cref="Gap"/>, an empty lane means "unknown", not "nothing happened".
 /// </summary>
-public sealed record PartyLane(RosterMember Member, bool InLog, IReadOnlyList<PartyEvent> Events);
+public sealed record PartyLane(RosterMember Member, LaneGap Gap, IReadOnlyList<PartyEvent> Events);
 
 /// <summary>
 /// A moment on a party member's lane that matters most: a death or a Near-death. However far the

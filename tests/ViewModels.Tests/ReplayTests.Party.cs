@@ -39,7 +39,7 @@ public partial class ReplayTests
         replay.Party.Lanes.Select(lane => lane.Member.Name).ShouldBe(["Tank1", "Healer1", "Dps1", "Dps2", "Dps3"]);
         replay.Layout.Rows.Where(row => row.Row == TimelineRow.Lane).Select(row => (row.Label, row.Sublabel))
             .ShouldBe([("Tank1", "Tank"), ("Healer1", "Healer"), ("Dps1", "DPS"), ("Dps2", "DPS"), ("Dps3", "DPS")]);
-        replay.Party.Lanes.ShouldAllBe(lane => lane.InLog);
+        replay.Party.Lanes.ShouldAllBe(lane => lane.Gap == LaneGap.None);
     }
 
     [Fact]
@@ -81,8 +81,21 @@ public partial class ReplayTests
         var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
         await replay.LoadTask;
 
-        replay.Layout.Rows.Where(row => row.Row == TimelineRow.Lane).Select(row => (row.Label, row.NotInLog))
-            .ShouldBe([("Tank1", false), ("Renamed", true)]);
+        replay.Layout.Rows.Where(row => row.Row == TimelineRow.Lane).Select(row => (row.Label, row.Warning))
+            .ShouldBe([("Tank1", null), ("Renamed", new MarkTooltip("Not in this Log", "Deaths and Near-deaths are unknown"))]);
+    }
+
+    // As a Log downloaded before Runwind asked for the report's actors was saved.
+    [Fact]
+    public async Task A_Log_saved_without_player_names_says_so_on_every_lane()
+    {
+        _harness.KnowLogOf(RunA, playerNames: false);
+
+        var replay = await ReplayOfRunAAsync();
+
+        var warnings = replay.Layout.Rows.Where(row => row.Row == TimelineRow.Lane).Select(row => row.Warning).ToList();
+        warnings.Count.ShouldBe(replay.Party.Lanes.Length);
+        warnings.ShouldAllBe(warning => warning == new MarkTooltip("Log saved without player names", "Deaths and Near-deaths are unknown"));
     }
 
     // Tooltips and selection

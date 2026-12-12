@@ -13,7 +13,7 @@ internal static class TimelinePalette
     public static readonly IBrush Accent = Brush("#2dd4bf");
     public static readonly IBrush OnAccent = Brush("#04201c");
 
-    public static readonly IBrush Faint = Brush("#5f6b72");
+    public static readonly IBrush Warning = Brush("#f2c25b");
 
     public static readonly IBrush Death = Brush("#ff4d4d");
     public static readonly IBrush NearDeath = Brush("#ff9f43");

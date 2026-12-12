@@ -198,15 +198,7 @@ public sealed class TimelinePlot : Panel
         }
 
         ToolTip.SetPlacement(this, PlacementMode.Pointer);
-        ToolTip.SetTip(this, new StackPanel
-        {
-            Spacing = 2,
-            Children =
-            {
-                new TextBlock { Text = tip.Title, FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = tip.Detail, Foreground = TimelinePalette.Muted },
-            },
-        });
+        ToolTip.SetTip(this, TimelineTip.Panel(tip));
         ToolTip.SetIsOpen(this, true);
     }
 }
