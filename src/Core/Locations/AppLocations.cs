@@ -13,6 +13,9 @@ public sealed record AppLocations(string DataDir, string ConfigDir, string Cache
     private const string LinuxFolder = "runwind";
     private const string WindowsFolder = "Runwind";
 
+    /// <summary>The home folder a path is shortened against on screen (Linux); null where paths are shown whole.</summary>
+    public string? HomeDir { get; init; }
+
     /// <summary>Warcraft Logs client id and secret. Kept apart from the view settings.</summary>
     public string CredentialsFile => Path.Combine(ConfigDir, "credentials.json");
 
@@ -27,6 +30,13 @@ public sealed record AppLocations(string DataDir, string ConfigDir, string Cache
 
     /// <summary>The daily rolling log files.</summary>
     public string LogDir => Path.Combine(StateDir, "logs");
+
+    /// <summary>A path as written on screen: <c>~</c> for the home folder it is under.</summary>
+    public string Shorten(string path) =>
+        HomeDir is { Length: > 1 } home && path.StartsWith(home, StringComparison.Ordinal) && path.Length > home.Length
+            && (path[home.Length] == Path.DirectorySeparatorChar || path[home.Length] == Path.AltDirectorySeparatorChar)
+            ? $"~{path[home.Length..]}"
+            : path;
 
     /// <param name="isWindows">True for Windows layout, false for the XDG layout.</param>
     /// <param name="getEnvironmentVariable">Reads an environment variable; null when unset.</param>
@@ -48,7 +58,10 @@ public sealed record AppLocations(string DataDir, string ConfigDir, string Cache
             DataDir: XdgDir(getEnvironmentVariable, "XDG_DATA_HOME", Path.Combine(homeDir, ".local", "share")),
             ConfigDir: XdgDir(getEnvironmentVariable, "XDG_CONFIG_HOME", Path.Combine(homeDir, ".config")),
             CacheDir: XdgDir(getEnvironmentVariable, "XDG_CACHE_HOME", Path.Combine(homeDir, ".cache")),
-            StateDir: XdgDir(getEnvironmentVariable, "XDG_STATE_HOME", Path.Combine(homeDir, ".local", "state")));
+            StateDir: XdgDir(getEnvironmentVariable, "XDG_STATE_HOME", Path.Combine(homeDir, ".local", "state")))
+        {
+            HomeDir = homeDir,
+        };
     }
 
     // The XDG spec says a relative path in these variables is invalid and must be ignored.
