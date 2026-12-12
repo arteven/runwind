@@ -32,6 +32,7 @@ internal static unsafe partial class MpvNative
 
     // mpv_error
     internal const int ErrorVoInitFailed = -15;
+    internal const int ErrorInvalidParameter = -4;
 
     // mpv_log_level
     internal const int LogLevelFatal = 10;

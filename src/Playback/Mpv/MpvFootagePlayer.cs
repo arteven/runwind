@@ -47,6 +47,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private long _durationMs = -1;
     private volatile bool _paused = true;
     private volatile bool _hasMedia;
+    private volatile bool _stepWithoutFlags;
     private volatile PendingCommand? _pending;
     private int _renderContexts;
     private int _contextsLeaving;
@@ -127,10 +128,34 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         return RunAsync(PendingKind.Seek, () => MpvNative.Command(_handle, "seek", seconds, "absolute+exact"), SeekTimeout, "seek", needsMedia: true, cancellationToken);
     }
 
-    // `seek` mode: the step is one exact seek, so it finishes with a playback restart and never
-    // flickers the pause state the way the default (play) mode does.
+    // mpv 0.38 and later: `seek` mode, so the step is one exact seek that finishes with a playback restart
+    // and never flickers the pause state the way the default (play) mode does. Older mpv (Ubuntu 24.04
+    // ships 0.37) takes no arguments and only has the play mode, so there the step is finished by what that
+    // mode does instead: the position moving, or the pause state coming back at the last frame.
     public Task<FootagePlayerResult> StepForwardAsync(CancellationToken cancellationToken) =>
-        RunAsync(PendingKind.Seek, () => MpvNative.Command(_handle, "frame-step", "1", "seek"), SeekTimeout, "step forward", needsMedia: true, cancellationToken);
+        RunAsync(PendingKind.Seek, IssueStepForward, SeekTimeout, "step forward", needsMedia: true, cancellationToken);
+
+    private int IssueStepForward()
+    {
+        if (!_stepWithoutFlags)
+        {
+            var error = MpvNative.Command(_handle, "frame-step", "1", "seek");
+            if (error != MpvNative.ErrorInvalidParameter)
+            {
+                return error;
+            }
+
+            _stepWithoutFlags = true;
+            _logger.LogInformation("This libmpv's frame-step takes no arguments: stepping with its play mode");
+        }
+
+        if (_pending is { } pending)
+        {
+            pending.AwaitsPlayModeStep = true;
+        }
+
+        return MpvNative.Command(_handle, "frame-step");
+    }
 
     public Task<FootagePlayerResult> StepBackAsync(CancellationToken cancellationToken) =>
         RunAsync(PendingKind.Seek, () => MpvNative.Command(_handle, "frame-back-step"), SeekTimeout, "step back", needsMedia: true, cancellationToken);
@@ -614,6 +639,11 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             case "time-pos" when property->Format == MpvNative.FormatDouble:
                 var position = FootageTime.FromSeconds(*(double*)property->Data).Milliseconds;
                 changed = Interlocked.Exchange(ref _positionMs, position) != position;
+                if (_pending is { AwaitsPlayModeStep: true } stepping)
+                {
+                    stepping.Completion.TrySetResult(new FootagePlayerResult.Done(new FootageTime(position)));
+                }
+
                 break;
             case "duration":
                 var duration = property->Format == MpvNative.FormatDouble ? FootageTime.FromSeconds(*(double*)property->Data).Milliseconds : -1;
@@ -623,12 +653,31 @@ public sealed class MpvFootagePlayer : IFootagePlayer
                 var paused = *(int*)property->Data != 0;
                 changed = _paused != paused;
                 _paused = paused;
+                CompletePlayModeStepOnPause(paused);
                 break;
         }
 
         if (changed)
         {
             RaiseStateChanged();
+        }
+    }
+
+    // A play-mode step at the last frame has no new position to report: mpv plays, finds the end, and pauses again.
+    private void CompletePlayModeStepOnPause(bool paused)
+    {
+        if (_pending is not { AwaitsPlayModeStep: true } stepping)
+        {
+            return;
+        }
+
+        if (!paused)
+        {
+            stepping.SawPlayModeStepPlaying = true;
+        }
+        else if (stepping.SawPlayModeStepPlaying)
+        {
+            stepping.Completion.TrySetResult(new FootagePlayerResult.Done(ReadPosition()));
         }
     }
 
@@ -667,6 +716,11 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         public volatile bool SawFileLoaded;
 
         public volatile bool SawSeek;
+
+        // A step in mpv's play mode (see StepForwardAsync): it has no seek or playback restart to wait for.
+        public volatile bool AwaitsPlayModeStep;
+
+        public volatile bool SawPlayModeStepPlaying;
 
         public TaskCompletionSource<FootagePlayerResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
