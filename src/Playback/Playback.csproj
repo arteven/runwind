@@ -11,6 +11,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Runwind.Playback.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
   </ItemGroup>
 

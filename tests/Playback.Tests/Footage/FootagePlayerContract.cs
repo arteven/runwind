@@ -6,14 +6,14 @@ namespace Runwind.Playback.Tests.Footage;
 
 /// <summary>
 /// What every Footage player must do, run against each adapter: the scripted one in Testing and mpv.
-/// The clip is 2 s at 30 fps (60 frames) with one keyframe at the start, so an exact seek has to decode forward.
+/// The sample Footage is 2 s at 30 fps (60 frames) with one keyframe at the start, so an exact seek has to decode forward.
 /// </summary>
 public abstract class FootagePlayerContract : IAsyncLifetime
 {
     protected IFootagePlayer Player { get; private set; } = null!;
 
-    /// <summary>A source that opens: the 2 s, 30 fps clip.</summary>
-    protected abstract FootageSource Clip { get; }
+    /// <summary>A source that opens: the 2 s, 30 fps sample.</summary>
+    protected abstract FootageSource Sample { get; }
 
     /// <summary>A source that does not exist.</summary>
     protected abstract FootageSource Missing { get; }
@@ -31,9 +31,9 @@ public abstract class FootagePlayerContract : IAsyncLifetime
     public ValueTask DisposeAsync() => Player.DisposeAsync();
 
     [Fact]
-    public async Task Opening_the_clip_leaves_it_paused_at_the_start_with_its_length_known()
+    public async Task Opening_the_Footage_leaves_it_paused_at_the_start_with_its_length_known()
     {
-        var result = await Player.OpenAsync(Clip, Cancel);
+        var result = await Player.OpenAsync(Sample, Cancel);
 
         result.ShouldBe(new FootagePlayerResult.Done(new FootageTime(0)));
         Player.Position.ShouldBe(new FootageTime(0));
@@ -44,7 +44,7 @@ public abstract class FootagePlayerContract : IAsyncLifetime
     [Fact]
     public async Task A_seek_lands_exactly_on_the_requested_frame()
     {
-        await Player.OpenAsync(Clip, Cancel);
+        await Player.OpenAsync(Sample, Cancel);
 
         (await Player.SeekAsync(new FootageTime(1000), Cancel)).ShouldBe(new FootagePlayerResult.Done(new FootageTime(1000)));
         Player.Position.ShouldBe(new FootageTime(1000));
@@ -55,7 +55,7 @@ public abstract class FootagePlayerContract : IAsyncLifetime
     [Fact]
     public async Task A_step_moves_one_frame_forward_and_one_frame_back()
     {
-        await Player.OpenAsync(Clip, Cancel);
+        await Player.OpenAsync(Sample, Cancel);
         await Player.SeekAsync(new FootageTime(1000), Cancel);
 
         // Frame 30 sits at 1000 ms and frame 31 at 1033.3 ms.
@@ -67,7 +67,7 @@ public abstract class FootagePlayerContract : IAsyncLifetime
     [Fact]
     public async Task Stepping_back_from_the_first_frame_stays_on_it_and_finishes()
     {
-        await Player.OpenAsync(Clip, Cancel);
+        await Player.OpenAsync(Sample, Cancel);
 
         (await Player.StepBackAsync(Cancel)).ShouldBe(new FootagePlayerResult.Done(new FootageTime(0)));
     }
@@ -75,7 +75,7 @@ public abstract class FootagePlayerContract : IAsyncLifetime
     [Fact]
     public async Task Stepping_forward_from_the_last_frame_stays_on_it_and_finishes()
     {
-        await Player.OpenAsync(Clip, Cancel);
+        await Player.OpenAsync(Sample, Cancel);
         // Frame 59, the last, sits at 1966.7 ms.
         await Player.SeekAsync(new FootageTime(1967), Cancel);
 
@@ -87,7 +87,7 @@ public abstract class FootagePlayerContract : IAsyncLifetime
     [Fact]
     public async Task A_seek_while_playing_keeps_playing()
     {
-        await Player.OpenAsync(Clip, Cancel);
+        await Player.OpenAsync(Sample, Cancel);
         await Player.PlayAsync(Cancel);
 
         (await Player.SeekAsync(new FootageTime(500), Cancel)).ShouldBeOfType<FootagePlayerResult.Done>();
@@ -96,9 +96,9 @@ public abstract class FootagePlayerContract : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Playing_and_pausing_change_whether_the_clip_is_playing()
+    public async Task Playing_and_pausing_change_whether_the_Footage_is_playing()
     {
-        await Player.OpenAsync(Clip, Cancel);
+        await Player.OpenAsync(Sample, Cancel);
 
         (await Player.PlayAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.Done>();
         Player.IsPlaying.ShouldBeTrue();
@@ -113,16 +113,16 @@ public abstract class FootagePlayerContract : IAsyncLifetime
         var result = await Player.OpenAsync(Missing, Cancel);
 
         result.ShouldBeOfType<FootagePlayerResult.Failed>().Reason.ShouldNotBeNullOrWhiteSpace();
-        (await Player.SeekAsync(new FootageTime(100), Cancel)).ShouldBeOfType<FootagePlayerResult.NoMedia>();
+        (await Player.SeekAsync(new FootageTime(100), Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
     }
 
     [Fact]
     public async Task Commands_before_anything_is_open_say_there_is_no_media()
     {
-        (await Player.PlayAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoMedia>();
-        (await Player.SeekAsync(new FootageTime(100), Cancel)).ShouldBeOfType<FootagePlayerResult.NoMedia>();
-        (await Player.StepForwardAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoMedia>();
-        (await Player.StepBackAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoMedia>();
+        (await Player.PlayAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
+        (await Player.SeekAsync(new FootageTime(100), Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
+        (await Player.StepForwardAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
+        (await Player.StepBackAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
     }
 
     // mpv reports the duration through an observed property, a moment after the open finishes.

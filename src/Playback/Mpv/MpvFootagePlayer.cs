@@ -27,6 +27,8 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private const ulong DurationId = 2;
     private const ulong PauseId = 3;
 
+    private const string HardwareDecoding = "auto-safe";
+
     private static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan SeekTimeout = TimeSpan.FromSeconds(15);
 
@@ -39,7 +41,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private nint _handle;
     private Thread? _eventThread;
     private volatile bool _stopping;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     private long _positionMs;
     private long _durationMs = -1;
@@ -47,6 +49,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private volatile bool _hasMedia;
     private volatile PendingCommand? _pending;
     private int _renderContexts;
+    private int _contextsLeaving;
 
     public MpvFootagePlayer(MpvPlayerOptions options, ILogger<MpvFootagePlayer> logger, TimeProvider timeProvider)
     {
@@ -63,7 +66,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
     public event EventHandler? StateChanged;
 
-    public event EventHandler<MediaFailedEventArgs>? MediaFailed;
+    public event EventHandler<FootageFailedEventArgs>? FootageFailed;
 
     public async Task<FootagePlayerResult> OpenAsync(FootageSource source, CancellationToken cancellationToken)
     {
@@ -75,7 +78,8 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         var (target, description) = source switch
         {
             FootageSource.LocalFile file => (file.Path, $"file {Path.GetFileName(file.Path)}"),
-            FootageSource.Stream stream => (stream.Address.AbsoluteUri, $"stream from {stream.Address.Host}"),
+            // A Footage has no id yet, so a remote one is logged by host alone (never the signed address).
+            FootageSource.Remote remote => (remote.Address.AbsoluteUri, $"from {remote.Address.Host}"),
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Unknown Footage source."),
         };
 
@@ -101,7 +105,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         }
         else
         {
-            _logger.LogWarning("Could not open Footage {Source}: {Outcome}", description, result);
+            _logger.LogError("Could not open Footage {Source}: {Outcome}", description, result);
         }
 
         return result;
@@ -138,33 +142,48 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     /// <param name="getProcAddress">Looks up an OpenGL function by name in the surface's context.</param>
     /// <param name="x11Display">The X11 display, so that mpv can use VA-API with EGL; 0 when there is none.</param>
     /// <param name="glRenderer">What the GL driver calls itself, for the log.</param>
-    public RenderContextResult CreateOpenGlRenderContext(Func<string, nint> getProcAddress, nint x11Display, string? glRenderer)
+    /// <param name="x11Problem">Why there is no X11 display when that is unexpected, for the log.</param>
+    public RenderContextResult CreateOpenGlRenderContext(Func<string, nint> getProcAddress, nint x11Display, string? glRenderer, string? x11Problem = null)
     {
-        if (EnsureInitialized() is { } unavailable)
+        // Under the gate that teardown also takes, so that the context is counted before a dispose can look.
+        lock (_initGate)
         {
-            return new RenderContextResult.Unavailable(unavailable.Reason);
-        }
+            if (EnsureInitialized() is { } unavailable)
+            {
+                return new RenderContextResult.Unavailable(unavailable.Reason);
+            }
 
-        _logger.LogInformation("Video surface renders with OpenGL on {GlRenderer}", glRenderer ?? "an unknown renderer");
-        var opengl = MpvRenderContext.CreateOpenGl(_handle, getProcAddress, x11Display, _logger, () => Interlocked.Decrement(ref _renderContexts));
-        CountContext(opengl);
-        return opengl;
+            _logger.LogInformation("Video surface renders with OpenGL on {GlRenderer}", glRenderer ?? "an unknown renderer");
+            if (x11Problem is not null)
+            {
+                _logger.LogWarning("Hardware decoding without a copy is off: {Reason}", x11Problem);
+            }
+
+            // Back to the default, in case a software context set it off earlier.
+            MpvNative.mpv_set_property_string(_handle, "hwdec", HardwareDecoding);
+            var opengl = MpvRenderContext.CreateOpenGl(_handle, getProcAddress, x11Display, _logger, ContextLeaving, ContextFreed);
+            CountContext(opengl);
+            return opengl;
+        }
     }
 
     /// <summary>Makes the render context for a video surface that draws into a bitmap.</summary>
     public RenderContextResult CreateSoftwareRenderContext()
     {
-        if (EnsureInitialized() is { } unavailable)
+        lock (_initGate)
         {
-            return new RenderContextResult.Unavailable(unavailable.Reason);
-        }
+            if (EnsureInitialized() is { } unavailable)
+            {
+                return new RenderContextResult.Unavailable(unavailable.Reason);
+            }
 
-        // Frames are read back to the CPU, which hardware decoding can't do without copying.
-        MpvNative.mpv_set_property_string(_handle, "hwdec", "no");
-        _logger.LogInformation("Video surface renders in software");
-        var software = MpvRenderContext.CreateSoftware(_handle, _logger, () => Interlocked.Decrement(ref _renderContexts));
-        CountContext(software);
-        return software;
+            // Frames are read back to the CPU, which hardware decoding can't do without copying.
+            MpvNative.mpv_set_property_string(_handle, "hwdec", "no");
+            _logger.LogInformation("Video surface renders in software");
+            var software = MpvRenderContext.CreateSoftware(_handle, _logger, ContextLeaving, ContextFreed);
+            CountContext(software);
+            return software;
+        }
     }
 
     /// <summary>
@@ -173,44 +192,75 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     /// </summary>
     public unsafe string? ReadProperty(string name)
     {
-        if (_handle == 0)
+        // Under the gate teardown also takes, so mpv is not destroyed in the middle of the call.
+        lock (_initGate)
         {
-            return null;
-        }
+            if (_handle == 0)
+            {
+                return null;
+            }
 
-        var value = MpvNative.mpv_get_property_string(_handle, name);
-        if (value is null)
-        {
-            return null;
-        }
+            var value = MpvNative.mpv_get_property_string(_handle, name);
+            if (value is null)
+            {
+                return null;
+            }
 
-        try
-        {
-            return Marshal.PtrToStringUTF8((nint)value);
-        }
-        finally
-        {
-            MpvNative.mpv_free(value);
+            try
+            {
+                return Marshal.PtrToStringUTF8((nint)value);
+            }
+            finally
+            {
+                MpvNative.mpv_free(value);
+            }
         }
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         lock (_initGate)
         {
             if (_disposed)
             {
-                return ValueTask.CompletedTask;
+                return;
             }
 
             _disposed = true;
         }
 
-        if (_handle != 0)
+        // A command in flight ends now, and the teardown waits for it to leave mpv before touching the handle.
+        // Commands that queue up behind it find the player disposed and return PlayerUnavailable.
+        _pending?.Completion.TrySetResult(new FootagePlayerResult.PlayerUnavailable("The player was shut down."));
+        await _commandGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            _stopping = true;
-            MpvNative.mpv_wakeup(_handle);
-            _eventThread?.Join();
+            Teardown();
+        }
+        finally
+        {
+            _commandGate.Release();
+        }
+    }
+
+    private void Teardown()
+    {
+        nint handle;
+        lock (_initGate)
+        {
+            handle = _handle;
+        }
+
+        if (handle == 0)
+        {
+            return;
+        }
+
+        _stopping = true;
+        MpvNative.mpv_wakeup(handle);
+        _eventThread?.Join();
+        lock (_initGate)
+        {
             // Any render context must be disposed first, by the surface that owns it. Destroying mpv under
             // a live one is undefined behaviour in libmpv (a crash), so leaving mpv running is the lesser harm.
             if (Volatile.Read(ref _renderContexts) > 0)
@@ -219,14 +269,21 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             }
             else
             {
-                MpvNative.mpv_terminate_destroy(_handle);
+                MpvNative.mpv_terminate_destroy(handle);
             }
 
             _handle = 0;
         }
+    }
 
-        _commandGate.Dispose();
-        return ValueTask.CompletedTask;
+    // Before the context is freed: from here on, mpv ending the video is the surface leaving.
+    private void ContextLeaving() => Interlocked.Increment(ref _contextsLeaving);
+
+    // After it is freed, so that a dispose that sees no contexts can't destroy mpv under one.
+    private void ContextFreed()
+    {
+        Interlocked.Decrement(ref _renderContexts);
+        Interlocked.Decrement(ref _contextsLeaving);
     }
 
     private void CountContext(RenderContextResult result)
@@ -306,7 +363,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         Set(handle, "keep-open", "yes");
         Set(handle, "idle", "yes");
         Set(handle, "pause", "yes");
-        Set(handle, "hwdec", "auto-safe");
+        Set(handle, "hwdec", HardwareDecoding);
 
         // The window is Runwind's: mpv draws no controls and reads no keys.
         Set(handle, "osc", "no");
@@ -335,9 +392,14 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (ShutDown() is { } shutDown)
+            {
+                return shutDown;
+            }
+
             if (!_hasMedia)
             {
-                return new FootagePlayerResult.NoMedia();
+                return new FootagePlayerResult.NoFootage();
             }
 
             var error = MpvNative.mpv_set_property_string(_handle, "pause", paused ? "yes" : "no");
@@ -350,7 +412,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             if (_paused != paused)
             {
                 _paused = paused;
-                StateChanged?.Invoke(this, EventArgs.Empty);
+                RaiseStateChanged();
             }
 
             return new FootagePlayerResult.Done(ReadPosition());
@@ -360,6 +422,10 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             _commandGate.Release();
         }
     }
+
+    // Commands that waited on the gate while the player was disposed.
+    private FootagePlayerResult.PlayerUnavailable? ShutDown() =>
+        _disposed ? new FootagePlayerResult.PlayerUnavailable("The player was shut down.") : null;
 
     // One command at a time: the next waits until this one has settled.
     private async Task<FootagePlayerResult> RunAsync(
@@ -373,15 +439,26 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (ShutDown() is { } shutDown)
+            {
+                return shutDown;
+            }
+
             if (needsMedia && !_hasMedia)
             {
-                return new FootagePlayerResult.NoMedia();
+                return new FootagePlayerResult.NoFootage();
             }
 
             var pending = new PendingCommand(kind);
             _pending = pending;
             try
             {
+                // Disposed between the check above and the line before: dispose may have missed this command.
+                if (ShutDown() is { } disposedMeanwhile)
+                {
+                    return disposedMeanwhile;
+                }
+
                 var error = issue();
                 if (error < 0)
                 {
@@ -469,23 +546,63 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
         var reason = $"The video could not be played: {MpvNative.ErrorText(endFile->Error)}.";
         _hasMedia = false;
-        if (_pending is { } pending)
+        var pending = _pending;
+        var surfaceGone = Volatile.Read(ref _renderContexts) == 0 || Volatile.Read(ref _contextsLeaving) > 0;
+        var response = RespondToEndFileError(pending?.Kind, endFile->Error == MpvNative.ErrorVoInitFailed, surfaceGone);
+
+        if (response.HasFlag(EndFileResponse.FailCommand))
         {
-            pending.Completion.TrySetResult(new FootagePlayerResult.Failed(reason));
-            return;
+            pending!.Completion.TrySetResult(new FootagePlayerResult.Failed(reason));
         }
 
-        // mpv disables the video when its surface goes away (the window closed), and ends the file with
-        // this error. That is the surface leaving, not the Footage failing.
-        if (endFile->Error == MpvNative.ErrorVoInitFailed && Volatile.Read(ref _renderContexts) == 0)
+        if (response.HasFlag(EndFileResponse.SignalFootageFailed))
+        {
+            _logger.LogWarning("Footage failed while open: {Reason}", reason);
+            RaiseFootageFailed(reason);
+            RaiseStateChanged();
+        }
+        else if (response == EndFileResponse.None)
         {
             _logger.LogDebug("Footage closed with its video surface");
-            return;
         }
+    }
 
-        _logger.LogWarning("Footage failed while open: {Reason}", reason);
-        MediaFailed?.Invoke(this, new MediaFailedEventArgs(reason));
-        StateChanged?.Invoke(this, EventArgs.Empty);
+    /// <summary>
+    /// What to do when mpv ends the file with an error. A command in flight fails with it, and a stream
+    /// that drops mid-seek is also Footage that failed. With no command in flight, mpv disabling the video
+    /// because its surface is going away is the surface leaving, not the Footage failing.
+    /// </summary>
+    internal static EndFileResponse RespondToEndFileError(PendingKind? pending, bool videoOutputFailed, bool surfaceGone) =>
+        pending switch
+        {
+            PendingKind.Open => EndFileResponse.FailCommand,
+            PendingKind.Seek => EndFileResponse.FailCommand | EndFileResponse.SignalFootageFailed,
+            _ => videoOutputFailed && surfaceGone ? EndFileResponse.None : EndFileResponse.SignalFootageFailed,
+        };
+
+    // Events are raised on mpv's own thread: a subscriber that throws must not take the process down with it.
+    private void RaiseStateChanged()
+    {
+        try
+        {
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "A StateChanged subscriber threw");
+        }
+    }
+
+    private void RaiseFootageFailed(string reason)
+    {
+        try
+        {
+            FootageFailed?.Invoke(this, new FootageFailedEventArgs(reason));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "A FootageFailed subscriber threw");
+        }
     }
 
     private unsafe void OnPropertyChange(MpvNative.EventProperty* property)
@@ -511,7 +628,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
         if (changed)
         {
-            StateChanged?.Invoke(this, EventArgs.Empty);
+            RaiseStateChanged();
         }
     }
 
@@ -537,7 +654,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         _logger.Log(level, "mpv {Prefix}: {Message}", prefix, MpvLogText.RedactAddresses(text));
     }
 
-    private enum PendingKind
+    internal enum PendingKind
     {
         Open,
         Seek,
@@ -553,4 +670,13 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
         public TaskCompletionSource<FootagePlayerResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
+}
+
+/// <summary>What the mpv player does when mpv ends the file with an error. See <c>MpvFootagePlayer.RespondToEndFileError</c>.</summary>
+[Flags]
+internal enum EndFileResponse
+{
+    None = 0,
+    FailCommand = 1,
+    SignalFootageFailed = 2,
 }

@@ -34,7 +34,7 @@ public interface IFootagePlayer : IAsyncDisposable
     /// Raised when the open Footage fails while it is open: the file is unreadable, or a stream drops.
     /// An open that fails also returns <see cref="FootagePlayerResult.Failed"/>.
     /// </summary>
-    event EventHandler<MediaFailedEventArgs>? MediaFailed;
+    event EventHandler<FootageFailedEventArgs>? FootageFailed;
 
     /// <summary>Opens Footage, paused at the start. Replaces any Footage already open.</summary>
     Task<FootagePlayerResult> OpenAsync(FootageSource source, CancellationToken cancellationToken);
@@ -54,7 +54,7 @@ public interface IFootagePlayer : IAsyncDisposable
 }
 
 /// <summary>Why the open Footage stopped working.</summary>
-public sealed class MediaFailedEventArgs(string reason) : EventArgs
+public sealed class FootageFailedEventArgs(string reason) : EventArgs
 {
     public string Reason { get; } = reason;
 }

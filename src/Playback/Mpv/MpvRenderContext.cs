@@ -23,21 +23,23 @@ public sealed unsafe class MpvRenderContext : IDisposable
 {
     private readonly nint _context;
     private readonly GCHandle _self;
-    private readonly Action _onDisposed;
+    private readonly Action _onLeaving;
+    private readonly Action _onFreed;
     private GCHandle _procAddress;
     private Action? _onUpdate;
     private bool _disposed;
 
-    private MpvRenderContext(nint context, GCHandle procAddress, Action onDisposed)
+    private MpvRenderContext(nint context, GCHandle procAddress, Action onLeaving, Action onFreed)
     {
         _context = context;
-        _onDisposed = onDisposed;
+        _onLeaving = onLeaving;
+        _onFreed = onFreed;
         _self = GCHandle.Alloc(this);
         _procAddress = procAddress;
     }
 
     internal static RenderContextResult CreateOpenGl(
-        nint mpv, Func<string, nint> getProcAddress, nint x11Display, ILogger logger, Action onDisposed)
+        nint mpv, Func<string, nint> getProcAddress, nint x11Display, ILogger logger, Action onLeaving, Action onFreed)
     {
         // Kept alive for as long as the context: mpv may call it again after creation.
         var procAddressHandle = GCHandle.Alloc(getProcAddress);
@@ -58,31 +60,31 @@ public sealed unsafe class MpvRenderContext : IDisposable
                     : new() { Type = MpvNative.RenderParamInvalid };
                 parameters[3] = new() { Type = MpvNative.RenderParamInvalid };
 
-                return Create(mpv, parameters, procAddressHandle, logger, "OpenGL", onDisposed);
+                return Create(mpv, parameters, procAddressHandle, logger, "OpenGL", onLeaving, onFreed);
             }
         }
     }
 
-    internal static RenderContextResult CreateSoftware(nint mpv, ILogger logger, Action onDisposed)
+    internal static RenderContextResult CreateSoftware(nint mpv, ILogger logger, Action onLeaving, Action onFreed)
     {
         fixed (byte* api = "sw\0"u8)
         {
             var parameters = stackalloc MpvNative.RenderParam[2];
             parameters[0] = new() { Type = MpvNative.RenderParamApiType, Data = api };
             parameters[1] = new() { Type = MpvNative.RenderParamInvalid };
-            return Create(mpv, parameters, default, logger, "software", onDisposed);
+            return Create(mpv, parameters, default, logger, "software", onLeaving, onFreed);
         }
     }
 
     private static RenderContextResult Create(
-        nint mpv, MpvNative.RenderParam* parameters, GCHandle procAddress, ILogger logger, string api, Action onDisposed)
+        nint mpv, MpvNative.RenderParam* parameters, GCHandle procAddress, ILogger logger, string api, Action onLeaving, Action onFreed)
     {
         nint context;
         var error = MpvNative.mpv_render_context_create(&context, mpv, parameters);
         if (error < 0)
         {
             var reason = $"mpv refused the {api} render context: {MpvNative.ErrorText(error)}";
-            logger.LogWarning("{Reason}", reason);
+            logger.LogWarning("mpv refused the {Api} render context: {Reason}", api, MpvNative.ErrorText(error));
             if (procAddress.IsAllocated)
             {
                 procAddress.Free();
@@ -92,7 +94,7 @@ public sealed unsafe class MpvRenderContext : IDisposable
         }
 
         logger.LogInformation("Created the {Api} render context", api);
-        return new RenderContextResult.Created(new MpvRenderContext(context, procAddress, onDisposed));
+        return new RenderContextResult.Created(new MpvRenderContext(context, procAddress, onLeaving, onFreed));
     }
 
     /// <summary>
@@ -174,10 +176,12 @@ public sealed unsafe class MpvRenderContext : IDisposable
         }
 
         _disposed = true;
-        // Before the free, so that when mpv reports the video ended, the player already knows the surface is gone.
-        _onDisposed();
+        // Told before the free, so that when mpv reports the video ended, the player already knows the surface
+        // is going. And after it, so that the player never counts the context gone while it still exists.
+        _onLeaving();
         MpvNative.mpv_render_context_set_update_callback(_context, null, null);
         MpvNative.mpv_render_context_free(_context);
+        _onFreed();
         _self.Free();
         if (_procAddress.IsAllocated)
         {

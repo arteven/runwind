@@ -8,6 +8,6 @@ public abstract record FootageSource
     /// <summary>A video file on this machine.</summary>
     public sealed record LocalFile(string Path) : FootageSource;
 
-    /// <summary>A video the player streams. The address is signed, so it is never logged in full.</summary>
-    public sealed record Stream(Uri Address) : FootageSource;
+    /// <summary>Footage the player fetches from a web address. The address is signed, so it is never logged in full.</summary>
+    public sealed record Remote(Uri Address) : FootageSource;
 }

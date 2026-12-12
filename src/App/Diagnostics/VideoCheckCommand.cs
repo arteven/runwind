@@ -34,7 +34,7 @@ public static class VideoCheckCommand
         var render = TakeOption(rest, "--render") ?? "opengl";
         var seconds = int.TryParse(TakeOption(rest, "--seconds"), out var parsed) ? parsed : 3;
         var egl = rest.Remove("--egl");
-        if (rest.Count != 1 || !Enum.TryParse<VideoRenderMode>(render, ignoreCase: true, out var mode))
+        if (rest.Count != 1 || !Enum.TryParse<VideoRenderMode>(render, ignoreCase: true, out var mode) || !Enum.IsDefined(mode))
         {
             error.WriteLine($"Usage: runwind {Flag} <clip> [--render opengl|software] [--egl] [--seconds N]");
             return 2;
@@ -101,6 +101,11 @@ public static class VideoCheckCommand
         if (opened is not FootagePlayerResult.Done)
         {
             return 1;
+        }
+
+        if (surface.Surface is { } drawing)
+        {
+            drawing.CaptureCenterPixel = true;
         }
 
         await player.PlayAsync(CancellationToken.None);

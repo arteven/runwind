@@ -5,7 +5,7 @@ namespace Runwind.Testing;
 
 /// <summary>
 /// A Footage player that plays no video: tests script what it knows (<see cref="AddFootage"/>), when
-/// it fails (<see cref="UnavailableReason"/>, <see cref="FailMedia"/>) and how playback moves
+/// it fails (<see cref="UnavailableReason"/>, <see cref="FailFootage"/>) and how playback moves
 /// (<see cref="Advance"/>). It keeps to the same contract as the mpv player: exact seeks, one-frame
 /// steps, and a position that is only ever a whole millisecond.
 /// </summary>
@@ -27,18 +27,18 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
 
     public event EventHandler? StateChanged;
 
-    public event EventHandler<MediaFailedEventArgs>? MediaFailed;
+    public event EventHandler<FootageFailedEventArgs>? FootageFailed;
 
     /// <summary>Makes <paramref name="source"/> openable. Anything else fails to open, like a file that isn't there.</summary>
     public void AddFootage(FootageSource source, FootageTime duration, double framesPerSecond = 30) =>
         _footage[source] = (duration, framesPerSecond);
 
-    /// <summary>The open Footage fails, as when a stream drops: it closes and <see cref="MediaFailed"/> is raised.</summary>
-    public void FailMedia(string reason)
+    /// <summary>The open Footage fails, as when a stream drops: it closes and <see cref="FootageFailed"/> is raised.</summary>
+    public void FailFootage(string reason)
     {
         _open = null;
         _playing = false;
-        MediaFailed?.Invoke(this, new MediaFailedEventArgs(reason));
+        FootageFailed?.Invoke(this, new FootageFailedEventArgs(reason));
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -112,7 +112,7 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
 
         if (_open is null)
         {
-            return Result(new FootagePlayerResult.NoMedia());
+            return Result(new FootagePlayerResult.NoFootage());
         }
 
         apply();

@@ -17,16 +17,23 @@ internal sealed class MpvOpenGlSurface(MpvFootagePlayer player) : OpenGlControlB
 
     private MpvRenderContext? _context;
     private long _framesRendered;
+    private volatile bool _captureCenterPixel;
 
     public long FramesRendered => Interlocked.Read(ref _framesRendered);
 
     public string? Failure { get; private set; }
 
+    public bool CaptureCenterPixel
+    {
+        get => _captureCenterPixel;
+        set => _captureCenterPixel = value;
+    }
+
     public (byte Red, byte Green, byte Blue)? CenterPixel { get; private set; }
 
     protected override void OnOpenGlInit(GlInterface gl)
     {
-        var result = player.CreateOpenGlRenderContext(gl.GetProcAddress, X11Display.Get(), gl.GetString(GlRenderer));
+        var result = player.CreateOpenGlRenderContext(gl.GetProcAddress, X11Display.Get(), gl.GetString(GlRenderer), X11Display.Problem);
         switch (result)
         {
             case RenderContextResult.Created created:
@@ -66,7 +73,10 @@ internal sealed class MpvOpenGlSurface(MpvFootagePlayer player) : OpenGlControlB
         gl.Viewport(0, 0, width, height);
         _context.RenderOpenGl(fb, width, height);
         Interlocked.Increment(ref _framesRendered);
-        CenterPixel = ReadCenterPixel(gl, fb, width, height);
+        if (CaptureCenterPixel)
+        {
+            CenterPixel = ReadCenterPixel(gl, fb, width, height);
+        }
     }
 
     // One pixel read back from what was just drawn, so the video check can tell a picture from a black window.

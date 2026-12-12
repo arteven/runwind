@@ -17,10 +17,17 @@ internal sealed class MpvSoftwareSurface(MpvFootagePlayer player) : Control, IVi
     private MpvRenderContext? _context;
     private WriteableBitmap? _bitmap;
     private long _framesRendered;
+    private volatile bool _captureCenterPixel;
 
     public long FramesRendered => Interlocked.Read(ref _framesRendered);
 
     public string? Failure { get; private set; }
+
+    public bool CaptureCenterPixel
+    {
+        get => _captureCenterPixel;
+        set => _captureCenterPixel = value;
+    }
 
     public (byte Red, byte Green, byte Blue)? CenterPixel { get; private set; }
 
@@ -92,7 +99,10 @@ internal sealed class MpvSoftwareSurface(MpvFootagePlayer player) : Control, IVi
         using (var frame = _bitmap.Lock())
         {
             _context.RenderSoftware(frame.Size.Width, frame.Size.Height, frame.Address, frame.RowBytes);
-            CenterPixel = ReadCenterPixel(frame);
+            if (CaptureCenterPixel)
+            {
+                CenterPixel = ReadCenterPixel(frame);
+            }
         }
 
         Interlocked.Increment(ref _framesRendered);

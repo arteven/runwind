@@ -17,7 +17,7 @@ public class VideoSurfaceTests
     // The placeholder under the surface: #08090a, from the design boards.
     private static readonly (byte R, byte G, byte B) Placeholder = (0x08, 0x09, 0x0a);
 
-    private static readonly string Clip = Path.Combine(AppContext.BaseDirectory, "fixtures", "footage", "clip-30fps-2s.mp4");
+    private static readonly string Sample = Path.Combine(AppContext.BaseDirectory, "fixtures", "footage", "clip-30fps-2s.mp4");
 
     [Theory]
     [InlineData(VideoRenderMode.OpenGl)]
@@ -58,7 +58,7 @@ public class VideoSurfaceTests
         var window = Show(surface);
         try
         {
-            await player.OpenAsync(new FootageSource.LocalFile(Clip), CancellationToken.None);
+            await player.OpenAsync(new FootageSource.LocalFile(Sample), CancellationToken.None);
             await player.SeekAsync(new FootageTime(1000), CancellationToken.None);
 
             // The testsrc pattern's centre is never the placeholder's near-black.

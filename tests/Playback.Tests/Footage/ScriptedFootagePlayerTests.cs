@@ -8,16 +8,16 @@ namespace Runwind.Playback.Tests.Footage;
 // The scripted player has to honour the same contract as mpv, or tests built on it prove nothing.
 public class ScriptedFootagePlayerContractTests : FootagePlayerContract
 {
-    private static readonly FootageSource.LocalFile ClipSource = new("clip.mp4");
+    private static readonly FootageSource.LocalFile SampleSource = new("clip.mp4");
 
-    protected override FootageSource Clip => ClipSource;
+    protected override FootageSource Sample => SampleSource;
 
     protected override FootageSource Missing { get; } = new FootageSource.LocalFile("missing.mp4");
 
     protected override IFootagePlayer CreatePlayer()
     {
         var player = new ScriptedFootagePlayer();
-        player.AddFootage(ClipSource, new FootageTime(2000), framesPerSecond: 30);
+        player.AddFootage(SampleSource, new FootageTime(2000), framesPerSecond: 30);
         return player;
     }
 }
@@ -28,7 +28,7 @@ public class ScriptedFootagePlayerTests
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private static ScriptedFootagePlayer PlayerWithClip()
+    private static ScriptedFootagePlayer PlayerWithSample()
     {
         var player = new ScriptedFootagePlayer();
         player.AddFootage(Source, new FootageTime(2000));
@@ -38,7 +38,7 @@ public class ScriptedFootagePlayerTests
     [Fact]
     public async Task A_player_that_is_unavailable_says_so_for_every_command_and_never_throws()
     {
-        var player = PlayerWithClip();
+        var player = PlayerWithSample();
         player.UnavailableReason = "libmpv was not found";
 
         var expected = new FootagePlayerResult.PlayerUnavailable("libmpv was not found");
@@ -51,21 +51,21 @@ public class ScriptedFootagePlayerTests
     [Fact]
     public async Task Failing_the_media_raises_the_signal_and_closes_the_footage()
     {
-        var player = PlayerWithClip();
+        var player = PlayerWithSample();
         await player.OpenAsync(Source, Cancel);
         var reasons = new List<string>();
-        player.MediaFailed += (_, args) => reasons.Add(args.Reason);
+        player.FootageFailed += (_, args) => reasons.Add(args.Reason);
 
-        player.FailMedia("the stream dropped");
+        player.FailFootage("the stream dropped");
 
         reasons.ShouldBe(["the stream dropped"]);
-        (await player.SeekAsync(new FootageTime(100), Cancel)).ShouldBeOfType<FootagePlayerResult.NoMedia>();
+        (await player.SeekAsync(new FootageTime(100), Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
     }
 
     [Fact]
     public async Task Playback_moves_the_position_on_and_tells_listeners()
     {
-        var player = PlayerWithClip();
+        var player = PlayerWithSample();
         await player.OpenAsync(Source, Cancel);
         await player.PlayAsync(Cancel);
         var changes = 0;
@@ -78,9 +78,9 @@ public class ScriptedFootagePlayerTests
     }
 
     [Fact]
-    public async Task Playback_stops_at_the_end_of_the_clip()
+    public async Task Playback_stops_at_the_end_of_the_Footage()
     {
-        var player = PlayerWithClip();
+        var player = PlayerWithSample();
         await player.OpenAsync(Source, Cancel);
         await player.PlayAsync(Cancel);
 
@@ -93,7 +93,7 @@ public class ScriptedFootagePlayerTests
     [Fact]
     public async Task Stepping_stops_at_the_first_and_last_frames()
     {
-        var player = PlayerWithClip();
+        var player = PlayerWithSample();
         await player.OpenAsync(Source, Cancel);
 
         (await player.StepBackAsync(Cancel)).ShouldBe(new FootagePlayerResult.Done(new FootageTime(0)));
@@ -104,9 +104,9 @@ public class ScriptedFootagePlayerTests
     }
 
     [Fact]
-    public async Task A_seek_past_the_end_is_clamped_to_the_clip()
+    public async Task A_seek_past_the_end_is_clamped_to_the_Footage()
     {
-        var player = PlayerWithClip();
+        var player = PlayerWithSample();
         await player.OpenAsync(Source, Cancel);
 
         (await player.SeekAsync(new FootageTime(9000), Cancel)).ShouldBe(new FootagePlayerResult.Done(new FootageTime(2000)));

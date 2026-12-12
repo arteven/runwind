@@ -17,7 +17,7 @@ public abstract record FootagePlayerResult
     public sealed record PlayerUnavailable(string Reason) : FootagePlayerResult;
 
     /// <summary>The command needs Footage, and none is open.</summary>
-    public sealed record NoMedia : FootagePlayerResult;
+    public sealed record NoFootage : FootagePlayerResult;
 
     /// <summary>The player refused or lost the Footage: it is gone, unreadable or the stream dropped.</summary>
     public sealed record Failed(string Reason) : FootagePlayerResult;
