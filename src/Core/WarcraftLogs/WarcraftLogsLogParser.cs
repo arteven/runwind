@@ -440,6 +440,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
             {
                 FromId = Id(from),
                 RemovedId = Id(removed),
+                Pet = names.IsPlayer((int)source) ? string.Empty : names.Actor(source),
             });
         });
 

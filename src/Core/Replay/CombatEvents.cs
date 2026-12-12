@@ -76,6 +76,9 @@ public sealed record InterruptOrDispel(LogTime Time, int PlayerId, InterruptOrDi
 
     /// <summary>The Log's id of what was removed, or 0 when the Log has none.</summary>
     public int RemovedId { get; init; }
+
+    /// <summary>The name of the player's pet or totem that did it, empty when they did it themselves or the Log has none.</summary>
+    public string Pet { get; init; } = string.Empty;
 }
 
 /// <summary>A debuff on a player, from when it went on to when it came off. Names are empty when the Log has none.</summary>

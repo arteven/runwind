@@ -164,11 +164,16 @@ public static class SampleLogs
         .. Enumerable.Range(0, 60).Select(index => new WarcraftLogsReportJson.PlayerCasting(46_000 + (index * 20_000), Dps1, Backstab) { TargetId = Matriarch, Resource = 3 }),
     ];
 
-    /// <summary>The dispels of Run A: Healer1 twice off Tank1 themselves, and once off themselves through their totem.</summary>
+    /// <summary>
+    /// The dispels of Run A: Healer1 twice off Tank1 themselves, and off themselves through their totem, which pulses
+    /// three times over 5 s.
+    /// </summary>
     public static IReadOnlyList<WarcraftLogsReportJson.Dispelling> RunADispels { get; } =
     [
         new(440_000, Healer, PurifySpirit, Tank, Hex),
+        new(659_000, Totem, PoisonCleansing, Healer, Spores),
         new(661_000, Totem, PoisonCleansing, Healer, Spores),
+        new(664_000, Totem, PoisonCleansing, Healer, Spores),
         new(690_000, Healer, PurifySpirit, Tank, Hex),
     ];
 

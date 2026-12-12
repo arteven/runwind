@@ -99,16 +99,18 @@ public class WarcraftLogsPlayerEventsTests
         var done = events.InterruptsAndDispels.ShouldHaveSingleItem();
         (done.Time, done.PlayerId, done.Kind, done.Ability, done.Removed, done.From)
             .ShouldBe((new LogTime(10_900), Healer, InterruptOrDispelKind.Interrupt, "Wind Shear", "Healing Breeze", "Earthwhisper Tender"));
+        done.Pet.ShouldBeEmpty();
     }
 
     [Fact]
-    public void A_totem_s_dispel_is_its_owner_s()
+    public void A_totem_s_dispel_is_its_owner_s_and_names_the_totem()
     {
         var events = Parse(new() { Dispels = [new Dispelling(5000, Totem, Cleanse, Tank, Poison)] });
 
         var done = events.InterruptsAndDispels.ShouldHaveSingleItem();
         (done.PlayerId, done.Kind, done.Ability, done.Removed, done.From, done.FromId, done.RemovedId)
             .ShouldBe((Healer, InterruptOrDispelKind.Dispel, "Poison Cleansing", "Toxic Spores", "Tank1", Tank, Poison));
+        done.Pet.ShouldBe("Poison Cleansing Totem");
     }
 
     [Fact]

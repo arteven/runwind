@@ -122,8 +122,21 @@ public partial class ReplayTests
         var casts = Presses(replay, TimelineRow.Casts).Select(press => press.Ability).Distinct().Order().ToList();
         var counters = Presses(replay, TimelineRow.DispelsAndInterrupts).Select(press => press.Ability).Distinct().Order().ToList();
 
-        casts.ShouldBe(["Chain Heal", "Chain Lightning", "Flame Shock", "Healing Stream Totem", "Healing Wave", "Poison Cleansing Totem", "Riptide"]);
-        counters.ShouldBe(["Poison Cleansing", "Purify Spirit", "Wind Shear"]);
+        casts.ShouldBe(["Chain Heal", "Chain Lightning", "Flame Shock", "Healing Stream Totem", "Healing Wave", "Riptide"]);
+        counters.ShouldBe(["Poison Cleansing Totem", "Purify Spirit", "Wind Shear"]);
+    }
+
+    [Fact]
+    public async Task A_totem_is_one_mark_however_often_it_pulses()
+    {
+        var replay = await ReplayOfRunAAsync();
+
+        // Dropped at 10:59, it cleanses at once and twice more, the last 5 s later.
+        var totem = HealerRows.SelectMany(row => Presses(replay, row))
+            .Where(press => press.Ability.StartsWith("Poison Cleansing", StringComparison.Ordinal))
+            .ShouldHaveSingleItem();
+
+        (totem.Time, totem.Ability, totem.Casts, totem.Dispelled.Length).ShouldBe((Seconds(659), "Poison Cleansing Totem", 1, 3));
     }
 
     [Fact]
@@ -221,10 +234,10 @@ public partial class ReplayTests
         var replay = await ReplayOfRunAAsync();
 
         var own = replay.HitTest(TimelineRow.DispelsAndInterrupts, Seconds(440), MarkSlack, HealerLane).ShouldNotBeNull();
-        var totem = replay.HitTest(TimelineRow.DispelsAndInterrupts, Seconds(661), MarkSlack, HealerLane).ShouldNotBeNull();
+        var totem = replay.HitTest(TimelineRow.DispelsAndInterrupts, Seconds(659), MarkSlack, HealerLane).ShouldNotBeNull();
 
         own.ShouldBe(new MarkTooltip("Purify Spirit", "7:11.0\nHealer1 → Tank1\nRemoved Hex of Frailty from Tank1"));
-        totem.ShouldBe(new MarkTooltip("Poison Cleansing", "10:52.0\nRemoved Toxic Spores from Healer1"));
+        totem.ShouldBe(new MarkTooltip("Poison Cleansing Totem", "10:50.0\nRemoved Toxic Spores from Healer1"));
     }
 
     // Row headers

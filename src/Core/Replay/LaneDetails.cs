@@ -23,7 +23,7 @@ public sealed record PlayerPress(LogTime Time, string Ability)
 
     /// <summary>
     /// How many casts this mark stands for. 0 for an interrupt or dispel the Log gives no cast of the player's own for,
-    /// as of a totem's.
+    /// as of a pet's.
     /// </summary>
     public int Casts { get; init; }
 
@@ -64,7 +64,8 @@ internal static class LaneDetails
 
     /// <summary>
     /// The presses of the player with the Log ids <paramref name="ids"/>: their casts, each with what it interrupted or
-    /// dispelled. An interrupt or dispel with no cast of that name by then (a totem's, a pet's) is a press of its own.
+    /// dispelled. What a totem did, however often it pulsed, is on the cast that placed it, which the Log gives the
+    /// totem's name. An interrupt or dispel no cast accounts for (a pet's) is a press of its own.
     /// </summary>
     /// <param name="interrupts">The names of the abilities that interrupted something in the Run.</param>
     public static ImmutableArray<PlayerPress> Presses(CombatEvents events, IReadOnlySet<int> ids, IReadOnlySet<string> interrupts)
@@ -82,10 +83,17 @@ internal static class LaneDetails
 
             // How far the event is from when the cast went off: the nearest cast of the name, near enough.
             TimeSpan Off(int index) => (done.Time - (presses[index].Time + presses[index].CastTime)).Duration();
-            var near = done.Ability.Length == 0 ? [] : named[done.Ability].Where(index => Off(index) <= SamePress).OrderBy(Off).Take(1).ToList();
-            if (near.Count > 0)
+
+            // A totem's pulses come long after its cast, so the last cast of its name by then is theirs, however long ago.
+            var by = done.Pet.Length == 0 ? [] : named[done.Pet].Where(index => presses[index].Time <= done.Time).TakeLast(1).ToList();
+            if (by.Count == 0 && done.Ability.Length > 0)
             {
-                presses[near[0]] = With(presses[near[0]], done.Kind, removal);
+                by = named[done.Ability].Where(index => Off(index) <= SamePress).OrderBy(Off).Take(1).ToList();
+            }
+
+            if (by.Count > 0)
+            {
+                presses[by[0]] = With(presses[by[0]], done.Kind, removal);
             }
             else
             {
