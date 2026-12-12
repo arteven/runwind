@@ -65,6 +65,37 @@ public abstract class FootagePlayerContract : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Stepping_back_from_the_first_frame_stays_on_it_and_finishes()
+    {
+        await Player.OpenAsync(Clip, Cancel);
+
+        (await Player.StepBackAsync(Cancel)).ShouldBe(new FootagePlayerResult.Done(new FootageTime(0)));
+    }
+
+    [Fact]
+    public async Task Stepping_forward_from_the_last_frame_stays_on_it_and_finishes()
+    {
+        await Player.OpenAsync(Clip, Cancel);
+        // Frame 59, the last, sits at 1966.7 ms.
+        await Player.SeekAsync(new FootageTime(1967), Cancel);
+
+        var result = await Player.StepForwardAsync(Cancel);
+
+        result.ShouldBeOfType<FootagePlayerResult.Done>().Position.Milliseconds.ShouldBeInRange(1966, 1967);
+    }
+
+    [Fact]
+    public async Task A_seek_while_playing_keeps_playing()
+    {
+        await Player.OpenAsync(Clip, Cancel);
+        await Player.PlayAsync(Cancel);
+
+        (await Player.SeekAsync(new FootageTime(500), Cancel)).ShouldBeOfType<FootagePlayerResult.Done>();
+
+        Player.IsPlaying.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Playing_and_pausing_change_whether_the_clip_is_playing()
     {
         await Player.OpenAsync(Clip, Cancel);

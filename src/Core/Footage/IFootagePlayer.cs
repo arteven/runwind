@@ -43,7 +43,7 @@ public interface IFootagePlayer : IAsyncDisposable
 
     Task<FootagePlayerResult> PauseAsync(CancellationToken cancellationToken);
 
-    /// <summary>Jumps to exactly <paramref name="target"/> and pauses there. The target is clamped to the video.</summary>
+    /// <summary>Jumps to exactly <paramref name="target"/> and leaves playing or paused as it was. The target is clamped to the video.</summary>
     Task<FootagePlayerResult> SeekAsync(FootageTime target, CancellationToken cancellationToken);
 
     /// <summary>Moves one frame forward and pauses.</summary>
