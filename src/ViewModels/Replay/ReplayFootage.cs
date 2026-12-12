@@ -72,9 +72,12 @@ public sealed partial class ReplayFootage : ObservableObject
                 selectCommand)),
         ];
 
-        // The healer's view first: it is what the Replay is for.
+        // Footage that can play before Footage that can't, and then the healer's view first: it is what the Replay is for.
         var healer = roster.FirstOrDefault(member => member.Role == PartyRole.Healer)?.Name;
-        Select(Items.FirstOrDefault(item => string.Equals(item.Pov, healer, StringComparison.OrdinalIgnoreCase)) ?? Items.FirstOrDefault());
+        Select(Items
+            .OrderBy(item => item.IsUnavailable)
+            .ThenBy(item => !string.Equals(item.Pov, healer, StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault());
     }
 
     public IReadOnlyList<FootageItem> Items { get; }
