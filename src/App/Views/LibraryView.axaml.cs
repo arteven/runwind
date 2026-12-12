@@ -18,12 +18,18 @@ public partial class LibraryView : UserControl
 
     // Choosing from a row's menu closes it. Posted: a button raises Click before it runs its command, and a menu closed
     // here would take the command away with it.
-    private void OnMenuChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
+    private void OnMenuChosen(object? sender, RoutedEventArgs e)
     {
-        _openMenu?.Hide();
-        _openMenu = null;
+        var row = (sender as Control)?.DataContext;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _openMenu?.Hide();
+            _openMenu = null;
 
-        // Closing the menu gives the focus back to its button: a field the choice put up takes it from there.
-        this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(field => field.Name == "ReplaceField" && field.IsEffectivelyVisible)?.Focus();
-    });
+            // Closing the menu gives the focus back to its button: the field this row's choice put up takes it from there.
+            // Other rows may have their fields up too.
+            this.GetVisualDescendants().OfType<TextBox>()
+                .FirstOrDefault(field => field.Name == "ReplaceField" && field.IsEffectivelyVisible && field.DataContext == row)?.Focus();
+        });
+    }
 }

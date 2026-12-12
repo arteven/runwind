@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using Runwind.App.Snapshots;
+using Runwind.Testing;
 using Shouldly;
 
 namespace Runwind.App.Tests;
@@ -103,6 +104,33 @@ public class RunMenuViewTests
 
         fieldUp.ShouldBeTrue();
         fieldGone.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_replace_field_put_up_on_a_second_row_takes_the_focus_from_the_first()
+    {
+        await InLibraryAsync(async scene =>
+        {
+            const string code = "DesignSecondRun1";
+            var second = SnapshotScene.DesignRuns[1];
+            scene.LogSource.Add(SampleLogs.RunA(second.Dungeon, second.Level, (long)second.ClearTime.TotalMilliseconds) with { Code = code });
+            await scene.OpenDesignRunAsync(1, $"https://www.warcraftlogs.com/reports/{code}#fight={SampleLogs.RunAFight}");
+            ((Runwind.ViewModels.Replay.ReplayViewModel)scene.Shell.CurrentScreen).BackCommand.Execute(null);
+            SnapshotInput.Settle();
+            var menus = scene.Window.GetVisualDescendants().OfType<Button>().Where(button => button.Name == "RunMenu" && button.IsEffectivelyVisible).ToList();
+            menus.Count.ShouldBe(2);
+
+            foreach (var menu in menus)
+            {
+                Click(scene, menu);
+                Click(scene, Item(scene, "Replace Log…"));
+                var field = scene.Window.GetVisualDescendants().OfType<TextBox>()
+                    .Single(box => box.Name == "ReplaceField" && box.IsEffectivelyVisible && box.DataContext == menu.DataContext);
+                field.IsFocused.ShouldBeTrue();
+            }
+
+            return true;
+        });
     }
 
     [Fact]
