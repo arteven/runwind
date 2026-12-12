@@ -1,13 +1,21 @@
 using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.Settings;
+using Runwind.Core.Time;
 
 namespace Runwind.ViewModels.Replay;
 
-// What the View settings menu at the play bar's right end holds, besides zoom, and Jump to playhead.
+// What the View settings menu at the play bar's right end holds besides zoom (speed, follow mode and the way
+// to Settings), and Jump to playhead.
 public sealed partial class ReplayViewModel
 {
     /// <summary>Raised when the menu's "Timeline settings…" is chosen.</summary>
     public event EventHandler? SettingsRequested;
+
+    /// <summary>The menu's Speed segments.</summary>
+    public IReadOnlyList<SpeedOption> SpeedChoices { get; }
+
+    /// <summary>"2×" for the play bar, or null at 1×, where it says nothing.</summary>
+    public string? SpeedText => _viewSettings.Speed == PlaybackSpeed.Default ? null : _viewSettings.Speed.ToString();
 
     /// <summary>The menu's Follow lines.</summary>
     public IReadOnlyList<FollowOption> FollowChoices { get; }
@@ -24,6 +32,25 @@ public sealed partial class ReplayViewModel
             View = _follow.Jump(View, Position, model.End);
         }
     }
+
+    [RelayCommand]
+    private void SetSpeed(PlaybackSpeed speed)
+    {
+        // Choosing the speed in use is no change, and must not clear what the last save said.
+        if (speed != _viewSettings.Speed)
+        {
+            SaveViewSetting(_viewSettings.SetSpeedAsync(speed, CancellationToken.None));
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void SpeedUp() => SetSpeed(_viewSettings.Speed.Faster);
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void SlowDown() => SetSpeed(_viewSettings.Speed.Slower);
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void ResetSpeed() => SetSpeed(PlaybackSpeed.Default);
 
     [RelayCommand]
     private void SetFollow(FollowMode mode)
@@ -61,6 +88,24 @@ public sealed partial class ReplayViewModel
         {
             View = _follow.Pinned(View, Position, model.End);
         }
+    }
+
+    // Both clocks of a Resync go at the one speed.
+    private void OnSpeedChanged(object? sender, EventArgs e)
+    {
+        var speed = _viewSettings.Speed;
+        if (_clock is { } clock)
+        {
+            clock.Speed = speed;
+        }
+
+        Unlinked?.SetSpeed(speed);
+        foreach (var choice in SpeedChoices)
+        {
+            choice.IsSelected = choice.Speed == speed;
+        }
+
+        OnPropertyChanged(nameof(SpeedText));
     }
 
     private void SaveViewSetting(Task<bool> save) => SaveTask = SaveViewSettingAsync(save);

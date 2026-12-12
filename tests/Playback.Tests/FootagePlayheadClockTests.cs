@@ -103,6 +103,8 @@ public class FootagePlayheadClockTests
 
         public Task<FootagePlayerResult> PauseAsync(CancellationToken cancellationToken) => inner.PauseAsync(cancellationToken);
 
+        public Task<FootagePlayerResult> SetSpeedAsync(PlaybackSpeed speed, CancellationToken cancellationToken) => inner.SetSpeedAsync(speed, cancellationToken);
+
         public async Task<FootagePlayerResult> SeekAsync(FootageTime target, CancellationToken cancellationToken)
         {
             if (_held is { } held)

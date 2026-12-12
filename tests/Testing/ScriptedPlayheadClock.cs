@@ -12,6 +12,9 @@ public sealed class ScriptedPlayheadClock(LogTime start, LogTime end) : IPlayhea
 
     public bool IsPlaying { get; private set; }
 
+    /// <summary>Kept as set. It doesn't change what <see cref="Advance"/> moves by.</summary>
+    public PlaybackSpeed Speed { get; set; } = PlaybackSpeed.Default;
+
     /// <summary>True once the screen that used it let it go.</summary>
     public bool IsDisposed { get; private set; }
 

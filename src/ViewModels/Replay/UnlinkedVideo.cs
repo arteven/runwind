@@ -50,6 +50,8 @@ public sealed partial class UnlinkedVideo : ObservableObject, IDisposable
 
     internal void Pause() => _clock.Pause();
 
+    internal void SetSpeed(PlaybackSpeed speed) => _clock.Speed = speed;
+
     /// <summary>Moves the video, kept inside it.</summary>
     public void SeekTo(FootageTime time)
     {

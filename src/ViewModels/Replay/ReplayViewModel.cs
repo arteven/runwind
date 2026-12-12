@@ -119,6 +119,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         viewSettings.Changed += OnViewSettingsChanged;
         viewSettings.FiltersChanged += OnViewFiltersChanged;
         viewSettings.FollowModeChanged += OnFollowModeChanged;
+        viewSettings.SpeedChanged += OnSpeedChanged;
+        SpeedChoices = [.. PlaybackSpeed.Choices.Select(speed => new SpeedOption(speed, speed == viewSettings.Speed))];
         _follow.Use(viewSettings.FollowMode);
         FollowChoices = [.. FollowChoice.All.Select(choice => new FollowOption(choice, choice.Mode == viewSettings.FollowMode))];
 
@@ -189,6 +191,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(NextSpikeCommand))]
     [NotifyCanExecuteChangedFor(nameof(JumpToPlayheadCommand))]
     [NotifyCanExecuteChangedFor(nameof(NextFollowModeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SpeedUpCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SlowDownCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResetSpeedCommand))]
     [NotifyPropertyChangedFor(nameof(ShowsJumpToPlayhead))]
     public partial RunModel? Model { get; private set; }
 
@@ -630,6 +635,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private void Follow(PlayheadSource source, LogTime position, bool playing, LogTime end)
     {
         var clock = _clocks.Create(source, position, end);
+        clock.Speed = _viewSettings.Speed;
         clock.Changed += OnClockChanged;
         if (clock is IFootagePlayheadClock footage)
         {
@@ -1199,6 +1205,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _viewSettings.Changed -= OnViewSettingsChanged;
         _viewSettings.FiltersChanged -= OnViewFiltersChanged;
         _viewSettings.FollowModeChanged -= OnFollowModeChanged;
+        _viewSettings.SpeedChanged -= OnSpeedChanged;
         _library.Changed -= OnLibraryChanged;
         _session.StatusChanged -= OnSessionChanged;
         LogStatus.PropertyChanged -= OnLogStatusChanged;

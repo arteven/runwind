@@ -28,6 +28,9 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
 
     public bool IsPlaying => _open is not null && _playing;
 
+    /// <summary>The speed last set, kept from one video to the next, as mpv keeps it.</summary>
+    public PlaybackSpeed Speed { get; private set; } = PlaybackSpeed.Default;
+
     public event EventHandler? StateChanged;
 
     public event EventHandler<FootageFailedEventArgs>? FootageFailed;
@@ -54,7 +57,7 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
         }
 
         var end = _open!.Value.Duration.Milliseconds;
-        _positionMs = Math.Min(end, _positionMs + (long)elapsed.TotalMilliseconds);
+        _positionMs = Math.Min(end, _positionMs + (long)(elapsed.TotalMilliseconds * Speed.Rate));
         if (_positionMs == end)
         {
             _playing = false;
@@ -95,6 +98,8 @@ public sealed class ScriptedFootagePlayer : IFootagePlayer
     public Task<FootagePlayerResult> PlayAsync(CancellationToken cancellationToken) => Command(() => _playing = true);
 
     public Task<FootagePlayerResult> PauseAsync(CancellationToken cancellationToken) => Command(() => _playing = false);
+
+    public Task<FootagePlayerResult> SetSpeedAsync(PlaybackSpeed speed, CancellationToken cancellationToken) => Command(() => Speed = speed);
 
     public Task<FootagePlayerResult> SeekAsync(FootageTime target, CancellationToken cancellationToken) =>
         Command(() => _positionMs = Math.Clamp(target.Milliseconds + (long)SeekError.TotalMilliseconds, 0, _open!.Value.Duration.Milliseconds));
