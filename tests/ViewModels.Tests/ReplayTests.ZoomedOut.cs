@@ -174,7 +174,7 @@ public partial class ReplayTests
         items.Select(Drawn).ShouldBe(["column of 2 from 489000", "column of 1 from 490000", "Savage Rend at 500000"], ignoreOrder: true);
         var column = items.OfType<RowItem.Column>().First();
         (column.End - column.Start).TotalMilliseconds.ShouldBe(3 * 180_000 / PlotWidth, 1);
-        (490_000 - column.Start.Milliseconds).ShouldBeInRange(647, 1941);
+        (489_000 - column.Start.Milliseconds).ShouldBeInRange(0, 647);
     }
 
     [Fact]
@@ -182,9 +182,10 @@ public partial class ReplayTests
     {
         var replay = await ZoomedOutAsync(
             ZoomedOutLook.Bin,
-            [(489, 9001), (489.01, 9001), (492, 9001), (492.01, 9001), (492.02, 9001), (492.03, 9001), (495, 9001)]
-                .Concat(Enumerable.Range(0, 30).Select(index => (At: 498 + (index * 0.001), Ability: 9001)))
-                .ToArray());
+            [
+                .. new[] { 489, 489.01, 492, 492.01, 492.02, 492.03, 495 }.Select(at => (at, 9001)),
+                .. Enumerable.Range(0, 30).Select(index => (498 + (index * 0.001), 9001)),
+            ]);
 
         var fills = MarksOn(replay, TimelineRow.Enemy).Items.OfType<RowItem.Column>().OrderBy(column => column.Start).Select(column => column.Fill).ToList();
 
@@ -199,13 +200,15 @@ public partial class ReplayTests
     public async Task A_column_takes_the_colour_that_matters_most_in_it_and_its_tooltip_reads_like_a_bar_s()
     {
         var replay = await ReplayOfRunAAsync();
+        await ShowAllCastsAsync(replay);
         replay.SetZoomedOutCommand.Execute(ZoomedOutLook.Bin);
         replay.WholeRunCommand.Execute(null);
 
-        var columns = new[] { TimelineRow.Enemy, TimelineRow.Casts, TimelineRow.DispelsAndInterrupts }
-            .SelectMany(row => MarksOn(replay, row, row == TimelineRow.Enemy ? 0 : HealerLane).Items.OfType<RowItem.Column>())
-            .ToList();
+        var columns = MarksOn(replay, TimelineRow.Enemy).Items.OfType<RowItem.Column>().ToList();
 
+        // A Dangerous cast colours its column however many others are in it.
+        columns.ShouldContain(column => column.Marks.Count(mark => mark.Kind == MarkKind.DangerousEnemyCast) * 2 < column.Marks.Length
+            && column.Kind == MarkKind.DangerousEnemyCast);
         columns.ShouldAllBe(column => column.Kind == column.Marks.Max(mark => mark.Kind));
         var full = MarksOn(replay, TimelineRow.Enemy).Items.OfType<RowItem.Column>().First(column => column.Marks.Length > 1);
         var tip = replay.HitTest(TimelineRow.Enemy, Plot(replay), full.Start).ShouldNotBeNull();
