@@ -1,6 +1,31 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Runwind.ViewModels"
+        xmlns:replay="using:Runwind.ViewModels.Replay"
+        xmlns:views="using:Runwind.App.Views"
         x:Class="Runwind.App.MainWindow"
+        x:DataType="vm:ShellViewModel"
         Title="Runwind"
-        Width="960"
-        Height="600" />
+        Icon="avares://runwind/Assets/placeholder-icon.png"
+        Width="1280"
+        Height="720"
+        MinWidth="720"
+        MinHeight="400">
+  <!-- The current screen above the status bar, which is on every screen. -->
+  <DockPanel>
+    <views:StatusBarView DockPanel.Dock="Bottom" DataContext="{Binding StatusBar}" />
+    <ContentControl Content="{Binding CurrentScreen}">
+      <ContentControl.DataTemplates>
+        <DataTemplate DataType="vm:LibraryViewModel">
+          <views:LibraryView />
+        </DataTemplate>
+        <DataTemplate DataType="vm:SettingsViewModel">
+          <views:SettingsView />
+        </DataTemplate>
+        <DataTemplate DataType="replay:ReplayViewModel">
+          <views:ReplayView />
+        </DataTemplate>
+      </ContentControl.DataTemplates>
+    </ContentControl>
+  </DockPanel>
+</Window>

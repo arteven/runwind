@@ -4,6 +4,14 @@ Runwind is licensed under GPL-3.0-or-later (see [`LICENSE`](LICENSE)). It includ
 
 A new dependency, or any vendored third-party file, adds its entry here in the same change. Its licence must be compatible with GPL-3.0.
 
+## libmpv (loaded at run time, not shipped)
+
+Footage plays through [libmpv](https://github.com/mpv-player/mpv), which Runwind loads from the system when it first needs it (`libmpv.so.2` on Linux, `libmpv-2.dll` on Windows). It is not bundled, vendored or linked at build time: Runwind carries its own small P/Invoke binding (`src/Playback/Mpv/`), written against mpv's public `client.h` and `render.h`. mpv is licensed GPL-2.0-or-later (LGPL-2.1-or-later for builds made without GPL-only parts), which is compatible with Runwind's GPL-3.0-or-later. The libmpv build is the user's to install.
+
+## yt-dlp (run as a program, not shipped)
+
+Where a Twitch video streams from is found by running [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a separate program (`src/Sources/Footage/YtDlpFootageResolver.cs`). It is not bundled, vendored or linked: it is the user's to install, and [`mise.toml`](mise.toml) pins the version used in development. yt-dlp is released into the public domain under [the Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE), which is compatible with GPL-3.0-or-later.
+
 ## Vendored agent skills
 
 The skills under [`.agents/skills/`](.agents/skills/) (symlinked into `.claude/skills/`) come from [`mattpocock/skills`](https://github.com/mattpocock/skills). They are licensed under the MIT licence, which is reproduced in full below. [`skills-lock.json`](skills-lock.json) records the upstream commit and path of each skill.
@@ -71,19 +79,36 @@ SOFTWARE.
 
 ## Packages
 
-Each package the repo depends on gets an entry here when it is added: name, version, licence and source URL. All of them are compatible with GPL-3.0-or-later. `xunit.v3` and `Shouldly` are used only to build and test Runwind. The other packages are referenced by the production projects and ship with the app.
+Each package the repo depends on gets an entry here when it is added: name, version, licence and source URL. All of them are compatible with GPL-3.0-or-later. `xunit.v3`, `Shouldly`, `Microsoft.Extensions.Diagnostics.Testing` (`FakeLogger`) and `Microsoft.Extensions.TimeProvider.Testing` (`FakeTimeProvider`) are used only to build and test Runwind. The other packages are referenced by the production projects and ship with the app.
 
 | Package | Version | Licence | Source |
 |---|---|---|---|
 | Avalonia | 12.2.1 | MIT | https://github.com/AvaloniaUI/Avalonia |
 | Avalonia.Desktop | 12.2.1 | MIT | https://github.com/AvaloniaUI/Avalonia |
 | Avalonia.Themes.Fluent | 12.2.1 | MIT | https://github.com/AvaloniaUI/Avalonia |
+| Avalonia.Fonts.Inter | 12.2.1 | MIT (the Inter font it embeds is SIL OFL 1.1) | https://github.com/AvaloniaUI/Avalonia |
+| Avalonia.Headless | 12.2.1 | MIT | https://github.com/AvaloniaUI/Avalonia |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT | https://github.com/CommunityToolkit/dotnet |
 | Microsoft.Extensions.DependencyInjection.Abstractions | 10.0.16 | MIT | https://github.com/dotnet/runtime |
 | Microsoft.Extensions.Hosting | 10.0.16 | MIT | https://github.com/dotnet/runtime |
+| Microsoft.Extensions.Logging.Abstractions | 10.0.16 | MIT | https://github.com/dotnet/runtime |
+| Serilog | 4.4.2 | Apache-2.0 | https://github.com/serilog/serilog |
+| Serilog.Extensions.Logging | 10.0.0 | Apache-2.0 | https://github.com/serilog/serilog-extensions-logging |
+| Serilog.Sinks.Console | 6.1.2 | Apache-2.0 | https://github.com/serilog/serilog-sinks-console |
+| Serilog.Sinks.File | 8.0.0 | Apache-2.0 | https://github.com/serilog/serilog-sinks-file |
 | xunit.v3 | 4.0.4 | Apache-2.0 | https://github.com/xunit/xunit |
 | Shouldly | 4.3.0 | BSD-3-Clause | https://github.com/shouldly/shouldly |
+| Microsoft.Extensions.Diagnostics.Testing | 11.1.0 | MIT | https://github.com/dotnet/extensions |
+| Microsoft.Extensions.TimeProvider.Testing | 11.1.0 | MIT | https://github.com/dotnet/extensions |
 
 `xunit.v3` pulls in further test-only packages (the xUnit v3 libraries under Apache-2.0, and Microsoft.Testing.Platform, Microsoft.ApplicationInsights, DiffEngine and a few other helpers under MIT). They are pinned in the `tests/*/packages.lock.json` files and none of them is distributed with the app.
 
-`Avalonia.Desktop` and `Avalonia.Themes.Fluent` pull in the rest of the Avalonia stack, which ships with the app and is pinned in `src/App/packages.lock.json`: the Avalonia platform packages (`Avalonia.Skia`, `Avalonia.X11`, `Avalonia.Win32`, `Avalonia.Native`, `Avalonia.FreeDesktop` and others, MIT), SkiaSharp and HarfBuzzSharp with their native assets (MIT; the bundled Skia is BSD-3-Clause and HarfBuzz is under the Old MIT licence), `MicroCom.Runtime` and `Tmds.DBus.Protocol` (MIT), and `Avalonia.Angle.Windows.Natives` (the ANGLE build, BSD-3-Clause). `Microsoft.Extensions.Hosting` pulls in further `Microsoft.Extensions.*` packages (MIT). All are compatible with GPL-3.0-or-later.
+`Avalonia.Headless` renders the `--snapshot` design-data states with no window (and pulls in `Avalonia.HarfBuzz`, MIT); it ships with the app because `runwind --snapshot` is part of the executable. `Avalonia.Desktop` and `Avalonia.Themes.Fluent` pull in the rest of the Avalonia stack, which ships with the app and is pinned in `src/App/packages.lock.json`: the Avalonia platform packages (`Avalonia.Skia`, `Avalonia.X11`, `Avalonia.Win32`, `Avalonia.Native`, `Avalonia.FreeDesktop` and others, MIT), SkiaSharp and HarfBuzzSharp with their native assets (MIT; the bundled Skia is BSD-3-Clause and HarfBuzz is under the Old MIT licence), `MicroCom.Runtime` and `Tmds.DBus.Protocol` (MIT), and `Avalonia.Angle.Windows.Natives` (the ANGLE build, BSD-3-Clause). `Microsoft.Extensions.Hosting` pulls in further `Microsoft.Extensions.*` packages (MIT). All are compatible with GPL-3.0-or-later.
+
+## Fluent System Icons
+
+The status, navigation, Footage and timeline icons (settings, arrow left, checkmark circle, clock, dismiss circle, error circle, chevron down, chevron right, eye, checkmark, previous frame, next frame) are the regular glyphs, 16 px but for the two frame steps at 20 px, from [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons), vendored as path data in [`src/App/Styles/Icons.axaml`](src/App/Styles/Icons.axaml). The icon set is licensed under the MIT licence, copyright (c) Microsoft Corporation.
+
+## Inter
+
+`Avalonia.Fonts.Inter` embeds the [Inter](https://github.com/rsms/inter) typeface, copyright The Inter Project Authors, under the SIL Open Font License 1.1. The licence allows embedding in software that is itself under a different licence, GPL-3.0-or-later included.

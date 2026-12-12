@@ -1,0 +1,364 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Runwind.Core.Library;
+using Runwind.Core.Runs;
+
+namespace Runwind.ViewModels;
+
+/// <summary>One Footage in a row's Footage column.</summary>
+/// <param name="Platform">"Twitch" or "YouTube".</param>
+/// <param name="IsUnavailable">True when the last check found the video can't be played: it shows struck through.</param>
+public sealed record FootageCell(string Platform, bool IsUnavailable);
+
+/// <summary>
+/// One row of the Library table: a Run's summary as text, and the status lines under it: the Log's
+/// while it is downloading or has failed to attach (<see cref="LogStatus"/>), and while the Run is
+/// being opened one per Footage still being checked or with a problem (<see cref="FootageLines"/>).
+/// </summary>
+public sealed partial class RunRowViewModel : ObservableObject
+{
+    private const string NoFootageText = "—";
+
+    private readonly Action<RunRecord> _open;
+    private readonly LogActions _logActions;
+    private readonly TimeProvider _timeProvider;
+
+    // True from the Run being opened from a link until it is opened or the Library is left.
+    private bool _isOpening;
+
+    /// <param name="open">What Open does: the Library shows the Run's Replay.</param>
+    public RunRowViewModel(RunRecord run, LogStatus logStatus, LogActions logActions, TimeProvider timeProvider, Action<RunRecord> open)
+    {
+        _open = open;
+        _logActions = logActions;
+        _timeProvider = timeProvider;
+        LogStatus = logStatus;
+        logStatus.PropertyChanged += OnLogStatusChanged;
+        Run = run;
+        var summary = run.Summary;
+
+        DungeonLevel = $"{summary.Dungeon} +{summary.Level}";
+        Region = summary.Region;
+        Date = TimeZoneInfo.ConvertTime(summary.CompletedAt, timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture);
+        Clear = Duration(summary.ClearTime);
+        Timer = Duration(summary.Timer);
+        Result = summary.Result switch
+        {
+            RunResult.Timed timed => $"+{timed.Upgrades}",
+            RunResult.Depleted => "Depleted",
+            _ => throw new InvalidOperationException($"Unhandled result {summary.Result.GetType().Name}"),
+        };
+
+        IsDepleted = summary.Result is RunResult.Depleted;
+
+        var healer = summary.Roster.FirstOrDefault(member => member.Role == PartyRole.Healer);
+        HealerName = healer?.Name ?? string.Empty;
+        HealerClassSlug = healer?.ClassSlug ?? string.Empty;
+        HealerTooltip = healer is null ? string.Empty : $"{healer.Spec} {healer.ClassName}".Trim();
+        Party = string.Join("  ", summary.Roster.Where(member => member != healer).Select(member => member.Name));
+
+        Update(run);
+    }
+
+    /// <summary>Opens the Run's Replay. Without a Log that is where one is attached.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenReplay))]
+    private void Open() => _open(Run);
+
+    /// <summary>True unless the Run's Log is on its way: then Open waits for it, and shows on the row once it is in or has failed.</summary>
+    public bool CanOpenReplay => HasLog || !LogStatus.IsUnderWay;
+
+    /// <summary>The Log status line under the row.</summary>
+    public LogStatus LogStatus { get; }
+
+    // The row's ⋯ menu: what can be done to a Run's Log. Both items are for a Run that has one.
+
+    /// <summary>True when the ⋯ menu has anything to offer: its items are hidden on a Run without a Log.</summary>
+    public bool ShowsRunMenu => HasLog;
+
+    /// <summary>True unless a Log action is running for this Run: the menu items are then disabled.</summary>
+    public bool CanChangeLog => HasLog && !LogStatus.IsUnderWay;
+
+    /// <summary>Downloads the Run's Log again, keeping the copy it has until the new one has built.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeLog))]
+    private Task RedownloadLogAsync(CancellationToken cancellationToken) => _logActions.RedownloadAsync(Run, cancellationToken);
+
+    /// <summary>Puts up the field for a link to the Log that takes this one's place, next to the row.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeLog))]
+    private void ReplaceLog()
+    {
+        ReplaceLink = string.Empty;
+        IsReplacing = true;
+    }
+
+    /// <summary>True while the replace field is up under the row.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLine))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
+    [NotifyPropertyChangedFor(nameof(ShowsStatusLines))]
+    [NotifyCanExecuteChangedFor(nameof(ReplaceCommand))]
+    public partial bool IsReplacing { get; private set; }
+
+    /// <summary>What is in the replace field.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ReplaceCommand))]
+    public partial string ReplaceLink { get; set; } = string.Empty;
+
+    /// <summary>
+    /// True while the replace field has a refusal of its own to show: what was pasted into it could not take the Log's
+    /// place. Any other failure, as of a re-download, stays with the icon and is not the field's to take away.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLine))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
+    [NotifyPropertyChangedFor(nameof(ShowsStatusLines))]
+    public partial bool ShowsRefusal { get; private set; }
+
+    // Editing the link takes the refusal of the last one away.
+    partial void OnReplaceLinkChanged(string value) => DismissRefusal();
+
+    private void DismissRefusal()
+    {
+        if (ShowsRefusal)
+        {
+            ShowsRefusal = false;
+            LogStatus.ClearFailure();
+        }
+    }
+
+    private bool CanReplace() => IsReplacing && !LogStatus.IsUnderWay && ReplaceLink.Trim().Length > 0;
+
+    /// <summary>Replaces the Log with the one the pasted link names. The field stays, with the reason, if it can't.</summary>
+    [RelayCommand(CanExecute = nameof(CanReplace))]
+    private async Task ReplaceAsync(CancellationToken cancellationToken)
+    {
+        await _logActions.AttachAsync(Run, ReplaceLink, cancellationToken);
+        if (LogStatus.ShowsFailure)
+        {
+            ShowsRefusal = true;
+        }
+        else
+        {
+            CloseReplaceField();
+        }
+    }
+
+    /// <summary>Takes the replace field away and the refusal under it, and stops the replacement if it is still on its way.</summary>
+    [RelayCommand]
+    private void CancelReplace()
+    {
+        ReplaceCommand.Cancel();
+        DismissRefusal();
+        CloseReplaceField();
+    }
+
+    private void CloseReplaceField()
+    {
+        IsReplacing = false;
+        ReplaceLink = string.Empty;
+    }
+
+    /// <summary>The Log status line under the row: for a Log on its way in, or under the replace field. A Run that has its Log shows its status as an icon in the Log column instead.</summary>
+    public bool ShowsLogLine => LogStatus.IsShown && (!HasLog || (IsReplacing && (LogStatus.IsUnderWay || ShowsRefusal)));
+
+    /// <summary>
+    /// The icon in the Log column of a Run that has its Log: the ring while a Log action runs, the amber clock while
+    /// it waits for points, a red ! with the reason when it failed. Nothing otherwise.
+    /// </summary>
+    public bool ShowsLogIcon => HasLog && LogStatus.IsShown && !ShowsRefusal;
+
+    /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Id))]
+    [NotifyPropertyChangedFor(nameof(FootageCells))]
+    [NotifyPropertyChangedFor(nameof(FootagePlatforms))]
+    [NotifyPropertyChangedFor(nameof(FootageTooltip))]
+    public partial RunRecord Run { get; private set; }
+
+    public RunId Id => Run.Id;
+
+    /// <summary>"Den of Nalorakk +24".</summary>
+    public string DungeonLevel { get; }
+
+    public string Region { get; }
+
+    /// <summary>Month and day, in the user's time zone: "Dec 5".</summary>
+    public string Date { get; }
+
+    /// <summary>"28:27".</summary>
+    public string Clear { get; }
+
+    /// <summary>"33:00".</summary>
+    public string Timer { get; }
+
+    /// <summary>"+1" to "+3" when timed, "Depleted" when not.</summary>
+    public string Result { get; }
+
+    /// <summary>True when the Run ran over the timer: its result shows muted.</summary>
+    public bool IsDepleted { get; }
+
+    public string HealerName { get; }
+
+    /// <summary>The healer's class, as a lower-case hyphenated slug ("death-knight"), for its colour bar. Empty with no healer.</summary>
+    public string HealerClassSlug { get; }
+
+    public string HealerTooltip { get; }
+
+    /// <summary>The other players, two spaces apart.</summary>
+    public string Party { get; }
+
+    /// <summary>
+    /// The Footage column, none for a Run without: each platform once, or twice when some of its Footage
+    /// can't play and some can, so that a struck name is never cut off the end of a long list.
+    /// </summary>
+    public IReadOnlyList<FootageCell> FootageCells =>
+    [
+        .. Run.Footage
+            .Select(footage => new FootageCell(PlatformName(footage.Platform), footage.Check?.Problem is not null))
+            .GroupBy(cell => cell.Platform)
+            .SelectMany(platform => platform.Distinct()),
+    ];
+
+    /// <summary>The Footage column as text, for the filter: "Twitch, YouTube", or "—" for none.</summary>
+    public string FootagePlatforms => Run.Footage.Length == 0 ? NoFootageText : string.Join(", ", FootageCells.Select(cell => cell.Platform));
+
+    /// <summary>One line per Footage: "Healer1 · Twitch", with why and when for one that can't play.</summary>
+    public string FootageTooltip => string.Join(Environment.NewLine, Run.Footage.Select(footage =>
+        FootageProblemText.Kept(PlatformName(footage.Platform), footage.Check, _timeProvider) is { } problem
+            ? $"{footage.Pov} · {problem}"
+            : $"{footage.Pov} · {PlatformName(footage.Platform)}"));
+
+    /// <summary>The Footage lines under a Run being opened: each goes once its Footage checks out.</summary>
+    public ObservableCollection<FootageStatus> FootageLines { get; } = [];
+
+    /// <summary>
+    /// True for a Run being opened whose Log is in or on the way: Open then shows without the pointer on the
+    /// row, off until the Log is in. Turning on is the only sign that it is, so the last line going
+    /// doesn't take it away.
+    /// </summary>
+    public bool ShowsOpenWithoutHover => _isOpening && (HasLog || LogStatus.IsUnderWay);
+
+    /// <summary>True when there is any status line under the row.</summary>
+    public bool ShowsStatusLines => ShowsLogLine || IsReplacing || FootageLines.Count > 0;
+
+    /// <summary>True when the row has an Open button, on or off.</summary>
+    public bool ShowsOpenButton => CanOpenReplay || ShowsOpenWithoutHover;
+
+    /// <summary>The Run is being opened from a link: puts up a line per Footage, before its checks start.</summary>
+    public void ShowOpening(IReadOnlyList<FootageStatus> footage)
+    {
+        DismissOpening();
+        _isOpening = true;
+        foreach (var status in footage)
+        {
+            status.PropertyChanged += OnFootageStatusChanged;
+            FootageLines.Add(status);
+        }
+
+        RefreshStatusLines();
+    }
+
+    /// <summary>The Run was opened or the Library left: its Footage lines go. Checks under way carry on.</summary>
+    public void DismissOpening()
+    {
+        _isOpening = false;
+        foreach (var status in FootageLines)
+        {
+            status.PropertyChanged -= OnFootageStatusChanged;
+        }
+
+        FootageLines.Clear();
+        RefreshStatusLines();
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
+    [NotifyPropertyChangedFor(nameof(CanOpenReplay))]
+    [NotifyPropertyChangedFor(nameof(ShowsOpenButton))]
+    [NotifyPropertyChangedFor(nameof(ShowsOpenWithoutHover))]
+    [NotifyPropertyChangedFor(nameof(ShowsRunMenu))]
+    [NotifyPropertyChangedFor(nameof(CanChangeLog))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogLine))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
+    [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RedownloadLogCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReplaceLogCommand))]
+    public partial bool HasLog { get; private set; }
+
+    /// <summary>
+    /// The text of the row's cells in one string, as they read on screen, for the filter to search.
+    /// Computed, because a Log attaching changes the Log cell.
+    /// </summary>
+    public string SearchText => string.Join(' ', DungeonLevel, Region, Date, Result, HealerName, Party, Run.Footage.Length == 0 ? string.Empty : FootagePlatforms, ShowsNoLog ? "No Log" : string.Empty);
+
+    /// <summary>True when every word of <paramref name="terms"/> is in the row's text, ignoring case.</summary>
+    public bool Matches(IReadOnlyList<string> terms)
+    {
+        var text = SearchText;
+        return terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>True when the Log column shows its amber "No Log". A Log that is downloading, or waiting for points to download, is not missing.</summary>
+    public bool ShowsNoLog => !HasLog && !LogStatus.IsUnderWay;
+
+    /// <summary>Takes the Library's current record of this Run.</summary>
+    public void Update(RunRecord run)
+    {
+        Run = run;
+        HasLog = run.Summary.HasLog;
+    }
+
+    private void OnLogStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LogStatus.IsUnderWay))
+        {
+            // Another action has begun: the refusal of the last link is over.
+            if (LogStatus.IsUnderWay)
+            {
+                ShowsRefusal = false;
+            }
+
+            OnPropertyChanged(nameof(ShowsNoLog));
+            OnPropertyChanged(nameof(CanOpenReplay));
+            OnPropertyChanged(nameof(CanChangeLog));
+            OpenCommand.NotifyCanExecuteChanged();
+            RedownloadLogCommand.NotifyCanExecuteChanged();
+            ReplaceLogCommand.NotifyCanExecuteChanged();
+            ReplaceCommand.NotifyCanExecuteChanged();
+            RefreshStatusLines();
+        }
+        else if (e.PropertyName == nameof(LogStatus.IsShown))
+        {
+            RefreshStatusLines();
+        }
+    }
+
+    private void OnFootageStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(FootageStatus.IsChecking) && sender is FootageStatus { IsChecking: false, Problem: null } status)
+        {
+            status.PropertyChanged -= OnFootageStatusChanged;
+            FootageLines.Remove(status);
+            RefreshStatusLines();
+        }
+    }
+
+    private void RefreshStatusLines()
+    {
+        OnPropertyChanged(nameof(ShowsStatusLines));
+        OnPropertyChanged(nameof(ShowsLogLine));
+        OnPropertyChanged(nameof(ShowsLogIcon));
+        OnPropertyChanged(nameof(ShowsOpenWithoutHover));
+        OnPropertyChanged(nameof(ShowsOpenButton));
+    }
+
+    private static string PlatformName(FootagePlatform platform) => platform switch
+    {
+        FootagePlatform.Twitch => "Twitch",
+        FootagePlatform.YouTube => "YouTube",
+        _ => throw new InvalidOperationException($"Unhandled platform {platform}"),
+    };
+
+    private static string Duration(TimeSpan time) => $"{(int)time.TotalMinutes}:{time.Seconds:00}";
+}

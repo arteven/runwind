@@ -1,0 +1,307 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Runwind.Core.Logs;
+using Runwind.Core.Runs;
+using Runwind.Core.Time;
+using static Runwind.Core.JsonFields;
+
+namespace Runwind.Core.Library;
+
+/// <summary>One step of the schema: turns a <c>run.json</c> of version <see cref="From"/> into one of <c>From + 1</c>.</summary>
+public sealed record RunFileUpgrade(int From, Func<JsonObject, JsonObject> Apply);
+
+/// <summary>
+/// Reads and writes <c>run.json</c>. A file written by an older schema is upgraded, one step at a
+/// time, when it is read. A file from a newer app is refused rather than guessed at.
+/// </summary>
+public sealed class RunFileCodec
+{
+    /// <summary>The schema this build writes.</summary>
+    public const int CurrentVersion = 1;
+
+    /// <summary>The codec the app uses. Version 1 is the first schema, so it has nothing to upgrade yet.</summary>
+    public static RunFileCodec Current { get; } = new(CurrentVersion, []);
+
+    private readonly int _currentVersion;
+    private readonly Dictionary<int, RunFileUpgrade> _upgrades;
+
+    /// <param name="currentVersion">The schema this codec writes and reads into.</param>
+    /// <param name="upgrades">One step per older version, each taking a file to the next version.</param>
+    public RunFileCodec(int currentVersion, IReadOnlyList<RunFileUpgrade> upgrades)
+    {
+        _currentVersion = currentVersion;
+        _upgrades = upgrades.ToDictionary(upgrade => upgrade.From);
+    }
+
+    public byte[] Encode(RunRecord run)
+    {
+        var summary = run.Summary;
+        var root = new JsonObject
+        {
+            ["schemaVersion"] = _currentVersion,
+            ["id"] = run.Id.Value,
+            ["origin"] = RunOriginRegistry.Encode(run.Origin),
+            ["summary"] = new JsonObject
+            {
+                ["dungeon"] = summary.Dungeon,
+                ["level"] = summary.Level,
+                ["region"] = summary.Region,
+                ["completedAt"] = summary.CompletedAt.ToString("O", CultureInfo.InvariantCulture),
+                ["clearTimeMs"] = (long)summary.ClearTime.TotalMilliseconds,
+                ["timerMs"] = (long)summary.Timer.TotalMilliseconds,
+                ["result"] = EncodeResult(summary.Result),
+                ["roster"] = new JsonArray([.. summary.Roster.Select(EncodeMember)]),
+                ["hasLog"] = summary.HasLog,
+            },
+            ["footage"] = new JsonArray([.. run.Footage.Select(EncodeFootage)]),
+        };
+        if (run.Log is { } log)
+        {
+            root["log"] = LogRegistry.Encode(log);
+        }
+
+        return Encoding.UTF8.GetBytes(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    public RunFileRead Decode(ReadOnlySpan<byte> bytes)
+    {
+        JsonObject root;
+        try
+        {
+            root = JsonNode.Parse(bytes) as JsonObject ?? throw new FormatException("not a JSON object");
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException)
+        {
+            return new RunFileRead.Unreadable($"Not valid JSON: {ex.Message}");
+        }
+
+        int version;
+        try
+        {
+            version = root["schemaVersion"] is null ? 0 : Int(root, "schemaVersion");
+        }
+        catch (FormatException ex)
+        {
+            return new RunFileRead.Unreadable($"Not a Run file: {ex.Message}");
+        }
+
+        if (version > _currentVersion)
+        {
+            return new RunFileRead.TooNew(version);
+        }
+
+        var from = version;
+        try
+        {
+            while (version < _currentVersion)
+            {
+                if (!_upgrades.TryGetValue(version, out var upgrade))
+                {
+                    return new RunFileRead.Unreadable($"No upgrade from schema version {version}");
+                }
+
+                root = upgrade.Apply(root);
+                version++;
+                root["schemaVersion"] = version;
+            }
+
+            return new RunFileRead.Read(DecodeRecord(root), Upgraded: from != _currentVersion, from);
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException or KeyNotFoundException or JsonException or OverflowException)
+        {
+            return new RunFileRead.Unreadable($"Not a Run file: {ex.Message}");
+        }
+    }
+
+    private static RunRecord DecodeRecord(JsonObject root)
+    {
+        var summary = Object(root, "summary");
+        var origin = RunOriginRegistry.Decode(Object(root, "origin"));
+        var id = RunId.TryParse(Str(root, "id"), out var parsed) ? parsed : throw new FormatException("id is not a Run id");
+        return new RunRecord(
+            id,
+            origin,
+            new RunSummary(
+                Str(summary, "dungeon"),
+                Int(summary, "level"),
+                Str(summary, "region"),
+                DateTimeOffset.Parse(Str(summary, "completedAt"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                TimeSpan.FromMilliseconds(Long(summary, "clearTimeMs")),
+                TimeSpan.FromMilliseconds(Long(summary, "timerMs")),
+                DecodeResult(Object(summary, "result")),
+                [.. Array(summary, "roster").Select(DecodeMember)],
+                Bool(summary, "hasLog")),
+            [.. Array(root, "footage").Select(DecodeFootage)],
+            root["log"] is JsonObject log ? LogRegistry.Decode(log) : null);
+    }
+
+    private static JsonObject EncodeResult(RunResult result) => result switch
+    {
+        RunResult.Timed timed => new JsonObject { ["kind"] = "timed", ["upgrades"] = timed.Upgrades },
+        RunResult.Depleted => new JsonObject { ["kind"] = "depleted" },
+        _ => throw new InvalidOperationException($"Cannot save a result of {result.GetType().Name}."),
+    };
+
+    private static RunResult DecodeResult(JsonObject result) => Str(result, "kind") switch
+    {
+        "timed" => new RunResult.Timed(Int(result, "upgrades")),
+        "depleted" => new RunResult.Depleted(),
+        var kind => throw new FormatException($"unknown result '{kind}'"),
+    };
+
+    private static JsonObject EncodeMember(RosterMember member) => new()
+    {
+        ["name"] = member.Name,
+        ["role"] = member.Role.ToString().ToLowerInvariant(),
+        ["spec"] = member.Spec,
+        ["className"] = member.ClassName,
+        ["classSlug"] = member.ClassSlug,
+    };
+
+    private static RosterMember DecodeMember(JsonObject member) => new(
+        Str(member, "name"),
+        Str(member, "role") switch
+        {
+            "tank" => PartyRole.Tank,
+            "healer" => PartyRole.Healer,
+            "dps" => PartyRole.Dps,
+            var role => throw new FormatException($"unknown role '{role}'"),
+        },
+        Str(member, "spec"),
+        Str(member, "className"),
+        Str(member, "classSlug"));
+
+    private static JsonObject EncodeFootage(RunFootage footage)
+    {
+        var node = new JsonObject
+        {
+            ["platform"] = footage.Platform.ToString().ToLowerInvariant(),
+            ["videoId"] = footage.VideoId,
+            ["pov"] = footage.Pov,
+        };
+        if (footage.TwitchStart is { } start)
+        {
+            node["twitchStartMs"] = start.Milliseconds;
+        }
+
+        if (footage.Sync is { } sync)
+        {
+            node["sync"] = EncodeSync(sync);
+        }
+
+        if (footage.Check is { } check)
+        {
+            node["check"] = EncodeCheck(check);
+        }
+
+        return node;
+    }
+
+    private static RunFootage DecodeFootage(JsonObject footage)
+    {
+        var read = RunFootage.From(new FootageOffer(
+            Str(footage, "platform") switch
+            {
+                "twitch" => FootagePlatform.Twitch,
+                "youtube" => FootagePlatform.YouTube,
+                var platform => throw new FormatException($"unknown platform '{platform}'"),
+            },
+            Str(footage, "videoId"),
+            footage["twitchStartMs"] is { } start ? new FootageTime(start.GetValue<long>()) : null,
+            Str(footage, "pov")));
+
+        // A file from before Syncs were saved has none: the Footage keeps the one it starts with.
+        if (footage["sync"] is JsonObject sync)
+        {
+            read = read with { Sync = DecodeSync(sync) };
+        }
+
+        return footage["check"] is JsonObject check ? read with { Check = DecodeCheck(check) } : read;
+    }
+
+    private static JsonObject EncodeCheck(FootageCheck check)
+    {
+        var node = new JsonObject { ["at"] = check.At.ToString("O", CultureInfo.InvariantCulture) };
+        if (check.Problem is { } problem)
+        {
+            node["problem"] = problem;
+        }
+
+        return node;
+    }
+
+    private static FootageCheck DecodeCheck(JsonObject check) => new(
+        DateTimeOffset.Parse(Str(check, "at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+        check["problem"] is null ? null : Str(check, "problem"));
+
+    // The Anchors are a list so that a Sync can gain more of them without changing the file's shape. There is one for now.
+    // How the user set it is left out of an estimate, and of a file from before it was kept.
+    private static JsonObject EncodeSync(Sync sync)
+    {
+        var node = EncodeAnchoredSync(sync);
+        if (sync.Setting is { } setting)
+        {
+            node["mark"] = setting.Mark switch
+            {
+                SyncMark.SyncHere => "syncHere",
+                SyncMark.KeyStartIsHere => "keyStartIsHere",
+                _ => throw new InvalidOperationException($"Cannot save a Sync mark {setting.Mark}."),
+            };
+            node["setAt"] = setting.At.ToString("O", CultureInfo.InvariantCulture);
+        }
+
+        return node;
+    }
+
+    private static JsonObject EncodeAnchoredSync(Sync sync) => new()
+    {
+        ["origin"] = sync.Origin switch
+        {
+            SyncOrigin.Estimated => "estimated",
+            SyncOrigin.Set => "set",
+            _ => throw new InvalidOperationException($"Cannot save a Sync of origin {sync.Origin}."),
+        },
+        ["anchors"] = new JsonArray(new JsonObject { ["footageMs"] = sync.Anchor.Footage.Milliseconds, ["logMs"] = sync.Anchor.Log.Milliseconds }),
+    };
+
+    private static Sync DecodeSync(JsonObject sync)
+    {
+        var anchor = Array(sync, "anchors").FirstOrDefault() ?? throw new FormatException("a Sync with no Anchor");
+        var origin = Str(sync, "origin") switch
+        {
+            "estimated" => SyncOrigin.Estimated,
+            "set" => SyncOrigin.Set,
+            var other => throw new FormatException($"unknown Sync origin '{other}'"),
+        };
+        SyncSetting? setting = null;
+        if (sync["mark"] is not null)
+        {
+            var mark = Str(sync, "mark") switch
+            {
+                "syncHere" => SyncMark.SyncHere,
+                "keyStartIsHere" => SyncMark.KeyStartIsHere,
+                var other => throw new FormatException($"unknown Sync mark '{other}'"),
+            };
+            setting = new SyncSetting(mark, DateTimeOffset.Parse(Str(sync, "setAt"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
+        }
+
+        return new Sync(new Anchor(new FootageTime(Long(anchor, "footageMs")), new LogTime(Long(anchor, "logMs"))), origin, setting);
+    }
+}
+
+/// <summary>What reading a <c>run.json</c> gave.</summary>
+public abstract record RunFileRead
+{
+    private RunFileRead() { }
+
+    /// <summary>The Run. <paramref name="Upgraded"/> says the file was of an older schema (<paramref name="FromVersion"/>), so the caller may rewrite it.</summary>
+    public sealed record Read(RunRecord Run, bool Upgraded, int FromVersion) : RunFileRead;
+
+    /// <summary>Written by a newer Runwind.</summary>
+    public sealed record TooNew(int Version) : RunFileRead;
+
+    public sealed record Unreadable(string Reason) : RunFileRead;
+}

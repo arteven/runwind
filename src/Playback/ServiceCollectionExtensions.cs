@@ -1,9 +1,25 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Runwind.Core.Footage;
+using Runwind.Core.Time;
+using Runwind.Playback.Clock;
+using Runwind.Playback.Mpv;
 
 namespace Runwind.Playback;
 
 public static class ServiceCollectionExtensions
 {
-    // Registers this project's services. Nothing to register yet.
-    public static IServiceCollection AddRunwindPlayback(this IServiceCollection services) => services;
+    /// <summary>
+    /// Registers this project's services. Needs <see cref="TimeProvider"/> and logging registered by the
+    /// caller. libmpv is not loaded here, nor when the player is built: only when a command first needs it.
+    /// </summary>
+    public static IServiceCollection AddRunwindPlayback(this IServiceCollection services)
+    {
+        services.TryAddSingleton(new MpvPlayerOptions());
+        services.AddSingleton<MpvFootagePlayer>();
+        // One adapter for now, so it is injected directly: a registry arrives with a second player.
+        services.AddSingleton<IFootagePlayer>(provider => provider.GetRequiredService<MpvFootagePlayer>());
+        services.AddSingleton<IPlayheadClockFactory, FootagePlayheadClockFactory>();
+        return services;
+    }
 }

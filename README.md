@@ -2,7 +2,9 @@
 
 Runwind is a desktop tool for reviewing World of Warcraft Mythic+ **Runs**, with a healer focus. A **Replay** plays a Run back along its **Log** (the Warcraft Logs data that covers the Run). When the Run has **Footage** (the video recording), Runwind holds it in **Sync** with the Log, so you can see on screen what happened next to what the Log says happened. The terms in bold are defined in [`GLOSSARY.md`](GLOSSARY.md).
 
-Runwind is early: the repo currently holds the solution skeleton, the CI checks and a minimal window. The Replay features are still to come.
+Runwind is early. Today the app opens to an empty Library and connects to Warcraft Logs with your own API client (create one at warcraftlogs.com/api/clients). The Replay features are still to come.
+
+Runwind writes its files to the XDG data, config, cache and state folders on Linux (`%APPDATA%` and `%LOCALAPPDATA%` on Windows). The Warcraft Logs client id and secret live in `credentials.json` in the config folder, readable only by you. Logs are in `logs/` in the state folder; set `RUNWIND_LOG_LEVEL=Debug` for more detail.
 
 ## Development setup
 
@@ -66,6 +68,9 @@ Every recurring command is a mise task. Run `mise tasks` to list them.
 |---|---|
 | `mise run ci` | Everything CI checks, from the NuGet restore to the tests (the `ci` task in `mise.toml` lists the steps). It is the same command GitHub Actions runs on Linux and on Windows, so a green run here should mean a green PR. |
 | `mise run run` | Builds and launches the app. Today that is one minimal window. It needs a desktop session (X11 or Wayland on Linux). |
+| `mise run snapshot <state>` | Renders a design-data state to a PNG headless (`artifacts/snapshots/<state>.png`, or `--out <file>`). An unknown state lists the known ones. See [`docs/dev/snapshots.md`](docs/dev/snapshots.md). |
+| `mise run goldens` | Regenerates every golden image from the design-data states. Local only: CI never writes goldens. Review the PNG diff in the PR. |
+| `mise run fixtures` | Downloads the two sample Runs from Raider.IO, pseudonymises them (fake character names, guilds, Battle.net tags and Twitch ids) and writes them as a Library folder into `tests/fixtures/`, with a hashed deny-list of the real names that a test checks the fixtures against. Needs the network. |
 | `mise run test:live` | Runs only the `Live` tests, which call the real Raider.IO and Warcraft Logs APIs and run yt-dlp. **They spend your Warcraft Logs points, and they never run in CI**: CI holds no secrets and excludes the `Live` category. Run them locally and sparingly. A test project with no `Live` test reports "Zero tests ran", and the task still passes. |
 
 Smaller steps are also available: `mise run build`, `mise run test` (the `ci` tests, without the format check) and `mise run format` (check only: it changes nothing). When `mise run ci` fails on formatting, run `mise exec -- dotnet format Runwind.slnx` to fix it.

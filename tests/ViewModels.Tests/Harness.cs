@@ -1,0 +1,120 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
+using Runwind.Core.Footage;
+using Runwind.Core.Library;
+using Runwind.Core.Logs;
+using Runwind.Core.Replay;
+using Runwind.Core.Runs;
+using Runwind.Core.Settings;
+using Runwind.Core.Time;
+using Runwind.Core.WarcraftLogs;
+using Runwind.Playback.Clock;
+using Runwind.Testing;
+using Runwind.ViewModels.Replay;
+
+namespace Runwind.ViewModels.Tests;
+
+/// <summary>
+/// The Library screen's ViewModel over the real Core, with the in-memory Run origin and Library
+/// store. Time is a fake clock in UTC, so dates never depend on the machine.
+/// </summary>
+internal sealed class Harness
+{
+    /// <param name="parser">The Log parser the Replay uses. The real Warcraft Logs one when none.</param>
+    /// <param name="clocks">The playhead clock adapter the Replay uses. The internal clock on the fake time when none.</param>
+    public Harness(WarcraftLogsSession session, ILogParser? parser = null, IPlayheadClockFactory? clocks = null)
+    {
+        Session = session;
+        _parser = parser ?? new WarcraftLogsLogParser();
+        _clocks = clocks;
+        Time = new FakeTimeProvider(new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
+        Budget = new WarcraftLogsBudget(Time, NullLogger<WarcraftLogsBudget>.Instance);
+        Origin = new InMemoryRunOriginSource();
+        Store = new InMemoryLibraryStore();
+        LogSource = new InMemoryLogSource();
+        ViewSettingsStore = new InMemoryViewSettingsStore();
+        DangerRule = new InMemoryDangerRule();
+        Player = new ScriptedFootagePlayer();
+        Resolver = new ScriptedFootageResolver();
+        FootageLogger = new FakeLogger<OpenFootageWorkflow>();
+        CheckLogger = new FakeLogger<CheckFootageWorkflow>();
+        AttachLogger = new FakeLogger<AttachLogWorkflow>();
+        OpenLogger = new FakeLogger<OpenRunWorkflow>();
+        Library = Build();
+    }
+
+    private readonly ILogParser _parser;
+    private readonly IPlayheadClockFactory? _clocks;
+
+    public WarcraftLogsSession Session { get; }
+
+    public FakeTimeProvider Time { get; }
+
+    public WarcraftLogsBudget Budget { get; }
+
+    public InMemoryRunOriginSource Origin { get; }
+
+    public InMemoryLibraryStore Store { get; }
+
+    public InMemoryLogSource LogSource { get; }
+
+    /// <summary>A danger rule beside the Log's own promotion, flagging nothing until a test says so.</summary>
+    public InMemoryDangerRule DangerRule { get; }
+
+    /// <summary>The video player the Replay drives: the real Footage clock runs over it.</summary>
+    public ScriptedFootagePlayer Player { get; }
+
+    public ScriptedFootageResolver Resolver { get; }
+
+    public FakeLogger<OpenFootageWorkflow> FootageLogger { get; }
+
+    public FakeLogger<CheckFootageWorkflow> CheckLogger { get; }
+
+    /// <summary>The view settings file, which outlives a <see cref="Restart"/>.</summary>
+    public InMemoryViewSettingsStore ViewSettingsStore { get; }
+
+    /// <summary>The settings the running app goes by. A new one after a <see cref="Restart"/>.</summary>
+    public ViewSettingsSession ViewSettings { get; private set; } = null!;
+
+    public FakeLogger<OpenRunWorkflow> OpenLogger { get; }
+
+    public FakeLogger<AttachLogWorkflow> AttachLogger { get; }
+
+    public LibraryViewModel Library { get; private set; }
+
+    /// <summary>Makes Replay screens over the same store, with the real Log parser.</summary>
+    public ReplayViewModelFactory Replays { get; private set; } = null!;
+
+    /// <summary>A new Library screen over the same store, as after a restart.</summary>
+    public LibraryViewModel Restart() => Library = Build();
+
+    private LibraryViewModel Build()
+    {
+        var library = new RunLibrary(Store, NullLogger<RunLibrary>.Instance);
+        var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), library, Time, OpenLogger);
+        var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], Budget, Time, NullLoggerFactory.Instance);
+        var origins = new RunOriginRegistry([Origin]);
+        var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), [new LogPromotionRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
+        var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
+        ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
+        var resolvers = new FootageResolverRegistry([Resolver]);
+        var footage = new OpenFootageWorkflow(resolvers, Player, FootageLogger);
+        var footageStatuses = new FootageStatuses(new CheckFootageWorkflow(resolvers, library, Time, CheckLogger));
+        var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
+        var logStatuses = new LogStatuses(Time);
+        var logActions = new LogActions(logStatuses, attach, new RedownloadLogWorkflow(attach, NullLogger<RedownloadLogWorkflow>.Instance), NullLogger<LogActions>.Instance);
+        Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, Session, playheads, ViewSettings, Time, NullLogger<ReplayViewModel>.Instance);
+        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, Time);
+    }
+
+    /// <summary>Makes Warcraft Logs know Run A's report, and returns the link to it, the Log of <paramref name="run"/>.</summary>
+    public string KnowLogOf(RaiderIoRunJson run, bool playerNames = true)
+    {
+        LogSource.Add(SampleLogs.RunA(run.Dungeon, run.Level, (long)run.ClearTime.TotalMilliseconds, playerNames));
+        return $"https://www.warcraftlogs.com/reports/{SampleLogs.RunACode}#fight={SampleLogs.RunAFight}";
+    }
+
+    /// <summary>Makes Raider.IO know a Run.</summary>
+    public void Know(RaiderIoRunJson run) => Origin.Add(run.Origin, run.ToBytes());
+}

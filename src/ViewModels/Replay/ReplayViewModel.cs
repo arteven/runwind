@@ -1,0 +1,1360 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Runwind.Core.Footage;
+using Runwind.Core.Library;
+using Runwind.Core.Logs;
+using Runwind.Core.Replay;
+using Runwind.Core.Runs;
+using Runwind.Core.Settings;
+using Runwind.Core.Time;
+using Runwind.Core.WarcraftLogs;
+
+namespace Runwind.ViewModels.Replay;
+
+/// <summary>
+/// The Replay screen of one Run: the run header, the Footage, the timeline and the play bar. It builds
+/// the <see cref="RunModel"/> off the UI thread (a ring shows if that takes more than about 300 ms) and
+/// swaps it in whole, then follows the playhead clock: the one that follows the video, or the internal
+/// one when there is no Footage that can play. A new Near-death threshold builds the model again and
+/// swaps it, leaving the playhead, the view and whether it is playing as they were.
+///
+/// The view is the stretch of the Run the timeline shows. It is zoomed by key, by wheel and by the Run
+/// overview, and the last span zoomed to is the one every Run opens with. It follows a playhead that is
+/// sought or plays out of it, and otherwise stays where it was put.
+///
+/// A Resync unlinks the two: the video moves on its own (<see cref="Unlinked"/>) and the playhead on the
+/// internal clock, until a mark links them again through a new Sync.
+///
+/// A Run without a Log has no timeline yet: the screen shows its Footage, still, and an attach block.
+/// Once the Log is in, however it got there, the model is built and takes the block's place.
+/// </summary>
+public sealed partial class ReplayViewModel : ObservableObject, IDisposable
+{
+    /// <summary>How much of the Run the view shows when it opens and it has never been zoomed.</summary>
+    public static readonly TimeSpan DefaultSpan = TimeSpan.FromMinutes(3);
+
+    /// <summary>How far ← and → move the playhead.</summary>
+    public static readonly TimeSpan SeekStep = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long a build may take before the loading ring shows.</summary>
+    public static readonly TimeSpan LoadingRingDelay = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>How long a rebuild may take before the ring shows over the timeline it will replace.</summary>
+    public static readonly TimeSpan RebuildRingDelay = TimeSpan.FromSeconds(1);
+
+    // One notch of the wheel: how much it changes the span by, and how much of the span it pans.
+    private const double WheelZoom = 1.25;
+    private const double WheelPan = 0.1;
+
+    /// <summary>What the attach block's empty field says.</summary>
+    public const string AttachLinkPlaceholder = "https://www.warcraftlogs.com/reports/…";
+
+    private readonly LoadReplayWorkflow _workflow;
+    private readonly OpenFootageWorkflow _openFootage;
+    private readonly LogActions _logActions;
+    private readonly RunLibrary _library;
+    private readonly WarcraftLogsSession _session;
+    private readonly PlayheadClockRegistry _clocks;
+    private readonly ViewSettingsSession _viewSettings;
+    private readonly TimeProvider _timeProvider;
+    private readonly ILogger<ReplayViewModel> _logger;
+    private readonly CancellationTokenSource _lifetime = new();
+    private RunRecord _run;
+    private IPlayheadClock? _clock;
+
+    // Where the Run ends, once the model says; null while there is no Log to say it.
+    private LogTime? _end;
+    private CancellationTokenSource? _load;
+    private CancellationTokenSource? _footageLoad;
+    private bool _disposed;
+    private readonly FootageStatuses _footageStatuses;
+    private readonly IReadOnlyList<FootageStatus> _checks;
+    private bool _checksStarted;
+
+    // True once the screen knows what it shows: from then, Footage found playable can be started.
+    private bool _canStartFootage;
+    private bool _showAllCastsUnsaved;
+    private int _zoomSaves;
+
+    // The Tracked lanes the user has collapsed, by their place. Kept for this screen only.
+    private readonly HashSet<int> _collapsedLanes = [];
+
+    public ReplayViewModel(
+        RunRecord run,
+        LoadReplayWorkflow workflow,
+        OpenFootageWorkflow openFootage,
+        FootageStatuses footageStatuses,
+        LogActions logActions,
+        RunLibrary library,
+        LogStatus logStatus,
+        WarcraftLogsSession session,
+        PlayheadClockRegistry clocks,
+        ViewSettingsSession viewSettings,
+        TimeProvider timeProvider,
+        ILogger<ReplayViewModel> logger)
+    {
+        _run = run;
+        _workflow = workflow;
+        _openFootage = openFootage;
+        _footageStatuses = footageStatuses;
+        _logActions = logActions;
+        _library = library;
+        _session = session;
+        LogStatus = logStatus;
+        IsAwaitingLog = run.Log is null;
+        _clocks = clocks;
+        _viewSettings = viewSettings;
+        _timeProvider = timeProvider;
+        _logger = logger;
+        Note = new FadingNote(timeProvider);
+        viewSettings.Changed += OnViewSettingsChanged;
+        viewSettings.FiltersChanged += OnViewFiltersChanged;
+
+        var summary = run.Summary;
+        Title = $"{summary.Dungeon} +{summary.Level}";
+        Subtitle = $"{summary.Region} · {TimeZoneInfo.ConvertTime(summary.CompletedAt, timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture)} · Clear {(int)summary.ClearTime.TotalMinutes}:{summary.ClearTime.Seconds:00}";
+        ResultText = summary.Result switch
+        {
+            RunResult.Timed => "Timed",
+            RunResult.Depleted => "Depleted",
+            _ => throw new InvalidOperationException($"Unhandled result {summary.Result.GetType().Name}"),
+        };
+        IsDepleted = summary.Result is RunResult.Depleted;
+        Position = LogTime.KeyStart;
+        View = new TimelineWindow(LogTime.KeyStart, viewSettings.ZoomSpan ?? DefaultSpan);
+        LoadTask = Task.CompletedTask;
+        Footage = new ReplayFootage(
+            run.Footage.Where(openFootage.CanOpen),
+            run.Summary.Roster,
+            SelectFootageCommand,
+            footage => FootageProblemText.Kept(footage.Platform.ToString(), footage.Check, timeProvider));
+        FootageTask = Task.CompletedTask;
+        ChecksTask = Task.CompletedTask;
+        _checks = footageStatuses.Of(run);
+        foreach (var check in _checks)
+        {
+            check.PropertyChanged += OnFootageChecked;
+        }
+
+        // Opening the Run is what a failure line waited for. The attach block starts clean. A Run that has its Log keeps
+        // a failure of a Log action: its red ! lasts until the next attempt.
+        if (run.Log is null)
+        {
+            logStatus.ClearFailure();
+        }
+
+        logStatus.PropertyChanged += OnLogStatusChanged;
+        library.Changed += OnLibraryChanged;
+        library.LogReplaced += OnLogReplaced;
+        session.StatusChanged += OnSessionChanged;
+    }
+
+    /// <summary>Raised when the user presses the back arrow.</summary>
+    public event EventHandler? BackRequested;
+
+    /// <summary>"Den of Nalorakk +24".</summary>
+    public string Title { get; }
+
+    /// <summary>"US · Dec 5 · Clear 28:27".</summary>
+    public string Subtitle { get; }
+
+    /// <summary>"Timed" or "Depleted".</summary>
+    public string ResultText { get; }
+
+    public bool IsDepleted { get; }
+
+    /// <summary>The Run's model, once built. Replaced whole, never changed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsTimeline))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
+    [NotifyPropertyChangedFor(nameof(DurationText))]
+    [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleTimelinePlayCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResyncCommand))]
+    [NotifyCanExecuteChangedFor(nameof(KeyStartIsHereCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SeekBackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SeekForwardCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ZoomInCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ZoomOutCommand))]
+    [NotifyCanExecuteChangedFor(nameof(WholeRunCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviousEventCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextEventCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PreviousSpikeCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NextSpikeCommand))]
+    public partial RunModel? Model { get; private set; }
+
+    /// <summary>The Pull strip's queries over <see cref="Model"/>.</summary>
+    [ObservableProperty]
+    public partial PullStrip Pulls { get; private set; } = PullStrip.Empty;
+
+    /// <summary>The party lanes' queries over <see cref="Model"/>.</summary>
+    [ObservableProperty]
+    public partial PartyTimeline Party { get; private set; } = PartyTimeline.Empty;
+
+    /// <summary>The Spike chips' and band's queries over <see cref="Model"/>.</summary>
+    [ObservableProperty]
+    public partial SpikeTimeline Spikes { get; private set; } = SpikeTimeline.Empty;
+
+    /// <summary>The Enemy row: the casts of <see cref="Model"/> that the view filter leaves.</summary>
+    [ObservableProperty]
+    public partial EnemyRow Enemies { get; private set; } = EnemyRow.Empty;
+
+    /// <summary>Whether the Enemy row has a row per ability for the Pull in view, not one chronological row. Not saved.</summary>
+    [ObservableProperty]
+    public partial bool IsEnemyRowExpanded { get; private set; }
+
+    /// <summary>Whether the Enemy row shows every cast, not only the ones that show by default. A view setting, saved globally.</summary>
+    public bool ShowAllCasts => _viewSettings.ShowAllCasts;
+
+    /// <summary>The save that the last change of a view setting on this screen began.</summary>
+    public Task SaveTask { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The timeline's rows for <see cref="Model"/>.</summary>
+    [ObservableProperty]
+    public partial TimelineLayout Layout { get; private set; } = TimelineLayout.Empty;
+
+    /// <summary>The death or Near-death last clicked or stepped to, which keeps a ring so the user keeps their place; or null.</summary>
+    [ObservableProperty]
+    public partial PartyEvent? Selected { get; private set; }
+
+    /// <summary>The muted note a key puts on screen when it has nothing else to show.</summary>
+    public FadingNote Note { get; }
+
+    /// <summary>Why the timeline on screen could not be rebuilt, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsRebuildError))]
+    public partial string? RebuildError { get; private set; }
+
+    public bool ShowsRebuildError => RebuildError is not null;
+
+    /// <summary>True while a build has run longer than its ring delay: the teal ring shows where the result will be.</summary>
+    [ObservableProperty]
+    public partial bool IsLoading { get; private set; }
+
+    /// <summary>One line saying why there is no timeline, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsError))]
+    public partial string? ErrorMessage { get; private set; }
+
+    public bool ShowsError => ErrorMessage is not null;
+
+    public bool ShowsTimeline => Model is not null;
+
+    /// <summary>
+    /// True for a Run without a Log, until its model is built: "No Log" in the header, and the attach
+    /// block where the play bar and the timeline will be.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
+    public partial bool IsAwaitingLog { get; private set; }
+
+    /// <summary>True when the screen has its Footage bar and video: over a timeline, or over the attach block.</summary>
+    public bool ShowsFootageArea => ShowsTimeline || IsAwaitingLog;
+
+    /// <summary>The attach's progress or why it failed, shared with the Run's Library row.</summary>
+    public LogStatus LogStatus { get; }
+
+    /// <summary>What is in the attach block's Warcraft Logs link field.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AttachCommand))]
+    public partial string AttachLink { get; set; } = string.Empty;
+
+    /// <summary>False while the Log is on its way, or with no Warcraft Logs client to fetch it with.</summary>
+    public bool CanAttach => (_run.Log is null || IsReplacingLog) && !LogStatus.IsUnderWay && _session.Credentials is not null;
+
+    // The Run's ⋯ menu, at the right end of the run header: what can be done to its Log. Hidden with no Log to act on.
+
+    /// <summary>True when the ⋯ menu has anything to offer. Its Log items are hidden on a Run without a Log.</summary>
+    public bool ShowsRunMenu => _run.Log is not null;
+
+    /// <summary>True unless a Log action is running for this Run: the menu items are then disabled.</summary>
+    public bool CanChangeLog => _run.Log is not null && !LogStatus.IsUnderWay;
+
+    /// <summary>
+    /// True while the field for the link to the Log that takes this one's place is up above the timeline.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAttach))]
+    [NotifyPropertyChangedFor(nameof(ShowsReplaceLine))]
+    [NotifyCanExecuteChangedFor(nameof(AttachCommand))]
+    public partial bool IsReplacingLog { get; private set; }
+
+    /// <summary>
+    /// True while the replace field has a refusal of its own to show: what was pasted into it could not take the Log's
+    /// place. Any other failure, as of a re-download, stays with the icon and is not the field's to take away.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
+    [NotifyPropertyChangedFor(nameof(ShowsReplaceLine))]
+    public partial bool ShowsRefusal { get; private set; }
+
+    /// <summary>The line under the replace field: how its download is going, or why the link was refused.</summary>
+    public bool ShowsReplaceLine => IsReplacingLog && LogStatus.IsShown && (LogStatus.IsUnderWay || ShowsRefusal);
+
+    /// <summary>
+    /// The icon next to ⋯ for a Run that has its Log: the ring while a Log action runs, the amber clock while it waits
+    /// for points, a red ! with the reason when it failed. A refusal of a pasted link is said under its field instead.
+    /// </summary>
+    public bool ShowsLogIcon => _run.Log is not null && LogStatus.IsShown && !ShowsRefusal;
+
+    /// <summary>Downloads the Log again. The copy the Run has stays in use until the new one has built.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeLog))]
+    private Task RedownloadLogAsync(CancellationToken cancellationToken) => _logActions.RedownloadAsync(_run, cancellationToken);
+
+    /// <summary>Puts up the field for the Log that takes this one's place, above the timeline.</summary>
+    [RelayCommand(CanExecute = nameof(CanChangeLog))]
+    private void ReplaceLog()
+    {
+        AttachLink = string.Empty;
+        IsReplacingLog = true;
+    }
+
+    /// <summary>Takes the replace field away and the refusal under it, and stops the replacement if it is still on its way.</summary>
+    [RelayCommand]
+    private void CancelReplaceLog()
+    {
+        // The command is also the attach block's: only the replace field's own run of it is Cancel's to stop.
+        if (IsReplacingLog)
+        {
+            AttachCommand.Cancel();
+        }
+
+        DismissRefusal();
+        CloseReplaceField();
+    }
+
+    private void CloseReplaceField()
+    {
+        IsReplacingLog = false;
+        AttachLink = string.Empty;
+    }
+
+    public string AttachPlaceholder => _session.Credentials is null ? LibraryViewModel.ConnectFirstPlaceholder : AttachLinkPlaceholder;
+
+    /// <summary>The pages of the characters who may have logged the Run, for the user to look through.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFindLinks))]
+    public partial IReadOnlyList<FindLink> FindLinks { get; private set; } = [];
+
+    public bool HasFindLinks => FindLinks.Count > 0;
+
+    /// <summary>The load that <see cref="StartLoading"/> began; completed when the model is in or the load has failed.</summary>
+    public Task LoadTask { get; private set; }
+
+    /// <summary>The Footage bar.</summary>
+    public ReplayFootage Footage { get; }
+
+    /// <summary>The resolving and opening of the chosen Footage; completed when it is ready or has failed.</summary>
+    public Task FootageTask { get; private set; }
+
+    /// <summary>The availability checks this opening of the Run started.</summary>
+    public Task ChecksTask { get; private set; }
+
+    /// <summary>What the Sync status icon says, or null when the Replay follows no video.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsEstimatedSync))]
+    [NotifyPropertyChangedFor(nameof(ShowsSetSync))]
+    [NotifyPropertyChangedFor(nameof(ShowsUnlinked))]
+    public partial SyncStatus? SyncStatus { get; private set; }
+
+    public bool ShowsEstimatedSync => SyncStatus is { State: SyncState.Estimated };
+
+    public bool ShowsSetSync => SyncStatus is { State: SyncState.SetByUser };
+
+    public bool ShowsUnlinked => SyncStatus is { State: SyncState.Unlinked };
+
+    /// <summary>True when the playhead follows video, which can step by frames.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StepFrameBackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StepFrameForwardCommand))]
+    public partial bool CanStepFrames { get; private set; }
+
+    /// <summary>Where the playhead is.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PositionText))]
+    public partial LogTime Position { get; private set; }
+
+    /// <summary>"10:02.4".</summary>
+    public string PositionText => ReplayTime.Clock(Position);
+
+    /// <summary>"/ 27:56", or empty before the model is built.</summary>
+    public string DurationText => Model is { } model ? $"/ {ReplayTime.Total(model.Duration)}" : string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsPlaying { get; private set; }
+
+    /// <summary>The stretch of the Run the timeline shows.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ViewStart))]
+    [NotifyPropertyChangedFor(nameof(ViewSpan))]
+    public partial TimelineWindow View { get; private set; }
+
+    /// <summary>The left edge of the view.</summary>
+    public LogTime ViewStart => View.Start;
+
+    /// <summary>How much of the Run the view shows.</summary>
+    public TimeSpan ViewSpan => View.Span;
+
+    /// <summary>True when the last zoom could not be saved.</summary>
+    [ObservableProperty]
+    public partial bool ShowsZoomUnsaved { get; private set; }
+
+    /// <summary>
+    /// Starts building the model, dropping a build still running. Returns at once;
+    /// <see cref="LoadTask"/> is the work.
+    /// </summary>
+    public void StartLoading()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        CheckFootage();
+        CancelLoad();
+        _load = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        LoadTask = LoadAsync(_load.Token);
+    }
+
+    // Once for each time the Run is opened, not for each build.
+    private void CheckFootage()
+    {
+        if (_checksStarted)
+        {
+            return;
+        }
+
+        _checksStarted = true;
+        _footageStatuses.Check(_run);
+
+        // One joined from the Library was under way already, and says nothing about it now.
+        RefreshChecking();
+        ChecksTask = Task.WhenAll(_checks.Select(check => check.Check));
+    }
+
+    private void RefreshChecking() => Footage.IsChecking = _checks.Any(check => check.IsChecking);
+
+    private void OnFootageChecked(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(FootageStatus.IsChecking))
+        {
+            return;
+        }
+
+        RefreshChecking();
+        if (sender is not FootageStatus { IsChecking: false, Availability: { } availability } status
+            || Footage.Items.FirstOrDefault(item => item.Footage.Locator == status.Locator) is not { } item)
+        {
+            return;
+        }
+
+        // A check that couldn't find out learnt nothing: the Footage stays as it was. And a video that was
+        // asked for speaks for itself.
+        if (availability is FootageAvailability.Unknown || (item == Footage.Selected && _footageLoad is not null))
+        {
+            return;
+        }
+
+        Footage.Checked(item, status.Problem);
+        if (_footageLoad is not null)
+        {
+            return;
+        }
+
+        // Nothing has been asked for yet, so the choice is still the screen's: if the chosen Footage
+        // can't play, another may.
+        if (!Footage.ShowsVideo)
+        {
+            Footage.SelectDefault();
+        }
+
+        // The video comes on now if the screen was waiting for one that can play.
+        if (_canStartFootage && Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } selected)
+        {
+            ShowFootage(selected, sync);
+        }
+    }
+
+    private void CancelLoad()
+    {
+        _load?.Cancel();
+        _load?.Dispose();
+        _load = null;
+    }
+
+    private async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var load = _workflow.LoadAsync(_run, _viewSettings.NearDeathAt, cancellationToken);
+            using var ringDelay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var delay = Task.Delay(Model is null ? LoadingRingDelay : RebuildRingDelay, _timeProvider, ringDelay.Token);
+            if (await Task.WhenAny(load, delay) == delay && !load.IsCompleted && !cancellationToken.IsCancellationRequested)
+            {
+                IsLoading = true;
+            }
+
+            ReplayLoadOutcome outcome;
+            try
+            {
+                outcome = await load;
+            }
+            finally
+            {
+                await ringDelay.CancelAsync();
+
+                // A build that was dropped leaves the ring to the one that took over.
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    IsLoading = false;
+                }
+            }
+
+            // The build can finish after the screen was left (a started build isn't stopped): then there is nothing to show.
+            cancellationToken.ThrowIfCancellationRequested();
+            Show(outcome);
+        }
+        catch (OperationCanceledException)
+        {
+            // Left the screen, or a newer build took over: nothing to show.
+            _logger.LogDebug("Loading the Replay of {RunId} was cancelled", _run.Id);
+        }
+        catch (Exception ex)
+        {
+            // The edge of the screen: whatever went wrong ends as a message, not a crash.
+            _logger.LogError(ex, "Showing the Replay of {RunId} failed", _run.Id);
+            Fail("Something went wrong opening this Run. Details are in the log.");
+        }
+    }
+
+    private void Show(ReplayLoadOutcome outcome)
+    {
+        switch (outcome)
+        {
+            case ReplayLoadOutcome.Loaded loaded:
+                Swap(loaded.Model);
+                break;
+            case ReplayLoadOutcome.NoLog noLog:
+                AwaitLog(noLog.FindOn);
+                break;
+            case ReplayLoadOutcome.Unreadable:
+                Fail("Runwind can't read this Run's Log. Details are in the log.");
+                break;
+            default:
+                Fail("Something went wrong opening this Run. Details are in the log.");
+                break;
+        }
+    }
+
+    // The model goes in whole. The first one brings the clock that plays it; a rebuilt one keeps the
+    // playhead and the view, which belong to the screen.
+    private void Swap(RunModel model)
+    {
+        var first = Model is null;
+        _end = model.End;
+        Pulls = new PullStrip(model.Pulls);
+        Party = new PartyTimeline(model.Party, model.NearDeathAt);
+        Spikes = new SpikeTimeline(model.Spikes);
+        if (Selected is { } selected && !Party.Contains(selected))
+        {
+            Selected = null;
+        }
+
+        View = TimelineZoom.Clamp(first ? View with { Start = LogTime.KeyStart } : View, model.End);
+        if (first)
+        {
+            if (_clock is IFootagePlayheadClock onScreen)
+            {
+                // The video that was on while the Log was awaited stays as it is.
+                onScreen.EndAt(model.End);
+            }
+            else if (Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } footage)
+            {
+                ShowFootage(footage, sync);
+            }
+            else
+            {
+                Follow(new PlayheadSource.Internal(), LogTime.KeyStart, playing: false, model.End);
+            }
+
+            Position = _clock!.Position;
+            _canStartFootage = true;
+        }
+
+        ErrorMessage = null;
+        RebuildError = null;
+        Model = model;
+        IsAwaitingLog = false;
+        RefreshEnemies();
+        RefreshStepping();
+    }
+
+    // No timeline yet: the Footage is shown still, at Key start, so it is checked and can be chosen.
+    private void AwaitLog(ImmutableArray<LogSearchLink> findOn)
+    {
+        FindLinks = [.. findOn.Select(link => new FindLink(link.Name, link.Page.AbsoluteUri))];
+        _canStartFootage = true;
+        if (_clock is null && Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } footage)
+        {
+            ShowFootage(footage, sync);
+        }
+    }
+
+    // Before the model there is only what Raider.IO says: the Run ends its clear time after Key start.
+    private LogTime RunEnd => _end ?? LogTime.KeyStart + _run.Summary.ClearTime;
+
+    // Opens the Footage and has the playhead follow it, from where the playhead is and as it was.
+    private void ShowFootage(FootageItem item, Sync sync)
+    {
+        // The video being left goes first, so that closing it can't close the one opened next.
+        DropResync();
+        var (position, playing) = Release();
+        CancelFootage();
+        Footage.Select(item);
+        SyncSaveError = null;
+        _footageLoad = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var opening = _openFootage.OpenAsync(item.Footage, _footageLoad.Token);
+        _opening = opening;
+        Footage.IsResolving = true;
+        SyncStatus = StatusOf(sync);
+        Follow(new PlayheadSource.Footage(sync, opening), position, playing, RunEnd);
+        FootageTask = AwaitFootageAsync(item, opening, _footageLoad.Token);
+    }
+
+    private async Task AwaitFootageAsync(FootageItem item, Task<FootageOpenOutcome> opening, CancellationToken cancellationToken)
+    {
+        string problem;
+        try
+        {
+            var outcome = await opening;
+            cancellationToken.ThrowIfCancellationRequested();
+            Footage.IsResolving = false;
+            if (outcome is FootageOpenOutcome.Ready)
+            {
+                IsVideoReady = true;
+                return;
+            }
+
+            problem = outcome switch
+            {
+                FootageOpenOutcome.ToolMissing missing => $"{missing.Tool} not found",
+                FootageOpenOutcome.PlayerUnavailable unavailable => item.Unplayable(unavailable.Reason),
+                FootageOpenOutcome.Unavailable unavailable => item.Unplayable(unavailable.Reason),
+                _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            // Left the screen, or other Footage was chosen.
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Opening the Footage of {RunId} failed", _run.Id);
+            Footage.IsResolving = false;
+            problem = item.Unplayable("something went wrong (details are in the log)");
+        }
+
+        // The Replay carries on along the timeline alone, playing if that was asked.
+        FallBack(item, problem, _clock?.IsPlaying ?? false);
+    }
+
+    private void OnFootageFailed(object? sender, FootageFailedEventArgs e)
+    {
+        if ((ReferenceEquals(sender, _clock) || ReferenceEquals(sender, Unlinked)) && Footage.Selected is { } item)
+        {
+            _logger.LogWarning("The Footage of {RunId} stopped working: {Reason}", _run.Id, e.Reason);
+            FallBack(item, $"{item.Platform}: {e.Reason.TrimEnd('.')}", playing: false);
+        }
+    }
+
+    private void FallBack(FootageItem item, string problem, bool playing)
+    {
+        IsVideoReady = false;
+        Footage.Failed(item, problem);
+        DropResync();
+        var (position, _) = Release();
+
+        // With no model there is no timeline for a clock of its own to run along.
+        if (_end is { } end)
+        {
+            Follow(new PlayheadSource.Internal(), position, playing, end);
+        }
+    }
+
+    // Makes the clock for the source and follows it.
+    private void Follow(PlayheadSource source, LogTime position, bool playing, LogTime end)
+    {
+        var clock = _clocks.Create(source, position, end);
+        clock.Changed += OnClockChanged;
+        if (clock is IFootagePlayheadClock footage)
+        {
+            footage.Failed += OnFootageFailed;
+        }
+        else
+        {
+            SyncStatus = null;
+        }
+
+        _clock = clock;
+        RefreshStepping();
+        if (playing)
+        {
+            clock.Play();
+        }
+
+        OnClockChanged(clock, EventArgs.Empty);
+    }
+
+    // Lets go of the clock, and says where it was.
+    private (LogTime Position, bool Playing) Release()
+    {
+        if (_clock is not { } clock)
+        {
+            return (LogTime.KeyStart, false);
+        }
+
+        var was = (clock.Position, clock.IsPlaying);
+        // A tick already posted to the UI context finds no clock and does nothing.
+        clock.Changed -= OnClockChanged;
+        if (clock is IFootagePlayheadClock footage)
+        {
+            footage.Failed -= OnFootageFailed;
+        }
+
+        _clock = null;
+        (clock as IDisposable)?.Dispose();
+        RefreshStepping();
+        return was;
+    }
+
+    // Frames step only along a timeline: without one the keys belong to the attach field.
+    private void RefreshStepping()
+    {
+        CanStepFrames = Model is not null && (IsResyncing || _clock is IFootagePlayheadClock);
+        RefreshSyncCommands();
+    }
+
+    private void CancelFootage()
+    {
+        _footageLoad?.Cancel();
+        _footageLoad?.Dispose();
+        _footageLoad = null;
+
+        // A cancelled open says nothing more, so the ring it put up goes with it.
+        Footage.IsResolving = false;
+        IsVideoReady = false;
+    }
+
+    // With a timeline already on screen it stays, and the failure is said beside it.
+    private void Fail(string message)
+    {
+        if (Model is null)
+        {
+            // A Log that is in but can't be shown is not an awaited one.
+            CancelFootage();
+            Release();
+            IsAwaitingLog = false;
+            ErrorMessage = message;
+        }
+        else
+        {
+            RebuildError = message;
+        }
+    }
+
+    // The casts the view filter leaves, and the rows for them.
+    private void RefreshEnemies()
+    {
+        if (Model is { } model)
+        {
+            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts, PullToExpand());
+            RefreshLayout();
+        }
+    }
+
+    // The rows are rebuilt only when they differ: expanded, they are checked at every move of the playhead.
+    private void RefreshLayout()
+    {
+        if (Model is not { } model)
+        {
+            return;
+        }
+
+        // Another Pull in view moves casts between the row and its ability rows, even when the rows stay the same.
+        if (PullToExpand() is var expandOn && expandOn != Enemies.ExpandedOn)
+        {
+            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts, expandOn);
+        }
+
+        var header = new EnemyHeader(
+            ShowAllCasts ? "All casts" : model.HasGameData ? "Dangerous only" : "Needs game data",
+            _showAllCastsUnsaved ? new MarkTooltip("Couldn't save this", "It lasts until Runwind closes.") : null,
+            Enemies.Abilities)
+        {
+            Help = EnemyHelp(model),
+        };
+        var layout = new TimelineLayout(Party.Lanes, header, new LaneView(model.NearDeathAt, _collapsedLanes, model.HasGameData));
+        if (!layout.Rows.SequenceEqual(Layout.Rows))
+        {
+            Layout = layout;
+        }
+    }
+
+    // What the Enemy row holds, and the filters on it now.
+    private MarkTooltip EnemyHelp(RunModel model)
+    {
+        var shows = ShowAllCasts ? "Every cast" : "A boss's casts on its Pull, and Dangerous abilities elsewhere";
+        var dangerous = !ShowAllCasts && !model.HasGameData ? "\nDangerous: it killed or nearly killed someone in this Run" : "";
+        return new MarkTooltip("Enemy abilities", shows + dangerous);
+    }
+
+    private Pull? PullToExpand() => IsEnemyRowExpanded ? PullInView() : null;
+
+    // The Pull the expanded Enemy row lists the abilities of: the one the playhead is in, while it is in view,
+    // and otherwise the one that fills most of the view.
+    private Pull? PullInView()
+    {
+        var (start, end) = (ViewStart, ViewStart + ViewSpan);
+        if (Position >= start && Position <= end && Pulls.PullAt(Position, TimeSpan.Zero) is { } under)
+        {
+            return under;
+        }
+
+        return Pulls.Visible(start, end).MaxBy(pull => LogTime.Min(pull.End, end) - LogTime.Max(pull.Start, start));
+    }
+
+    partial void OnPositionChanged(LogTime value) => RefreshExpandedRows();
+
+    partial void OnViewChanged(TimelineWindow value) => RefreshExpandedRows();
+
+    partial void OnIsEnemyRowExpandedChanged(bool value) => RefreshLayout();
+
+    private void RefreshExpandedRows()
+    {
+        if (IsEnemyRowExpanded)
+        {
+            RefreshLayout();
+        }
+    }
+
+    private void OnViewFiltersChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(ShowAllCasts));
+        RefreshEnemies();
+    }
+
+    /// <summary>A click on a lane's header: a Tracked player's lane collapses, or expands into its rows.</summary>
+    [RelayCommand]
+    private void ToggleLane(int lane)
+    {
+        if (!_collapsedLanes.Remove(lane))
+        {
+            _collapsedLanes.Add(lane);
+        }
+
+        RefreshLayout();
+    }
+
+    [RelayCommand]
+    private void ToggleEnemyRow() => IsEnemyRowExpanded = !IsEnemyRowExpanded;
+
+    [RelayCommand]
+    private void ToggleShowAllCasts() => SaveTask = SaveShowAllCastsAsync(!ShowAllCasts);
+
+    // The save outlives the screen: leaving it must not lose the setting.
+    private async Task SaveShowAllCastsAsync(bool showAllCasts)
+    {
+        var saved = await _viewSettings.SetShowAllCastsAsync(showAllCasts, CancellationToken.None);
+        _showAllCastsUnsaved = !saved;
+        if (!_disposed)
+        {
+            RefreshLayout();
+        }
+    }
+
+    private void OnViewSettingsChanged(object? sender, EventArgs e)
+    {
+        // These settings shape the model, so the open Run is built again at once. With no Log there is none.
+        if (_load is not null && _run.Log is not null)
+        {
+            StartLoading();
+        }
+    }
+
+    [RelayCommand]
+    private void Back() => BackRequested?.Invoke(this, EventArgs.Empty);
+
+    // The play key and button: the video's during a Resync.
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void TogglePlay()
+    {
+        if (Unlinked is { } video)
+        {
+            video.TogglePlayCommand.Execute(null);
+        }
+        else
+        {
+            TogglePlayhead();
+        }
+    }
+
+    private void TogglePlayhead()
+    {
+        if (_clock is null)
+        {
+            return;
+        }
+
+        if (_clock.IsPlaying)
+        {
+            _clock.Pause();
+        }
+        else
+        {
+            _clock.Play();
+        }
+    }
+
+    [RelayCommand]
+    private void SelectFootage(FootageItem item)
+    {
+        if (ShowsFootageArea && item is { IsSelected: false, IsUnavailable: false, Footage.Sync: { } sync })
+        {
+            ShowFootage(item, sync);
+        }
+    }
+
+    // The attach block takes whatever is in its field and says why not. The replace field's button waits for a link, as the row's does.
+    private bool CanRunAttach() => CanAttach && (!IsReplacingLog || AttachLink.Trim().Length > 0);
+
+    [RelayCommand(CanExecute = nameof(CanRunAttach))]
+    private async Task AttachAsync(CancellationToken cancellationToken)
+    {
+        // The line is up, and the field off, before the first answer comes. The download is the Run's, not
+        // this screen's: it goes on if the screen is left, and its line is then on the Run's Library row.
+        await _logActions.AttachAsync(_run, AttachLink, cancellationToken);
+
+        // A Log that replaced the old one closes the field. A refusal keeps it, with the reason under it.
+        if (!IsReplacingLog)
+        {
+            return;
+        }
+
+        if (LogStatus.ShowsFailure)
+        {
+            ShowsRefusal = true;
+        }
+        else
+        {
+            CloseReplaceField();
+        }
+    }
+
+    // Editing the link takes the refusal of the last one away: the attach block's line, or the replace field's own.
+    partial void OnAttachLinkChanged(string value)
+    {
+        if (_run.Log is null)
+        {
+            LogStatus.ClearFailure();
+        }
+        else
+        {
+            DismissRefusal();
+        }
+    }
+
+    private void DismissRefusal()
+    {
+        if (ShowsRefusal)
+        {
+            ShowsRefusal = false;
+            LogStatus.ClearFailure();
+        }
+    }
+
+    private void OnLogStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(LogStatus.IsUnderWay) or nameof(LogStatus.IsShown))
+        {
+            // Another action has begun: the refusal of the last link is over.
+            if (LogStatus.IsUnderWay)
+            {
+                ShowsRefusal = false;
+            }
+
+            RefreshAttach();
+        }
+    }
+
+    private void OnSessionChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(AttachPlaceholder));
+        RefreshAttach();
+    }
+
+    // The Log can arrive from here or from a download the Library started: either way, build the timeline.
+    private void OnLibraryChanged(object? sender, EventArgs e)
+    {
+        if (_run.Log is not null || _library.Runs.FirstOrDefault(run => run.Id == _run.Id) is not { Log: not null } withLog)
+        {
+            return;
+        }
+
+        _run = withLog;
+        RefreshAttach();
+        if (_load is not null)
+        {
+            StartLoading();
+        }
+    }
+
+    // A Log that replaced the one this Replay was built from, or the same one downloaded again: build the model anew.
+    // The model is swapped in whole, and the playhead, the zoom and the Sync stay as they are.
+    private void OnLogReplaced(object? sender, RunId id)
+    {
+        if (id != _run.Id || _library.Runs.FirstOrDefault(run => run.Id == id) is not { } replaced)
+        {
+            return;
+        }
+
+        _run = replaced;
+        RefreshAttach();
+        if (_load is not null)
+        {
+            StartLoading();
+        }
+    }
+
+    private void RefreshAttach()
+    {
+        OnPropertyChanged(nameof(CanAttach));
+        OnPropertyChanged(nameof(ShowsRunMenu));
+        OnPropertyChanged(nameof(CanChangeLog));
+        OnPropertyChanged(nameof(ShowsLogIcon));
+        OnPropertyChanged(nameof(ShowsReplaceLine));
+        AttachCommand.NotifyCanExecuteChanged();
+        RedownloadLogCommand.NotifyCanExecuteChanged();
+        ReplaceLogCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStepFrames))]
+    private void StepFrameBack()
+    {
+        if (Unlinked is { } video)
+        {
+            video.StepBackCommand.Execute(null);
+        }
+        else
+        {
+            StepFrame(clock => clock.StepBack());
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStepFrames))]
+    private void StepFrameForward()
+    {
+        if (Unlinked is { } video)
+        {
+            video.StepForwardCommand.Execute(null);
+        }
+        else
+        {
+            StepFrame(clock => clock.StepForward());
+        }
+    }
+
+    // Stepping is for looking at the playhead, so a view that was elsewhere comes to it.
+    private void StepFrame(Action<IFootagePlayheadClock> step)
+    {
+        if (_clock is IFootagePlayheadClock clock)
+        {
+            Reveal(clock.Position);
+            step(clock);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void ZoomIn() => Zoom(1 / TimelineZoom.KeyStep, ZoomAnchor);
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void ZoomOut() => Zoom(TimelineZoom.KeyStep, ZoomAnchor);
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void WholeRun()
+    {
+        if (Model is { } model)
+        {
+            ShowZoomed(TimelineZoom.Clamp(View with { Span = TimelineZoom.Widest(model.End) }, model.End));
+        }
+    }
+
+    // The keys zoom about the playhead, or about the middle of a view that hasn't got it.
+    private LogTime ZoomAnchor => View.Contains(Position) ? Position : ViewStart + (ViewSpan / 2);
+
+    private void Zoom(double factor, LogTime anchor)
+    {
+        if (Model is { } model)
+        {
+            ShowZoomed(TimelineZoom.Zoom(View, factor, anchor, model.End));
+        }
+    }
+
+    // Where the user's zooms end: shown at once, and the span kept for the next Run.
+    private void ShowZoomed(TimelineWindow view)
+    {
+        var zoomed = view.Span != ViewSpan;
+        View = view;
+        if (zoomed)
+        {
+            SaveTask = SaveZoomAsync(view.Span);
+        }
+    }
+
+    // The save outlives the screen: leaving it must not lose the zoom.
+    private async Task SaveZoomAsync(TimeSpan span)
+    {
+        var save = ++_zoomSaves;
+        var saved = await _viewSettings.SetZoomSpanAsync(span, CancellationToken.None);
+
+        // Only the last zoom's save says whether the zoom on screen is kept.
+        if (!_disposed && save == _zoomSaves)
+        {
+            ShowsZoomUnsaved = !saved;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void SeekBack() => SeekBy(-SeekStep);
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void SeekForward() => SeekBy(SeekStep);
+
+    // ← and → are transport keys: during a Resync they are the video's, like play and the frame steps.
+    private void SeekBy(TimeSpan by)
+    {
+        if (Unlinked is { } video)
+        {
+            video.SeekBy(by);
+        }
+        else
+        {
+            SeekTo(Position + by);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void PreviousSpike() => StepToSpike(Spikes.Previous, "No earlier Spike");
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void NextSpike() => StepToSpike(Spikes.Next, "No later Spike");
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void PreviousEvent() => Step(Party.Previous, "No earlier death or Near-death");
+
+    [RelayCommand(CanExecute = nameof(ShowsTimeline))]
+    private void NextEvent() => Step(Party.Next, "No later death or Near-death");
+
+    // A step to a Spike is a seek like any step. The death or Near-death selected stays as it was.
+    private void StepToSpike(Func<LogTime, Spike?> find, string atTheEnd)
+    {
+        if (_clock is null)
+        {
+            return;
+        }
+
+        if (find(_clock.Position) is not { } spike)
+        {
+            Note.Show(atTheEnd);
+            return;
+        }
+
+        SeekTo(SpikeTimeline.LandingOf(spike));
+    }
+
+    // A step is a seek: it leaves play or pause as it was, and the view follows.
+    private void Step(Func<LogTime, PartyEvent?> find, string atTheEnd)
+    {
+        if (_clock is null)
+        {
+            return;
+        }
+
+        if (find(_clock.Position) is not { } to)
+        {
+            Note.Show(atTheEnd);
+            return;
+        }
+
+        Selected = to;
+        SeekTo(Stepping.LandingOf(to.Time));
+    }
+
+    /// <summary>Moves the playhead. The view follows it.</summary>
+    public void SeekTo(LogTime time)
+    {
+        if (_clock is { } clock)
+        {
+            clock.Seek(time);
+            Reveal(clock.Position);
+        }
+    }
+
+    /// <summary>Pauses the playhead, as when the screen is left for a while.</summary>
+    public void Pause()
+    {
+        Unlinked?.Pause();
+        _clock?.Pause();
+    }
+
+    /// <summary>
+    /// A click on the timeline at <paramref name="time"/>: the playhead goes there, and the mark under
+    /// the pointer, if there is one on <paramref name="lane"/>, is selected.
+    /// </summary>
+    public void Click(LogTime time, TimelineRow? row, int lane, TimeSpan tolerance)
+    {
+        Selected = row == TimelineRow.Lane ? Party.EventAt(lane, time, tolerance) : null;
+        SeekTo(time);
+    }
+
+    /// <summary>
+    /// A click on the time axis at <paramref name="time"/>. When a Spike's chip is under it, the playhead goes to the
+    /// Spike's landing point and this is true. Otherwise nothing moves and this is false, for the caller to treat it as the
+    /// ordinary click it is. <paramref name="chipLength"/> is how long the narrowest chip is on screen.
+    /// </summary>
+    public bool ClickSpikeChip(LogTime time, TimeSpan chipLength)
+    {
+        if (Spikes.SpikeAt(time, chipLength) is not { } spike)
+        {
+            return false;
+        }
+
+        SeekTo(SpikeTimeline.LandingOf(spike));
+        return true;
+    }
+
+    /// <summary>Slides the view later (positive) or earlier (negative), kept inside the Run.</summary>
+    public void Pan(TimeSpan by)
+    {
+        if (Model is { } model)
+        {
+            View = TimelineZoom.Clamp(View with { Start = ViewStart + by }, model.End);
+        }
+    }
+
+    /// <summary>
+    /// A turn of the mouse wheel over the timeline, the pointer at <paramref name="at"/>. Whether it zooms
+    /// there or pans is the "Mouse wheel" setting's to say. A positive delta is a turn up or left.
+    /// </summary>
+    public void Wheel(LogTime at, double deltaX, double deltaY, bool shift, bool ctrl)
+    {
+        var step = TimelineWheel.Read(deltaX, deltaY, shift, ctrl, _viewSettings.MouseWheel);
+        if (step.Zooms)
+        {
+            Zoom(Math.Pow(WheelZoom, -step.Notches), at);
+        }
+        else
+        {
+            Pan(ViewSpan * (-step.Notches * WheelPan));
+        }
+    }
+
+    /// <summary>A drag of the view window on the Run overview: the window pans, its edges zoom.</summary>
+    public void DragView(OverviewDrag drag)
+    {
+        if (Model is { } model)
+        {
+            ShowZoomed(TimelineZoom.Drag(drag.Part, drag.From, drag.By, model.End));
+        }
+    }
+
+    /// <summary>
+    /// What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.
+    /// <paramref name="tolerance"/> is how much time a mark's width covers, and <paramref name="lane"/> which lane
+    /// or ability row, or which stacked line of the Enemy row.
+    /// </summary>
+    public MarkTooltip? HitTest(TimelineRow row, LogTime time, TimeSpan tolerance, int lane = 0) => row switch
+    {
+        TimelineRow.Axis when Spikes.SpikeAt(time, tolerance) is { } spike => SpikeTimeline.TooltipOf(spike),
+        TimelineRow.Pulls when Pulls.PullAt(time, tolerance) is { } pull => PullStrip.TooltipOf(pull),
+        TimelineRow.Enemy when Enemies.CastAt(time, tolerance, lane) is { } cast => EnemyRow.TooltipOf(cast),
+        TimelineRow.EnemyAbility when Enemies.CastAt(Layout.Of(row, lane).Ability, time, tolerance) is { } cast => EnemyRow.TooltipOf(cast),
+        TimelineRow.Lane when Party.EventAt(lane, time, tolerance) is { } item => Party.TooltipOf(item),
+        TimelineRow.DispelsAndInterrupts or TimelineRow.Casts when Party.PressAt(lane, row, time, tolerance) is { } press => Party.TooltipOf(press, lane),
+        TimelineRow.Debuffs when Party.DebuffAt(lane, time, tolerance) is { } debuff => Party.TooltipOf(debuff, lane),
+        TimelineRow.Mana when Party.ManaAt(lane, time) is { } mana => PartyTimeline.TooltipOf(mana, time),
+        _ => null,
+    };
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _viewSettings.Changed -= OnViewSettingsChanged;
+        _viewSettings.FiltersChanged -= OnViewFiltersChanged;
+        _library.Changed -= OnLibraryChanged;
+        _library.LogReplaced -= OnLogReplaced;
+        _session.StatusChanged -= OnSessionChanged;
+        LogStatus.PropertyChanged -= OnLogStatusChanged;
+        foreach (var check in _checks)
+        {
+            check.PropertyChanged -= OnFootageChecked;
+        }
+
+        // A refusal shown in the attach block or under the replace field has been seen. A failure of a Log action on
+        // a Run that has its Log stays, as the red ! on its Library row.
+        if (_run.Log is null || ShowsRefusal)
+        {
+            LogStatus.ClearFailure();
+        }
+        _lifetime.Cancel();
+        CancelLoad();
+        Note.Dispose();
+        CancelFootage();
+        DropResync();
+        Release();
+
+        _lifetime.Dispose();
+    }
+
+    private void OnClockChanged(object? sender, EventArgs e)
+    {
+        if (_clock is not { } clock || Model is not { } model)
+        {
+            return;
+        }
+
+        var was = Position;
+        Position = clock.Position;
+        IsPlaying = clock.IsPlaying;
+
+        // The view goes with a playhead that runs out of it. One already elsewhere, after a pan or a zoom, leaves it be.
+        if (View.Contains(was))
+        {
+            Reveal(Position);
+        }
+    }
+
+    // Page by page: the view moves whole spans towards a time outside it, until it holds it.
+    private void Reveal(LogTime time)
+    {
+        if (Model is not { } model || View.Contains(time))
+        {
+            return;
+        }
+
+        var past = time > View.End ? time - View.End : time - ViewStart;
+        var pages = Math.Sign(past.Ticks) * (long)Math.Ceiling(Math.Abs(past / ViewSpan));
+        View = TimelineZoom.Clamp(View with { Start = ViewStart + TimeSpan.FromTicks(ViewSpan.Ticks * pages) }, model.End);
+    }
+}
+
+/// <summary>A character's page on Warcraft Logs, as the attach block links to it.</summary>
+public sealed record FindLink(string Name, string Url);

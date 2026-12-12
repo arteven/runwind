@@ -1,0 +1,311 @@
+using System.IO.Compression;
+using Microsoft.Extensions.Logging;
+using Runwind.Core.Library;
+using Runwind.Core.Logs;
+using Runwind.Core.Runs;
+
+namespace Runwind.Sources.Library;
+
+/// <summary>
+/// The Library as folders on disk (ADR 0001): one folder per Run, named by its ULID, holding
+/// <c>run.json</c>, the gzipped Raider.IO snapshot <c>rio.json.gz</c> and, once attached, the gzipped
+/// responses of its Log in <c>log/&lt;report&gt;-&lt;fight&gt;/</c>. Every file is written to a
+/// temporary file and renamed into place, <c>run.json</c> last, so a crash leaves either a whole
+/// Run or a folder the scan ignores.
+/// </summary>
+public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec codec, ILogger<FolderLibraryStore> logger) : ILibraryStore
+{
+    public const string RunFileName = "run.json";
+    public const string SnapshotFileName = "rio.json.gz";
+
+    /// <summary>The folder of a Run that holds its Logs, one folder per report and fight.</summary>
+    public const string LogFolderName = "log";
+
+    // What a Log folder is renamed to while a new copy takes its place.
+    private const string ReplacedSuffix = ".old";
+
+    public async Task<IReadOnlyList<RunRecord>> ScanAsync(CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(libraryDirectory))
+        {
+            logger.LogDebug("No Library folder yet");
+            return [];
+        }
+
+        var runs = new List<RunRecord>();
+        foreach (var folder in Directory.EnumerateDirectories(libraryDirectory))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = Path.GetFileName(folder);
+            if (!RunId.TryParse(name, out var folderId))
+            {
+                logger.LogDebug("Skipping {Folder}: not named by a Run id", name);
+                continue;
+            }
+
+            var run = await ReadRunAsync(folder, folderId, cancellationToken);
+            if (run is not null)
+            {
+                runs.Add(run);
+            }
+        }
+
+        return runs;
+    }
+
+    public async Task AddAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
+    {
+        var folder = FolderOf(run.Id);
+        if (Directory.Exists(folder))
+        {
+            throw new IOException($"The Library already has a folder for {run.Id}.");
+        }
+
+        Directory.CreateDirectory(folder);
+        try
+        {
+            await WriteAtomicallyAsync(Path.Combine(folder, SnapshotFileName), Gzip(raiderIoSnapshot), cancellationToken);
+            await WriteAtomicallyAsync(Path.Combine(folder, RunFileName), codec.Encode(run), cancellationToken);
+        }
+        catch
+        {
+            // A half-written Run is not kept: the folder goes, and the failure goes on to the caller.
+            TryDelete(folder);
+            throw;
+        }
+
+        logger.LogInformation("Kept Run {RunId} ({Origin}) in the Library", run.Id, run.Origin);
+    }
+
+    public async Task SaveAsync(RunRecord run, CancellationToken cancellationToken)
+    {
+        var folder = FolderOf(run.Id);
+        if (!Directory.Exists(folder))
+        {
+            throw new DirectoryNotFoundException($"The Library has no folder for {run.Id}.");
+        }
+
+        await WriteAtomicallyAsync(Path.Combine(folder, RunFileName), codec.Encode(run), cancellationToken);
+        logger.LogDebug("Saved Run {RunId}", run.Id);
+    }
+
+    public async Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken)
+    {
+        return await ReadGzipAsync(Path.Combine(FolderOf(id), SnapshotFileName), cancellationToken);
+    }
+
+    private static async Task<byte[]> ReadGzipAsync(string path, CancellationToken cancellationToken)
+    {
+        var compressed = await File.ReadAllBytesAsync(path, cancellationToken);
+        await using var input = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        await input.CopyToAsync(output, cancellationToken);
+        return output.ToArray();
+    }
+
+    public async Task AttachLogAsync(RunRecord run, IReadOnlyList<LogFile> files, CancellationToken cancellationToken)
+    {
+        if (run.Log is not { } log)
+        {
+            throw new ArgumentException("The Run names no Log.", nameof(run));
+        }
+
+        if (!Directory.Exists(FolderOf(run.Id)))
+        {
+            throw new DirectoryNotFoundException($"The Library has no folder for {run.Id}.");
+        }
+
+        var logsFolder = Path.Combine(FolderOf(run.Id), LogFolderName);
+        var target = Path.Combine(logsFolder, LogRegistry.FolderName(log));
+        var staging = target + ".tmp";
+        var replaced = target + ReplacedSuffix;
+        var movedAside = false;
+        var moved = false;
+        try
+        {
+            // The files go into a staging folder that is renamed into place whole, and the Run is
+            // rewritten last. A copy already in place is set aside, not deleted, until the new one is in and the
+            // Run names it: a failure at any point puts it back, so the Run always has a Log that reads.
+            if (Directory.Exists(staging))
+            {
+                Directory.Delete(staging, recursive: true);
+            }
+
+            Directory.CreateDirectory(staging);
+            foreach (var file in files)
+            {
+                await WriteAtomicallyAsync(Path.Combine(staging, file.Name + ".json.gz"), Gzip(file.Body), cancellationToken);
+            }
+
+            if (Directory.Exists(replaced))
+            {
+                // Left by a replacement that was cut short. If the copy in place is there, it is the Run's and this one
+                // is stale. If it is not, this one is the Run's Log and goes back.
+                if (Directory.Exists(target))
+                {
+                    Directory.Delete(replaced, recursive: true);
+                }
+                else
+                {
+                    Directory.Move(replaced, target);
+                }
+            }
+
+            if (Directory.Exists(target))
+            {
+                Directory.Move(target, replaced);
+                movedAside = true;
+            }
+
+            Directory.Move(staging, target);
+            moved = true;
+            await WriteAtomicallyAsync(Path.Combine(FolderOf(run.Id), RunFileName), codec.Encode(run), cancellationToken);
+        }
+        catch
+        {
+            // After the move there is no staging folder any more, only the Log folder it became.
+            TryDelete(moved ? target : staging);
+            if (movedAside)
+            {
+                try
+                {
+                    Directory.Move(replaced, target);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogError(ex, "Could not put back the Log of Run {RunId} after a replacement failed", run.Id);
+                }
+            }
+
+            throw;
+        }
+
+        // The Run names the new copy now. What it replaced, and the folder of any other Log it had, are no longer its own.
+        TryDelete(replaced);
+        foreach (var other in Directory.EnumerateDirectories(logsFolder).Where(folder => !string.Equals(folder, target, StringComparison.Ordinal)))
+        {
+            TryDelete(other);
+        }
+
+        logger.LogInformation("Kept the Log of Run {RunId} ({Log}): {FileCount} responses", run.Id, log, files.Count);
+    }
+
+    public async Task<IReadOnlyList<LogFile>> ReadLogAsync(RunRecord run, CancellationToken cancellationToken)
+    {
+        if (run.Log is not { } log)
+        {
+            throw new ArgumentException("The Run names no Log.", nameof(run));
+        }
+
+        var folder = Path.Combine(FolderOf(run.Id), LogFolderName, LogRegistry.FolderName(log));
+        var replaced = folder + ReplacedSuffix;
+        if (!Directory.Exists(folder) && Directory.Exists(replaced))
+        {
+            // A replacement was cut short after it set the Run's copy aside and before the new one was in.
+            Directory.Move(replaced, folder);
+            logger.LogWarning("Put back the Log of Run {RunId}, which a replacement that was cut short had set aside", run.Id);
+        }
+
+        if (!Directory.Exists(folder))
+        {
+            throw new DirectoryNotFoundException($"The Library has no Log folder for {run.Id}.");
+        }
+
+        var files = new List<LogFile>();
+        foreach (var path in Directory.EnumerateFiles(folder, "*.json.gz").Order(StringComparer.Ordinal))
+        {
+            files.Add(new LogFile(Path.GetFileName(path)[..^".json.gz".Length], await ReadGzipAsync(path, cancellationToken)));
+        }
+
+        logger.LogDebug("Read the Log of Run {RunId}: {FileCount} responses", run.Id, files.Count);
+        return files;
+    }
+
+    private string FolderOf(RunId id) => Path.Combine(libraryDirectory, id.Value);
+
+    private async Task<RunRecord?> ReadRunAsync(string folder, RunId folderId, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(folder, RunFileName);
+        byte[] bytes;
+        try
+        {
+            bytes = await File.ReadAllBytesAsync(path, cancellationToken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Skipping Run folder {RunId}: its {File} can't be read", folderId, RunFileName);
+            return null;
+        }
+
+        switch (codec.Decode(bytes))
+        {
+            case RunFileRead.Read read when read.Run.Id != folderId:
+                logger.LogWarning("Skipping Run folder {RunId}: its {File} says it is {FileRunId}", folderId, RunFileName, read.Run.Id);
+                return null;
+
+            case RunFileRead.Read read:
+                if (read.Upgraded)
+                {
+                    await KeepUpgradedAsync(path, read, cancellationToken);
+                }
+
+                return read.Run;
+
+            case RunFileRead.TooNew tooNew:
+                logger.LogWarning("Skipping Run folder {RunId}: its {File} is schema version {Version}, from a newer Runwind", folderId, RunFileName, tooNew.Version);
+                return null;
+
+            case RunFileRead.Unreadable unreadable:
+                logger.LogWarning("Skipping Run folder {RunId}: its {File} is unreadable: {Reason}", folderId, RunFileName, unreadable.Reason);
+                return null;
+
+            default:
+                throw new InvalidOperationException("Unhandled run file read");
+        }
+    }
+
+    // An older file is rewritten in the current schema, so it is upgraded once, not on every start.
+    // If that fails the Run still opens from the upgraded copy in memory.
+    private async Task KeepUpgradedAsync(string path, RunFileRead.Read read, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await WriteAtomicallyAsync(path, codec.Encode(read.Run), cancellationToken);
+            logger.LogInformation("Upgraded Run {RunId} from schema version {FromVersion}", read.Run.Id, read.FromVersion);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not write the upgraded {File} of Run {RunId}", RunFileName, read.Run.Id);
+        }
+    }
+
+    private static async Task WriteAtomicallyAsync(string path, byte[] content, CancellationToken cancellationToken)
+    {
+        var temporary = path + ".tmp";
+        await File.WriteAllBytesAsync(temporary, content, cancellationToken);
+        File.Move(temporary, path, overwrite: true);
+    }
+
+    private static byte[] Gzip(byte[] content)
+    {
+        using var output = new MemoryStream();
+        using (var gzip = new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            gzip.Write(content);
+        }
+
+        return output.ToArray();
+    }
+
+    private void TryDelete(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not clean up the folder {Folder}", Path.GetFileName(folder));
+        }
+    }
+}

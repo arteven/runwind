@@ -12,9 +12,9 @@ How Runwind code is written. Code review checks changes against this file. Domai
 | Project | May reference | Must not contain |
 |---|---|---|
 | `src/Core` | BCL, System.Text.Json, `Microsoft.Extensions.Logging.Abstractions` | HTTP, filesystem, processes, native code, Avalonia, a DI container |
-| `src/Sources` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions` | Raider.IO/WCL JSON deserialization (Core owns those shapes) |
-| `src/Playback` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions` | domain logic |
-| `src/ViewModels` | Core, CommunityToolkit.Mvvm, `Microsoft.Extensions.DependencyInjection.Abstractions` | Avalonia, I/O |
+| `src/Sources` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | Raider.IO/WCL JSON deserialization (Core owns those shapes) |
+| `src/Playback` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | domain logic |
+| `src/ViewModels` | Core, CommunityToolkit.Mvvm, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | Avalonia, I/O |
 | `src/App` | everything | domain logic, orchestration |
 | `tests/Testing` | Core | production code paths |
 
@@ -33,15 +33,16 @@ Every extension point follows one pattern:
 The current extension points:
 - Run origin and its parser into Run facts;
 - Log parser into the normalized combat event model;
-- `ILogFinder`;
+- `ILogFinder` (a search, such as a pasted link, to a Log locator);
+- `ILogSource` (a Log locator's raw responses; `LogRegistry` also knows how each kind of Log is downloaded);
 - `IFootageResolver`;
-- Footage player;
 - playhead clock;
 - timeline providers;
 - danger rules;
 - `IGameDataSource`;
 - Library store;
-- Run attachments.
+- Run attachments;
+- Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`) and view-settings store (`IViewSettingsStore`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
 
 Rules:
 - Adding a source or consumer means adding a new case to the closed type plus a new adapter. Callers don't change.
@@ -50,8 +51,9 @@ Rules:
 
 ## Core
 
-- **Raw bytes in.** Sources return raw response bytes. Only Core parses Raider.IO and WCL JSON, and those DTOs stay inside the parser that reads them.
-- **`Build` is pure.** It takes Run facts, the normalized combat events and the optional game data catalog, and returns an immutable `RunModel` (records with `ImmutableArray`/`IReadOnlyList` members). It has no I/O, no logging side effects other than warnings, and no view settings as inputs. Hide lists, "Show all casts", Tracked players and row hiding are filters applied afterwards.
+- **Raw bytes in.** Sources return raw response bytes. Only Core parses Raider.IO and WCL JSON, and those DTOs stay inside the parser that reads them. (The Warcraft Logs token request is the one Source that returns a typed result: `HttpWarcraftLogsAuthSource` hands the raw body to Core's `WarcraftLogsTokenResponseParser`.)
+- **`Build` is pure.** It takes Run facts, the normalized combat events, the optional game data catalog and the model parameters, and returns an immutable `RunModel` (records with `ImmutableArray`/`IReadOnlyList` members). It has no I/O, no logging side effects other than warnings, and no view filters as inputs. Hide lists, "Show all casts", Tracked players and row hiding are filters applied afterwards.
+  - **Model parameters** are the settings that change which events are derived (Near-death at, the cooldown length). The user saves them like view settings, but a new value builds a new `RunModel`, swapped in whole.
 - **Derived data is never stored** (ADR 0001). Only raw responses and user decisions are persisted, and only through the Library store.
 - **Time is typed.** A position in a Run is a `LogTime` (ms from `dungeonstart`). A position in Footage is a `FootageTime`. Public signatures never use a raw `long`, `double` or `TimeSpan` for either. They convert only through a Sync. Key-start-relative time is display formatting, done only in the presentation layer.
 - **The wall clock comes through `TimeProvider`.** Never call `DateTime.Now`, `DateTime.UtcNow`, `DateTimeOffset.Now` or `Stopwatch` directly.
@@ -65,7 +67,7 @@ Rules:
 ## Domain language
 
 - Domain types and members use the `GLOSSARY.md` terms (Run, Pull, Enemy ability, Footage, Log, Sync, Anchor, Key start, Replay, …) and never its _Avoid_ words (`Vod`, `Offset`, `Fight`, `Report`, …).
-- Third-party vocabulary (WCL's `fight`/`report`, Raider.IO's field names) appears only inside that source's parser or adapter.
+- Third-party vocabulary (WCL's `fight`/`report`, Raider.IO's field names) appears only inside that source's parser or adapter. The one exception is a Log's address: [ADR 0002](docs/adr/0002-log-locator-names-the-warcraft-logs-fight.md).
 
 ## ViewModels
 
@@ -106,7 +108,7 @@ Rules:
   - A test fails if any fixture contains a name from the deny-list.
   - Small game-data excerpts (DB2 rows, MDT or OmniCD snippets) may be committed, each with its source and download date noted beside it.
 - **No network in unit tests.** Tests that hit Raider.IO, WCL or yt-dlp are in the `Live` category, skipped by default and run only locally (`mise run test:live`), never in CI.
-- **UI checks:** golden-image tests use the project's own image comparer, not Verify.
+- **UI checks:** golden-image tests use the project's own image comparer, not Verify. Every screen state is a named design-data state built from the real ViewModels over the in-memory adapters, rendered by `runwind --snapshot <state>`, and committed as a golden image in `tests/App.Tests/Goldens/`. How to add a state and regenerate its golden: [`docs/dev/snapshots.md`](docs/dev/snapshots.md). `App` references `tests/Testing` for this reason, and for nothing else.
 
 ## Build and environment
 

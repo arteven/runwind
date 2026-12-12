@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Runwind.ViewModels.Status"
+             xmlns:controls="using:Runwind.App.Controls"
+             x:Class="Runwind.App.Views.StatusBarView"
+             x:DataType="vm:StatusBarViewModel">
+  <!-- 24 px, at the bottom of every screen. -->
+  <Border Height="24" BorderThickness="0,1,0,0" Classes="hairline" Background="{DynamicResource GroundBrush}">
+    <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,0">
+      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <TextBlock Text="Status" Classes="muted small" VerticalAlignment="Center" />
+        <Button x:Name="OverallButton" Classes="plain" Padding="3" MinHeight="0"
+                Command="{Binding ToggleOpenCommand}">
+          <controls:StatusIcon State="{Binding Overall}" />
+        </Button>
+        <Popup IsOpen="{Binding IsOpen, Mode=TwoWay}"
+               PlacementTarget="{Binding #OverallButton}"
+               Placement="TopEdgeAlignedLeft"
+               VerticalOffset="-4"
+               IsLightDismissEnabled="True"
+               OverlayInputPassThroughElement="{Binding #OverallButton}">
+          <Border Width="360" Padding="11" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="1">
+            <StackPanel Spacing="8">
+              <ItemsControl ItemsSource="{Binding Components}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:StatusComponentViewModel">
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="{Binding Name}" Classes="muted small" />
+                      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                        <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Summary}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Detail}" Classes="small muted"
+                                   IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      </Grid>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border BorderThickness="0,1,0,0" Classes="hairline" Padding="0,8,0,0">
+                <Button Classes="link" HorizontalAlignment="Right" Command="{Binding OpenSettingsCommand}" Content="Open Settings" />
+              </Border>
+            </StackPanel>
+          </Border>
+        </Popup>
+      </StackPanel>
+      <TextBlock Grid.Column="2" Text="{Binding AppVersion, StringFormat='Runwind {0}'}" Classes="muted small" VerticalAlignment="Center" />
+    </Grid>
+  </Border>
+</UserControl>

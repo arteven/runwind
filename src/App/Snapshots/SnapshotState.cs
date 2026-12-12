@@ -1,0 +1,991 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using Runwind.App.Controls;
+using Runwind.App.Controls.Timeline;
+using Runwind.Core.Footage;
+using Runwind.Core.Replay;
+using Runwind.Core.Time;
+using Runwind.Testing;
+using Runwind.ViewModels;
+using Runwind.ViewModels.Replay;
+
+namespace Runwind.App.Snapshots;
+
+/// <summary>
+/// A named design-data state: how to bring a <see cref="SnapshotScene"/> to the screen a design
+/// board draws. <see cref="Arrange"/> runs before the window is shown. <see cref="Interact"/> runs
+/// once it is on screen, for what needs a laid-out window: an open popover, a hover.
+/// </summary>
+public sealed record SnapshotState(
+    string Name,
+    string Description,
+    Func<SnapshotScene, Task> Arrange,
+    Func<SnapshotScene, Task>? Interact = null)
+{
+    /// <summary>
+    /// Every state, in the order they are listed. A new state is one entry here, plus its golden
+    /// (docs/dev/snapshots.md).
+    /// </summary>
+    public static IReadOnlyList<SnapshotState> All { get; } =
+    [
+        new("first-run",
+            "First launch: the empty Library with the Connect Warcraft Logs form",
+            async scene => await scene.Shell.StartAsync(CancellationToken.None)),
+
+        new("credentials-rejected",
+            "First run after Connect: Warcraft Logs refused the client, one red line under the form",
+            async scene =>
+            {
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var form = scene.Shell.Library.ConnectForm;
+                form.ClientId = SnapshotScene.RejectedClient.ClientId;
+                form.ClientSecret = SnapshotScene.RejectedClient.ClientSecret;
+                await form.ConnectCommand.ExecuteAsync(null);
+            }),
+
+        new("library",
+            "A connected, empty Library",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+            }),
+
+        new("library-runs",
+            "A connected Library with three Runs opened from Raider.IO links, the last opened on top and selected",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+            }),
+
+        new("library-filtered",
+            "The Library with \"blinding\" typed in the filter: only the matching Run, and the count in the title follows",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+                scene.Shell.Library.Filter = "blinding";
+            }),
+
+        new("library-filter-no-match",
+            "The Library with a filter that matches no Run: an empty table with a quiet note",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+                scene.Shell.Library.Filter = "nowhere";
+            }),
+
+        new("open-error",
+            "The paste field after Open on a link Raider.IO doesn't know: one red line under the bar, no Run",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+                scene.Shell.Library.Link = "https://raiderio.com/mythic-plus-runs/season-design-1/9999-24-nowhere";
+                await scene.Shell.Library.OpenCommand.ExecuteAsync(null);
+            }),
+
+        new("open-run-log-strip",
+            "A Raider.IO link typed: the optional Warcraft Logs link strip shows under the bar",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(2);
+                scene.Shell.Library.Link = SnapshotScene.DesignRuns[0].Link;
+            }),
+
+        // The Log's request stops at the third, so the line shows "Downloading 3 of 11" and the ring.
+        new("opening-log",
+            "A Run just opened with both links: the top row with its Log status line, a ring and the download part-way",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.Gate = new TaskCompletionSource().Task;
+                scene.LogSource.RequestsBeforeGate = 2;
+                _ = scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
+
+        // The board's Opening: the checks and the Log's third request never answer.
+        new("opening",
+            "A Run just opened with both links: under the top row a line for the Log and one per Footage being checked, Open off",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.CheckGate = new TaskCompletionSource().Task;
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.Gate = new TaskCompletionSource().Task;
+                scene.LogSource.RequestsBeforeGate = 2;
+                _ = scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
+
+        // Opening as amended: what checked out has gone, what can't play stays, and Open is teal.
+        new("opening-footage-unavailable",
+            "A Run opened with its Log in and one Footage removed: only that Footage's line under the row, its reason open, Open teal and the name struck through in the Footage column",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.Set(new FootageLocator.Twitch(SnapshotScene.RemovedVideo), new FootageResolution.Unavailable("the video was removed"));
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            },
+            scene => SnapshotInput.HoverAsync(
+                scene.Window,
+                window => window.GetVisualDescendants().OfType<Border>().Single(border => border.Classes.Contains("footageProblem") && border.IsEffectivelyVisible))),
+
+        // The board's Library: the problem line is not kept, the strike-through in the column is.
+        new("library-footage-unavailable",
+            "The Library after a removed Footage was found and the Library left: no line under the row, the name struck through in the Footage column",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.Set(new FootageLocator.Twitch(SnapshotScene.RemovedVideo), new FootageResolution.Unavailable("the video was removed"));
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+                scene.Shell.Settings.BackCommand.Execute(null);
+            }),
+
+        // The board's RateLimited: the budget runs out part-way; the download waits and resumes by itself.
+        new("log-rate-limited",
+            "A Run opened with its Log while the Warcraft Logs points run out: the Log's line turns amber with the time it resumes, and the status bar icon is amber",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.UsePointsUpAfter(4, TimeSpan.FromMinutes(32));
+                _ = scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
+
+        new("log-private",
+            "A Run opened with a private Log's link: the Run is kept without a Log, with a red line under its row",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.MakePrivate(SnapshotScene.DesignReportCode);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
+
+        // The board's LogMismatch: a Log of another key. The Run keeps no Log and says everything that differs.
+        new("log-mismatch",
+            "A Run opened with the link of another key's Log: the Run is kept without a Log, with a red line naming the key level and clear time that differ",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.Add(new WarcraftLogsReportJson
+                {
+                    Code = SnapshotScene.OtherKeyReportCode,
+                    Fights = [new WarcraftLogsReportJson.Fight(2, KeystoneLevel: 23, KeystoneTime: 1862000, Zone: SnapshotScene.DesignRuns[0].Dungeon)],
+                });
+                await scene.OpenDesignRunAsync(0, $"https://www.warcraftlogs.com/reports/{SnapshotScene.OtherKeyReportCode}#fight=2");
+            }),
+
+        new("log-mismatch-all",
+            "A Log of another dungeon, key level and clear time: the red line names all three and wraps under the row",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                scene.LogSource.Add(new WarcraftLogsReportJson
+                {
+                    Code = SnapshotScene.OtherKeyReportCode,
+                    Fights = [new WarcraftLogsReportJson.Fight(2, KeystoneLevel: 18, KeystoneTime: 2162000, Zone: SnapshotScene.DesignRuns[1].Dungeon)],
+                });
+                await scene.OpenDesignRunAsync(0, $"https://www.warcraftlogs.com/reports/{SnapshotScene.OtherKeyReportCode}#fight=2");
+            }),
+
+        // A report the source doesn't know answers like a deleted one, and like a private one that can't be told apart.
+        new("log-unreadable",
+            "A Run opened with the link of a Log that can't be read: the Run is kept without a Log, with a red line saying it may be private or deleted",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, "https://www.warcraftlogs.com/reports/DeletedReport0001#fight=1");
+            }),
+
+        new("log-link-error",
+            "A Warcraft Logs link that isn't one: one red line under the strip, no Run created",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, "https://example.com/reports/abc");
+            }),
+
+        // Open shows teal on the hovered row, and only on a row whose Log is in.
+        new("library-open-hover",
+            "The Library with the pointer on a Run whose Log is in: Open shows teal at the right end of its row",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            },
+            scene =>
+            {
+                SnapshotInput.MoveMouseOver(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Den of Nalorakk +24"));
+                return Task.CompletedTask;
+            }),
+
+        // The row's ⋯ menu (board LibraryRowMenu), as far as this change fills it: Remove from Library and Refresh from Raider.IO join it later.
+        new("library-row-menu",
+            "The Library with the pointer on a Run whose Log is in and its ⋯ menu open: Re-download Log and Replace Log…",
+            LibraryWithLogAsync,
+            async scene =>
+            {
+                HoverTopRow(scene);
+                await OpenFlyoutAsync(scene, VisibleNamed<Button>(scene, "RunMenu"));
+            }),
+
+        new("library-log-redownloading",
+            "A Log being downloaded again: a ring in the Log column of the Run's row, its tooltip \"Re-downloading Log\"",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                HoldDownload(scene);
+                _ = scene.Shell.Library.Runs[0].RedownloadLogCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("library-log-redownload-failed",
+            "A Log that couldn't be downloaded again: a red ! in the Log column with the reason in its tooltip, the old copy kept",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                scene.LogSource.MakePrivate(SnapshotScene.DesignReportCode);
+                await scene.Shell.Library.Runs[0].RedownloadLogCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("library-replace-log",
+            "Replace Log… chosen on a Run's row: the field for the new link next to the row",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                scene.Shell.Library.Runs[0].ReplaceLogCommand.Execute(null);
+            }),
+
+        new("library-replace-log-mismatch",
+            "Another key's Log pasted into a row's replace field: the red line under it names what differs, and the field stays",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                KnowOtherKeyLog(scene);
+                var row = scene.Shell.Library.Runs[0];
+                row.ReplaceLogCommand.Execute(null);
+                row.ReplaceLink = $"https://www.warcraftlogs.com/reports/{SnapshotScene.OtherKeyReportCode}#fight=2";
+                await row.ReplaceCommand.ExecuteAsync(null);
+            }),
+
+        // The run header's ⋯ menu, the same as the row's.
+        new("replay-run-menu",
+            "The Replay with the Run's ⋯ menu open at the right end of the run header: Re-download Log and Replace Log…",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene => OpenFlyoutAsync(scene, VisibleNamed<Button>(scene, "RunMenu"))),
+
+        new("replay-log-redownloading",
+            "A Log being downloaded again with the Replay open: a ring next to ⋯, its tooltip \"Re-downloading Log\", the timeline as it was",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                HoldDownload(scene);
+                _ = replay.RedownloadLogCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("replay-log-redownload-failed",
+            "A Log that couldn't be downloaded again, with the Replay open: a red ! next to ⋯ with the reason in its tooltip, the timeline as it was",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                scene.LogSource.MakePrivate(SnapshotScene.DesignReportCode);
+                await replay.RedownloadLogCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("replay-replace-log",
+            "Replace Log… chosen in the Replay: the field for the new link above the timeline, which stays",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.ReplaceLogCommand.Execute(null);
+            }),
+
+        new("replay-replace-log-mismatch",
+            "Another key's Log pasted into the replace field: the red line under it names what differs, and the timeline stays",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                KnowOtherKeyLog(scene);
+                replay.ReplaceLogCommand.Execute(null);
+                replay.AttachLink = $"https://www.warcraftlogs.com/reports/{SnapshotScene.OtherKeyReportCode}#fight=2";
+                await replay.AttachCommand.ExecuteAsync(null);
+            }),
+
+        // The board's NoFootage, with the view where the Replay opens: at Key start, the playhead on it.
+        new("replay",
+            "A Run's Replay just opened from the Library, with no Footage: the Pull strip from Key start and the playhead at 0:00",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            }),
+
+        new("replay-playhead",
+            "The Replay with the playhead at 10:02.4, the view paged to hold it",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        // The ring shows only after the build has taken over 300 ms, so the state waits that long for real.
+        new("replay-loading",
+            "A Replay whose build is slow: a small teal ring where the timeline will appear",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync(logGate: new TaskCompletionSource().Task);
+                while (!replay.IsLoading)
+                {
+                    await Task.Delay(50);
+                    SnapshotInput.Settle();
+                }
+            }),
+
+        // The board's Timeline and NoGameData: a death with its ring, its line across the lanes.
+        new("replay-deaths",
+            "The Replay after two steps with Shift+PageDown: the healer's death selected, 3 seconds ahead of the playhead, with its dashed line and the tank's Near-death before it",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.NextEventCommand.Execute(null);
+                replay.NextEventCommand.Execute(null);
+            }),
+
+        // Timeline zoom and follow (#25): the narrowest view, with frame ticks, and the widest.
+        new("replay-zoomed-in",
+            "The Replay zoomed all the way in to 5 seconds around the healer's death: frame ticks on the axis, times with tenths, the view window a sliver on the Run overview",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(480_000));
+                while (replay.ViewSpan > TimelineZoom.Narrowest)
+                {
+                    replay.ZoomInCommand.Execute(null);
+                }
+
+                await replay.SaveTask;
+            }),
+
+        new("replay-whole-run",
+            "The Replay zoomed all the way out: the whole Run and a little besides, the view window over the whole Run overview",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.WholeRunCommand.Execute(null);
+                await replay.SaveTask;
+            }),
+
+        // The board's NoGameData.
+        new("replay-no-game-data",
+            "The Replay at 10:02.4 with no game data: the healer's lane expanded, its category rows reading Needs game data, and the dispels, debuffs, casts and mana from the Log",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        new("replay-healer-collapsed",
+            "The Replay at 10:02.4 with the healer's lane collapsed to its header",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+                replay.ToggleLaneCommand.Execute(1);
+            }),
+
+        new("replay-row-header-tooltip",
+            "The tooltip of the healer's Casts row header open: what the row holds and how presses are drawn",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var casts = replay.Layout.TopOf(TimelineRow.Casts, 1) + (TimelineLayout.TrackedRowHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
+                    _ => new Point(40, casts));
+            }),
+
+        new("replay-interrupt-tooltip",
+            "The tooltip of one of the healer's interrupts open: what was interrupted on which enemy",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(450_000));
+            },
+            scene => HoverPressAsync(scene, press => press.Interrupted.Length > 0)),
+
+        new("replay-dispel-tooltip",
+            "The tooltip of one of the healer's dispels open: what was removed from whom",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(690_000));
+            },
+            scene => HoverPressAsync(scene, press => press.Dispelled.Length > 0)),
+
+        new("replay-near-death-tooltip",
+            "The healer's Near-deaths on Nalorakk, with the tooltip of one open: the health reached and the threshold",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(1_200_000));
+                replay.NextEventCommand.Execute(null);
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var healer = replay.Layout.TopOf(TimelineRow.Lane, 1) + (TimelineLayout.LaneHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(new LogTime(1_371_000)), healer));
+            }),
+
+        // The board's Timeline: the Enemy row with an interrupted cast dimmed and struck through, and its tooltip.
+        new("replay-enemy-tooltip",
+            "The Replay with the tooltip of an interrupted Enemy ability cast open: its name, time, caster, that it was interrupted and why it is dangerous",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var cast = replay.Enemies.Casts.First(cast => cast.IsInterrupted);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        var track = replay.Enemies.Stacked(cast.Time, cast.Time, viewport.LengthOf(TimelineMarks.CastIcon)).Single(mark => mark.Cast == cast).Track;
+                        return new Point(viewport.XOf(cast.Time) + (TimelineMarks.CastIcon / 2), replay.Layout.TopOf(TimelineRow.Enemy) + TimelineMarks.StackTop + (track * TimelineMarks.StackStep) + (TimelineMarks.CastIcon / 2));
+                    });
+            }),
+
+        new("replay-enemies-expanded",
+            "The Replay on Nalorakk with the Enemy row expanded: a row for each ability shown in that Pull",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(1_365_000));
+                replay.ToggleEnemyRowCommand.Execute(null);
+            }),
+
+        new("replay-enemies-all-casts",
+            "The Replay at 10:02.4 with Show all casts on: every cast on the Enemy row, the toggle teal",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+                replay.ToggleShowAllCastsCommand.Execute(null);
+                await replay.SaveTask;
+            }),
+
+        new("replay-no-player-names",
+            "A Replay of a Log saved without player names: an amber icon on every lane, with the tooltip of the tank's open, and the healer's rows reading Unknown",
+            async scene =>
+            {
+                var run = SnapshotScene.DesignRuns[0];
+                scene.LogSource.Add(SampleLogs.RunA(run.Dungeon, run.Level, (long)run.ClearTime.TotalMilliseconds, playerNames: false));
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var tank = replay.Layout.TopOf(TimelineRow.Lane, 0) + (TimelineLayout.LaneHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
+                    _ => new Point(TimelineLayout.LabelWidth - 17, tank));
+            }),
+
+        // The note fades after a second and a half, so the key is pressed once the window is up.
+        new("replay-step-end-note",
+            "Shift+PageUp at the start of the Run: nothing moves and a muted note says there is nothing earlier",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                ((ReplayViewModel)scene.Shell.CurrentScreen).PreviousEventCommand.Execute(null);
+                return Task.CompletedTask;
+            }),
+
+        // The board's Timeline: the Spike band across the lanes and its chip on the axis. The tooltip names the Spike, its top abilities and the keys.
+        new("replay-spike-tooltip",
+            "The Replay with the tooltip of a Spike's chip open: its time, the abilities behind it and PgUp / PgDn",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(new LogTime(145_000)), 3));
+            }),
+
+        new("replay-spike-step",
+            "The Replay after two steps with PageDown: the playhead 3 seconds before the second Spike, whose band and chip are ahead of it",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.NextSpikeCommand.Execute(null);
+                replay.NextSpikeCommand.Execute(null);
+            }),
+
+        // The note fades after a second and a half, so the key is pressed once the window is up.
+        new("replay-spike-end-note",
+            "PageUp at the start of the Run: nothing moves and a muted note says there is no earlier Spike",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                ((ReplayViewModel)scene.Shell.CurrentScreen).PreviousSpikeCommand.Execute(null);
+                return Task.CompletedTask;
+            }),
+
+        // The board's Main: video docked and synced by the estimate. The headless render draws no video, only its band.
+        new("replay-footage",
+            "A Run's Replay with its Twitch Footage at the estimated Sync: the Footage bar, the video band, frame steps and the amber Sync icon, the playhead at 10:02.4",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        // The board's Resolving: the resolve never finishes.
+        // The board's MissingLog: a Run opened without a Log. The video is still, at Key start.
+        new("replay-missing-log",
+            "The Replay of a Run without a Log: \"No Log\" in the header, the Footage, and in place of the timeline the attach block with the Find links",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayWithoutLogAsync();
+            }),
+
+        // The board's PrivateLog: the refusal under the attach field.
+        new("replay-log-private",
+            "A private Log pasted into the attach block: a red field border and one red line under it",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayWithoutLogAsync();
+                scene.LogSource.MakePrivate(SnapshotScene.DesignReportCode);
+                replay.AttachLink = SnapshotScene.DesignLogLink;
+                await replay.AttachCommand.ExecuteAsync(null);
+            }),
+
+        // The board's LogMismatch: the same refusal as when opening, under the attach field.
+        new("replay-log-mismatch",
+            "Another key's Log pasted into the attach block: the red line under the field names what differs",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayWithoutLogAsync();
+                scene.LogSource.Add(new WarcraftLogsReportJson
+                {
+                    Code = SnapshotScene.OtherKeyReportCode,
+                    Fights = [new WarcraftLogsReportJson.Fight(2, KeystoneLevel: 23, KeystoneTime: 1862000, Zone: SnapshotScene.DesignRuns[0].Dungeon)],
+                });
+                replay.AttachLink = $"https://www.warcraftlogs.com/reports/{SnapshotScene.OtherKeyReportCode}#fight=2";
+                await replay.AttachCommand.ExecuteAsync(null);
+            }),
+
+        // The amber line of the board's RateLimited, under the attach field.
+        new("replay-log-rate-limited",
+            "An attach that runs out of Warcraft Logs points: the field off, the amber line under it with the time it resumes",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayWithoutLogAsync();
+                scene.LogSource.UsePointsUpAfter(4, TimeSpan.FromMinutes(32));
+                replay.AttachLink = SnapshotScene.DesignLogLink;
+                _ = replay.AttachCommand.ExecuteAsync(null);
+            }),
+
+        new("replay-resolving",
+            "The Replay while the stream resolves: a ring in the Footage bar, the video band empty, the timeline and play bar live",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.Gate = new TaskCompletionSource().Task;
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        new("replay-footage-picker",
+            "The Footage picker open: the chosen Footage ticked, and one the check found removed struck through, with its tooltip",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.Set(new FootageLocator.Twitch(SnapshotScene.RemovedVideo), new FootageResolution.Unavailable("the video was removed"));
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            },
+            async scene =>
+            {
+                var picker = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "FootagePicker");
+                picker.Flyout!.ShowAt(picker);
+                SnapshotInput.Settle();
+                await SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<Panel>().Single(panel => panel.DataContext is FootageItem { IsUnavailable: true } && ToolTip.GetTip(panel) is not null));
+            }),
+
+        // The check that carries on in the Replay: it never answers.
+        new("replay-footage-checking",
+            "A Run's Replay while its Footage is still being checked: the video on, and the ring in the Footage bar",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Resolver.CheckGate = new TaskCompletionSource().Task;
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        // The board's FootageUnavailable: nothing to show, so the timeline alone under the Footage bar.
+        new("replay-footage-unavailable",
+            "The Replay when no Footage can play: the Footage bar struck through with the reason open, and the timeline alone",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                foreach (var video in new[] { SnapshotScene.HealerVideo, SnapshotScene.DpsVideo, SnapshotScene.RemovedVideo })
+                {
+                    scene.Resolver.Set(new FootageLocator.Twitch(video), new FootageResolution.Unavailable("the video was removed"));
+                }
+
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            },
+            scene => SnapshotInput.HoverAsync(
+                scene.Window,
+                window => window.GetVisualDescendants().OfType<PathIcon>().Single(icon => icon.Name == "FootageProblem"))),
+
+        // The board's SyncIcons, the Estimated state.
+        new("replay-sync-tooltip",
+            "The Sync status icon's tooltip on an estimated Sync",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene => HoverSyncIconAsync(scene, "SyncIcon")),
+
+        // The board's SyncIcons, "Synced by you".
+        new("replay-sync-set-tooltip",
+            "The Sync status icon's tooltip after Key start is here: the teal ✓ and what was paired",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.KeyStartIsHereCommand.Execute(null);
+                await replay.SyncSaveTask;
+            },
+            scene => HoverSyncIconAsync(scene, "SyncIcon")),
+
+        // The Sync status menu, as the board's MainDetached draws it open.
+        new("replay-sync-menu",
+            "The Sync status icon's menu: the status, Resync and Key start is here",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            },
+            scene => OpenFlyoutAsync(scene, "SyncIcon")),
+
+        // The board's MainResync.
+        new("replay-resync",
+            "A Resync with the Sync menu open: the two players, the video outlined in teal, the dashed white \"unlinked\" playhead",
+            async scene => await ResyncAsync(scene),
+            scene => OpenFlyoutAsync(scene, "SyncMore")),
+
+        // The board's SyncIcons, "Unlinked".
+        new("replay-sync-unlinked-tooltip",
+            "The grey broken link's tooltip during a Resync",
+            async scene => await ResyncAsync(scene),
+            scene => HoverSyncIconAsync(scene, "SyncUnlinked")),
+
+        new("status-popover",
+            "The Library with the status popover open: Warcraft Logs is fine",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+            },
+            scene =>
+            {
+                scene.Shell.StatusBar.IsOpen = true;
+                return Task.CompletedTask;
+            }),
+
+        new("status-popover-points",
+            "The status popover after a Log download: Warcraft Logs is connected, with the points spent this hour",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            },
+            scene =>
+            {
+                scene.Shell.StatusBar.IsOpen = true;
+                return Task.CompletedTask;
+            }),
+
+        new("status-popover-rate-limited",
+            "The status popover while the Warcraft Logs points are used up: amber icon, \"Points used up · resumes hh:mm\" and the points underneath",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.LogSource.UsePointsUpAfter(4, TimeSpan.FromMinutes(32));
+                _ = scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            },
+            scene =>
+            {
+                scene.Shell.StatusBar.IsOpen = true;
+                return Task.CompletedTask;
+            }),
+
+        new("status-popover-rejected",
+            "The status popover when the saved client is refused: red icon, reason underneath",
+            async scene =>
+            {
+                scene.SaveRejectedClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+            },
+            scene =>
+            {
+                scene.Shell.StatusBar.IsOpen = true;
+                return Task.CompletedTask;
+            }),
+
+        new("settings",
+            "Settings with its Warcraft Logs and Timeline sections",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        // A tooltip: the overlay layer holds it, and only a pointer over the icon opens it.
+        new("settings-status-tooltip",
+            "Settings with the Warcraft Logs status tooltip open: the saved client is refused, the reason is in the tooltip",
+            async scene =>
+            {
+                scene.SaveRejectedClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => ToolTip.GetTip(icon) is not null))),
+    ];
+
+    // The design Replay with its video on, unlinked at 10:02.4 on the timeline.
+    private static async Task ResyncAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        scene.EnableFootage();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        var replay = await scene.OpenDesignReplayAsync();
+        replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+        replay.ResyncCommand.Execute(null);
+    }
+
+    private static Task HoverSyncIconAsync(SnapshotScene scene, string name) =>
+        SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name));
+
+    // The Library with three Runs, the top one with its Log.
+    private static async Task LibraryWithLogAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        await scene.OpenDesignRunAsync(2);
+        await scene.OpenDesignRunAsync(1);
+        await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+    }
+
+    private static void HoverTopRow(SnapshotScene scene) =>
+        SnapshotInput.MoveMouseOver(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Den of Nalorakk +24"));
+
+    // The control of that name that is on screen: every row has one, and most are hidden.
+    private static T VisibleNamed<T>(SnapshotScene scene, string name)
+        where T : Control => VisibleNamed<T>(scene.Window, name);
+
+    private static T VisibleNamed<T>(Window window, string name)
+        where T : Control => window.GetVisualDescendants().OfType<T>().Single(control => control.Name == name && control.IsEffectivelyVisible);
+
+    // The next Log download stops after two requests and never finishes, so that its ring stays.
+    private static void HoldDownload(SnapshotScene scene)
+    {
+        scene.LogSource.RequestsBeforeGate = scene.LogSource.Requests.Count + 2;
+        scene.LogSource.Gate = new TaskCompletionSource().Task;
+    }
+
+    // A report of another key level, for a Log that doesn't match.
+    private static void KnowOtherKeyLog(SnapshotScene scene) => scene.LogSource.Add(new WarcraftLogsReportJson
+    {
+        Code = SnapshotScene.OtherKeyReportCode,
+        Fights = [new WarcraftLogsReportJson.Fight(2, KeystoneLevel: 23, KeystoneTime: 1862000, Zone: SnapshotScene.DesignRuns[0].Dungeon)],
+    });
+
+    private static Task OpenFlyoutAsync(SnapshotScene scene, Button button)
+    {
+        button.Flyout!.ShowAt(button);
+        SnapshotInput.Settle();
+        return Task.CompletedTask;
+    }
+
+    private static Task OpenFlyoutAsync(SnapshotScene scene, string name)
+    {
+        var button = scene.Window.GetVisualDescendants().OfType<Button>().Single(control => control.Name == name);
+        button.Flyout!.ShowAt(button);
+        SnapshotInput.Settle();
+        return Task.CompletedTask;
+    }
+
+    // Hovers the first mark in view on the healer's Dispels & interrupts row that matches.
+    private static Task HoverPressAsync(SnapshotScene scene, Func<PlayerPress, bool> match)
+    {
+        var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+        var press = replay.Party.Presses(1, TimelineRow.DispelsAndInterrupts, replay.ViewStart, replay.ViewStart + replay.ViewSpan).First(match);
+        var y = replay.Layout.TopOf(TimelineRow.DispelsAndInterrupts, 1) + (TimelineLayout.TrackedRowHeight / 2);
+        return SnapshotInput.HoverAsync(
+            scene.Window,
+            window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+            plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(press.Time), y));
+    }
+
+    public static SnapshotState? Find(string name) => All.FirstOrDefault(state => state.Name == name);
+}

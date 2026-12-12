@@ -48,9 +48,19 @@ _Avoid_: Selected player, focus
 A video recording of a **Run**. One **Run** can have several, for example different players' points of view.
 _Avoid_: VOD, stream, clip
 
+**Availability check**:
+Asking whether a piece of **Footage** can still be played, without playing it. It runs in the background each time the **Run** opens, and only an answer about the video itself (it is there, or it is gone) is kept.
+_Avoid_: Validation, health check
+
 **Log**:
 The Warcraft Logs report data that covers a **Run**.
 _Avoid_: Report, combat log, parse
+
+**Log locator**:
+Where a **Log** lives: for Warcraft Logs, the report code and the fight in it (the one place the host's own words, _report_ and _fight_, are kept: see `docs/adr/0002-log-locator-names-the-warcraft-logs-fight.md`). A **Run** keeps the locator of the fight that matched it, which may not be the fight the pasted link named.
+
+**Log status line**:
+The line under a **Run**'s row while its **Log** downloads (a ring and how far it is) or when it failed to attach (red, with the reason). The **Replay** of a **Run** without a **Log** shows the same line under its attach field. It vanishes when the **Log** is in.
 
 ### Watching
 
@@ -69,3 +79,7 @@ _Avoid_: Dungeon start, key activation, barrier drop, pull timer
 **Replay**:
 Playing a **Run** back along its **Log**, with **Footage** held in **Sync** when the **Run** has any. Not Raider.IO's "Mythic+ Replays" (an in-game race against a past run) nor Warcraft Logs' map replay (positions on a dungeon map).
 _Avoid_: Playback, review session
+
+**Playhead**:
+Where the **Replay** is in the **Run**: the teal line on the timeline and the clock in the play bar. Without **Footage** it runs on its own clock; with Footage it follows the video.
+_Avoid_: Cursor, position marker

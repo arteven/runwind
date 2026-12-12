@@ -1,9 +1,67 @@
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Runwind.Core.Footage;
+using Runwind.Core.Library;
+using Runwind.Core.Locations;
+using Runwind.Core.Logs;
+using Runwind.Core.Runs;
+using Runwind.Core.Settings;
+using Runwind.Core.WarcraftLogs;
+using Runwind.Sources.Files;
+using Runwind.Sources.Footage;
+using Runwind.Sources.Library;
+using Runwind.Sources.Processes;
+using Runwind.Sources.RaiderIo;
+using Runwind.Sources.WarcraftLogs;
 
 namespace Runwind.Sources;
 
 public static class ServiceCollectionExtensions
 {
-    // Registers this project's services. Nothing to register yet.
-    public static IServiceCollection AddRunwindSources(this IServiceCollection services) => services;
+    /// <summary>
+    /// Registers this project's services. Needs <see cref="AppLocations"/>, <see cref="WarcraftLogsSession"/>,
+    /// <see cref="TimeProvider"/> and logging registered by the caller.
+    /// </summary>
+    public static IServiceCollection AddRunwindSources(this IServiceCollection services)
+    {
+        services.AddSingleton<IWarcraftLogsAuthSource>(provider => new HttpWarcraftLogsAuthSource(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<HttpWarcraftLogsAuthSource>>()));
+        services.AddSingleton<ICredentialsStore>(provider => new FileCredentialsStore(
+            provider.GetRequiredService<AppLocations>().CredentialsFile,
+            provider.GetRequiredService<ILogger<FileCredentialsStore>>()));
+        services.AddSingleton<IViewSettingsStore>(provider => new FileViewSettingsStore(
+            provider.GetRequiredService<AppLocations>().ViewSettingsFile,
+            provider.GetRequiredService<ILogger<FileViewSettingsStore>>()));
+        services.AddSingleton<IRunOriginSource>(provider => new HttpRaiderIoRunOriginSource(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            provider.GetRequiredService<ILogger<HttpRaiderIoRunOriginSource>>()));
+        services.AddSingleton<ILogSource>(provider => new HttpWarcraftLogsLogSource(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
+            provider.GetRequiredService<WarcraftLogsSession>(),
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            provider.GetRequiredService<ILogger<HttpWarcraftLogsLogSource>>()));
+        services.TryAddSingleton(new YtDlpOptions());
+        services.AddSingleton<IProcessRunner, SystemProcessRunner>();
+        services.AddSingleton<IFootageResolver, YtDlpFootageResolver>();
+        services.AddSingleton<ILibraryStore>(provider => new FolderLibraryStore(
+            provider.GetRequiredService<AppLocations>().LibraryDir,
+            RunFileCodec.Current,
+            provider.GetRequiredService<ILogger<FolderLibraryStore>>()));
+        return services;
+    }
+
+    // "Runwind/0.1.0": says who is asking, and nothing about the user.
+    private static string UserAgent()
+    {
+        var version = typeof(ServiceCollectionExtensions).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
+        var plus = version.IndexOf('+', StringComparison.Ordinal);
+        return $"Runwind/{(plus < 0 ? version : version[..plus])}";
+    }
 }

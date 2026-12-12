@@ -3,13 +3,13 @@ using Shouldly;
 
 namespace Runwind.Playback.Tests;
 
-// Playback may reference only Core and the DI abstractions it registers through
+// Playback may reference only Core, and the DI and logging abstractions it registers and logs through
 // (CODING_STANDARDS.md, Projects and dependencies).
 public class PlaybackDependencyTests
 {
     private const string AssemblyName = "Runwind.Playback";
 
-    private static readonly string[] Allowed = ["Runwind.Core", "Microsoft.Extensions.DependencyInjection.Abstractions"];
+    private static readonly string[] Allowed = ["Runwind.Core", "Microsoft.Extensions.DependencyInjection.Abstractions", "Microsoft.Extensions.Logging.Abstractions"];
 
     [Fact]
     public void Playback_assembly_references_only_the_BCL_and_allowed_assemblies() =>

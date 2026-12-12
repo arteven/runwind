@@ -1,0 +1,255 @@
+using Microsoft.Extensions.DependencyInjection;
+using Runwind.Core.Footage;
+using Runwind.Core.Library;
+using Runwind.Core.Logs;
+using Runwind.Core.Runs;
+using Runwind.Core.Settings;
+using Runwind.Core.Time;
+using Runwind.Core.WarcraftLogs;
+using Runwind.Playback;
+using Runwind.Testing;
+using Runwind.ViewModels;
+
+namespace Runwind.App.Snapshots;
+
+/// <summary>
+/// One design-data scene: the real ViewModels and window over the in-memory adapters, with no
+/// network and no files. Each scene has its own container, so states never leak into one another.
+/// </summary>
+public sealed class SnapshotScene : IDisposable
+{
+    /// <summary>A client the in-memory Warcraft Logs accepts, for states that start connected.</summary>
+    public static readonly WarcraftLogsCredentials ValidClient = new("9d2e41c7-5b1a-4f3e-8a60-c7d2f1e0b3a4", "design-data-secret");
+
+    /// <summary>A client the in-memory Warcraft Logs refuses.</summary>
+    public static readonly WarcraftLogsCredentials RejectedClient = new("3f8a6b20-91c4-4d7e-b5a2-0e6c4d8f1a79", "wrong-secret");
+
+    /// <summary>The first design Run's Twitch Footage: the healer's, a damage dealer's, and one more to fail with.</summary>
+    public const string HealerVideo = "2000000010";
+
+    public const string DpsVideo = "2000000011";
+
+    public const string RemovedVideo = "2000000012";
+
+    /// <summary>The Runs the design boards show in the Library, as Raider.IO would describe them.</summary>
+    public static readonly IReadOnlyList<RaiderIoRunJson> DesignRuns =
+    [
+        new()
+        {
+            Season = "season-design-1", Id = 1001, Dungeon = "Den of Nalorakk", Level = 24, Region = "US",
+            CompletedAt = new DateTimeOffset(2026, 12, 5, 20, 30, 0, TimeSpan.Zero),
+            ClearTime = new TimeSpan(0, 28, 27), Timer = new TimeSpan(0, 33, 0), Chests = 1,
+            Roster =
+            [
+                new("Tank1", "tank", "Protection", "Paladin"),
+                new("Healer1", "healer", "Restoration", "Shaman"),
+                new("Dps1", "dps", "Havoc", "Demon Hunter"),
+                new("Dps2", "dps", "Frost", "Mage"),
+                new("Dps3", "dps", "Marksmanship", "Hunter"),
+            ],
+            Videos =
+            [
+                new("twitch", HealerVideo, "Healer1", 95), new("youtube", "abcDEF12345", "Tank1"),
+                new("twitch", DpsVideo, "Dps1", 40), new("twitch", RemovedVideo, "Dps2", 50),
+            ],
+        },
+        new()
+        {
+            Season = "season-design-1", Id = 1002, Dungeon = "Blinding Vale", Level = 18, Region = "EU",
+            CompletedAt = new DateTimeOffset(2026, 12, 1, 18, 0, 0, TimeSpan.Zero),
+            ClearTime = new TimeSpan(0, 36, 2), Timer = new TimeSpan(0, 33, 0), Chests = 0,
+            Roster =
+            [
+                new("Tank1", "tank", "Blood", "Death Knight"),
+                new("Healer1", "healer", "Mistweaver", "Monk"),
+                new("Dps1", "dps", "Fury", "Warrior"),
+                new("Dps2", "dps", "Arcane", "Mage"),
+                new("Dps3", "dps", "Affliction", "Warlock"),
+            ],
+        },
+        new()
+        {
+            Season = "season-design-1", Id = 1003, Dungeon = "Cinderbrew Meadery", Level = 20, Region = "US",
+            CompletedAt = new DateTimeOffset(2026, 11, 28, 2, 15, 0, TimeSpan.Zero),
+            ClearTime = new TimeSpan(0, 24, 41), Timer = new TimeSpan(0, 30, 0), Chests = 2,
+            Roster =
+            [
+                new("Tank1", "tank", "Guardian", "Druid"),
+                new("Healer1", "healer", "Discipline", "Priest"),
+                new("Dps1", "dps", "Outlaw", "Rogue"),
+                new("Dps2", "dps", "Devastation", "Evoker"),
+                new("Dps3", "dps", "Retribution", "Paladin"),
+            ],
+            Videos = [new("youtube", "ghiJKL67890", "Healer1")],
+        },
+    ];
+
+    /// <summary>The report the design Runs' Log links name: its fight is the first design Run.</summary>
+    public const string DesignReportCode = SampleLogs.RunACode;
+
+    /// <summary>A report whose fight is a different key from the design Runs, for the mismatch state.</summary>
+    public const string OtherKeyReportCode = "DesignOtherKey001";
+
+    /// <summary>The link to <see cref="DesignReportCode"/>.</summary>
+    public static readonly string DesignLogLink = $"https://www.warcraftlogs.com/reports/{DesignReportCode}#fight=7";
+
+    private readonly ServiceProvider _services;
+
+    private SnapshotScene()
+    {
+        Auth = new InMemoryWarcraftLogsAuthSource(TimeProvider.System);
+        Credentials = new InMemoryCredentialsStore();
+        RunOrigin = new InMemoryRunOriginSource();
+        LibraryStore = new InMemoryLibraryStore();
+        LogSource = new InMemoryLogSource();
+        ViewSettingsStore = new InMemoryViewSettingsStore();
+        Player = new ScriptedFootagePlayer();
+        // Most Replay states are the boards' timeline alone: a state with video calls EnableFootage.
+        Resolver = new ScriptedFootageResolver { HandlesTwitch = false };
+        LogSource.Add(SampleLogs.RunA(DesignRuns[0].Dungeon, DesignRuns[0].Level, (long)DesignRuns[0].ClearTime.TotalMilliseconds));
+        foreach (var run in DesignRuns)
+        {
+            RunOrigin.Add(run.Origin, run.ToBytes());
+        }
+
+        // The same registrations as Program, with the in-memory adapters standing in for the real ones.
+        _services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(Serilog.Core.Logger.None)
+            .AddSingleton<IWarcraftLogsAuthSource>(Auth)
+            .AddSingleton<ICredentialsStore>(Credentials)
+            .AddSingleton<IRunOriginSource>(RunOrigin)
+            .AddSingleton<ILibraryStore>(LibraryStore)
+            .AddSingleton<ILogSource>(LogSource)
+            .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
+            .AddSingleton<TimeProvider>(new DesignTimeProvider())
+            .AddSingleton(new AppInfo(DesignVersion))
+            // The player and resolver stand in for the mpv and yt-dlp ones: the later registration wins.
+            .AddRunwindPlayback()
+            .AddSingleton<IFootagePlayer>(Player)
+            .AddSingleton<IFootageResolver>(Resolver)
+            .AddRunwindViewModels()
+            .AddRunwindApp()
+            .BuildServiceProvider();
+
+        Shell = _services.GetRequiredService<ShellViewModel>();
+        Window = _services.GetRequiredService<MainWindow>();
+        Window.DataContext = Shell;
+    }
+
+    /// <summary>Fixed, so the version at the right of the status bar never changes a golden image.</summary>
+    public const string DesignVersion = "0.1.0";
+
+    public InMemoryWarcraftLogsAuthSource Auth { get; }
+
+    public InMemoryCredentialsStore Credentials { get; }
+
+    public InMemoryRunOriginSource RunOrigin { get; }
+
+    public InMemoryLibraryStore LibraryStore { get; }
+
+    public InMemoryLogSource LogSource { get; }
+
+    public InMemoryViewSettingsStore ViewSettingsStore { get; }
+
+    public ScriptedFootagePlayer Player { get; }
+
+    public ScriptedFootageResolver Resolver { get; }
+
+    public ShellViewModel Shell { get; }
+
+    public MainWindow Window { get; }
+
+    /// <summary>The Warcraft Logs client is saved and valid, as after a first connect.</summary>
+    public void SaveValidClient()
+    {
+        Auth.AddClient(ValidClient.ClientId, ValidClient.ClientSecret);
+        Credentials.Saved = ValidClient;
+    }
+
+    /// <summary>The design Run's Twitch Footage plays, through the scripted resolver and player.</summary>
+    public void EnableFootage()
+    {
+        Resolver.HandlesTwitch = true;
+        foreach (var video in new[] { HealerVideo, DpsVideo, RemovedVideo })
+        {
+            Player.AddFootage(ScriptedFootageResolver.StreamOf(video), FootageTime.FromSeconds(3600), framesPerSecond: 60);
+        }
+    }
+
+    /// <summary>A client is saved that Warcraft Logs no longer accepts.</summary>
+    public void SaveRejectedClient() => Credentials.Saved = RejectedClient;
+
+    /// <summary>The user opens the design Runs, oldest first, so the last is the top row.</summary>
+    public async Task OpenDesignRunsAsync()
+    {
+        foreach (var run in DesignRuns.Reverse())
+        {
+            Shell.Library.Link = run.Link;
+            await Shell.Library.OpenCommand.ExecuteAsync(null);
+        }
+    }
+
+    /// <summary>The user opens one design Run, with a Warcraft Logs link when given.</summary>
+    public async Task OpenDesignRunAsync(int index, string? logLink = null)
+    {
+        Shell.Library.Link = DesignRuns[index].Link;
+        Shell.Library.LogLink = logLink ?? string.Empty;
+        await Shell.Library.OpenCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>
+    /// The user opens the design Runs with the first one's Log, then its Replay from its row, and the
+    /// Replay is built. Returns it. With <paramref name="logGate"/> set, the Log is not read until it
+    /// completes, so the Replay is left loading.
+    /// </summary>
+    public async Task<Runwind.ViewModels.Replay.ReplayViewModel> OpenDesignReplayAsync(Task? logGate = null)
+    {
+        await OpenDesignRunAsync(2);
+        await OpenDesignRunAsync(1);
+        await OpenDesignRunAsync(0, DesignLogLink);
+        LibraryStore.ReadLogGate = logGate;
+        Shell.Library.Runs[0].OpenCommand.Execute(null);
+        var replay = (Runwind.ViewModels.Replay.ReplayViewModel)Shell.CurrentScreen;
+        if (logGate is null)
+        {
+            await replay.LoadTask;
+        }
+
+        return replay;
+    }
+
+    /// <summary>
+    /// The user opens the design Runs without a Log, then the first one's Replay from its row, with its
+    /// Twitch Footage on. Returns it, on its attach block.
+    /// </summary>
+    public async Task<Runwind.ViewModels.Replay.ReplayViewModel> OpenDesignReplayWithoutLogAsync()
+    {
+        EnableFootage();
+        await OpenDesignRunsAsync();
+        Shell.Library.Runs[0].OpenCommand.Execute(null);
+        var replay = (Runwind.ViewModels.Replay.ReplayViewModel)Shell.CurrentScreen;
+        await replay.LoadTask;
+        await replay.FootageTask;
+        return replay;
+    }
+
+    public static SnapshotScene Create() => new();
+
+    public void Dispose()
+    {
+        Window.Close();
+        _services.Dispose();
+    }
+}
+
+/// <summary>The system clock, with the time zone fixed to UTC so a date on screen is the same on every machine.</summary>
+internal sealed class DesignTimeProvider : TimeProvider
+{
+    /// <summary>Fixed, so a time of day computed from "now" (when the Warcraft Logs points come back) never changes a golden image.</summary>
+    public static readonly DateTimeOffset Now = new(2026, 12, 6, 14, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow() => Now;
+
+    public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+}

@@ -1,0 +1,255 @@
+using System.Collections.Immutable;
+using Runwind.Core.Runs;
+using Runwind.Core.Time;
+
+namespace Runwind.Core.Replay;
+
+/// <summary>What kind of Pull: the fight with a boss, or trash.</summary>
+public enum PullKind
+{
+    Trash,
+    Boss,
+}
+
+/// <summary>One Pull of the Run, numbered from 1 in the order they began, with the enemy actors the Log lists for it.</summary>
+public sealed record Pull(int Number, PullKind Kind, string Name, LogTime Start, LogTime End, ImmutableArray<EnemyActor> Actors)
+{
+    public TimeSpan Length => End - Start;
+}
+
+/// <summary>Something <see cref="RunModel.Build"/> found wrong with its input and worked around, so the caller can log it.</summary>
+/// <param name="Count">How many items it affected.</param>
+public sealed record BuildWarning(string Message, int Count);
+
+/// <summary>
+/// Everything the Replay knows about a Run, derived from its facts and its Log. Immutable: a new one
+/// replaces the old whole, and it is never stored (ADR 0001).
+/// </summary>
+/// <param name="Party">One lane for each member of the Run's roster, in roster order.</param>
+/// <param name="Spikes">When the party took heavy damage all at once, in time order, near ones merged.</param>
+/// <param name="NearDeathAt">The threshold the Near-deaths in <paramref name="Party"/> were found with.</param>
+public sealed record RunModel(
+    string Dungeon,
+    int Level,
+    RunResult Result,
+    LogTime End,
+    ImmutableArray<Pull> Pulls,
+    ImmutableArray<PartyLane> Party,
+    ImmutableArray<Spike> Spikes,
+    NearDeathThreshold NearDeathAt,
+    ImmutableArray<BuildWarning> Warnings)
+{
+    /// <summary>
+    /// Damage this close together belongs to the same low stretch of health, which is one Near-death at its
+    /// lowest point. A death this soon after a hit makes that hit the run-up to it, not a Near-death.
+    /// </summary>
+    public static readonly TimeSpan LowStretchGap = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// How far outside a Pull's marked start and end a cast still belongs to it: enemies are casting as the Pull
+    /// is engaged, and finish as it ends.
+    /// </summary>
+    public static readonly TimeSpan PullEdgeSlack = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>Every cast of an Enemy ability in the Run, in the order they began, whether or not it shows by default.</summary>
+    public ImmutableArray<EnemyAbilityCast> EnemyCasts { get; init; } = [];
+
+    /// <summary>Whether game data went into the model. Without it only the Log says which abilities are dangerous.</summary>
+    public bool HasGameData { get; init; }
+
+    /// <summary>
+    /// The model of a Run. Pure: the same input always gives an equal model, and it reads no file,
+    /// clock or setting, so it can run on any thread. Pulls come out in the order they began, with
+    /// the ones that make no sense (they end before they start, or lie outside the Log) left out
+    /// and reported in <see cref="Warnings"/>.
+    /// </summary>
+    /// <param name="catalog">Game data, when it has been downloaded. Only the danger rules are given it yet.</param>
+    /// <param name="nearDeathAt">How low health must fall to be a Near-death. The default when null. A model parameter, not a view filter: a new one needs a new model.</param>
+    /// <param name="dangerRules">What makes an Enemy ability dangerous. With none, nothing is.</param>
+    public static RunModel Build(
+        RunFacts facts,
+        CombatEvents events,
+        GameDataCatalog? catalog,
+        NearDeathThreshold? nearDeathAt = null,
+        IEnumerable<IDangerRule>? dangerRules = null)
+    {
+        var threshold = nearDeathAt ?? NearDeathThreshold.Default;
+        var warnings = new List<BuildWarning>();
+        var kept = new List<CombatPull>();
+        var unusable = 0;
+        foreach (var pull in events.Pulls)
+        {
+            if (pull.End <= pull.Start || pull.Start < LogTime.Zero || pull.Start >= events.End)
+            {
+                unusable++;
+                continue;
+            }
+
+            kept.Add(pull with { End = LogTime.Min(pull.End, events.End) });
+        }
+
+        if (unusable > 0)
+        {
+            warnings.Add(new BuildWarning("Pulls with no usable time were left out", unusable));
+        }
+
+        var pulls = kept
+            .OrderBy(pull => pull.Start)
+            .ThenBy(pull => pull.End)
+            .Select((pull, index) => new Pull(index + 1, pull.IsBoss ? PullKind.Boss : PullKind.Trash, pull.Name, pull.Start, pull.End, pull.Actors))
+            .ToImmutableArray();
+
+        var party = facts.Roster.Select(member => Lane(member, events, threshold)).ToImmutableArray();
+        var nameless = party.Count(lane => lane.Gap == LaneGap.NoPlayerNames);
+        if (nameless > 0)
+        {
+            warnings.Add(new BuildWarning("The Log holds no player names, so there are no deaths or Near-deaths", nameless));
+        }
+
+        var unnamed = party.Count(lane => lane.Gap == LaneGap.NotInLog);
+        if (unnamed > 0)
+        {
+            warnings.Add(new BuildWarning("Party members the Log does not name have no deaths or Near-deaths", unnamed));
+        }
+
+        var dangers = new DangerousAbilities(dangerRules ?? [], new DangerContext(events, party, catalog));
+        party = WithDetails(party, events, dangers);
+        var casts = events.EnemyCasts
+            .OrderBy(cast => cast.Time)
+            .Select(cast => new EnemyAbilityCast(cast, PullOf(pulls, cast), dangers.ReasonsFor(cast)))
+            .ToImmutableArray();
+
+        return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, SpikeRule.Find(events), threshold, [.. warnings])
+        {
+            EnemyCasts = casts,
+            HasGameData = catalog is not null,
+        };
+    }
+
+    // The Pull a cast belongs to, of those it falls in with their edges widened: one it is inside before any it is
+    // only near. A boss's cast that is inside none is a boss Pull's, begun as the boss is engaged. Then the nearest,
+    // the first of equals.
+    private static Pull? PullOf(ImmutableArray<Pull> pulls, EnemyCast cast) =>
+        pulls.Where(pull => Outside(pull, cast.Time) <= PullEdgeSlack)
+            .MinBy(pull => (Outside(pull, cast.Time) > TimeSpan.Zero, !(cast.ByBoss && pull.Kind == PullKind.Boss), Outside(pull, cast.Time)));
+
+    // How far before a Pull's start or after its end a time is; zero within the Pull.
+    private static TimeSpan Outside(Pull pull, LogTime time) =>
+        time < pull.Start ? pull.Start - time : time > pull.End ? time - pull.End : TimeSpan.Zero;
+
+    // What each lane holds beside deaths and Near-deaths: what was pressed, the debuffs and the mana.
+    private static ImmutableArray<PartyLane> WithDetails(ImmutableArray<PartyLane> party, CombatEvents events, DangerousAbilities dangers)
+    {
+        var interrupts = events.InterruptsAndDispels
+            .Where(done => done.Kind == InterruptOrDispelKind.Interrupt)
+            .Select(done => done.Ability)
+            .Where(ability => ability.Length > 0)
+            .ToHashSet(StringComparer.Ordinal);
+        var players = events.Players.DistinctBy(player => player.Id).ToDictionary(player => player.Id, player => player.Name);
+        return
+        [
+            .. party.Select(lane =>
+            {
+                var ids = IdsOf(lane.Member, events);
+                return lane with
+                {
+                    Presses = LaneDetails.Presses(events, ids, interrupts),
+                    Debuffs = LaneDetails.Debuffs(events, ids, dangers, players),
+                    Mana = LaneDetails.Mana(events, ids),
+                };
+            }),
+        ];
+    }
+
+    // The Log's ids for a party member: the roster names them, the Log's players carry the ids.
+    private static HashSet<int> IdsOf(RosterMember member, CombatEvents events) => events.Players
+        .Where(player => string.Equals(player.Name, member.Name, StringComparison.OrdinalIgnoreCase))
+        .Select(player => player.Id)
+        .ToHashSet();
+
+    // A player's deaths, and the Near-deaths that did not end in one. The Log names players; the roster says which are the party.
+    private static PartyLane Lane(RosterMember member, CombatEvents events, NearDeathThreshold threshold)
+    {
+        var ids = IdsOf(member, events);
+        if (ids.Count == 0)
+        {
+            return new PartyLane(member, events.Players.IsEmpty ? LaneGap.NoPlayerNames : LaneGap.NotInLog, []);
+        }
+
+        var deaths = events.Deaths.Where(death => ids.Contains(death.PlayerId)).OrderBy(death => death.Time).ToList();
+        var found = new List<PartyEvent>(deaths.Select(death => new PartyEvent.Death(member.Name, death.Time, death.Source, death.Ability) { AbilityId = death.AbilityId }));
+
+        var low = events.Hits
+            .Where(hit => ids.Contains(hit.PlayerId) && threshold.Reaches(hit.HitPoints, hit.MaxHitPoints))
+            .OrderBy(hit => hit.Time)
+            .ToList();
+        for (var index = 0; index < low.Count; index++)
+        {
+            var hit = low[index];
+            var dies = deaths.Any(death => death.Time >= hit.Time && death.Time <= hit.Time + LowStretchGap);
+            if (!dies && IsLowestOfItsStretch(low, index, deaths))
+            {
+                found.Add(new PartyEvent.NearDeath(member.Name, hit.Time, hit.Source, hit.Ability, Math.Round(100.0 * hit.HealthFraction, 1)) { AbilityId = hit.AbilityId });
+            }
+        }
+
+        return new PartyLane(member, LaneGap.None, [.. found.OrderBy(item => item.Time)]);
+    }
+
+    // The stretch of a hit is the damage around it that left health at or under its own, each within
+    // LowStretchGap of the next and with no death between. Only the lowest of it, the first of equals, is a
+    // moment of its own. The threshold has no part in this, so a higher one only ever adds Near-deaths.
+    private static bool IsLowestOfItsStretch(List<PlayerHit> low, int index, List<PlayerDeath> deaths)
+    {
+        var hit = low[index];
+        bool SameStretch(PlayerHit other, PlayerHit next) =>
+            (next.Time - other.Time).Duration() <= LowStretchGap
+            && !deaths.Any(death => death.Time >= LogTime.Min(other.Time, next.Time) && death.Time < LogTime.Max(other.Time, next.Time));
+
+        // Backwards, the nearest hit at least as low decides it: an earlier one of the stretch wins.
+        for (var before = index - 1; before >= 0; before--)
+        {
+            if (low[before].HealthFraction <= hit.HealthFraction)
+            {
+                if (SameStretch(low[before], hit))
+                {
+                    return false;
+                }
+
+                break;
+            }
+        }
+
+        var last = hit;
+        for (var after = index + 1; after < low.Count; after++)
+        {
+            if (low[after].HealthFraction > hit.HealthFraction)
+            {
+                continue;
+            }
+
+            if (!SameStretch(last, low[after]))
+            {
+                break;
+            }
+
+            if (low[after].HealthFraction < hit.HealthFraction)
+            {
+                return false;
+            }
+
+            last = low[after];
+        }
+
+        return true;
+    }
+
+    /// <summary>How long the Run lasts on the Replay's clock, counted from Key start.</summary>
+    public TimeSpan Duration => End - LogTime.KeyStart;
+}
+
+/// <summary>
+/// The game data Runwind downloads (ability categories, cooldown lengths, danger flags). There is none
+/// yet: it arrives with the game data tickets, and <see cref="RunModel.Build"/> already takes it.
+/// </summary>
+public sealed record GameDataCatalog;
