@@ -1,11 +1,17 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
+using Runwind.ViewModels.Status;
 
 namespace Runwind.ViewModels;
 
-/// <summary>One row of the Library table: a Run's summary as text.</summary>
-public sealed class RunRowViewModel
+/// <summary>
+/// One row of the Library table: a Run's summary as text, and the Log status line under it while
+/// the Log is downloading or has failed to attach.
+/// </summary>
+public sealed partial class RunRowViewModel : ObservableObject
 {
     private const string NoFootageText = "—";
 
@@ -38,10 +44,11 @@ public sealed class RunRowViewModel
             ? NoFootageText
             : string.Join(", ", run.Footage.Select(offer => PlatformName(offer.Platform)).Distinct());
         FootageTooltip = string.Join(Environment.NewLine, run.Footage.Select(offer => $"{offer.Pov} · {PlatformName(offer.Platform)}"));
-        HasLog = summary.HasLog;
+        Update(run);
     }
 
-    public RunRecord Run { get; }
+    /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached.</summary>
+    public RunRecord Run { get; private set; }
 
     public RunId Id => Run.Id;
 
@@ -81,10 +88,60 @@ public sealed class RunRowViewModel
     /// <summary>One line per Footage: "Healer1 · Twitch".</summary>
     public string FootageTooltip { get; }
 
-    public bool HasLog { get; }
+    public bool HasLog { get; private set; }
 
-    /// <summary>True when the Log column shows its amber "No Log".</summary>
-    public bool ShowsNoLog => !HasLog;
+    /// <summary>True when the Log column shows its amber "No Log". A Log that is downloading is not missing.</summary>
+    public bool ShowsNoLog => !HasLog && !ShowsLogProgress;
+
+    /// <summary>The Log status line's words, or null when there is no line. Only a download in progress or a failure has one.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogStatus))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogProgress))]
+    [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
+    public partial string? LogStatusText { get; private set; }
+
+    /// <summary><see cref="StatusState.Busy"/> (the ring) while downloading, <see cref="StatusState.Error"/> when the Log failed to attach.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsLogProgress))]
+    [NotifyPropertyChangedFor(nameof(ShowsNoLog))]
+    public partial StatusState LogStatusState { get; private set; }
+
+    /// <summary>How much of the download is done, from 0 to 1.</summary>
+    [ObservableProperty]
+    public partial double LogProgressFraction { get; private set; }
+
+    public bool ShowsLogStatus => LogStatusText is not null;
+
+    public bool ShowsLogProgress => ShowsLogStatus && LogStatusState == StatusState.Busy;
+
+    /// <summary>Takes the Library's current record of this Run.</summary>
+    public void Update(RunRecord run)
+    {
+        Run = run;
+        HasLog = run.Summary.HasLog;
+        OnPropertyChanged(nameof(Run));
+        OnPropertyChanged(nameof(HasLog));
+        OnPropertyChanged(nameof(ShowsNoLog));
+    }
+
+    /// <summary>The Log is downloading: the ring, how far it is and a short line.</summary>
+    public void ShowLogDownloading(LogProgress progress)
+    {
+        LogStatusState = StatusState.Busy;
+        LogProgressFraction = progress.Total == 0 ? 0 : (double)progress.Done / progress.Total;
+        LogStatusText = progress.Done == 0 ? "Downloading Log…" : $"Downloading {Math.Min(progress.Done + 1, progress.Total)} of {progress.Total}…";
+    }
+
+    /// <summary>The Log failed to attach: a red line with the reason. It stays until the Library is left.</summary>
+    public void ShowLogFailure(string reason)
+    {
+        LogStatusState = StatusState.Error;
+        LogProgressFraction = 0;
+        LogStatusText = reason;
+    }
+
+    /// <summary>The Log is in: its line goes, with nothing in its place.</summary>
+    public void ClearLogStatus() => LogStatusText = null;
 
     private static string PlatformName(FootagePlatform platform) => platform switch
     {
