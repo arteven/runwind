@@ -174,32 +174,67 @@ public sealed class RunFileCodec
         Str(member, "className"),
         Str(member, "classSlug"));
 
-    private static JsonObject EncodeFootage(FootageOffer offer)
+    private static JsonObject EncodeFootage(RunFootage footage)
     {
         var node = new JsonObject
         {
-            ["platform"] = offer.Platform.ToString().ToLowerInvariant(),
-            ["videoId"] = offer.VideoId,
-            ["pov"] = offer.Pov,
+            ["platform"] = footage.Platform.ToString().ToLowerInvariant(),
+            ["videoId"] = footage.VideoId,
+            ["pov"] = footage.Pov,
         };
-        if (offer.TwitchStart is { } start)
+        if (footage.TwitchStart is { } start)
         {
             node["twitchStartMs"] = start.Milliseconds;
+        }
+
+        if (footage.Sync is { } sync)
+        {
+            node["sync"] = EncodeSync(sync);
         }
 
         return node;
     }
 
-    private static FootageOffer DecodeFootage(JsonObject footage) => new(
-        Str(footage, "platform") switch
+    private static RunFootage DecodeFootage(JsonObject footage)
+    {
+        var read = RunFootage.From(new FootageOffer(
+            Str(footage, "platform") switch
+            {
+                "twitch" => FootagePlatform.Twitch,
+                "youtube" => FootagePlatform.YouTube,
+                var platform => throw new FormatException($"unknown platform '{platform}'"),
+            },
+            Str(footage, "videoId"),
+            footage["twitchStartMs"] is { } start ? new FootageTime(start.GetValue<long>()) : null,
+            Str(footage, "pov")));
+
+        // A file from before Syncs were saved has none: the Footage keeps the one it starts with.
+        return footage["sync"] is JsonObject sync ? read with { Sync = DecodeSync(sync) } : read;
+    }
+
+    // The Anchors are a list so that a Sync can gain more of them without changing the file's shape. There is one for now.
+    private static JsonObject EncodeSync(Sync sync) => new()
+    {
+        ["origin"] = sync.Origin switch
         {
-            "twitch" => FootagePlatform.Twitch,
-            "youtube" => FootagePlatform.YouTube,
-            var platform => throw new FormatException($"unknown platform '{platform}'"),
+            SyncOrigin.Estimated => "estimated",
+            SyncOrigin.Set => "set",
+            _ => throw new InvalidOperationException($"Cannot save a Sync of origin {sync.Origin}."),
         },
-        Str(footage, "videoId"),
-        footage["twitchStartMs"] is { } start ? new FootageTime(start.GetValue<long>()) : null,
-        Str(footage, "pov"));
+        ["anchors"] = new JsonArray(new JsonObject { ["footageMs"] = sync.Anchor.Footage.Milliseconds, ["logMs"] = sync.Anchor.Log.Milliseconds }),
+    };
+
+    private static Sync DecodeSync(JsonObject sync)
+    {
+        var anchor = Array(sync, "anchors").FirstOrDefault() ?? throw new FormatException("a Sync with no Anchor");
+        var origin = Str(sync, "origin") switch
+        {
+            "estimated" => SyncOrigin.Estimated,
+            "set" => SyncOrigin.Set,
+            var other => throw new FormatException($"unknown Sync origin '{other}'"),
+        };
+        return new Sync(new Anchor(new FootageTime(Long(anchor, "footageMs")), new LogTime(Long(anchor, "logMs"))), origin);
+    }
 }
 
 /// <summary>What reading a <c>run.json</c> gave.</summary>

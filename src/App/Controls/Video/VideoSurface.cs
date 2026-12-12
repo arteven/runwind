@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Rendering.Composition;
 using Runwind.Core.Settings;
 using Runwind.Playback.Mpv;
 
@@ -13,11 +14,12 @@ namespace Runwind.App.Controls.Video;
 /// </summary>
 public sealed class VideoSurface : Panel
 {
-    public static readonly StyledProperty<MpvFootagePlayer?> PlayerProperty =
-        AvaloniaProperty.Register<VideoSurface, MpvFootagePlayer?>(nameof(Player));
+    // Both are inherited, so that the window sets them once for every surface under it.
+    public static readonly AttachedProperty<MpvFootagePlayer?> PlayerProperty =
+        AvaloniaProperty.RegisterAttached<VideoSurface, Control, MpvFootagePlayer?>("Player", inherits: true);
 
-    public static readonly StyledProperty<VideoRenderMode> RenderModeProperty =
-        AvaloniaProperty.Register<VideoSurface, VideoRenderMode>(nameof(RenderMode), VideoRenderModes.Default);
+    public static readonly AttachedProperty<VideoRenderMode> RenderModeProperty =
+        AvaloniaProperty.RegisterAttached<VideoSurface, Control, VideoRenderMode>("RenderMode", VideoRenderModes.Default, inherits: true);
 
     /// <summary>The video band's colour, from the design boards.</summary>
     public static readonly Color PlaceholderColor = Color.Parse("#08090a");
@@ -69,5 +71,50 @@ public sealed class VideoSurface : Panel
             ? new MpvSoftwareSurface(player)
             : new MpvOpenGlSurface(player);
         Children.Add(_surface);
+        _ = FallBackIfOpenGlCannotBeShownAsync(player);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (Player is { } player)
+        {
+            _ = FallBackIfOpenGlCannotBeShownAsync(player);
+        }
+    }
+
+    // A window that is drawn in software (no usable GPU, a virtual machine) can't show an OpenGL
+    // surface: it stays black and only Avalonia's trace says so. Then the software surface draws.
+    // Nothing waits for it, so whatever goes wrong ends here, in the fallback.
+    private async Task FallBackIfOpenGlCannotBeShownAsync(MpvFootagePlayer player)
+    {
+        if (_surface is not MpvOpenGlSurface openGl || ElementComposition.GetElementVisual(this)?.Compositor is not { } compositor)
+        {
+            return;
+        }
+
+        string problem;
+        try
+        {
+            if (await compositor.TryGetCompositionGpuInterop() is not null)
+            {
+                return;
+            }
+
+            problem = "the window can't share an OpenGL surface";
+        }
+        catch (Exception ex)
+        {
+            player.LogOpenGlFailure(ex);
+            problem = $"asking the window for OpenGL failed: {ex.Message}";
+        }
+
+        // Still the same surface: nothing rebuilt it while the answer was on its way.
+        if (ReferenceEquals(_surface, openGl))
+        {
+            Children.Remove(openGl);
+            _surface = new MpvSoftwareSurface(player, problem);
+            Children.Add(_surface);
+        }
     }
 }

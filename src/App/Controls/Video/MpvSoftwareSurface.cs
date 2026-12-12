@@ -12,7 +12,7 @@ namespace Runwind.App.Controls.Video;
 /// The fallback when OpenGL does not work: mpv draws each frame on the CPU into a bitmap, which this
 /// control then draws. Slower than OpenGL, and the same player and the same Sync behaviour.
 /// </summary>
-internal sealed class MpvSoftwareSurface(MpvFootagePlayer player) : Control, IVideoRenderSurface
+internal sealed class MpvSoftwareSurface(MpvFootagePlayer player, string? fallbackReason = null) : Control, IVideoRenderSurface
 {
     private MpvRenderContext? _context;
     private WriteableBitmap? _bitmap;
@@ -34,7 +34,7 @@ internal sealed class MpvSoftwareSurface(MpvFootagePlayer player) : Control, IVi
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        switch (player.CreateSoftwareRenderContext())
+        switch (player.CreateSoftwareRenderContext(fallbackReason))
         {
             case RenderContextResult.Created created:
                 _context = created.Context;

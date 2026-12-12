@@ -35,6 +35,56 @@ public class RunFileCodecTests
     }
 
     [Fact]
+    public void Twitch_Footage_gets_its_estimated_Sync_when_the_Run_is_kept_and_YouTube_Footage_none()
+    {
+        var run = Record(new RaiderIoRunJson
+        {
+            Videos = [new("twitch", "2100000001", "Healer1", 95), new("youtube", "abcDEF12345", "Tank1"), new("twitch", "2100000002", "Dps1")],
+        });
+
+        run.Footage[0].Sync.ShouldBe(Sync.EstimateTwitch(new FootageTime(95_000)));
+        run.Footage[1].Sync.ShouldBeNull();
+        // Raider.IO gives no start time: there is nothing to estimate from.
+        run.Footage[2].Sync.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Each_Footage_keeps_its_own_Sync_in_the_file()
+    {
+        var run = Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95), new("twitch", "2100000002", "Tank1", 30)] });
+        var set = new Sync(new Anchor(new FootageTime(11_795_300), new LogTime(8000)), SyncOrigin.Set);
+        run = run with { Footage = run.Footage.SetItem(1, run.Footage[1] with { Sync = set }) };
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Run.Footage[0].Sync.ShouldBe(Sync.EstimateTwitch(new FootageTime(95_000)));
+        read.Run.Footage[1].Sync.ShouldBe(set);
+    }
+
+    [Fact]
+    public void A_Run_kept_before_Syncs_were_saved_reads_with_the_estimate()
+    {
+        var file = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] })))!.AsObject();
+        file["footage"]![0]!.AsObject().Remove("sync");
+
+        var read = RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(file.ToJsonString())).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Run.Footage[0].Sync.ShouldBe(Sync.EstimateTwitch(new FootageTime(95_000)));
+    }
+
+    [Theory]
+    [InlineData("""{"origin":"estimated","anchors":[]}""")]
+    [InlineData("""{"origin":"guessed","anchors":[{"footageMs":1,"logMs":0}]}""")]
+    [InlineData("""{"origin":"set"}""")]
+    public void A_Sync_that_cannot_be_read_makes_the_file_unreadable(string sync)
+    {
+        var file = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] })))!.AsObject();
+        file["footage"]![0]!["sync"] = JsonNode.Parse(sync);
+
+        RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(file.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
+    }
+
+    [Fact]
     public void A_Run_with_a_Log_keeps_where_it_is()
     {
         var run = Record(new RaiderIoRunJson()) with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };

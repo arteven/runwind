@@ -1,9 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
+using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
+using Runwind.Playback;
 using Runwind.Testing;
 using Runwind.ViewModels;
 
@@ -21,6 +24,13 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>A client the in-memory Warcraft Logs refuses.</summary>
     public static readonly WarcraftLogsCredentials RejectedClient = new("3f8a6b20-91c4-4d7e-b5a2-0e6c4d8f1a79", "wrong-secret");
 
+    /// <summary>The first design Run's Twitch Footage: the healer's, a damage dealer's, and one more to fail with.</summary>
+    public const string HealerVideo = "2000000010";
+
+    public const string DpsVideo = "2000000011";
+
+    public const string RemovedVideo = "2000000012";
+
     /// <summary>The Runs the design boards show in the Library, as Raider.IO would describe them.</summary>
     public static readonly IReadOnlyList<RaiderIoRunJson> DesignRuns =
     [
@@ -37,7 +47,11 @@ public sealed class SnapshotScene : IDisposable
                 new("Dps2", "dps", "Frost", "Mage"),
                 new("Dps3", "dps", "Marksmanship", "Hunter"),
             ],
-            Videos = [new("twitch", "2000000010", "Healer1", 95), new("youtube", "abcDEF12345", "Tank1")],
+            Videos =
+            [
+                new("twitch", HealerVideo, "Healer1", 95), new("youtube", "abcDEF12345", "Tank1"),
+                new("twitch", DpsVideo, "Dps1", 40), new("twitch", RemovedVideo, "Dps2", 50),
+            ],
         },
         new()
         {
@@ -89,6 +103,9 @@ public sealed class SnapshotScene : IDisposable
         LibraryStore = new InMemoryLibraryStore();
         LogSource = new InMemoryLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
+        Player = new ScriptedFootagePlayer();
+        // Most Replay states are the boards' timeline alone: a state with video calls EnableFootage.
+        Resolver = new ScriptedFootageResolver { HandlesTwitch = false };
         LogSource.Add(SampleLogs.RunA(DesignRuns[0].Dungeon, DesignRuns[0].Level, (long)DesignRuns[0].ClearTime.TotalMilliseconds));
         foreach (var run in DesignRuns)
         {
@@ -107,6 +124,10 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
+            // The player and resolver stand in for the mpv and yt-dlp ones: the later registration wins.
+            .AddRunwindPlayback()
+            .AddSingleton<IFootagePlayer>(Player)
+            .AddSingleton<IFootageResolver>(Resolver)
             .AddRunwindViewModels()
             .AddRunwindApp()
             .BuildServiceProvider();
@@ -131,6 +152,10 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryViewSettingsStore ViewSettingsStore { get; }
 
+    public ScriptedFootagePlayer Player { get; }
+
+    public ScriptedFootageResolver Resolver { get; }
+
     public ShellViewModel Shell { get; }
 
     public MainWindow Window { get; }
@@ -140,6 +165,16 @@ public sealed class SnapshotScene : IDisposable
     {
         Auth.AddClient(ValidClient.ClientId, ValidClient.ClientSecret);
         Credentials.Saved = ValidClient;
+    }
+
+    /// <summary>The design Run's Twitch Footage plays, through the scripted resolver and player.</summary>
+    public void EnableFootage()
+    {
+        Resolver.HandlesTwitch = true;
+        foreach (var video in new[] { HealerVideo, DpsVideo, RemovedVideo })
+        {
+            Player.AddFootage(ScriptedFootageResolver.StreamOf(video), FootageTime.FromSeconds(3600), framesPerSecond: 60);
+        }
     }
 
     /// <summary>A client is saved that Warcraft Logs no longer accepts.</summary>

@@ -284,10 +284,18 @@
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )"
         }
       },
+      "Runwind.Playback": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
+          "Runwind.Core": "[0.1.0, )"
+        }
+      },
       "Runwind.Testing": {
         "type": "Project",
         "dependencies": {
-          "Runwind.Core": "[1.0.0, )"
+          "Runwind.Core": "[0.1.0, )"
         }
       },
       "Runwind.ViewModels": {
@@ -296,7 +304,7 @@
           "CommunityToolkit.Mvvm": "[8.4.2, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.16, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
-          "Runwind.Core": "[1.0.0, )"
+          "Runwind.Core": "[0.1.0, )"
         }
       },
       "CommunityToolkit.Mvvm": {

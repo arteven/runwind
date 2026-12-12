@@ -2,8 +2,8 @@ namespace Runwind.Core.Time;
 
 /// <summary>
 /// The Replay's playhead: where in the Run the viewer is, and whether it is moving. ViewModels bind
-/// to this and never to the Footage player. The internal clock is the only adapter for now; Footage
-/// will drive another.
+/// to this and never to the Footage player. It runs on its own (the internal clock) or follows the
+/// video (see <see cref="IFootagePlayheadClock"/>).
 /// </summary>
 public interface IPlayheadClock
 {

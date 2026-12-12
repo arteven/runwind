@@ -1,0 +1,122 @@
+using System.Collections.Immutable;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Runwind.Core.Library;
+using Runwind.Core.Runs;
+
+namespace Runwind.ViewModels.Replay;
+
+/// <summary>One piece of Footage as the Footage bar and its picker show it.</summary>
+public sealed partial class FootageItem : ObservableObject
+{
+    internal FootageItem(RunFootage footage, string? classSlug, ICommand selectCommand)
+    {
+        Footage = footage;
+        ClassSlug = classSlug;
+        SelectCommand = selectCommand;
+
+        // Nothing to line the video up by: said at once, not only when someone chooses it.
+        if (footage.Sync is null)
+        {
+            Problem = Unplayable("Raider.IO gives no start time to sync by");
+        }
+    }
+
+    internal RunFootage Footage { get; }
+
+    /// <summary>The character whose point of view it is.</summary>
+    public string Pov => Footage.Pov;
+
+    public string Platform => Footage.Platform.ToString();
+
+    /// <summary>The class of the POV character, for the bar beside the name; null when it isn't in the roster.</summary>
+    public string? ClassSlug { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsCheck))]
+    public partial bool IsSelected { get; internal set; }
+
+    /// <summary>Why it can't play, one line for the tooltip; null while nothing says it can't.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUnavailable))]
+    [NotifyPropertyChangedFor(nameof(ShowsCheck))]
+    public partial string? Problem { get; internal set; }
+
+    public bool IsUnavailable => Problem is not null;
+
+    /// <summary>The picker ticks the chosen Footage, unless it can't play: then the red mark is there.</summary>
+    public bool ShowsCheck => IsSelected && !IsUnavailable;
+
+    /// <summary>Chooses this Footage, with the item as its parameter.</summary>
+    public ICommand SelectCommand { get; }
+
+    /// <summary><paramref name="reason"/> as <see cref="Problem"/> says it.</summary>
+    internal string Unplayable(string reason) => $"{Platform}: {reason.TrimEnd('.')} · checked on open";
+}
+
+/// <summary>The Footage bar: the Run's Footage that Runwind can play, and the one that is chosen.</summary>
+public sealed partial class ReplayFootage : ObservableObject
+{
+    internal ReplayFootage(IEnumerable<RunFootage> footage, ImmutableArray<RosterMember> roster, ICommand selectCommand)
+    {
+        Items =
+        [
+            .. footage.Select(item => new FootageItem(
+                item,
+                roster.FirstOrDefault(member => string.Equals(member.Name, item.Pov, StringComparison.OrdinalIgnoreCase))?.ClassSlug,
+                selectCommand)),
+        ];
+
+        // Footage that can play before Footage that can't, and then the healer's view first: it is what the Replay is for.
+        var healer = roster.FirstOrDefault(member => member.Role == PartyRole.Healer)?.Name;
+        Select(Items
+            .OrderBy(item => item.IsUnavailable)
+            .ThenBy(item => !string.Equals(item.Pov, healer, StringComparison.OrdinalIgnoreCase))
+            .FirstOrDefault());
+    }
+
+    public IReadOnlyList<FootageItem> Items { get; }
+
+    public bool HasFootage => Items.Count > 0;
+
+    [ObservableProperty]
+    public partial FootageItem? Selected { get; private set; }
+
+    /// <summary>True while the chosen Footage's stream is being resolved and opened.</summary>
+    [ObservableProperty]
+    public partial bool IsResolving { get; internal set; }
+
+    /// <summary>True when there is a picture to show: the chosen Footage plays, or is about to.</summary>
+    public bool ShowsVideo => Selected is { IsUnavailable: false };
+
+    /// <summary>This while there is a picture to show, else null: what the video panel is made from.</summary>
+    public ReplayFootage? Video => ShowsVideo ? this : null;
+
+    internal void Select(FootageItem? item)
+    {
+        if (Selected is { } old)
+        {
+            old.IsSelected = false;
+        }
+
+        if (item is not null)
+        {
+            item.IsSelected = true;
+        }
+
+        Selected = item;
+        OnShowsVideoChanged();
+    }
+
+    internal void SetProblem(FootageItem item, string problem)
+    {
+        item.Problem = problem;
+        OnShowsVideoChanged();
+    }
+
+    private void OnShowsVideoChanged()
+    {
+        OnPropertyChanged(nameof(ShowsVideo));
+        OnPropertyChanged(nameof(Video));
+    }
+}

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
@@ -28,6 +29,8 @@ public static class ServiceCollectionExtensions
             .AddSingleton<LogParserRegistry>()
             .AddSingleton<PlayheadClockRegistry>()
             .AddSingleton<LoadReplayWorkflow>()
+            .AddSingleton<FootageResolverRegistry>()
+            .AddSingleton<OpenFootageWorkflow>()
             .AddSingleton<AttachLogWorkflow>()
             .AddSingleton<RunOriginRegistry>()
             .AddSingleton<RunLibrary>()

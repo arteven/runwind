@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Diagnostics;
 using Runwind.Core.Footage;
 using Runwind.Core.Time;
 
@@ -36,6 +37,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private readonly ILogger<MpvFootagePlayer> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly object _initGate = new();
+    private readonly Lock _positionGate = new();
     private readonly SemaphoreSlim _commandGate = new(1, 1);
 
     private nint _handle;
@@ -45,6 +47,8 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
     private long _positionMs;
     private long _durationMs = -1;
+    // Where paused video was when the last surface left; -1 when nothing was noted or a command has moved it since.
+    private long _leftAtMs = -1;
     private volatile bool _paused = true;
     private volatile bool _hasMedia;
     private volatile bool _stepWithoutFlags;
@@ -79,8 +83,8 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         var (target, description) = source switch
         {
             FootageSource.LocalFile file => (file.Path, $"file {Path.GetFileName(file.Path)}"),
-            // A Footage has no id yet, so a remote one is logged by host alone (never the signed address).
-            FootageSource.Remote remote => (remote.Address.AbsoluteUri, $"from {remote.Address.Host}"),
+            // A stream is logged as its host and the Footage id, never the signed address.
+            FootageSource.Remote remote => (remote.Address.AbsoluteUri, $"{remote.FootageId} from {remote.Address.Host}"),
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Unknown Footage source."),
         };
 
@@ -88,9 +92,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             PendingKind.Open,
             () =>
             {
-                _hasMedia = false;
-                Interlocked.Exchange(ref _positionMs, 0);
-                Interlocked.Exchange(ref _durationMs, -1);
+                LetGoOfMedia();
                 MpvNative.mpv_set_property_string(_handle, "pause", "yes");
                 return MpvNative.Command(_handle, "loadfile", target, "replace");
             },
@@ -110,6 +112,56 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         }
 
         return result;
+    }
+
+    public async Task<FootagePlayerResult> CloseAsync(CancellationToken cancellationToken)
+    {
+        await _commandGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (ShutDown() is { } shutDown)
+            {
+                return shutDown;
+            }
+
+            lock (_initGate)
+            {
+                // A player that never started has nothing to close, and is not started just for this.
+                if (_handle == 0)
+                {
+                    return new FootagePlayerResult.Done(new FootageTime(0));
+                }
+            }
+
+            LetGoOfMedia();
+            var error = MpvNative.Command(_handle, "stop");
+            if (error < 0)
+            {
+                _logger.LogWarning("mpv could not close the Footage: {Reason}", MpvNative.ErrorText(error));
+                return new FootagePlayerResult.Failed(MpvNative.ErrorText(error));
+            }
+
+            _paused = true;
+            RaiseStateChanged();
+            return new FootagePlayerResult.Done(new FootageTime(0));
+        }
+        finally
+        {
+            _commandGate.Release();
+        }
+    }
+
+    // Back to "nothing open". Under the gate the event thread takes to move the position, so that a
+    // position reported just before this can't be written after it.
+    private void LetGoOfMedia()
+    {
+        lock (_positionGate)
+        {
+            _hasMedia = false;
+            Interlocked.Exchange(ref _leftAtMs, -1);
+            Interlocked.Exchange(ref _positionMs, 0);
+            Interlocked.Exchange(ref _durationMs, -1);
+        }
     }
 
     public Task<FootagePlayerResult> PlayAsync(CancellationToken cancellationToken) => SetPausedAsync(false, cancellationToken);
@@ -192,9 +244,19 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         }
     }
 
+    /// <summary>Logs, with its stack, that asking the window for OpenGL threw. The surface then draws in software.</summary>
+    public void LogOpenGlFailure(Exception failure) => _logger.LogWarning(failure, "Asking the window for OpenGL failed");
+
     /// <summary>Makes the render context for a video surface that draws into a bitmap.</summary>
-    public RenderContextResult CreateSoftwareRenderContext()
+    /// <param name="fallbackReason">Why software is drawing when OpenGL was asked for, for the log; null when it was asked for.</param>
+    public RenderContextResult CreateSoftwareRenderContext(string? fallbackReason = null)
     {
+        // Said first: why OpenGL was given up on matters all the more if this can't draw either.
+        if (fallbackReason is not null)
+        {
+            _logger.LogWarning("Video falls back to software rendering: {Reason}", fallbackReason);
+        }
+
         lock (_initGate)
         {
             if (EnsureInitialized() is { } unavailable)
@@ -301,8 +363,20 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         }
     }
 
-    // Before the context is freed: from here on, mpv ending the video is the surface leaving.
-    private void ContextLeaving() => Interlocked.Increment(ref _contextsLeaving);
+    // Before the context is freed: from here on, mpv ending the video is the surface leaving. Paused
+    // video is noted where it is, because losing the track moves mpv's position.
+    private void ContextLeaving()
+    {
+        lock (_initGate)
+        {
+            if (_handle != 0 && _hasMedia && _paused)
+            {
+                Interlocked.Exchange(ref _leftAtMs, ReadPosition().Milliseconds);
+            }
+        }
+
+        Interlocked.Increment(ref _contextsLeaving);
+    }
 
     // After it is freed, so that a dispose that sees no contexts can't destroy mpv under one.
     private void ContextFreed()
@@ -316,6 +390,33 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         if (result is RenderContextResult.Created)
         {
             Interlocked.Increment(ref _renderContexts);
+            ShowVideoAgain();
+        }
+    }
+
+    // mpv drops the video track when it has nowhere to draw: when the Footage was opened before this
+    // surface was up, or the one before it went away. Choosing the track again brings the picture back.
+    // mpv finds its place again only roughly (some 200 ms out in a stream), so it is sent back exactly.
+    private void ShowVideoAgain()
+    {
+        var loaded = _hasMedia;
+        if (!loaded && _pending is not { Kind: PendingKind.Open })
+        {
+            return;
+        }
+
+        var leftAt = Interlocked.Exchange(ref _leftAtMs, -1);
+        var position = leftAt >= 0 ? new FootageTime(leftAt) : loaded ? ReadPosition() : default;
+        MpvNative.mpv_set_property_string(_handle, "vid", "no");
+        MpvNative.mpv_set_property_string(_handle, "vid", "auto");
+        if (loaded)
+        {
+            var seconds = (position.Milliseconds / 1000.0).ToString("F3", CultureInfo.InvariantCulture);
+            var error = MpvNative.Command(_handle, "seek", seconds, "absolute+exact");
+            if (error < 0)
+            {
+                _logger.LogWarning("mpv could not go back to its place on the new surface: {Reason}", MpvNative.ErrorText(error));
+            }
         }
     }
 
@@ -384,11 +485,17 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         Set(handle, "hr-seek-framedrop", "no");
         Set(handle, "hr-seek-demuxer-offset", "2.5");
 
+        // With no sound device the picture still plays, rather than the Footage failing.
+        Set(handle, "audio-fallback-to-null", "yes");
+
         // Stay on the last frame at the end of the video, and stay alive with nothing loaded.
         Set(handle, "keep-open", "yes");
         Set(handle, "idle", "yes");
         Set(handle, "pause", "yes");
         Set(handle, "hwdec", HardwareDecoding);
+
+        // Runwind resolves stream addresses itself: mpv's ytdl hook shifts Twitch timing by about 63 s.
+        Set(handle, "ytdl", "no");
 
         // The window is Runwind's: mpv draws no controls and reads no keys.
         Set(handle, "osc", "no");
@@ -427,6 +534,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
                 return new FootagePlayerResult.NoFootage();
             }
 
+            Interlocked.Exchange(ref _leftAtMs, -1);
             var error = MpvNative.mpv_set_property_string(_handle, "pause", paused ? "yes" : "no");
             if (error < 0)
             {
@@ -474,6 +582,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
                 return new FootagePlayerResult.NoFootage();
             }
 
+            Interlocked.Exchange(ref _leftAtMs, -1);
             var pending = new PendingCommand(kind);
             _pending = pending;
             try
@@ -638,7 +747,12 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         {
             case "time-pos" when property->Format == MpvNative.FormatDouble:
                 var position = FootageTime.FromSeconds(*(double*)property->Data).Milliseconds;
-                changed = Interlocked.Exchange(ref _positionMs, position) != position;
+                lock (_positionGate)
+                {
+                    // With nothing open there is no position: an open reads it itself once it settles.
+                    changed = _hasMedia && Interlocked.Exchange(ref _positionMs, position) != position;
+                }
+
                 if (_pending is { AwaitsPlayModeStep: true } stepping)
                 {
                     stepping.Completion.TrySetResult(new FootagePlayerResult.Done(new FootageTime(position)));
@@ -700,7 +814,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         var level = message->LogLevel <= MpvNative.LogLevelError ? LogLevel.Error : LogLevel.Warning;
         var prefix = Marshal.PtrToStringUTF8((nint)message->Prefix);
         var text = Marshal.PtrToStringUTF8((nint)message->Text)?.TrimEnd() ?? string.Empty;
-        _logger.Log(level, "mpv {Prefix}: {Message}", prefix, MpvLogText.RedactAddresses(text));
+        _logger.Log(level, "mpv {Prefix}: {Message}", prefix, StreamAddresses.Redact(text));
     }
 
     internal enum PendingKind

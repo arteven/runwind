@@ -8,6 +8,10 @@ A new dependency, or any vendored third-party file, adds its entry here in the s
 
 Footage plays through [libmpv](https://github.com/mpv-player/mpv), which Runwind loads from the system when it first needs it (`libmpv.so.2` on Linux, `libmpv-2.dll` on Windows). It is not bundled, vendored or linked at build time: Runwind carries its own small P/Invoke binding (`src/Playback/Mpv/`), written against mpv's public `client.h` and `render.h`. mpv is licensed GPL-2.0-or-later (LGPL-2.1-or-later for builds made without GPL-only parts), which is compatible with Runwind's GPL-3.0-or-later. The libmpv build is the user's to install.
 
+## yt-dlp (run as a program, not shipped)
+
+Where a Twitch video streams from is found by running [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a separate program (`src/Sources/Footage/YtDlpFootageResolver.cs`). It is not bundled, vendored or linked: it is the user's to install, and [`mise.toml`](mise.toml) pins the version used in development. yt-dlp is released into the public domain under [the Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE), which is compatible with GPL-3.0-or-later.
+
 ## Vendored agent skills
 
 The skills under [`.agents/skills/`](.agents/skills/) (symlinked into `.claude/skills/`) come from [`mattpocock/skills`](https://github.com/mattpocock/skills). They are licensed under the MIT licence, which is reproduced in full below. [`skills-lock.json`](skills-lock.json) records the upstream commit and path of each skill.
@@ -103,7 +107,7 @@ Each package the repo depends on gets an entry here when it is added: name, vers
 
 ## Fluent System Icons
 
-The status and navigation icons (settings, arrow left, checkmark circle, clock, dismiss circle, error circle) are the 16 px regular glyphs from [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons), vendored as path data in [`src/App/Styles/Icons.axaml`](src/App/Styles/Icons.axaml). The icon set is licensed under the MIT licence, copyright (c) Microsoft Corporation.
+The status, navigation and Footage icons (settings, arrow left, checkmark circle, clock, dismiss circle, error circle, chevron down, checkmark, previous frame, next frame) are the regular glyphs, 16 px but for the two frame steps at 20 px, from [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons), vendored as path data in [`src/App/Styles/Icons.axaml`](src/App/Styles/Icons.axaml). The icon set is licensed under the MIT licence, copyright (c) Microsoft Corporation.
 
 ## Inter
 

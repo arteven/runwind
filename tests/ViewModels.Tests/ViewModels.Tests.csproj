@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../src/Playback/Playback.csproj" />
     <ProjectReference Include="../../src/ViewModels/ViewModels.csproj" />
     <ProjectReference Include="../Testing/Testing.csproj" />
   </ItemGroup>

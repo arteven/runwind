@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
@@ -8,6 +9,7 @@ using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
+using Runwind.Playback.Clock;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
 
@@ -32,6 +34,9 @@ internal sealed class Harness
         Store = new InMemoryLibraryStore();
         LogSource = new InMemoryLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
+        Player = new ScriptedFootagePlayer();
+        Resolver = new ScriptedFootageResolver();
+        FootageLogger = new FakeLogger<OpenFootageWorkflow>();
         AttachLogger = new FakeLogger<AttachLogWorkflow>();
         OpenLogger = new FakeLogger<OpenRunWorkflow>();
         Library = Build();
@@ -51,6 +56,13 @@ internal sealed class Harness
     public InMemoryLibraryStore Store { get; }
 
     public InMemoryLogSource LogSource { get; }
+
+    /// <summary>The video player the Replay drives: the real Footage clock runs over it.</summary>
+    public ScriptedFootagePlayer Player { get; }
+
+    public ScriptedFootageResolver Resolver { get; }
+
+    public FakeLogger<OpenFootageWorkflow> FootageLogger { get; }
 
     /// <summary>The view settings file, which outlives a <see cref="Restart"/>.</summary>
     public InMemoryViewSettingsStore ViewSettingsStore { get; }
@@ -79,7 +91,9 @@ internal sealed class Harness
         var origins = new RunOriginRegistry([Origin]);
         var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), Time, NullLogger<LoadReplayWorkflow>.Instance);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
-        Replays = new ReplayViewModelFactory(load, new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time)]), ViewSettings, Time, NullLogger<ReplayViewModel>.Instance);
+        var footage = new OpenFootageWorkflow(new FootageResolverRegistry([Resolver]), Player, FootageLogger);
+        var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
+        Replays = new ReplayViewModelFactory(load, footage, playheads, ViewSettings, Time, NullLogger<ReplayViewModel>.Instance);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), Time);
     }
 

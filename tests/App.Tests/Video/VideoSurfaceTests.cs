@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Runwind.App.Controls.Video;
 using Runwind.App.Snapshots;
@@ -18,6 +19,8 @@ public class VideoSurfaceTests
     private static readonly (byte R, byte G, byte B) Placeholder = (0x08, 0x09, 0x0a);
 
     private static readonly string Sample = Path.Combine(AppContext.BaseDirectory, "fixtures", "footage", "clip-30fps-2s.mp4");
+
+    private static readonly string SampleWithSound = Path.Combine(AppContext.BaseDirectory, "fixtures", "footage", "clip-30fps-2s-sound.mp4");
 
     [Theory]
     [InlineData(VideoRenderMode.OpenGl)]
@@ -43,6 +46,23 @@ public class VideoSurfaceTests
         var window = Show(new VideoSurface { Player = player, RenderMode = mode });
 
         CenterPixel(window).ShouldBe(Placeholder);
+        return 0;
+    });
+
+    // The headless compositor can't share an OpenGL surface, and here there is no libmpv to draw in software either.
+    [Fact]
+    public Task Why_the_surface_gave_up_on_OpenGL_is_logged_even_when_software_cannot_draw_either() => TestApp.OnUiThread(async () =>
+    {
+        var logger = new FakeLogger<MpvFootagePlayer>();
+        await using var player = new MpvFootagePlayer(
+            new MpvPlayerOptions(LibraryPath: "/no/such/place/libmpv.so.2", SearchUsualNames: false),
+            logger,
+            TimeProvider.System);
+
+        Show(new VideoSurface { Player = player, RenderMode = VideoRenderMode.OpenGl });
+
+        logger.Collector.GetSnapshot().ShouldContain(record =>
+            record.Level == LogLevel.Warning && record.Message.Contains("falls back to software rendering"));
         return 0;
     });
 
@@ -79,6 +99,62 @@ public class VideoSurfaceTests
         finally
         {
             // The surface lets go of mpv when its window closes, and must do so before the player goes.
+            window.Close();
+            SnapshotInput.Settle();
+        }
+
+        return 0;
+    });
+
+    // The Replay is left for Settings and come back to, which makes a new surface for the video that
+    // was open. (Where the surface comes after the Footage was opened, as on mpv 0.40, it must show it too.)
+    [Fact]
+    [Native]
+    public Task A_new_surface_shows_the_Footage_that_was_open_on_the_one_before() => TestApp.OnUiThread(async () =>
+    {
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        var window = Show(new VideoSurface { Player = player, RenderMode = VideoRenderMode.Software });
+        try
+        {
+            (await player.OpenAsync(new FootageSource.LocalFile(SampleWithSound), CancellationToken.None)).ShouldBeOfType<FootagePlayerResult.Done>();
+            await player.SeekAsync(new FootageTime(1000), CancellationToken.None);
+            (await WaitForPicture(window)).ShouldNotBeNull("no video frame was drawn");
+
+            window.Content = null;
+            SnapshotInput.Settle();
+            window.Content = new VideoSurface { Player = player, RenderMode = VideoRenderMode.Software };
+            SnapshotInput.Settle();
+
+            (await WaitForPicture(window)).ShouldNotBeNull("the video stayed blank on the second surface");
+            await Task.Delay(300);
+            player.Position.Milliseconds.ShouldBeInRange(966, 1034);
+            (await player.SeekAsync(new FootageTime(500), CancellationToken.None)).ShouldBeOfType<FootagePlayerResult.Done>();
+        }
+        finally
+        {
+            window.Close();
+            SnapshotInput.Settle();
+        }
+
+        return 0;
+    });
+
+    // The headless compositor, like a software-rendered desktop, can't share an OpenGL surface.
+    [Fact]
+    [Native]
+    public Task Where_OpenGL_cannot_be_shown_the_surface_draws_in_software() => TestApp.OnUiThread(async () =>
+    {
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        var window = Show(new VideoSurface { Player = player, RenderMode = VideoRenderMode.OpenGl });
+        try
+        {
+            await player.OpenAsync(new FootageSource.LocalFile(Sample), CancellationToken.None);
+            await player.SeekAsync(new FootageTime(1000), CancellationToken.None);
+
+            (await WaitForPicture(window)).ShouldNotBeNull("no video frame was drawn");
+        }
+        finally
+        {
             window.Close();
             SnapshotInput.Settle();
         }

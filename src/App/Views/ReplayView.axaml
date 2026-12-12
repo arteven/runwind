@@ -3,6 +3,7 @@
              xmlns:vm="using:Runwind.ViewModels.Replay"
              xmlns:controls="using:Runwind.App.Controls"
              xmlns:timeline="using:Runwind.App.Controls.Timeline"
+             xmlns:video="using:Runwind.App.Controls.Video"
              xmlns:status="using:Runwind.ViewModels.Status"
              x:Class="Runwind.App.Views.ReplayView"
              x:DataType="vm:ReplayViewModel"
@@ -12,6 +13,8 @@
     <KeyBinding Gesture="Space" Command="{Binding TogglePlayCommand}" />
     <KeyBinding Gesture="Left" Command="{Binding SeekBackCommand}" />
     <KeyBinding Gesture="Right" Command="{Binding SeekForwardCommand}" />
+    <KeyBinding Gesture="OemComma" Command="{Binding StepFrameBackCommand}" />
+    <KeyBinding Gesture="OemPeriod" Command="{Binding StepFrameForwardCommand}" />
     <KeyBinding Gesture="Shift+PageUp" Command="{Binding PreviousEventCommand}" />
     <KeyBinding Gesture="Shift+PageDown" Command="{Binding NextEventCommand}" />
   </UserControl.KeyBindings>
@@ -53,6 +56,54 @@
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
+    <!-- The Footage bar and its picker. -->
+    <Style Selector="Button.picker">
+      <Setter Property="Height" Value="24" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="6,0" />
+    </Style>
+    <Style Selector="Button.footage">
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.footage:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <!-- The picker's menu: a panel like the status popover's. -->
+    <Style Selector="FlyoutPresenter.footage">
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="TextBlock.struck">
+      <Setter Property="TextDecorations" Value="Strikethrough" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.step">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <!-- The Sync status icon: amber while the Sync is estimated, teal once the user set it. -->
+    <Style Selector="Border.sync">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Width" Value="30" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.sync.estimated">
+      <Setter Property="Background" Value="#2b2410" />
+      <Setter Property="BorderBrush" Value="#4a3c14" />
+    </Style>
+    <Style Selector="Border.sync.set">
+      <Setter Property="Background" Value="#12302b" />
+      <Setter Property="BorderBrush" Value="#1d4a42" />
+    </Style>
   </UserControl.Styles>
 
   <DockPanel>
@@ -70,10 +121,102 @@
       </StackPanel>
     </Border>
 
-    <!-- The play bar: play or pause, then where the playhead is out of how long the Run lasts. At its
-         right end, what a key had to say. -->
+    <!-- The Footage bar: whose video is on, and the others. It stays when the video can't play, so that
+         the reason is one hover away. -->
+    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsTimeline}">
+      <Border x:Name="FootageBar" Height="32" BorderThickness="0,0,0,1" Classes="hairline" Background="#121619"
+              IsVisible="{Binding Footage.HasFootage}">
+        <Button x:Name="FootagePicker" Classes="plain picker" Focusable="False" Margin="4,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <StackPanel x:Name="ChosenFootage" Orientation="Horizontal" Spacing="8"
+                        DataContext="{Binding Footage.Selected}" x:DataType="vm:FootageItem">
+              <Border Width="3" Height="12" CornerRadius="2" VerticalAlignment="Center"
+                      Background="{Binding ClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
+              <TextBlock Text="{Binding Pov}" Classes="small" Classes.struck="{Binding IsUnavailable}" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Platform}" Classes="small muted" Classes.struck="{Binding IsUnavailable}" VerticalAlignment="Center" />
+              <PathIcon x:Name="FootageProblem" Width="14" Height="14" Data="{StaticResource Icon.ErrorCircle}"
+                        Foreground="{DynamicResource ErrorBrush}" VerticalAlignment="Center" IsVisible="{Binding IsUnavailable}">
+                <ToolTip.Tip>
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="Footage unavailable" />
+                    <TextBlock Text="{Binding Problem}" Classes="muted small" MaxWidth="360" TextWrapping="Wrap" />
+                  </StackPanel>
+                </ToolTip.Tip>
+              </PathIcon>
+            </StackPanel>
+            <controls:StatusIcon x:Name="Resolving" State="Busy" VerticalAlignment="Center" IsVisible="{Binding Footage.IsResolving}" />
+            <PathIcon Width="10" Height="10" Data="{StaticResource Icon.ChevronDown}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="footage">
+              <ItemsControl Width="232" ItemsSource="{Binding Footage.Items}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FootageItem">
+                    <!-- The panel carries the tooltip: a disabled button shows none. -->
+                    <Panel Background="Transparent" ToolTip.ServiceEnabled="{Binding IsUnavailable}">
+                      <ToolTip.Tip>
+                        <StackPanel Spacing="2">
+                          <TextBlock Text="Footage unavailable" />
+                          <TextBlock Text="{Binding Problem}" Classes="muted small" MaxWidth="360" TextWrapping="Wrap" />
+                        </StackPanel>
+                      </ToolTip.Tip>
+                      <Button Classes="plain footage" Focusable="False" IsEnabled="{Binding !IsUnavailable}"
+                              Command="{Binding SelectCommand}" CommandParameter="{Binding}" Click="OnFootageChosen">
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                          <Border Width="3" Height="12" CornerRadius="2" VerticalAlignment="Center"
+                                  Background="{Binding ClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Pov}" Classes="small" Classes.struck="{Binding IsUnavailable}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding Platform}" Classes="small muted" Classes.struck="{Binding IsUnavailable}" VerticalAlignment="Center" />
+                          <PathIcon Grid.Column="3" Width="12" Height="12" Data="{StaticResource Icon.Checkmark}" Foreground="{DynamicResource AccentBrush}"
+                                    IsVisible="{Binding ShowsCheck}" />
+                          <PathIcon Grid.Column="3" Width="14" Height="14" Data="{StaticResource Icon.ErrorCircle}" Foreground="{DynamicResource ErrorBrush}"
+                                    IsVisible="{Binding IsUnavailable}" />
+                        </Grid>
+                      </Button>
+                    </Panel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+      </Border>
+    </Panel>
+
+    <!-- The video, centred in a full-width dark band, while there is a picture to show. -->
+    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsTimeline}">
+      <Border x:Name="VideoBand" Height="252" Background="#08090a" IsVisible="{Binding Footage.ShowsVideo}">
+        <ContentControl x:Name="VideoHost" Width="448" HorizontalAlignment="Center"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Content="{Binding Footage.Video}">
+          <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:ReplayFootage">
+              <video:VideoSurface />
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+      </Border>
+    </Panel>
+
+    <!-- The play bar: play or pause (between the two frame steps when there is video), then where the
+         playhead is out of how long the Run lasts. At its right end the Sync status, and before it what a
+         key had to say. -->
     <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline" Background="{DynamicResource SurfaceBrush}">
       <DockPanel Margin="12,0,16,0">
+      <Panel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
+             IsVisible="{Binding SyncStatus, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Border x:Name="SyncIcon" Classes="sync" Classes.estimated="{Binding ShowsEstimatedSync}" Classes.set="{Binding ShowsSetSync}">
+          <Panel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <PathIcon Width="16" Height="16" Data="{StaticResource Icon.SyncEstimated}" Foreground="{DynamicResource WarningBrush}" IsVisible="{Binding ShowsEstimatedSync}" />
+            <PathIcon Width="16" Height="16" Data="{StaticResource Icon.CheckmarkCircle}" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding ShowsSetSync}" />
+          </Panel>
+          <ToolTip.Tip>
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding SyncStatus.Title}" />
+              <TextBlock Text="{Binding SyncStatus.Detail}" Classes="muted small" MaxWidth="280" TextWrapping="Wrap" />
+            </StackPanel>
+          </ToolTip.Tip>
+        </Border>
+      </Panel>
       <controls:StatusIcon DockPanel.Dock="Right" State="Error" VerticalAlignment="Center" Margin="12,0,0,0"
                            IsVisible="{Binding ShowsRebuildError}">
         <ToolTip.Tip>
@@ -83,6 +226,12 @@
       <controls:FadingNoteText DockPanel.Dock="Right" Classes="muted small" VerticalAlignment="Center"
                                Text="{Binding Note.Text}" IsShown="{Binding Note.IsShown}" />
       <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <Button x:Name="FrameBack" Classes="plain step" Command="{Binding StepFrameBackCommand}" IsVisible="{Binding CanStepFrames}" Focusable="False" VerticalAlignment="Center">
+          <PathIcon Width="14" Height="14" Data="{StaticResource Icon.FrameBack}" />
+          <ToolTip.Tip>
+            <TextBlock Text="Frame back (,)" />
+          </ToolTip.Tip>
+        </Button>
         <Button Classes="play" Command="{Binding TogglePlayCommand}" Focusable="False" VerticalAlignment="Center">
           <Panel>
             <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Play}" IsVisible="{Binding !IsPlaying}" />
@@ -90,6 +239,12 @@
           </Panel>
           <ToolTip.Tip>
             <TextBlock Text="Play or pause (Space)" />
+          </ToolTip.Tip>
+        </Button>
+        <Button x:Name="FrameForward" Classes="plain step" Command="{Binding StepFrameForwardCommand}" IsVisible="{Binding CanStepFrames}" Focusable="False" VerticalAlignment="Center">
+          <PathIcon Width="14" Height="14" Data="{StaticResource Icon.FrameForward}" />
+          <ToolTip.Tip>
+            <TextBlock Text="Frame forward (.)" />
           </ToolTip.Tip>
         </Button>
         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowsTimeline}">

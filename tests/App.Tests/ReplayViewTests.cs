@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -14,10 +15,15 @@ namespace Runwind.App.Tests;
 // The Replay screen in a real (headless) window: keys and the pointer reach the ViewModel.
 public class ReplayViewTests
 {
-    // Runs the test body with Run A's Replay open in a shown window.
-    private static Task<T> InReplayAsync<T>(Func<SnapshotScene, ReplayViewModel, TimelinePlot, Task<T>> body) => TestApp.OnUiThread(async () =>
+    // Runs the test body with Run A's Replay open in a shown window; with its Twitch Footage when asked.
+    private static Task<T> InReplayAsync<T>(Func<SnapshotScene, ReplayViewModel, TimelinePlot, Task<T>> body, bool footage = false) => TestApp.OnUiThread(async () =>
     {
         using var scene = SnapshotScene.Create();
+        if (footage)
+        {
+            scene.EnableFootage();
+        }
+
         scene.SaveValidClient();
         await scene.Shell.StartAsync(CancellationToken.None);
         var replay = await scene.OpenDesignReplayAsync();
@@ -103,6 +109,56 @@ public class ReplayViewTests
         afterPause.ShouldBeTrue();
         afterRight.ShouldBe(TimeSpan.FromSeconds(5));
         afterLeft.ShouldBe(TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task Comma_and_period_step_the_video_back_and_forward_one_frame()
+    {
+        var (forward, back) = await InReplayAsync(
+            (scene, replay, _) =>
+            {
+                var start = scene.Player.Position;
+                scene.Window.KeyPress(Key.OemPeriod, RawInputModifiers.None, PhysicalKey.Period, ".");
+                var stepped = scene.Player.Position.Milliseconds - start.Milliseconds;
+                scene.Window.KeyPress(Key.OemComma, RawInputModifiers.None, PhysicalKey.Comma, ",");
+                return Task.FromResult((stepped, scene.Player.Position.Milliseconds - start.Milliseconds));
+            },
+            footage: true);
+
+        // The scripted video is 60 fps.
+        forward.ShouldBeInRange(16, 17);
+        back.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Choosing_Footage_in_the_picker_closes_it_and_the_keys_go_on_working()
+    {
+        var (chosen, stillOpen, playing) = await InReplayAsync(
+            (scene, replay, _) =>
+            {
+                var picker = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "FootagePicker");
+                Click(scene, picker);
+                var other = scene.Window.GetVisualDescendants().OfType<Button>()
+                    .Single(button => button.CommandParameter is FootageItem { Pov: "Dps1" });
+                Click(scene, other);
+                scene.Window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                return Task.FromResult((replay.Footage.Selected!.Pov, picker.Flyout!.IsOpen, replay.IsPlaying));
+            },
+            footage: true);
+
+        chosen.ShouldBe("Dps1");
+        stillOpen.ShouldBeFalse();
+        playing.ShouldBeTrue();
+    }
+
+    private static void Click(SnapshotScene scene, Control control)
+    {
+        var middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), scene.Window)!.Value;
+        scene.Window.MouseMove(middle);
+        SnapshotInput.Settle();
+        scene.Window.MouseDown(middle, MouseButton.Left);
+        scene.Window.MouseUp(middle, MouseButton.Left);
+        SnapshotInput.Settle();
     }
 
     [Fact]
