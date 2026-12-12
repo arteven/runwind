@@ -25,7 +25,7 @@ public sealed class WarcraftLogsReportJson
         ["fights"] = new JsonArray([.. Fights.Where(fight => fight.Id == fightId).Select(fight =>
         {
             var node = fight.ToNode();
-            node["dungeonPulls"] = new JsonArray();
+            node["dungeonPulls"] = new JsonArray([.. fight.Pulls.Select(pull => (JsonNode)pull.ToNode(fight.Start))]);
             return (JsonNode)node;
         })]),
     });
@@ -71,8 +71,12 @@ public sealed class WarcraftLogsReportJson
         long? KeystoneTime = 1707000,
         string Zone = "Den of Nalorakk",
         long Start = 60000,
-        long End = 1900000)
+        long End = 1900000,
+        IReadOnlyList<DungeonPull>? Pulls = null)
     {
+        /// <summary>The Pulls the fight header lists (<c>dungeonPulls</c>). None unless given.</summary>
+        public IReadOnlyList<DungeonPull> Pulls { get; init; } = Pulls ?? [];
+
         public JsonObject ToNode() => new()
         {
             ["id"] = Id,
@@ -83,6 +87,22 @@ public sealed class WarcraftLogsReportJson
             ["startTime"] = Start,
             ["endTime"] = End,
             ["gameZone"] = new JsonObject { ["id"] = 1, ["name"] = Zone },
+        };
+    }
+
+    /// <summary>
+    /// A Pull of a fight's <c>dungeonPulls</c>, timed in milliseconds from the fight's start (the
+    /// answer itself counts from the report's start). An <paramref name="EncounterId"/> of 0 is trash.
+    /// </summary>
+    public sealed record DungeonPull(string Name, int EncounterId, long StartMs, long EndMs)
+    {
+        public JsonObject ToNode(long fightStart) => new()
+        {
+            ["id"] = 1,
+            ["name"] = Name,
+            ["encounterID"] = EncounterId,
+            ["startTime"] = fightStart + StartMs,
+            ["endTime"] = fightStart + EndMs,
         };
     }
 }

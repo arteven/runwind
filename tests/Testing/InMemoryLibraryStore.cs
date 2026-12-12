@@ -18,6 +18,9 @@ public sealed class InMemoryLibraryStore : ILibraryStore
     /// <summary>Thrown by <see cref="AttachLogAsync"/> while set, after nothing has been kept.</summary>
     public Exception? AttachLogFailure { get; set; }
 
+    /// <summary>Thrown by <see cref="ReadLogAsync"/> while set.</summary>
+    public Exception? ReadLogFailure { get; set; }
+
     /// <summary>The Log files kept with each Run, by name.</summary>
     public Dictionary<RunId, IReadOnlyList<LogFile>> LogFiles { get; } = [];
 
@@ -62,4 +65,11 @@ public sealed class InMemoryLibraryStore : ILibraryStore
         LogFiles[run.Id] = files;
         return Task.CompletedTask;
     }
+
+    public Task<IReadOnlyList<LogFile>> ReadLogAsync(RunRecord run, CancellationToken cancellationToken) =>
+        ReadLogFailure is not null
+            ? Task.FromException<IReadOnlyList<LogFile>>(ReadLogFailure)
+            : LogFiles.TryGetValue(run.Id, out var files)
+                ? Task.FromResult(files)
+                : Task.FromException<IReadOnlyList<LogFile>>(new DirectoryNotFoundException($"No Log for {run.Id}"));
 }

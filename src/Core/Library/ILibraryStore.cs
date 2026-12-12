@@ -21,4 +21,10 @@ public interface ILibraryStore
     /// it was and no part of the Log is left in its folder.
     /// </summary>
     Task AttachLogAsync(RunRecord run, IReadOnlyList<LogFile> files, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The raw responses of the Log <paramref name="run"/> names, as <see cref="AttachLogAsync"/> kept them.
+    /// Throws an <see cref="IOException"/> when they can't be read.
+    /// </summary>
+    Task<IReadOnlyList<LogFile>> ReadLogAsync(RunRecord run, CancellationToken cancellationToken);
 }

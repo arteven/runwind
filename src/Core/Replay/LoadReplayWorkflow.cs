@@ -1,0 +1,104 @@
+using Microsoft.Extensions.Logging;
+using Runwind.Core.Library;
+using Runwind.Core.Logs;
+using Runwind.Core.Runs;
+
+namespace Runwind.Core.Replay;
+
+/// <summary>
+/// "Open a Run's Replay": reads what the Library kept for the Run, has the Log parser turn its Log
+/// into combat events and builds the <see cref="RunModel"/>. The reading is async I/O; the parsing
+/// and the build run on a thread-pool thread, never the caller's, and the finished model comes back
+/// whole. Every way it can fail is a <see cref="ReplayLoadOutcome"/>.
+/// </summary>
+public sealed class LoadReplayWorkflow(
+    ILibraryStore store,
+    RunOriginRegistry origins,
+    LogParserRegistry parsers,
+    TimeProvider timeProvider,
+    ILogger<LoadReplayWorkflow> logger)
+{
+    public async Task<ReplayLoadOutcome> LoadAsync(RunRecord run, CancellationToken cancellationToken)
+    {
+        if (run.Log is not { } log)
+        {
+            logger.LogInformation("{RunId} has no Log to replay", run.Id);
+            return new ReplayLoadOutcome.NoLog();
+        }
+
+        try
+        {
+            var started = timeProvider.GetTimestamp();
+            var snapshot = await store.ReadSnapshotAsync(run.Id, cancellationToken);
+            var files = await store.ReadLogAsync(run, cancellationToken);
+
+            // Off the caller's thread, which is the UI's: nothing past this point touches it.
+            var outcome = await Task.Run(() => Build(run, log, snapshot, files), cancellationToken);
+            switch (outcome)
+            {
+                case ReplayLoadOutcome.Loaded loaded:
+                    foreach (var warning in loaded.Model.Warnings)
+                    {
+                        logger.LogWarning("Building the Replay of {RunId}: {Warning} ({Count})", run.Id, warning.Message, warning.Count);
+                    }
+
+                    logger.LogInformation(
+                        "Built the Replay of {RunId}: {PullCount} Pulls in {ElapsedMs} ms",
+                        run.Id, loaded.Model.Pulls.Length, (long)timeProvider.GetElapsedTime(started).TotalMilliseconds);
+                    break;
+                case ReplayLoadOutcome.Unreadable unreadable:
+                    logger.LogError("The Replay of {RunId} can't be built: {Reason}", run.Id, unreadable.Reason);
+                    break;
+            }
+
+            return outcome;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "The Log of {RunId} can't be read from the Library", run.Id);
+            return new ReplayLoadOutcome.Unreadable("The Library's copy of the Log can't be read");
+        }
+        catch (Exception ex)
+        {
+            // The edge of the replay workflow: whatever went wrong ends as a message, not a crash.
+            logger.LogError(ex, "Opening the Replay of {RunId} failed", run.Id);
+            return new ReplayLoadOutcome.NotLoaded();
+        }
+    }
+
+    private ReplayLoadOutcome Build(RunRecord run, LogLocator log, byte[] snapshot, IReadOnlyList<LogFile> files)
+    {
+        if (origins.Parse(run.Origin, snapshot) is not RunFactsResult.Parsed { Facts: var facts })
+        {
+            return new ReplayLoadOutcome.Unreadable("The Raider.IO snapshot can't be read");
+        }
+
+        return parsers.ParserFor(log).Parse(files) switch
+        {
+            LogParseResult.Parsed parsed => new ReplayLoadOutcome.Loaded(RunModel.Build(facts, parsed.Events, catalog: null)),
+            LogParseResult.Unreadable unreadable => new ReplayLoadOutcome.Unreadable(unreadable.Reason),
+            var other => throw new InvalidOperationException($"Unhandled parse result {other.GetType().Name}"),
+        };
+    }
+}
+
+/// <summary>What opening a Replay came to. A closed type.</summary>
+public abstract record ReplayLoadOutcome
+{
+    private ReplayLoadOutcome() { }
+
+    public sealed record Loaded(RunModel Model) : ReplayLoadOutcome;
+
+    /// <summary>The Run has no Log: there is nothing to replay yet.</summary>
+    public sealed record NoLog : ReplayLoadOutcome;
+
+    /// <summary>What the Library kept can't be read. <paramref name="Reason"/> is for the log.</summary>
+    public sealed record Unreadable(string Reason) : ReplayLoadOutcome;
+
+    /// <summary>Something unexpected went wrong. The log has the detail.</summary>
+    public sealed record NotLoaded : ReplayLoadOutcome;
+}
