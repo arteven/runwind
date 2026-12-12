@@ -96,6 +96,9 @@ public sealed class WarcraftLogsReportJson
     /// </summary>
     public sealed record DungeonPull(string Name, int EncounterId, long StartMs, long EndMs)
     {
+        /// <summary>The enemies the Pull lists (<c>enemyNPCs</c>) as (actor id, game id). None unless given.</summary>
+        public IReadOnlyList<(int Id, int GameId)> Enemies { get; init; } = [];
+
         public JsonObject ToNode(long fightStart) => new()
         {
             ["id"] = 1,
@@ -103,6 +106,7 @@ public sealed class WarcraftLogsReportJson
             ["encounterID"] = EncounterId,
             ["startTime"] = fightStart + StartMs,
             ["endTime"] = fightStart + EndMs,
+            ["enemyNPCs"] = new JsonArray([.. Enemies.Select(enemy => (JsonNode)new JsonObject { ["id"] = enemy.Id, ["gameID"] = enemy.GameId })]),
         };
     }
 }

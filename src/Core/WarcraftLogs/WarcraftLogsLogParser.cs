@@ -62,7 +62,8 @@ public sealed class WarcraftLogsLogParser : ILogParser
                         Text(pull, "name") ?? string.Empty,
                         (Number(pull, "encounterID") ?? 0) != 0,
                         new LogTime(pullStart - start),
-                        new LogTime(pullEnd - start)));
+                        new LogTime(pullEnd - start),
+                        Actors(pull)));
                 }
             }
 
@@ -72,6 +73,26 @@ public sealed class WarcraftLogsLogParser : ILogParser
         {
             return new LogParseResult.Unreadable($"The fight header is not valid JSON: {ex.Message}");
         }
+    }
+
+    // The enemies a Pull lists (`enemyNPCs`): the Log's actor id and the game's id for each.
+    private static ImmutableArray<EnemyActor> Actors(JsonElement pull)
+    {
+        if (!TryGet(pull, out var enemies, "enemyNPCs") || enemies.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var actors = ImmutableArray.CreateBuilder<EnemyActor>();
+        foreach (var enemy in enemies.EnumerateArray())
+        {
+            if (Number(enemy, "id") is { } id && Number(enemy, "gameID") is { } gameId)
+            {
+                actors.Add(new EnemyActor((int)id, (int)gameId));
+            }
+        }
+
+        return actors.ToImmutable();
     }
 
     private static bool TryGet(JsonElement element, out JsonElement found, params string[] path)

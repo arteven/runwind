@@ -36,6 +36,20 @@ public class WarcraftLogsLogParserTests
     }
 
     [Fact]
+    public void A_Pull_carries_the_enemy_actors_the_Log_lists_for_it()
+    {
+        var report = new WarcraftLogsReportJson
+        {
+            Fights = [new(1, Pulls: [new("Trash", 0, 1000, 2000) { Enemies = [(40, 2001)] }, new("Boss", 2005, 3000, 4000) { Enemies = [(41, 8801), (42, 8802)] }, new("Bare", 0, 5000, 6000)])],
+        };
+
+        var events = Parser.Parse([FightFile(report)]).ShouldBeOfType<LogParseResult.Parsed>().Events;
+
+        events.Pulls.Select(pull => pull.Actors.Select(actor => (actor.Id, actor.GameId)).ToArray())
+            .ShouldBe([[(40, 2001)], [(41, 8801), (42, 8802)], []]);
+    }
+
+    [Fact]
     public void An_encounter_id_of_zero_is_trash()
     {
         var report = new WarcraftLogsReportJson { Fights = [new(1, Pulls: [new("A", 0, 1000, 2000), new("B", 1, 3000, 4000)])] };

@@ -11,8 +11,8 @@ public enum PullKind
     Boss,
 }
 
-/// <summary>One Pull of the Run, numbered from 1 in the order they began.</summary>
-public sealed record Pull(int Number, PullKind Kind, string Name, LogTime Start, LogTime End)
+/// <summary>One Pull of the Run, numbered from 1 in the order they began, with the enemy actors the Log lists for it.</summary>
+public sealed record Pull(int Number, PullKind Kind, string Name, LogTime Start, LogTime End, ImmutableArray<EnemyActor> Actors)
 {
     public TimeSpan Length => End - Start;
 }
@@ -58,7 +58,7 @@ public sealed record RunModel(string Dungeon, int Level, RunResult Result, LogTi
         var pulls = kept
             .OrderBy(pull => pull.Start)
             .ThenBy(pull => pull.End)
-            .Select((pull, index) => new Pull(index + 1, pull.IsBoss ? PullKind.Boss : PullKind.Trash, pull.Name, pull.Start, pull.End))
+            .Select((pull, index) => new Pull(index + 1, pull.IsBoss ? PullKind.Boss : PullKind.Trash, pull.Name, pull.Start, pull.End, pull.Actors))
             .ToImmutableArray();
 
         return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, [.. warnings]);

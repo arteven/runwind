@@ -16,7 +16,7 @@ public class RunModelTests
 
     private static CombatEvents Events(params CombatPull[] pulls) => new(new LogTime(600_000), [.. pulls]);
 
-    private static CombatPull Pull(string name, bool boss, long start, long end) => new(name, boss, new LogTime(start), new LogTime(end));
+    private static CombatPull Pull(string name, bool boss, long start, long end) => new(name, boss, new LogTime(start), new LogTime(end), []);
 
     // Run A's Log, through the real parser: three bosses and nine trash Pulls.
     private static CombatEvents RunAEvents()
@@ -24,6 +24,17 @@ public class RunModelTests
         var report = SampleLogs.RunA(Facts.Dungeon, Facts.Level, (long)Facts.ClearTime.TotalMilliseconds);
         var file = new Logs.LogFile(WarcraftLogsLogParser.FightFileName, WarcraftLogsReportJson.Bytes(report.FightHeaderAnswer(SampleLogs.RunAFight)));
         return new WarcraftLogsLogParser().Parse([file]).ShouldBeOfType<Logs.LogParseResult.Parsed>().Events;
+    }
+
+    [Fact]
+    public void A_Pull_keeps_the_enemy_actors_the_Log_listed_for_it()
+    {
+        ImmutableArray<EnemyActor> boss = [new EnemyActor(41, 8801), new EnemyActor(42, 8802)];
+        var events = Events(Pull("Boss", true, 10_000, 40_000) with { Actors = boss });
+
+        var model = RunModel.Build(Facts, events, catalog: null);
+
+        model.Pulls.Single().Actors.ShouldBe(boss);
     }
 
     [Fact]
@@ -36,9 +47,9 @@ public class RunModelTests
         model.Pulls.Select(pull => pull.Number).ShouldBe(Enumerable.Range(1, 12));
 
         // Seconds from dungeonstart, as the Log's fight header lists them.
-        model.Pulls[0].ShouldBe(new Pull(1, PullKind.Trash, "Pull 1", new LogTime(290_000), new LogTime(340_000)));
-        model.Pulls[3].ShouldBe(new Pull(4, PullKind.Boss, "Hoardmonger", new LogTime(540_000), new LogTime(600_000)));
-        model.Pulls[11].ShouldBe(new Pull(12, PullKind.Boss, "Nalorakk", new LogTime(1_340_000), new LogTime(1_440_000)));
+        model.Pulls[0].ShouldBe(new Pull(1, PullKind.Trash, "Pull 1", new LogTime(290_000), new LogTime(340_000), []));
+        model.Pulls[3].ShouldBe(new Pull(4, PullKind.Boss, "Hoardmonger", new LogTime(540_000), new LogTime(600_000), []));
+        model.Pulls[11].ShouldBe(new Pull(12, PullKind.Boss, "Nalorakk", new LogTime(1_340_000), new LogTime(1_440_000), []));
         model.Pulls.Where(pull => pull.Kind == PullKind.Boss).Select(pull => pull.Name).ShouldBe(["Hoardmonger", "Sentinel of Winter", "Nalorakk"]);
     }
 

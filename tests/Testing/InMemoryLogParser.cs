@@ -13,7 +13,7 @@ public sealed class InMemoryLogParser : ILogParser
 {
     /// <summary>What every parse answers. Starts as a short Run with one trash Pull.</summary>
     public LogParseResult Result { get; set; } = new LogParseResult.Parsed(
-        new CombatEvents(new LogTime(600_000), [new CombatPull("Pull 1", IsBoss: false, new LogTime(30_000), new LogTime(60_000))]));
+        new CombatEvents(new LogTime(600_000), [new CombatPull("Pull 1", IsBoss: false, new LogTime(30_000), new LogTime(60_000), [])]));
 
     /// <summary>While set, a parse waits for this task before it answers. It runs on a thread-pool thread, so waiting blocks nothing the test needs.</summary>
     public Task? Gate { get; set; }

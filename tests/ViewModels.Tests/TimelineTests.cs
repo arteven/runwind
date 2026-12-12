@@ -88,9 +88,9 @@ public class TimelineTests
 
     private static readonly ImmutableArray<Pull> Pulls =
     [
-        new(1, PullKind.Trash, "A", new LogTime(10_000), new LogTime(20_000)),
-        new(2, PullKind.Boss, "B", new LogTime(30_000), new LogTime(60_000)),
-        new(3, PullKind.Trash, "", new LogTime(70_000), new LogTime(80_000)),
+        new(1, PullKind.Trash, "A", new LogTime(10_000), new LogTime(20_000), []),
+        new(2, PullKind.Boss, "B", new LogTime(30_000), new LogTime(60_000), []),
+        new(3, PullKind.Trash, "", new LogTime(70_000), new LogTime(80_000), []),
     ];
 
     [Fact]
