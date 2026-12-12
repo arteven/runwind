@@ -30,6 +30,9 @@ internal static unsafe partial class MpvNative
     // mpv_end_file_reason
     internal const int EndFileReasonError = 4;
 
+    // mpv_error
+    internal const int ErrorVoInitFailed = -15;
+
     // mpv_log_level
     internal const int LogLevelFatal = 10;
     internal const int LogLevelError = 20;
@@ -130,6 +133,12 @@ internal static unsafe partial class MpvNative
 
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int mpv_get_property(nint ctx, string name, int format, void* data);
+
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial byte* mpv_get_property_string(nint ctx, string name);
+
+    [LibraryImport(Library)]
+    internal static partial void mpv_free(void* data);
 
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int mpv_observe_property(nint ctx, ulong replyUserData, string name, int format);

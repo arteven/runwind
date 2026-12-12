@@ -46,6 +46,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private volatile bool _paused = true;
     private volatile bool _hasMedia;
     private volatile PendingCommand? _pending;
+    private int _renderContexts;
 
     public MpvFootagePlayer(MpvPlayerOptions options, ILogger<MpvFootagePlayer> logger, TimeProvider timeProvider)
     {
@@ -145,7 +146,9 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         }
 
         _logger.LogInformation("Video surface renders with OpenGL on {GlRenderer}", glRenderer ?? "an unknown renderer");
-        return MpvRenderContext.CreateOpenGl(_handle, getProcAddress, x11Display, _logger);
+        var opengl = MpvRenderContext.CreateOpenGl(_handle, getProcAddress, x11Display, _logger, () => Interlocked.Decrement(ref _renderContexts));
+        CountContext(opengl);
+        return opengl;
     }
 
     /// <summary>Makes the render context for a video surface that draws into a bitmap.</summary>
@@ -159,7 +162,36 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         // Frames are read back to the CPU, which hardware decoding can't do without copying.
         MpvNative.mpv_set_property_string(_handle, "hwdec", "no");
         _logger.LogInformation("Video surface renders in software");
-        return MpvRenderContext.CreateSoftware(_handle, _logger);
+        var software = MpvRenderContext.CreateSoftware(_handle, _logger, () => Interlocked.Decrement(ref _renderContexts));
+        CountContext(software);
+        return software;
+    }
+
+    /// <summary>
+    /// One of mpv's own properties as text, for diagnostics (<c>hwdec-current</c>, <c>video-codec</c>, …).
+    /// Null when libmpv is not running or the property has no value.
+    /// </summary>
+    public unsafe string? ReadProperty(string name)
+    {
+        if (_handle == 0)
+        {
+            return null;
+        }
+
+        var value = MpvNative.mpv_get_property_string(_handle, name);
+        if (value is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Marshal.PtrToStringUTF8((nint)value);
+        }
+        finally
+        {
+            MpvNative.mpv_free(value);
+        }
     }
 
     public ValueTask DisposeAsync()
@@ -186,6 +218,14 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
         _commandGate.Dispose();
         return ValueTask.CompletedTask;
+    }
+
+    private void CountContext(RenderContextResult result)
+    {
+        if (result is RenderContextResult.Created)
+        {
+            Interlocked.Increment(ref _renderContexts);
+        }
     }
 
     // Loads libmpv and starts mpv, the first time it is needed. Null means ready.
@@ -423,6 +463,14 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         if (_pending is { } pending)
         {
             pending.Completion.TrySetResult(new FootagePlayerResult.Failed(reason));
+            return;
+        }
+
+        // mpv disables the video when its surface goes away (the window closed), and ends the file with
+        // this error. That is the surface leaving, not the Footage failing.
+        if (endFile->Error == MpvNative.ErrorVoInitFailed && Volatile.Read(ref _renderContexts) == 0)
+        {
+            _logger.LogDebug("Footage closed with its video surface");
             return;
         }
 
