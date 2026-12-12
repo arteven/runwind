@@ -24,6 +24,8 @@ public class YtDlpFootageResolverTests
 
     private Task<FootageResolution> ResolveAsync(string id = "2100000001") => Resolver.ResolveAsync(new FootageLocator.Twitch(id), Cancel);
 
+    private Task<FootageAvailability> CheckAsync(string id = "2100000001") => Resolver.CheckAsync(new FootageLocator.Twitch(id), Cancel);
+
     private IReadOnlyList<FakeLogRecord> Log => _logger.Collector.GetSnapshot();
 
     [Fact]
@@ -64,6 +66,7 @@ public class YtDlpFootageResolverTests
     [Theory]
     [InlineData("ERROR: [twitch:vod] 2100000001: Video 2100000001 does not exist", "the video was removed")]
     [InlineData("ERROR: [twitch:vod] 2100000001: You must be logged into an account that has access to this subscriber-only content. Use --cookies", "the video is for subscribers only")]
+    [InlineData("ERROR: [youtube] abc: Private video. Sign in if you've been granted access", "the video is private")]
     [InlineData("ERROR: [twitch:vod] 2100000001: Unable to download webpage: HTTP Error 503", "yt-dlp failed: Unable to download webpage: HTTP Error 503")]
     [InlineData("Traceback (most recent call last):", "yt-dlp failed: no reason given")]
     public async Task A_failed_run_says_why(string error, string reason)
@@ -138,6 +141,68 @@ public class YtDlpFootageResolverTests
     public async Task Something_that_is_not_a_video_id_runs_nothing(string id)
     {
         (await ResolveAsync(id)).ShouldBeOfType<FootageResolution.Unavailable>();
+
+        _runner.Program.ShouldBeNull();
+    }
+
+    // The availability check: the same run, read for whether the video can still be played.
+
+    [Fact]
+    public async Task A_video_that_resolves_checks_out_as_available()
+    {
+        _runner.Answer = new ProcessRun.Exited(0, $$"""{"url":"{{Stream}}"}""", string.Empty);
+
+        (await CheckAsync()).ShouldBe(new FootageAvailability.Available());
+
+        Log.ShouldContain(record => record.Message.Contains("exited with 0"));
+        Log.ShouldNotContain(record => record.Message.Contains("SECRET") || record.Message.Contains("index-dvr"));
+    }
+
+    [Theory]
+    [InlineData("ERROR: [twitch:vod] 2100000001: Video 2100000001 does not exist", "the video was removed")]
+    [InlineData("ERROR: [twitch:vod] 2100000001: This video is only available for subscribers", "the video is for subscribers only")]
+    [InlineData("ERROR: [youtube] abc: Private video. Sign in if you've been granted access", "the video is private")]
+    public async Task A_check_says_the_video_is_gone_when_yt_dlp_says_so(string error, string reason)
+    {
+        _runner.Answer = new ProcessRun.Exited(1, string.Empty, error);
+
+        (await CheckAsync()).ShouldBe(new FootageAvailability.Gone(reason));
+    }
+
+    // Nothing about the video was learnt: it must not be struck off for a network that was down.
+    [Theory]
+    [InlineData("ERROR: [twitch:vod] 2100000001: Unable to download webpage: HTTP Error 503", "yt-dlp failed: Unable to download webpage: HTTP Error 503")]
+    [InlineData("Traceback (most recent call last):", "yt-dlp failed: no reason given")]
+    public async Task A_check_that_fails_for_another_reason_does_not_know(string error, string reason)
+    {
+        _runner.Answer = new ProcessRun.Exited(1, string.Empty, error);
+
+        (await CheckAsync()).ShouldBe(new FootageAvailability.Unknown(reason));
+    }
+
+    [Fact]
+    public async Task A_check_that_takes_too_long_does_not_know()
+    {
+        _runner.Hang = true;
+        var checking = CheckAsync();
+
+        _time.Advance(YtDlpFootageResolver.Timeout);
+
+        (await checking).ShouldBe(new FootageAvailability.Unknown("yt-dlp took too long"));
+    }
+
+    [Fact]
+    public async Task A_check_names_a_missing_yt_dlp()
+    {
+        _runner.Answer = new ProcessRun.NotFound();
+
+        (await CheckAsync()).ShouldBe(new FootageAvailability.ToolMissing("yt-dlp"));
+    }
+
+    [Fact]
+    public async Task Something_that_is_not_a_video_id_is_gone_for_good()
+    {
+        (await CheckAsync("--exec")).ShouldBe(new FootageAvailability.Gone("this is not a Twitch video id"));
 
         _runner.Program.ShouldBeNull();
     }

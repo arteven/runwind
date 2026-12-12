@@ -10,7 +10,13 @@ public sealed class FootageResolverRegistry(IEnumerable<IFootageResolver> resolv
 
     /// <exception cref="InvalidOperationException">No adapter resolves this kind of locator.</exception>
     public Task<FootageResolution> ResolveAsync(FootageLocator locator, CancellationToken cancellationToken) =>
-        (_resolvers.FirstOrDefault(resolver => resolver.Handles(locator))
-            ?? throw new InvalidOperationException($"No Footage resolver for {locator.GetType().Name}."))
-        .ResolveAsync(locator, cancellationToken);
+        For(locator).ResolveAsync(locator, cancellationToken);
+
+    /// <exception cref="InvalidOperationException">No adapter checks this kind of locator.</exception>
+    public Task<FootageAvailability> CheckAsync(FootageLocator locator, CancellationToken cancellationToken) =>
+        For(locator).CheckAsync(locator, cancellationToken);
+
+    private IFootageResolver For(FootageLocator locator) =>
+        _resolvers.FirstOrDefault(resolver => resolver.Handles(locator))
+            ?? throw new InvalidOperationException($"No Footage resolver for {locator.GetType().Name}.");
 }
