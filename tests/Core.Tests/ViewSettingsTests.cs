@@ -61,6 +61,54 @@ public class ViewSettingsTests
     }
 
     [Fact]
+    public void The_cooldown_threshold_survives_a_round_trip_and_is_optional()
+    {
+        ViewSettings.TryParse(new ViewSettings(CooldownFromSeconds: 90).ToJson())!.CooldownFromSeconds.ShouldBe(90);
+        ViewSettings.TryParse("""{"logLevel":"Debug"}"""u8)!.CooldownFromSeconds.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_saved_cooldown_threshold_Settings_does_not_offer_falls_back_to_the_default_with_a_warning()
+    {
+        var store = new InMemoryViewSettingsStore { Saved = new ViewSettings(CooldownFromSeconds: 45) };
+        var logger = new FakeLogger<ViewSettingsSession>();
+        var session = new ViewSettingsSession(store, logger);
+
+        await session.LoadAsync(TestContext.Current.CancellationToken);
+
+        session.CooldownFrom.ShouldBe(CooldownThreshold.Default);
+        var warning = logger.Collector.GetSnapshot().ShouldHaveSingleItem();
+        warning.Level.ShouldBe(LogLevel.Warning);
+        warning.Message.ShouldContain("45 s");
+    }
+
+    [Fact]
+    public async Task A_new_cooldown_threshold_is_saved_and_tells_the_model_changed_and_a_reset_puts_it_back()
+    {
+        var store = new InMemoryViewSettingsStore();
+        var session = new ViewSettingsSession(store, new FakeLogger<ViewSettingsSession>());
+        var cancel = TestContext.Current.CancellationToken;
+        var changes = 0;
+        session.Changed += (_, _) => changes++;
+
+        (await session.SetCooldownFromAsync(CooldownThreshold.FromSeconds(120)!, cancel)).ShouldBeTrue();
+
+        session.CooldownFrom.Length.ShouldBe(TimeSpan.FromMinutes(2));
+        store.Saved.CooldownFromSeconds.ShouldBe(120);
+        changes.ShouldBe(1);
+
+        // The same again changes nothing.
+        await session.SetCooldownFromAsync(CooldownThreshold.FromSeconds(120)!, cancel);
+        changes.ShouldBe(1);
+
+        await session.ResetAsync(cancel);
+
+        session.CooldownFrom.ShouldBe(CooldownThreshold.Default);
+        store.Saved.CooldownFromSeconds.ShouldBeNull();
+        changes.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task A_saved_mouse_wheel_choice_that_is_not_one_falls_back_to_zooming_with_a_warning()
     {
         var store = new InMemoryViewSettingsStore { Saved = new ViewSettings(MouseWheel: "scrolls") };

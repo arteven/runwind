@@ -29,6 +29,7 @@ public partial class ReplayTests
     {
         var settings = _harness.ViewSettings;
         await settings.SetNearDeathAtAsync(NearDeathThreshold.FromPercent(5)!, Cancel);
+        await settings.SetCooldownFromAsync(CooldownThreshold.FromSeconds(120)!, Cancel);
         await settings.SetShowAllCastsAsync(true, Cancel);
         await settings.SetMouseWheelAsync(MouseWheelMode.Pans, Cancel);
         await settings.SetFollowModeAsync(FollowMode.Scroll, Cancel);
@@ -96,6 +97,7 @@ public partial class ReplayTests
 
         var settings = _harness.ViewSettings;
         settings.NearDeathAt.ShouldBe(NearDeathThreshold.Default);
+        settings.CooldownFrom.ShouldBe(CooldownThreshold.Default);
         settings.ShowAllCasts.ShouldBeFalse();
         settings.MouseWheel.ShouldBe(MouseWheelMode.Zooms);
         settings.FollowMode.ShouldBe(FollowMode.Page);

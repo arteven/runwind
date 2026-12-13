@@ -77,8 +77,6 @@ public static class SampleLogs
     private const int SpiritLinkTotem = 98008;
     private const int Barkskin = 22812;
     private const int SurvivalInstincts = 61336;
-    private const int RallyingCry = 97462;
-    private const int RallyingCryBuff = 97463;
 
     // The healer's totem, which dispels for them.
     private const int Totem = 30;
@@ -166,11 +164,10 @@ public static class SampleLogs
         }),
         new(440_000, Healer, PurifySpirit) { TargetId = Tank, Mana = 58 },
 
-        // The cooldowns: the healer's Spirit Link Totem on a boss, the tank's two defensives, and a DPS's Rallying Cry.
-        new(562_000, Healer, SpiritLinkTotem) { Mana = 40 },
+        // The cooldowns: the healer's Spirit Link Totem on a boss, and the tank's two defensives. Nobody casts an external.
+        new(570_000, Healer, SpiritLinkTotem) { Mana = 40 },
         new(355_000, Tank, Barkskin) { Resource = 1 },
         new(470_000, Tank, SurvivalInstincts) { Resource = 1 },
-        new(715_000, Dps2, RallyingCry) { Resource = 1 },
         new(690_000, Healer, PurifySpirit) { TargetId = Tank, Mana = 55 },
         new(659_000, Healer, CleansingTotem) { Mana = 57 },
         .. Enumerable.Range(0, 60).Select(index => new WarcraftLogsReportJson.PlayerCasting(45_000 + (index * 20_000), Tank, Mangle) { TargetId = Matriarch, Resource = 1 }),
@@ -212,15 +209,11 @@ public static class SampleLogs
             new WarcraftLogsReportJson.Debuffing((long)(lust * 1000) + ((player - 1) * 3), player, player, Sated, 600_000))),
     ];
 
-    /// <summary>
-    /// The buffs of Run A's cooldowns: Barkskin (8 s) and Survival Instincts (6 s) on Tank1 themselves, and Rallying Cry,
-    /// which Dps2 casts and puts on all five for 10 s, a few milliseconds apart. Nobody casts an external.
-    /// </summary>
+    /// <summary>The buffs of Run A's cooldowns: Barkskin (8 s) and Survival Instincts (6 s), on Tank1 themselves.</summary>
     public static IReadOnlyList<WarcraftLogsReportJson.Buffing> RunABuffs { get; } =
     [
         new(355_010, Tank, Tank, Barkskin, 8000),
         new(470_010, Tank, Tank, SurvivalInstincts, 6000),
-        .. Enumerable.Range(1, 5).Select(player => new WarcraftLogsReportJson.Buffing(715_000 + ((player - 1) * 3), player, Dps2, RallyingCryBuff, 10_000)),
     ];
 
     // Healer1's rotation through one Pull.
@@ -265,7 +258,7 @@ public static class SampleLogs
             (CleansingTotem, "Poison Cleansing Totem"), (PoisonCleansing, "Poison Cleansing"), (Mangle, "Mangle"),
             (BearForm, "Bear Form"), (SkullBash, "Skull Bash"), (Pummel, "Pummel"), (Backstab, "Backstab"),
             (Sated, "Sated"), (SpiritLinkTotem, "Spirit Link Totem"), (Barkskin, "Barkskin"),
-            (SurvivalInstincts, "Survival Instincts"), (RallyingCry, "Rallying Cry"), (RallyingCryBuff, "Rallying Cry"),
+            (SurvivalInstincts, "Survival Instincts"),
         ],
         Pets = [(Totem, "Poison Cleansing Totem")],
         PetOwners = new Dictionary<int, int> { [Totem] = Healer },
