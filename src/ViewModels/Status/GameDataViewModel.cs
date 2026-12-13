@@ -13,13 +13,14 @@ public sealed partial class GameDataViewModel : ObservableObject
     private readonly GameDataSession _session;
     private readonly SpellIcons _icons;
     private readonly TimeProvider _timeProvider;
-    private readonly GameDataSourceViewModel _iconLine = new("Spell icons (Wowhead)", "Spell icons");
+    private readonly GameDataSourceViewModel _iconLine;
 
     public GameDataViewModel(GameDataSession session, SpellIcons icons, TimeProvider timeProvider)
     {
         _session = session;
         _icons = icons;
         _timeProvider = timeProvider;
+        _iconLine = new($"Spell icons ({icons.SourceName})", "Spell icons");
         Sources = [.. session.Statuses.Select(status => new GameDataSourceViewModel(status.Source.Name, status.Source.SettingsName)), _iconLine];
         session.Changed += (_, _) => Refresh();
         icons.StatusChanged += (_, _) => Refresh();
@@ -42,7 +43,7 @@ public sealed partial class GameDataViewModel : ObservableObject
             line.Show(status, _timeProvider);
         }
 
-        _iconLine.Show(_icons.Status, _icons.Host);
+        _iconLine.Show(_icons.Status, _icons.SourceName, _icons.Host);
 
         UpdateCommand.NotifyCanExecuteChanged();
         Refreshed?.Invoke(this, EventArgs.Empty);

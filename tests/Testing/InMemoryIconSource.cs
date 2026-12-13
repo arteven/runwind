@@ -7,6 +7,8 @@ public sealed class InMemoryIconSource : IIconSource
 {
     private int _atOnce;
 
+    public string Name => "Wowhead";
+
     public string Host => "wow.zamimg.com";
 
     /// <summary>The body of an icon. A stand-in that starts as a JPEG does, unless replaced.</summary>

@@ -50,7 +50,10 @@ public sealed class SpellIcons(IIconSource source, IGameDataStore store, ILogger
 
     public SpellIconStatus Status => new(_done, _wanted, _failed.Count, _reason);
 
-    /// <summary>Who serves the icons.</summary>
+    /// <summary>Whose icons these are.</summary>
+    public string SourceName => source.Name;
+
+    /// <summary>The address they come from.</summary>
     public string Host => source.Host;
 
     /// <summary>The icon's bytes, a JPEG, or null while it isn't in.</summary>

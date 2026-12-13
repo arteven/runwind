@@ -3,7 +3,10 @@ namespace Runwind.Core.GameData;
 /// <summary>The host spell icons come from. It hands over raw bytes, one icon at a time; <see cref="SpellIcons"/> decides which and when.</summary>
 public interface IIconSource
 {
-    /// <summary>Who serves the icons, for the words of a failure.</summary>
+    /// <summary>Whose icons these are, as the status list and Settings name them: "Wowhead".</summary>
+    string Name { get; }
+
+    /// <summary>The address they come from, for the words of a failure.</summary>
     string Host { get; }
 
     Task<IconDownload> DownloadAsync(IconName name, CancellationToken cancellationToken);

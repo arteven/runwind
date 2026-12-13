@@ -59,9 +59,10 @@ public sealed partial class GameDataSourceViewModel(string name, string settings
     };
 
     /// <summary>The spell icons' line: amber when downloads failed this session, and at no other time.</summary>
-    internal void Show(SpellIconStatus status, string host)
+    internal void Show(SpellIconStatus status, string sourceName, string host)
     {
-        SettingsVersion = "Wowhead";
+        // Icons have no version: Settings names whose they are.
+        SettingsVersion = sourceName;
         if (status.IsDownloading)
         {
             var doing = string.Create(CultureInfo.InvariantCulture, $"Downloading {status.Done} of {status.Wanted}");

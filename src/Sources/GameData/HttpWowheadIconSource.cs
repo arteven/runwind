@@ -16,6 +16,8 @@ public sealed class HttpWowheadIconSource(
 {
     private const string Root = "https://wow.zamimg.com";
 
+    public string Name => "Wowhead";
+
     public string Host => "wow.zamimg.com";
 
     public async Task<IconDownload> DownloadAsync(IconName name, CancellationToken cancellationToken)

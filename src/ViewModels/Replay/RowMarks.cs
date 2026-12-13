@@ -67,7 +67,10 @@ public sealed record DurationBar(LogTime Start, LogTime End, string Name)
 {
     public bool IsFaint { get; init; }
 
-    /// <summary>What kind of mark a cast bar is under: its category's colour. A debuff's bar has none of its own.</summary>
+    /// <summary>
+    /// What kind of mark a cast bar is under: its category's colour. A debuff's bar is drawn in a colour of its own and
+    /// leaves this unset.
+    /// </summary>
     public MarkKind Kind { get; init; }
 }
 
