@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Runwind.ViewModels.Replay;
@@ -33,6 +34,13 @@ internal static class TimelinePalette
     // The board's Spike: a faint red band across the rows under the axis (rgba(255,80,80,.07)) and a bar on the axis (#ff5c5c).
     public static readonly IBrush SpikeBand = Brush("#12ff5050");
     public static readonly IBrush SpikeChip = Brush("#ff5c5c");
+
+    // The board's Lust window: yellow hatching (rgba(255,210,74,.10), 4 px in every 9 at 135 degrees) between dashed
+    // edges (the same at .6), with its tag (#ffd24a on #2b2612).
+    public static readonly IBrush Lust = Brush("#ffd24a");
+    public static readonly IBrush LustTagGround = Brush("#2b2612");
+    public static readonly IBrush LustHatching = Hatching(Color.Parse("#1affd24a"), 4, 9);
+    public static readonly IPen LustEdgePen = new Pen(Brush("#99ffd24a"), 1, new DashStyle([3, 3], 0));
 
     // The Run overview: the strip, its Pulls, and the window the timeline shows (rgba(45,212,191,.10) in a teal edge).
     public static readonly IBrush OverviewGround = Brush("#1b2124");
@@ -98,4 +106,25 @@ internal static class TimelinePalette
     };
 
     private static SolidColorBrush Brush(string hex) => SolidColorBrush.Parse(hex);
+
+    // Stripes `width` px wide, one every `period` px, running from the bottom left to the top right: what CSS draws as a
+    // repeating 135 degree gradient.
+    private static LinearGradientBrush Hatching(Color colour, double width, double period)
+    {
+        var clear = new Color(0, colour.R, colour.G, colour.B);
+        var along = period / Math.Sqrt(2);
+        return new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Absolute),
+            EndPoint = new RelativePoint(along, along, RelativeUnit.Absolute),
+            SpreadMethod = GradientSpreadMethod.Repeat,
+            GradientStops =
+            {
+                new GradientStop(colour, 0),
+                new GradientStop(colour, width / period),
+                new GradientStop(clear, width / period),
+                new GradientStop(clear, 1),
+            },
+        };
+    }
 }

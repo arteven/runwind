@@ -568,6 +568,42 @@ public sealed record SnapshotState(
                 replay.SeekTo(new LogTime(652_000));
             }),
 
+        // The board's Timeline: "Lust 11:42" on the Pull strip and its hatching down the lanes.
+        new("replay-lust-window",
+            "The Replay at 10:02.4 with game data: the party's Lust window ahead, hatched across every lane, with its tag",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        new("replay-lust-tooltip",
+            "The tooltip of a Lust window's tag open: when it was, and nobody named for it",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var window = replay.Lust.Visible(replay.ViewStart, replay.ViewStart + replay.ViewSpan)[0];
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    top => top.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        return new Point(LustTimeline.TagLeft(window, viewport) + (MarkSizes.LustTag / 2), replay.Layout.TopOf(TimelineRow.Pulls) + 9);
+                    });
+            }),
+
         new("replay-game-data-tooltip",
             "The tooltip of a press with game data: the cooldown and charges, and what the ability does, with no number for an amount",
             async scene =>
