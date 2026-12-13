@@ -113,6 +113,9 @@ public sealed class ToolsSession : IToolPrograms
         _logger.LogInformation("The path of {Tool} set to {Path}", tool.Name(), path ?? "(looked up)");
         var saved = await _settings.SetToolPathAsync(tool, path, cancellationToken);
         await CheckAsync(tool, cancellationToken);
+
+        // Said even when the new path holds what the old one did: whose choice it is has changed.
+        Changed?.Invoke(this, EventArgs.Empty);
         return saved;
     }
 

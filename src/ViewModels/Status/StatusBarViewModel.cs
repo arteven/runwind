@@ -64,6 +64,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
         if (!IsOpen)
         {
             GameData.Refresh();
+            Tools.Recheck();
         }
 
         IsOpen = !IsOpen;

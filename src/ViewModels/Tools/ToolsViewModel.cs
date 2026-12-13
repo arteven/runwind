@@ -9,10 +9,10 @@ public sealed class ToolsViewModel
 {
     private readonly ToolsSession _session;
 
-    public ToolsViewModel(ToolsSession session, AppLocations locations)
+    public ToolsViewModel(ToolsSession session, AppLocations locations, IFilePicker files)
     {
         _session = session;
-        Items = [.. session.Tools.Select(tool => new ToolViewModel(tool, locations))];
+        Items = [.. session.Tools.Select(tool => new ToolViewModel(tool, session, locations, files))];
         session.Changed += (_, _) => Refresh();
         Refresh();
     }
@@ -26,6 +26,9 @@ public sealed class ToolsViewModel
 
     /// <summary>What the tools put on the status bar's icon: an error when one can't be used.</summary>
     public StatusState Overall => Items.Any(item => item.State == StatusState.Missing) ? StatusState.Error : StatusState.Ok;
+
+    /// <summary>Looks for every tool again, so that what the user looks at is current.</summary>
+    public void Recheck() => _ = _session.CheckAllAsync(CancellationToken.None);
 
     private void Refresh()
     {

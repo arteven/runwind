@@ -83,6 +83,9 @@ internal sealed class Harness
 
     public ToolsViewModel ToolsView { get; private set; } = null!;
 
+    /// <summary>The file dialog, which shows nothing.</summary>
+    public InMemoryFilePicker Files { get; } = new();
+
     /// <summary>The OmniCD spell list, which serves the committed excerpt until a test says otherwise.</summary>
     public InMemoryGameDataSource OmniCdSource { get; }
 
@@ -151,7 +154,7 @@ internal sealed class Harness
     public InMemoryFolderOpener Folders { get; } = new();
 
     /// <summary>The Settings page over the settings the running app goes by.</summary>
-    public SettingsViewModel NewSettings(WarcraftLogsSession session) => new(session, ViewSettings, GameDataView, Locations, Folders);
+    public SettingsViewModel NewSettings(WarcraftLogsSession session) => new(session, ViewSettings, GameDataView, ToolsView, Locations, Folders);
 
     public FakeLogger<AttachLogWorkflow> AttachLogger { get; }
 
@@ -173,7 +176,7 @@ internal sealed class Harness
         var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
         ToolSession = new ToolsSession([YtDlp, Deno, Libmpv], ViewSettings, NullLogger<ToolsSession>.Instance);
-        ToolsView = new ToolsViewModel(ToolSession, Locations);
+        ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
         GameData = new GameDataSession(
             _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource] : [],
             new GameDataReaderRegistry([

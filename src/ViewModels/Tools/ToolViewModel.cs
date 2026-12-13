@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.Locations;
 using Runwind.Core.Tools;
 using Runwind.ViewModels.Status;
@@ -11,12 +12,16 @@ public sealed partial class ToolViewModel : ObservableObject
     private const string None = "—";
 
     private readonly AppLocations _locations;
+    private readonly ToolsSession _session;
+    private readonly IFilePicker _files;
 
-    internal ToolViewModel(Tool tool, AppLocations locations)
+    internal ToolViewModel(Tool tool, ToolsSession session, AppLocations locations, IFilePicker files)
     {
         Tool = tool;
         Name = tool.Name();
+        _session = session;
         _locations = locations;
+        _files = files;
     }
 
     public Tool Tool { get; }
@@ -45,8 +50,56 @@ public sealed partial class ToolViewModel : ObservableObject
     [ObservableProperty]
     public partial string? TooltipDetail { get; private set; }
 
+    /// <summary>True when the path is one the user set: "Use default" goes back to looking the tool up.</summary>
+    [ObservableProperty]
+    public partial bool HasUserPath { get; private set; }
+
+    /// <summary>Why the last change of path did not take, or could not be kept; null when it did.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsError))]
+    public partial string? Error { get; private set; }
+
+    public bool ShowsError => Error is not null;
+
+    public void ClearError() => Error = null;
+
+    /// <summary>"Change…": asks for the program or library file, and uses that one from then on.</summary>
+    [RelayCommand]
+    private async Task ChangeAsync()
+    {
+        Error = null;
+        var current = _session.LocationOf(Tool);
+        var startIn = current is not null && System.IO.Path.IsPathRooted(current) ? System.IO.Path.GetDirectoryName(current) : null;
+        switch (await _files.PickFileAsync($"Choose {Name}", startIn, CancellationToken.None))
+        {
+            case FilePick.Chosen chosen:
+                await SetAsync(chosen.Path);
+                break;
+            case FilePick.Unavailable unavailable:
+                Error = unavailable.Reason;
+                break;
+        }
+    }
+
+    /// <summary>Forgets the path the user set: the tool is looked up again.</summary>
+    [RelayCommand]
+    private Task UseDefaultAsync()
+    {
+        Error = null;
+        return SetAsync(null);
+    }
+
+    private async Task SetAsync(string? path)
+    {
+        if (!await _session.SetPathAsync(Tool, path, CancellationToken.None))
+        {
+            Error = SettingsViewModel.CouldNotSave;
+        }
+    }
+
     internal void Show(ToolState? state, string? userPath)
     {
+        HasUserPath = userPath is not null;
         var shownPath = userPath is null ? None : _locations.Shorten(userPath);
         switch (state)
         {
