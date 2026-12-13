@@ -1,10 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Runwind.App.Controls.Video;
+using Runwind.App.Views;
 using Runwind.Core.Footage;
 using Runwind.Core.Settings;
 using Runwind.Playback.Mpv;
-using Runwind.App.Views;
 using Runwind.ViewModels;
 using Runwind.ViewModels.Replay;
 
