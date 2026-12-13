@@ -16,7 +16,7 @@ public partial class ReplayTests
     private const int Dps2Lane = 3;
     private const int Dps3Lane = 4;
 
-    
+
     private static readonly TimeSpan Reach = TimeSpan.FromSeconds(2);
 
     // "Update game data" finds OmniCD in reach, and the open Replay is built again with what came.
@@ -175,9 +175,21 @@ public partial class ReplayTests
 
         replay.ToggleLaneCommand.Execute(HealerLane);
 
+        // Its Spirit Link Totem is a raid cooldown given. Its Healing Stream Totems are the healer rows': there are none now.
         Names(SinglesOnLane(replay, HealerLane).Where(mark => mark.Kind is MarkKind.Healing or MarkKind.Raid or MarkKind.Personal or MarkKind.External))
-            .ShouldBe(["Healing Stream Totem", "Spirit Link Totem"]);
+            .ShouldBe(["Spirit Link Totem"]);
         RowsOf(replay, HealerLane).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_healing_cooldown_is_the_healer_rows_and_a_DPS_s_lane_does_not_show_it()
+    {
+        var replay = await ReplayOfRunAWithAsync(report => report with { PlayerCasts = [.. report.PlayerCasts, new(300_000, 5, 5394)] });
+        await DownloadOmniCdAsync(replay);
+        WholeRun(replay);
+
+        replay.Party.Lanes[Dps3Lane].Presses.ShouldHaveSingleItem().Cooldown.ShouldBe(AbilityCategory.Healing);
+        SinglesOnLane(replay, Dps3Lane).ShouldBeEmpty();
     }
 
     [Fact]

@@ -86,13 +86,15 @@ public sealed class PartyTimeline
     public IEnumerable<PlayerPress> Presses(int lane, TimelineRow row) => PressesOn(lane, row);
 
     /// <summary>
-    /// The cooldown presses of a lane, whatever their category: what its compact lane draws while no row does. Interrupts
-    /// and dispels are not among them.
+    /// The presses its compact lane draws while no row does: personal defensives, and externals and raid cooldowns given. A
+    /// healing cooldown is the healer's row's, and is not among them.
     /// </summary>
     public IEnumerable<PlayerPress> CooldownPresses(int lane) =>
         lane < 0 || lane >= Lanes.Length
             ? []
-            : Lanes[lane].Presses.Where(press => press.Cooldown is not null && TrackedRows.RowOf(press) != TimelineRow.DispelsAndInterrupts && !_hidden.Contains(SpellKeys.Of(press)));
+            : Lanes[lane].Presses.Where(press => press.Cooldown is AbilityCategory.Personal or AbilityCategory.External or AbilityCategory.Raid
+                && TrackedRows.RowOf(press) != TimelineRow.DispelsAndInterrupts
+                && !_hidden.Contains(SpellKeys.Of(press)));
 
     /// <summary>The externals and raid cooldowns of others a lane received, shown unless their spell is hidden.</summary>
     public IEnumerable<ReceivedCooldown> Received(int lane) =>

@@ -651,6 +651,18 @@ public sealed record SnapshotState(
                 replay.SeekTo(new LogTime(595_000));
             }),
 
+        new("replay-cooldowns-whole-run",
+            "The whole Run with game data and OmniCD: the healer's cooldown row and the tank's compact lane as merged bars, one colour for each category",
+            async scene =>
+            {
+                scene.LogSource.Add(SampleLogs.WithRallyingCryAndPainSuppression(SampleLogs.RunA(SnapshotScene.DesignRuns[0].Dungeon, SnapshotScene.DesignRuns[0].Level, (long)SnapshotScene.DesignRuns[0].ClearTime.TotalMilliseconds)));
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.WholeRunCommand.Execute(null);
+            }),
+
         new("replay-cooldown-tooltip",
             "The tooltip of the healer's Spirit Link Totem open: when it was pressed, and its cooldown",
             async scene =>
