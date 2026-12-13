@@ -102,7 +102,7 @@ internal static class TimelineMarks
     /// <summary>A cast bar under a press's mark, in its category's colour.</summary>
     public static void DrawPressBar(DrawingContext context, double left, double right, double top, MarkKind kind, bool faint)
     {
-        using var dimmed = context.PushOpacity(faint ? 0.3 : 0.7);
+        using var dimmed = context.PushOpacity(faint ? 0.3 : 0.55);
         context.FillRectangle(TimelinePalette.Of(kind), new Rect(left, top, Math.Max(right - left, 1), PressBarHeight));
     }
 
