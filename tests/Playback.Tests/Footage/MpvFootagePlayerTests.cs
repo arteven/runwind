@@ -103,6 +103,73 @@ public class MpvFootagePlayerTests
         records.ShouldNotContain(record => record.Message.Contains("SECRET-TOKEN") || record.Message.Contains("video.m3u8"));
     }
 
+    // Footage whose sound is served apart from its picture, as YouTube's is: here, two local files by address.
+    private static FootageSource.Remote PictureWith(Uri audio) => new(new Uri(TestFootage.Sample30Fps), "abcDEF12345", audio);
+
+    [Fact]
+    [Native]
+    public async Task Sound_served_apart_plays_with_the_picture_and_stays_off_the_next_Footage()
+    {
+        using var sound = SilentSound.Create();
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+
+        var opened = await player.OpenAsync(PictureWith(sound.Address), Cancel);
+
+        opened.ShouldBe(new FootagePlayerResult.Done(new FootageTime(0)));
+        player.ReadProperty("current-tracks/audio/external").ShouldBe("yes");
+        (await player.SeekAsync(new FootageTime(1000), Cancel)).ShouldBe(new FootagePlayerResult.Done(new FootageTime(1000)));
+
+        // The clip on its own has no sound: none is left over from the last one.
+        (await player.OpenAsync(Sample, Cancel)).ShouldBeOfType<FootagePlayerResult.Done>();
+        player.ReadProperty("current-tracks/audio/external").ShouldBeNull();
+    }
+
+    [Fact]
+    [Native]
+    public async Task Sound_that_cannot_be_loaded_fails_the_open_rather_than_playing_without_it()
+    {
+        var logger = new FakeLogger<MpvFootagePlayer>();
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), logger, TimeProvider.System);
+
+        // Nothing listens on port 9.
+        var result = await player.OpenAsync(PictureWith(new Uri("http://127.0.0.1:9/sound.webm?sig=SECRET-TOKEN")), Cancel);
+
+        result.ShouldBe(new FootagePlayerResult.Failed("The sound could not be loaded."));
+        (await player.PlayAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
+        logger.Collector.GetSnapshot().ShouldNotContain(record => record.Message.Contains("SECRET-TOKEN") || record.Message.Contains("sound.webm"));
+    }
+
+    // A second of silence in a WAV file of its own, gone when disposed.
+    private sealed class SilentSound : IDisposable
+    {
+        private readonly string _path = Path.Combine(Path.GetTempPath(), $"runwind-silence-{Guid.NewGuid():N}.wav");
+
+        public Uri Address => new(_path);
+
+        public static SilentSound Create()
+        {
+            const int rate = 8000;
+            var sound = new SilentSound();
+            using var file = new BinaryWriter(File.Create(sound._path));
+            file.Write("RIFF"u8);
+            file.Write(36 + (rate * 2));
+            file.Write("WAVEfmt "u8);
+            file.Write(16);
+            file.Write((short)1);
+            file.Write((short)1);
+            file.Write(rate);
+            file.Write(rate * 2);
+            file.Write((short)2);
+            file.Write((short)16);
+            file.Write("data"u8);
+            file.Write(rate * 2);
+            file.Write(new byte[rate * 2]);
+            return sound;
+        }
+
+        public void Dispose() => File.Delete(_path);
+    }
+
     [Fact]
     [Native]
     public async Task A_speed_set_is_mpv_s_speed_and_holds_for_the_next_Footage()

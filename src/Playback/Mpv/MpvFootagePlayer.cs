@@ -80,11 +80,11 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             return unavailable;
         }
 
-        var (target, description) = source switch
+        var (target, sound, description) = source switch
         {
-            FootageSource.LocalFile file => (file.Path, $"file {Path.GetFileName(file.Path)}"),
+            FootageSource.LocalFile file => (file.Path, null, $"file {Path.GetFileName(file.Path)}"),
             // A stream is logged as its host and the Footage id, never the signed address.
-            FootageSource.Remote remote => (remote.Address.AbsoluteUri, $"{remote.FootageId} from {remote.Address.Host}"),
+            FootageSource.Remote remote => (remote.Address.AbsoluteUri, remote.Audio?.AbsoluteUri, $"{remote.FootageId} from {remote.Address.Host}"),
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, "Unknown Footage source."),
         };
 
@@ -94,12 +94,14 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             {
                 LetGoOfMedia();
                 MpvNative.mpv_set_property_string(_handle, "pause", "yes");
-                return MpvNative.Command(_handle, "loadfile", target, "replace");
+                var error = SetSound(sound);
+                return error < 0 ? error : MpvNative.Command(_handle, "loadfile", target, "replace");
             },
             OpenTimeout,
             "open",
             needsMedia: false,
-            cancellationToken);
+            cancellationToken,
+            conclude: sound is null ? null : FailWithoutSound);
 
         if (result is FootagePlayerResult.Done)
         {
@@ -112,6 +114,33 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         }
 
         return result;
+    }
+
+    // The sound served apart from the picture, loaded with the next file. The list outlives the file it was
+    // set for, so it is emptied for each. "append" takes the address whole, where setting the list splits it at ':'.
+    private int SetSound(string? address)
+    {
+        var error = MpvNative.Command(_handle, "change-list", "audio-files", "clr", "");
+        return error < 0 || address is null ? error : MpvNative.Command(_handle, "change-list", "audio-files", "append", address);
+    }
+
+    // mpv plays on without a sound it could not load. That would be Footage gone quiet with nothing to say why,
+    // so it fails as Footage that can't be played.
+    private FootagePlayerResult FailWithoutSound(FootagePlayerResult opened)
+    {
+        if (opened is not FootagePlayerResult.Done || HasSoundTrack())
+        {
+            return opened;
+        }
+
+        MpvNative.Command(_handle, "stop");
+        return new FootagePlayerResult.Failed("The sound could not be loaded.");
+    }
+
+    private bool HasSoundTrack()
+    {
+        _ = int.TryParse(ReadProperty("track-list/count"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var tracks);
+        return Enumerable.Range(0, tracks).Any(track => ReadProperty($"track-list/{track}/type") == "audio");
     }
 
     public async Task<FootagePlayerResult> CloseAsync(CancellationToken cancellationToken)
@@ -594,7 +623,13 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
     // One command at a time: the next waits until this one has settled.
     private async Task<FootagePlayerResult> RunAsync(
-        PendingKind kind, Func<int> issue, TimeSpan timeout, string what, bool needsMedia, CancellationToken cancellationToken)
+        PendingKind kind,
+        Func<int> issue,
+        TimeSpan timeout,
+        string what,
+        bool needsMedia,
+        CancellationToken cancellationToken,
+        Func<FootagePlayerResult, FootagePlayerResult>? conclude = null)
     {
         if (EnsureInitialized() is { } unavailable)
         {
@@ -631,7 +666,9 @@ public sealed class MpvFootagePlayer : IFootagePlayer
                     return new FootagePlayerResult.Failed($"mpv could not {what}: {MpvNative.ErrorText(error)}");
                 }
 
-                return await pending.Completion.Task.WaitAsync(timeout, _timeProvider, cancellationToken).ConfigureAwait(false);
+                var result = await pending.Completion.Task.WaitAsync(timeout, _timeProvider, cancellationToken).ConfigureAwait(false);
+                // Still under the gate: nothing else is asked of mpv between its answer and what is made of it.
+                return conclude?.Invoke(result) ?? result;
             }
             catch (TimeoutException)
             {
