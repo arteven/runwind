@@ -157,7 +157,7 @@ public sealed class TimelineRowHeaders : Control
         button.Padding = new Thickness(2);
         button.Width = button.Height = RowButtonSize;
         button.ZIndex = 1;
-        button.Content = new PathIcon { Width = RowIconSize, Height = RowIconSize };
+        button.Content = Glyph(RowIconSize);
         SetIcon(button, icon);
         return button;
     }
@@ -172,11 +172,16 @@ public sealed class TimelineRowHeaders : Control
     private double ButtonsWidth(TimelineRowLayout row) =>
         ((ShowsHide(row) ? 1 : 0) + (ShowsFilter(row) ? 1 : 0)) * RowButtonSize;
 
+    // A button's icon, which the pointer goes through to the button. Pressed, a button shrinks: a press captured by the glyph
+    // would find it gone from under the still pointer, the header would take the pointer to have left, and the button it
+    // hides then would lose the click.
+    private static PathIcon Glyph(double size) => new() { Width = size, Height = size, IsHitTestVisible = false };
+
     private static Button HeaderButton(string name) => new()
     {
         Name = name,
         Classes = { "plain", "row-header" },
-        Content = new PathIcon { Width = IconSize, Height = IconSize },
+        Content = Glyph(IconSize),
         Focusable = false,
     };
 

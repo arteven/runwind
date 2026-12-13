@@ -72,6 +72,31 @@ public partial class ReplayViewTests
         (idle, hovered, filteredIdle, dim).ShouldBe((0, 1, 1, true));
     }
 
+    // The press is just inside the end of the glyph's middle bar, which the pressed button's shrinking takes from under the
+    // still pointer.
+    [Fact]
+    public async Task A_press_on_the_edge_of_the_Casts_filter_s_glyph_opens_the_filter()
+    {
+        var lines = await InReplayAsync(async (scene, replay, _) =>
+        {
+            PointAtHeader(scene, replay, TimelineRow.Casts, 1);
+            var edge = Buttons(scene, "CastFilter").Single().TranslatePoint(new Point(4.02, 8.5), scene.Window)!.Value;
+            scene.Window.MouseMove(edge);
+            SnapshotInput.Settle();
+            scene.Window.MouseDown(edge, MouseButton.Left);
+
+            // The shrinking takes a moment, and the pointer is looked up again once it is drawn.
+            await Task.Delay(200);
+            SnapshotInput.Settle();
+            SnapshotInput.Settle();
+            scene.Window.MouseUp(edge, MouseButton.Left);
+            SnapshotInput.Settle();
+            return MenuLines(scene, "CastFilterMenu").Length;
+        });
+
+        lines.ShouldBe(10);
+    }
+
     [Fact]
     public async Task An_open_Casts_filter_keeps_its_row_hovered_and_the_row_tooltip_closed_wherever_the_pointer_goes()
     {
