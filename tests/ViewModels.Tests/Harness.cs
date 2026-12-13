@@ -13,11 +13,13 @@ using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Playback.Clock;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
+using Runwind.ViewModels.Tools;
 
 namespace Runwind.ViewModels.Tests;
 
@@ -68,6 +70,18 @@ internal sealed class Harness
     public WarcraftLogsSession Session { get; }
 
     public InMemoryGameDataSource GameDataSource { get; }
+
+    /// <summary>The tools, all installed until a test says otherwise. They outlive a <see cref="Restart"/>.</summary>
+    public InMemoryToolProbe YtDlp { get; } = new(Tool.YtDlp);
+
+    public InMemoryToolProbe Deno { get; } = new(Tool.Deno);
+
+    public InMemoryToolProbe Libmpv { get; } = new(Tool.Libmpv);
+
+    /// <summary>The tools the running app goes by. A new one after a <see cref="Restart"/>.</summary>
+    public ToolsSession ToolSession { get; private set; } = null!;
+
+    public ToolsViewModel ToolsView { get; private set; } = null!;
 
     /// <summary>The OmniCD spell list, which serves the committed excerpt until a test says otherwise.</summary>
     public InMemoryGameDataSource OmniCdSource { get; }
@@ -158,6 +172,8 @@ internal sealed class Harness
         var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), [new LogPromotionRule(), new BossModDangerRule(), new EncounterJournalDangerRule(), new BossTimelineDangerRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
         var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
+        ToolSession = new ToolsSession([YtDlp, Deno, Libmpv], ViewSettings, NullLogger<ToolsSession>.Instance);
+        ToolsView = new ToolsViewModel(ToolSession, Locations);
         GameData = new GameDataSession(
             _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource] : [],
             new GameDataReaderRegistry([

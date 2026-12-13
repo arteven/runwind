@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 
 namespace Runwind.Core.Settings;
 
@@ -34,6 +35,8 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
     // How many times the zoom span has changed, so a save waiting its turn knows a later one will say more.
     private int _zoomChanges;
+
+    private ImmutableDictionary<Tool, string> _toolPaths = ImmutableDictionary<Tool, string>.Empty;
 
     /// <summary>How low health must fall to be a Near-death.</summary>
     public NearDeathThreshold NearDeathAt { get; private set; } = NearDeathThreshold.Default;
@@ -115,7 +118,31 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         ApplyShowAllCasts(settings.ShowAllCasts ?? false);
         ApplyHiddenSpells(HiddenSpellsOf(settings.HiddenSpells));
         ApplyLaneFilters(LaneFiltersIn(settings));
+        _toolPaths = ToolPathsIn(settings);
     }
+
+    /// <summary>The path the user set for <paramref name="tool"/>, or null to look it up.</summary>
+    public string? ToolPathOf(Tool tool) => _toolPaths.GetValueOrDefault(tool);
+
+    /// <summary>Changes the path of a tool, null to look it up again, and saves that. False when it could not be saved: it then lasts until the app closes.</summary>
+    public async Task<bool> SetToolPathAsync(Tool tool, string? path, CancellationToken cancellationToken)
+    {
+        _toolPaths = path is null ? _toolPaths.Remove(tool) : _toolPaths.SetItem(tool, path);
+        return await SaveAsync(
+            $"ToolPath.{tool}",
+            settings => settings with { ToolPaths = ToolPathsToSave() },
+            overtaken: null,
+            cancellationToken);
+    }
+
+    private static ImmutableDictionary<Tool, string> ToolPathsIn(ViewSettings settings) =>
+        Enum.GetValues<Tool>()
+            .Select(tool => (tool, path: settings.ToolPaths?.GetValueOrDefault(tool.Name())))
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.path))
+            .ToImmutableDictionary(entry => entry.tool, entry => entry.path!);
+
+    private Dictionary<string, string?>? ToolPathsToSave() =>
+        _toolPaths.Count == 0 ? null : _toolPaths.OrderBy(entry => entry.Key).ToDictionary(entry => entry.Key.Name(), entry => (string?)entry.Value);
 
     /// <summary>Changes the Near-death threshold and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
     public async Task<bool> SetNearDeathAtAsync(NearDeathThreshold threshold, CancellationToken cancellationToken)
@@ -245,8 +272,8 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
     }
 
     /// <summary>
-    /// Puts every view setting back to its default and saves that. The log level and the way video is drawn are set
-    /// only in the file and are not of the view, so they stay. False when it could not be saved: it then lasts until
+    /// Puts every view setting back to its default and saves that. The log level, the way video is drawn and the tools'
+    /// paths are not of the view, so they stay. False when it could not be saved: it then lasts until
     /// the app closes.
     /// </summary>
     public async Task<bool> ResetAsync(CancellationToken cancellationToken)
@@ -270,7 +297,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         // A new record, so a view setting added later is reset without being named here.
         return await SaveAsync(
             ResetSave,
-            settings => new ViewSettings(LogLevel: settings.LogLevel, VideoRender: settings.VideoRender),
+            settings => new ViewSettings(LogLevel: settings.LogLevel, VideoRender: settings.VideoRender, ToolPaths: settings.ToolPaths),
             overtaken: null,
             cancellationToken);
     }

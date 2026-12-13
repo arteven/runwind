@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
+using Runwind.ViewModels.Tools;
+using Runwind.Core.Tools;
 
 namespace Runwind.ViewModels;
 
@@ -14,6 +16,9 @@ public static class ServiceCollectionExtensions
     /// <see cref="TimeProvider"/> and <see cref="AppInfo"/> registered by the caller.
     /// </summary>
     public static IServiceCollection AddRunwindViewModels(this IServiceCollection services) => services
+        .AddSingleton<ToolsSession>()
+        .AddSingleton<IToolPrograms>(provider => provider.GetRequiredService<ToolsSession>())
+        .AddSingleton<ToolsViewModel>()
         .AddSingleton<LogStatuses>()
         .AddSingleton<LogActions>()
         .AddSingleton<FootageStatuses>()

@@ -1,0 +1,39 @@
+using Runwind.Core.Locations;
+using Runwind.Core.Tools;
+using Runwind.ViewModels.Status;
+
+namespace Runwind.ViewModels.Tools;
+
+/// <summary>The tools, a line each: shared by the status list and Settings → Tools.</summary>
+public sealed class ToolsViewModel
+{
+    private readonly ToolsSession _session;
+
+    public ToolsViewModel(ToolsSession session, AppLocations locations)
+    {
+        _session = session;
+        Items = [.. session.Tools.Select(tool => new ToolViewModel(tool, locations))];
+        session.Changed += (_, _) => Refresh();
+        Refresh();
+    }
+
+    public IReadOnlyList<ToolViewModel> Items { get; }
+
+    public bool HasItems => Items.Count > 0;
+
+    /// <summary>Raised when a line has changed.</summary>
+    public event EventHandler? Refreshed;
+
+    /// <summary>What the tools put on the status bar's icon: an error when one can't be used.</summary>
+    public StatusState Overall => Items.Any(item => item.State == StatusState.Missing) ? StatusState.Error : StatusState.Ok;
+
+    private void Refresh()
+    {
+        foreach (var item in Items)
+        {
+            item.Show(_session.StateOf(item.Tool), _session.UserPathOf(item.Tool));
+        }
+
+        Refreshed?.Invoke(this, EventArgs.Empty);
+    }
+}
