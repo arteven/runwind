@@ -13,11 +13,13 @@ using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Playback.Clock;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
+using Runwind.ViewModels.Tools;
 
 namespace Runwind.ViewModels.Tests;
 
@@ -68,6 +70,24 @@ internal sealed class Harness
     public WarcraftLogsSession Session { get; }
 
     public InMemoryGameDataSource GameDataSource { get; }
+
+    /// <summary>The tools, all installed until a test says otherwise. They outlive a <see cref="Restart"/>.</summary>
+    public InMemoryToolProbe YtDlp { get; } = new(Tool.YtDlp);
+
+    public InMemoryToolProbe Deno { get; } = new(Tool.Deno);
+
+    public InMemoryToolProbe Libmpv { get; } = new(Tool.Libmpv);
+
+    /// <summary>The tools the running app goes by. A new one after a <see cref="Restart"/>.</summary>
+    public ToolsSession ToolSession { get; private set; } = null!;
+
+    public ToolsViewModel ToolsView { get; private set; } = null!;
+
+    /// <summary>The availability checks the running app goes by.</summary>
+    public FootageStatuses Footage { get; private set; } = null!;
+
+    /// <summary>The file dialog, which shows nothing.</summary>
+    public InMemoryFilePicker Files { get; } = new();
 
     /// <summary>The OmniCD spell list, which serves the committed excerpt until a test says otherwise.</summary>
     public InMemoryGameDataSource OmniCdSource { get; }
@@ -137,7 +157,7 @@ internal sealed class Harness
     public InMemoryFolderOpener Folders { get; } = new();
 
     /// <summary>The Settings page over the settings the running app goes by.</summary>
-    public SettingsViewModel NewSettings(WarcraftLogsSession session) => new(session, ViewSettings, GameDataView, Locations, Folders);
+    public SettingsViewModel NewSettings(WarcraftLogsSession session) => new(session, ViewSettings, GameDataView, ToolsView, Locations, Folders);
 
     public FakeLogger<AttachLogWorkflow> AttachLogger { get; }
 
@@ -158,6 +178,8 @@ internal sealed class Harness
         var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), [new LogPromotionRule(), new BossModDangerRule(), new EncounterJournalDangerRule(), new BossTimelineDangerRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
         var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
+        ToolSession = new ToolsSession([YtDlp, Deno, Libmpv], ViewSettings, NullLogger<ToolsSession>.Instance);
+        ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
         GameData = new GameDataSession(
             _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource] : [],
             new GameDataReaderRegistry([
@@ -171,9 +193,9 @@ internal sealed class Harness
             GameDataLogger);
         SpellIcons = new SpellIcons(IconSource, GameDataStore, IconLogger);
         GameDataView = new GameDataViewModel(GameData, SpellIcons, Time);
-        var resolvers = new FootageResolverRegistry([Resolver]);
-        var footage = new OpenFootageWorkflow(resolvers, Player, FootageLogger);
-        var footageStatuses = new FootageStatuses(new CheckFootageWorkflow(resolvers, library, Time, CheckLogger));
+        var resolvers = new FootageResolverRegistry([Resolver], ToolSession);
+        var footage = new OpenFootageWorkflow(resolvers, ToolSession, Player, FootageLogger);
+        var footageStatuses = Footage = new FootageStatuses(new CheckFootageWorkflow(resolvers, ToolSession, library, Time, CheckLogger), ToolSession);
         var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
         var logStatuses = new LogStatuses(Time);
         var logActions = new LogActions(logStatuses, attach, new RedownloadLogWorkflow(attach, NullLogger<RedownloadLogWorkflow>.Instance), NullLogger<LogActions>.Instance);

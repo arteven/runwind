@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Testing;
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
 using Runwind.Sources.Footage;
 using Runwind.Sources.Processes;
 using Shouldly;
@@ -17,7 +18,7 @@ public class YtDlpLiveTests
     public async Task A_real_Twitch_video_resolves_to_a_stream()
     {
         var logger = new FakeLogger<YtDlpTwitchResolver>();
-        var resolver = new YtDlpTwitchResolver(new YtDlpOptions(), new SystemProcessRunner(), TimeProvider.System, logger);
+        var resolver = new YtDlpTwitchResolver(NoToolPrograms.Instance, new SystemProcessRunner(), TimeProvider.System, logger);
         var video = await NewestVideoOfAsync("warcraft");
 
         var result = await resolver.ResolveAsync(new FootageLocator.Twitch(video), Cancel);
@@ -30,7 +31,7 @@ public class YtDlpLiveTests
     [Fact]
     public async Task A_real_Twitch_video_checks_out_and_one_that_never_was_is_gone()
     {
-        var resolver = new YtDlpTwitchResolver(new YtDlpOptions(), new SystemProcessRunner(), TimeProvider.System, new FakeLogger<YtDlpTwitchResolver>());
+        var resolver = new YtDlpTwitchResolver(NoToolPrograms.Instance, new SystemProcessRunner(), TimeProvider.System, new FakeLogger<YtDlpTwitchResolver>());
         var video = await NewestVideoOfAsync("warcraft");
 
         (await resolver.CheckAsync(new FootageLocator.Twitch(video), Cancel)).ShouldBe(new FootageAvailability.Available());
@@ -44,7 +45,7 @@ public class YtDlpLiveTests
     public async Task A_real_YouTube_video_resolves_to_a_stream_for_the_picture_and_one_for_the_sound()
     {
         var logger = new FakeLogger<YtDlpYouTubeResolver>();
-        var resolver = new YtDlpYouTubeResolver(new YtDlpOptions(), new SystemProcessRunner(), TimeProvider.System, logger);
+        var resolver = new YtDlpYouTubeResolver(NoToolPrograms.Instance, new SystemProcessRunner(), TimeProvider.System, logger);
 
         var result = await resolver.ResolveAsync(YouTubeVideo, Cancel);
 
@@ -58,7 +59,7 @@ public class YtDlpLiveTests
     [Fact]
     public async Task A_real_YouTube_video_that_never_was_is_gone()
     {
-        var resolver = new YtDlpYouTubeResolver(new YtDlpOptions(), new SystemProcessRunner(), TimeProvider.System, new FakeLogger<YtDlpYouTubeResolver>());
+        var resolver = new YtDlpYouTubeResolver(NoToolPrograms.Instance, new SystemProcessRunner(), TimeProvider.System, new FakeLogger<YtDlpYouTubeResolver>());
 
         (await resolver.CheckAsync(new FootageLocator.YouTube("AAAAAAAAAAA"), Cancel)).ShouldBe(new FootageAvailability.Gone("the video was removed"));
     }

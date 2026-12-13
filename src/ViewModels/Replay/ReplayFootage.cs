@@ -12,13 +12,16 @@ public sealed partial class FootageItem : ObservableObject
     // What the last check of its availability found, and what went wrong playing it on this screen.
     private string? _checkProblem;
     private string? _playProblem;
+    private bool _checkNeedsTool;
+    private bool _playNeedsTool;
 
     /// <param name="keptProblem">What an earlier check found, shown until this opening's check answers.</param>
-    internal FootageItem(RunFootage footage, string? classSlug, ICommand selectCommand, string? keptProblem)
+    internal FootageItem(RunFootage footage, string? classSlug, ICommand selectCommand, ICommand setPathCommand, string? keptProblem)
     {
         Footage = footage;
         ClassSlug = classSlug;
         SelectCommand = selectCommand;
+        SetPathCommand = setPathCommand;
         _checkProblem = keptProblem;
     }
 
@@ -51,17 +54,31 @@ public sealed partial class FootageItem : ObservableObject
     /// <summary>Chooses this Footage, with the item as its parameter.</summary>
     public ICommand SelectCommand { get; }
 
-    /// <summary>What a check just found: null when the video is there.</summary>
-    internal void Checked(string? problem)
+    /// <summary>"Set path": to Settings → Tools.</summary>
+    public ICommand SetPathCommand { get; }
+
+    /// <summary>True when a missing or too old tool is what stands in the way: "Set path" is offered, and the tool coming back brings the Footage back.</summary>
+    public bool NeedsTool => Problem is not null && (_playProblem is not null ? _playNeedsTool : _checkNeedsTool);
+
+    /// <summary>What a check just found: null when the video is there. A tool problem is not the video's, and a tool back clears it.</summary>
+    internal void Checked(string? problem, bool needsTool)
     {
         _checkProblem = problem;
+        _checkNeedsTool = needsTool && problem is not null;
+        if (_playNeedsTool && !_checkNeedsTool)
+        {
+            _playProblem = null;
+            _playNeedsTool = false;
+        }
+
         OnProblemChanged();
     }
 
-    /// <summary>Playing it failed: it stays unavailable for this Replay, whatever a check says.</summary>
-    internal void Failed(string problem)
+    /// <summary>Playing it failed: it stays unavailable for this Replay, whatever a check says, unless a tool was to blame and is back.</summary>
+    internal void Failed(string problem, bool needsTool)
     {
         _playProblem = problem;
+        _playNeedsTool = needsTool;
         OnProblemChanged();
     }
 
@@ -73,7 +90,12 @@ public sealed partial class FootageItem : ObservableObject
         OnPropertyChanged(nameof(Problem));
         OnPropertyChanged(nameof(IsUnavailable));
         OnPropertyChanged(nameof(ShowsCheck));
+        OnPropertyChanged(nameof(NeedsTool));
+        OnPropertyChanged(nameof(ShowsPlainProblem));
     }
+
+    /// <summary>True when the red ! stands alone: the Footage is unavailable, and no tool is to blame.</summary>
+    public bool ShowsPlainProblem => IsUnavailable && !NeedsTool;
 }
 
 /// <summary>The Footage bar: the Run's Footage that Runwind can play, and the one that is chosen.</summary>
@@ -81,7 +103,7 @@ public sealed partial class ReplayFootage : ObservableObject
 {
     private readonly string? _healer;
 
-    internal ReplayFootage(IEnumerable<RunFootage> footage, ImmutableArray<RosterMember> roster, ICommand selectCommand, Func<RunFootage, string?> keptProblem)
+    internal ReplayFootage(IEnumerable<RunFootage> footage, ImmutableArray<RosterMember> roster, ICommand selectCommand, ICommand setPathCommand, Func<RunFootage, string?> keptProblem)
     {
         Items =
         [
@@ -89,6 +111,7 @@ public sealed partial class ReplayFootage : ObservableObject
                 item,
                 roster.FirstOrDefault(member => string.Equals(member.Name, item.Pov, StringComparison.OrdinalIgnoreCase))?.ClassSlug,
                 selectCommand,
+                setPathCommand,
                 keptProblem(item))),
         ];
 
@@ -180,15 +203,15 @@ public sealed partial class ReplayFootage : ObservableObject
         .ThenBy(item => item.Footage.Sync is null)
         .FirstOrDefault());
 
-    internal void Checked(FootageItem item, string? problem)
+    internal void Checked(FootageItem item, string? problem, bool needsTool)
     {
-        item.Checked(problem);
+        item.Checked(problem, needsTool);
         OnShowsVideoChanged();
     }
 
-    internal void Failed(FootageItem item, string problem)
+    internal void Failed(FootageItem item, string problem, bool needsTool = false)
     {
-        item.Failed(problem);
+        item.Failed(problem, needsTool);
         OnShowsVideoChanged();
     }
 

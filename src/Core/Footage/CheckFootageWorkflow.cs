@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Library;
 using Runwind.Core.Runs;
+using Runwind.Core.Tools;
 
 namespace Runwind.Core.Footage;
 
@@ -11,6 +12,7 @@ namespace Runwind.Core.Footage;
 /// </summary>
 public sealed class CheckFootageWorkflow(
     FootageResolverRegistry resolvers,
+    ToolsSession tools,
     RunLibrary library,
     TimeProvider timeProvider,
     ILogger<CheckFootageWorkflow> logger)
@@ -18,10 +20,15 @@ public sealed class CheckFootageWorkflow(
     /// <summary>True when Runwind has a way to check <paramref name="footage"/>'s platform.</summary>
     public bool CanCheck(RunFootage footage) => resolvers.Handles(footage.Locator);
 
+    /// <summary>The tools playing <paramref name="footage"/> takes, for saying which one stands in the way.</summary>
+    public IReadOnlyList<Tool> ToolsToPlay(RunFootage footage) => resolvers.ToolsToPlay(footage.Locator);
+
     public async Task<FootageAvailability> CheckAsync(RunId run, RunFootage footage, CancellationToken cancellationToken)
     {
         try
         {
+            // A check needs no player, but opening a Run is when one installed since should be noticed.
+            await tools.RequireAsync([Tool.Libmpv], cancellationToken);
             var availability = await resolvers.CheckAsync(footage.Locator, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             switch (availability)
@@ -37,7 +44,7 @@ public sealed class CheckFootageWorkflow(
                     break;
 
                 case FootageAvailability.ToolMissing missing:
-                    logger.LogWarning("Can't check {Platform} Footage {VideoId}: {Tool} is missing", footage.Platform, footage.VideoId, missing.Tool);
+                    logger.LogWarning("Can't check {Platform} Footage {VideoId}: {Tool} is missing or too old", footage.Platform, footage.VideoId, missing.Problem.Tool.Name());
                     break;
 
                 case FootageAvailability.Unknown unknown:

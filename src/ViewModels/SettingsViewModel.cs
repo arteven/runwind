@@ -5,6 +5,7 @@ using Runwind.Core.Replay;
 using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
 using Runwind.ViewModels.Status;
+using Runwind.ViewModels.Tools;
 
 namespace Runwind.ViewModels;
 
@@ -19,7 +20,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly WarcraftLogsSession _session;
     private readonly ViewSettingsSession _viewSettings;
 
-    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings, GameDataViewModel gameData, AppLocations locations, IFolderOpener folders)
+    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings, GameDataViewModel gameData, ToolsViewModel tools, AppLocations locations, IFolderOpener folders)
     {
         _session = session;
         StorageFolders =
@@ -30,6 +31,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ];
         _viewSettings = viewSettings;
         GameData = gameData;
+        Tools = tools;
         viewSettings.Changed += (_, _) =>
         {
             OnPropertyChanged(nameof(NearDeathAt));
@@ -58,6 +60,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>The Warcraft Logs section's status icon, with the reason behind it for the tooltip.</summary>
     public StatusComponentViewModel WarcraftLogsStatus { get; }
+
+    /// <summary>The Tools section: a line per tool with its path, version and "Change…".</summary>
+    public ToolsViewModel Tools { get; }
 
     /// <summary>The Game data section: a line per source, and "Update now".</summary>
     public GameDataViewModel GameData { get; }
@@ -282,11 +287,25 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(MouseWheel));
     }
 
+    /// <summary>The section the page was last opened at; null for wherever it was.</summary>
+    [ObservableProperty]
+    public partial SettingsSection? Section { get; private set; }
+
     /// <summary>Called as the page opens, so it shows the client as saved rather than what was half-typed last time.</summary>
-    public void Opened()
+    /// <param name="section">The section to show, or null to leave the page as it was.</param>
+    public void Opened(SettingsSection? section = null)
     {
+        // Set afresh even when it is the one of last time: the page is to go there again.
+        Section = null;
+        Section = section;
         WarcraftLogsForm.Reset();
         GameData.Refresh();
+        Tools.Recheck();
+        foreach (var tool in Tools.Items)
+        {
+            tool.ClearError();
+        }
+
         ResetSaveError = null;
         foreach (var folder in StorageFolders)
         {

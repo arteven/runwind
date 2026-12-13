@@ -1,16 +1,19 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Runwind.App.Platform;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.BossMods;
 using Runwind.Core.GameData.Db2;
 using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
+using Runwind.Core.Locations;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 
 namespace Runwind.App;
@@ -23,6 +26,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddRunwindApp(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IFilePicker, AvaloniaFilePicker>();
         services.AddSingleton<ILogFinder, PastedLinkLogFinder>();
         services.AddSingleton<ILogParser, WarcraftLogsLogParser>();
         services.AddSingleton<IDangerRule, LogPromotionRule>();
@@ -38,6 +42,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPlayheadClockFactory, InternalPlayheadClockFactory>();
         return services
             .AddSingleton<ViewSettingsSession>()
+            .AddSingleton<ToolsSession>()
+            .AddSingleton<IToolPrograms>(provider => provider.GetRequiredService<ToolsSession>())
             .AddSingleton<WarcraftLogsSession>()
             .AddSingleton<WarcraftLogsBudget>()
             .AddSingleton<LogRegistry>()

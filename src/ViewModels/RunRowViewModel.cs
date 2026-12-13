@@ -348,7 +348,7 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     private void OnFootageStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(FootageStatus.IsChecking) && sender is FootageStatus { IsChecking: false, Problem: null } status)
+        if (e.PropertyName is nameof(FootageStatus.IsChecking) or nameof(FootageStatus.Problem) && sender is FootageStatus { IsChecking: false, Problem: null } status)
         {
             status.PropertyChanged -= OnFootageStatusChanged;
             FootageLines.Remove(status);

@@ -9,6 +9,7 @@ using Runwind.App.Controls.Video;
 using Runwind.Core.Footage;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Playback.Mpv;
 using Serilog;
 using Serilog.Extensions.Logging;
@@ -49,7 +50,7 @@ public static class VideoCheckCommand
 
         using var logger = new LoggerConfiguration().MinimumLevel.Information().WriteTo.Console().CreateLogger();
         using var loggerFactory = new SerilogLoggerFactory(logger);
-        var player = new MpvFootagePlayer(new MpvPlayerOptions(), loggerFactory.CreateLogger<MpvFootagePlayer>(), TimeProvider.System);
+        var player = new MpvFootagePlayer(new MpvPlayerOptions(), NoToolPrograms.Instance, loggerFactory.CreateLogger<MpvFootagePlayer>(), TimeProvider.System);
 
         var exitCode = 1;
         var builder = AppBuilder.Configure<Application>()

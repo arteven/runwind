@@ -4,6 +4,7 @@ using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Runs;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Playback;
 using Runwind.Playback.Mpv;
@@ -40,11 +41,20 @@ public class CompositionTests
     }
 
     [Fact]
+    public void Each_ViewModel_service_is_registered_once() =>
+        new ServiceCollection().AddRunwindViewModels()
+            .GroupBy(service => service.ServiceType)
+            .Where(registrations => registrations.Count() > 1)
+            .Select(registrations => registrations.Key.Name)
+            .ShouldBeEmpty();
+
+    [Fact]
     public async Task The_app_builds_and_the_player_answers_with_a_result_when_libmpv_is_absent()
     {
         var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton(TimeProvider.System)
+            .AddSingleton<IToolPrograms>(NoToolPrograms.Instance)
             .AddSingleton(new MpvPlayerOptions(LibraryPath: "/no/such/place/libmpv.so.2", SearchUsualNames: false))
             .AddRunwindPlayback();
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });

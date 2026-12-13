@@ -344,7 +344,7 @@ public partial class ReplayTests
         replay.BackCommand.Execute(null);
 
         var library = _harness.Restart();
-        var shell = new ShellViewModel(_session, library, _harness.NewSettings(_session), new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView), _harness.Replays, _harness.ViewSettings, _harness.GameData, _harness.RunLibrary);
+        var shell = new ShellViewModel(_session, library, _harness.NewSettings(_session), new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView), _harness.Replays, _harness.ViewSettings, _harness.GameData, _harness.RunLibrary, _harness.ToolSession, _harness.Footage);
         await shell.StartAsync(Cancel);
         library.Runs.Single().OpenCommand.Execute(null);
         var reopened = shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();

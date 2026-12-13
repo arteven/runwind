@@ -18,6 +18,7 @@ namespace Runwind.Core.Settings;
 /// <param name="HiddenSpells">The spells hidden everywhere, in the order they were hidden; null for none.</param>
 /// <param name="HiddenRows">The rows hidden on the lanes of each role (<c>tank</c>, <c>healer</c>, <c>dps</c>): a <see cref="LaneRowKind"/> in lower case, or <c>cooldown:</c> and the ability for a tank's cooldown row. Null for none.</param>
 /// <param name="CastCategoriesOff">For each role whose Casts row is filtered other than by default, the <see cref="CastCategory"/>s it leaves off, in lower case. Null for every role at its default.</param>
+/// <param name="ToolPaths">The path the user set for a tool, by its name (see <see cref="Tools.ToolNames.Name"/>). Null for every tool looked up.</param>
 public sealed record ViewSettings(
     [property: JsonPropertyName("logLevel")] string? LogLevel = null,
     [property: JsonPropertyName("videoRender")] string? VideoRender = null,
@@ -32,7 +33,8 @@ public sealed record ViewSettings(
     [property: JsonPropertyName("iconsUpToSeconds")] int? IconsUpToSeconds = null,
     [property: JsonPropertyName("hiddenSpells")] IReadOnlyList<HiddenSpellEntry?>? HiddenSpells = null,
     [property: JsonPropertyName("hiddenRows")] IReadOnlyDictionary<string, IReadOnlyList<string?>?>? HiddenRows = null,
-    [property: JsonPropertyName("castCategoriesOff")] IReadOnlyDictionary<string, IReadOnlyList<string?>?>? CastCategoriesOff = null)
+    [property: JsonPropertyName("castCategoriesOff")] IReadOnlyDictionary<string, IReadOnlyList<string?>?>? CastCategoriesOff = null,
+    [property: JsonPropertyName("toolPaths")] IReadOnlyDictionary<string, string?>? ToolPaths = null)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

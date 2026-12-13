@@ -23,7 +23,7 @@ public sealed class SpellIconStatusTests
         var session = new WarcraftLogsSession(auth, new InMemoryCredentialsStore { Saved = new("id", "secret") }, TimeProvider.System, NullLogger<WarcraftLogsSession>.Instance);
         session.LoadSavedAsync(CancellationToken.None).GetAwaiter().GetResult();
         _harness = new Harness(session);
-        _statusBar = new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView);
+        _statusBar = new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView);
     }
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;

@@ -14,8 +14,12 @@
             <StackPanel Spacing="2">
               <TextBlock Text="Footage unavailable" />
               <TextBlock Text="{Binding Problem}" Classes="muted small" MaxWidth="360" TextWrapping="Wrap" />
+              <TextBlock Text="Set its path in Settings → Tools" Classes="muted small" IsVisible="{Binding NeedsTool}" />
             </StackPanel>
           </ToolTip.Tip>
+          <!-- Set path, for Footage a missing tool keeps from playing: a link at the line's right, out of the disabled line. -->
+          <Button Classes="link" Content="Set path" Command="{Binding SetPathCommand}" Click="OnChosen" HorizontalAlignment="Right"
+                  VerticalAlignment="Center" Margin="0,0,8,0" ZIndex="1" IsVisible="{Binding NeedsTool}" />
           <Button Classes="plain menu-item" Focusable="False" IsEnabled="{Binding !IsUnavailable}"
                   Command="{Binding SelectCommand}" CommandParameter="{Binding}" Click="OnChosen">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
@@ -26,7 +30,7 @@
               <PathIcon Grid.Column="3" Width="12" Height="12" Data="{StaticResource Icon.Checkmark}" Foreground="{DynamicResource AccentBrush}"
                         IsVisible="{Binding ShowsCheck}" />
               <PathIcon Grid.Column="3" Width="14" Height="14" Data="{StaticResource Icon.ErrorCircle}" Foreground="{DynamicResource ErrorBrush}"
-                        IsVisible="{Binding IsUnavailable}" />
+                        IsVisible="{Binding ShowsPlainProblem}" />
             </Grid>
           </Button>
         </Panel>

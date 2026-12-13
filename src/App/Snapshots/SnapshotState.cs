@@ -10,6 +10,7 @@ using Runwind.Core.Footage;
 using Runwind.Core.Replay;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Testing;
 using Runwind.ViewModels;
 using Runwind.ViewModels.Replay;
@@ -160,6 +161,34 @@ public sealed record SnapshotState(
             scene => SnapshotInput.HoverAsync(
                 scene.Window,
                 window => window.GetVisualDescendants().OfType<Border>().Single(border => border.Classes.Contains("footageProblem") && border.IsEffectivelyVisible))),
+
+        // The board's ToolMissing: yt-dlp is not found, so each Footage line says so and offers Set path, the status popover open.
+        new("tool-missing",
+            "A Run opened with its Log in while yt-dlp is not found: each Footage line says \"yt-dlp not found\" with Set path, and the status popover is open with yt-dlp red and the status icon red",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.YtDlp.Installed = new ToolState.Missing("yt-dlp is not on PATH.");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            },
+            OpenStatus),
+
+        new("tool-missing-deno",
+            "A Run opened with its Log in while Deno is missing: only the YouTube line says \"Deno not found\" with Set path, the Twitch lines have gone",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Deno.Installed = new ToolState.Missing("deno is not on PATH.");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
 
         // The board's Library: the problem line is not kept, the strike-through in the column is.
         new("library-footage-unavailable",
@@ -1209,6 +1238,27 @@ public sealed record SnapshotState(
                     window => window.GetVisualDescendants().OfType<Panel>().Single(panel => panel.DataContext is FootageItem { IsUnavailable: true } && ToolTip.GetTip(panel) is not null));
             }),
 
+        new("replay-footage-tool-missing",
+            "The Footage picker open while yt-dlp is not found: every Footage struck through with a red ! and Set path, the first one's tooltip open",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.YtDlp.Installed = new ToolState.Missing("yt-dlp is not on PATH.");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            },
+            async scene =>
+            {
+                var picker = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "FootagePicker");
+                picker.Flyout!.ShowAt(picker);
+                SnapshotInput.Settle();
+                await SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<Panel>().First(panel => panel.DataContext is FootageItem { NeedsTool: true } && ToolTip.GetTip(panel) is not null));
+            }),
+
         // The check that carries on in the Replay: it never answers.
         new("replay-footage-checking",
             "A Run's Replay while its Footage is still being checked: the video on, and the ring in the Footage bar",
@@ -1476,6 +1526,28 @@ public sealed record SnapshotState(
                 timeline.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 SnapshotInput.Settle();
                 return Task.CompletedTask;
+            }),
+
+        // The board's Settings → Tools: path, version and Change… for each, yt-dlp not found.
+        new("settings-tools",
+            "Settings scrolled to Tools: yt-dlp not found (red cross, tooltip open), Deno at a path the user set, libmpv found",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.YtDlp.Installed = new ToolState.Missing("yt-dlp is not on PATH.");
+                scene.Deno.At["/home/you/.local/bin/deno"] = new ToolState.Found("/home/you/.local/bin/deno", "2.6.1");
+                scene.ViewSettingsStore.Saved = new ViewSettings(ToolPaths: new Dictionary<string, string?> { ["Deno"] = "/home/you/.local/bin/deno" });
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            async scene =>
+            {
+                var tools = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Content as string == "Tools");
+                tools.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SnapshotInput.Settle();
+                await SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is Runwind.ViewModels.Tools.ToolViewModel { State: StatusState.Missing }));
             }),
 
         // The board's Settings, scrolled to the end: the list of hidden spells and where the files are.

@@ -11,6 +11,7 @@ using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Playback;
 using Runwind.Testing;
@@ -125,6 +126,10 @@ public sealed class SnapshotScene : IDisposable
         LogSource = new InMemoryLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
         Folders = new InMemoryFolderOpener();
+        Files = new InMemoryFilePicker();
+        YtDlp = new InMemoryToolProbe(Tool.YtDlp);
+        Deno = new InMemoryToolProbe(Tool.Deno);
+        Libmpv = new InMemoryToolProbe(Tool.Libmpv);
         GameDataSource = new InMemoryGameDataSource();
         OmniCdSource = new InMemoryGameDataSource(GameDataSourceId.OmniCd) { Files = FixtureGameData.EmptyOmniCd };
         BossModsSource = new InMemoryGameDataSource(GameDataSourceId.BossMods) { Files = SampleBossMods.Files() };
@@ -168,6 +173,11 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IFolderOpener>(Folders)
             // The player and resolver stand in for the mpv and yt-dlp ones: the later registration wins.
             .AddRunwindPlayback()
+            // No probe looks at the machine: the later registration of a tool wins.
+            .AddSingleton<IToolProbe>(YtDlp)
+            .AddSingleton<IToolProbe>(Deno)
+            .AddSingleton<IToolProbe>(Libmpv)
+            .AddSingleton<IFilePicker>(Files)
             .AddSingleton<IFootagePlayer>(Player)
             .AddSingleton<IFootageResolver>(Resolver)
             .AddRunwindViewModels()
@@ -195,6 +205,15 @@ public sealed class SnapshotScene : IDisposable
     public InMemoryViewSettingsStore ViewSettingsStore { get; }
 
     public InMemoryFolderOpener Folders { get; }
+
+    public InMemoryFilePicker Files { get; }
+
+    /// <summary>The tools, all installed and new enough until a state says otherwise.</summary>
+    public InMemoryToolProbe YtDlp { get; }
+
+    public InMemoryToolProbe Deno { get; }
+
+    public InMemoryToolProbe Libmpv { get; }
 
     public InMemoryGameDataSource GameDataSource { get; }
 

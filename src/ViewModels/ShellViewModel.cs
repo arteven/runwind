@@ -3,6 +3,7 @@ using Runwind.Core.GameData;
 using Runwind.Core.Library;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
@@ -20,14 +21,16 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly ViewSettingsSession _viewSettings;
     private readonly GameDataSession _gameData;
     private readonly RunLibrary _runLibrary;
+    private readonly ToolsSession _tools;
     private ReplayViewModel? _replay;
 
     // The Run the Replay is of.
     private RunId? _replayOf;
     private object _behindSettings;
 
-    public ShellViewModel(WarcraftLogsSession session, LibraryViewModel library, SettingsViewModel settings, StatusBarViewModel statusBar, ReplayViewModelFactory replays, ViewSettingsSession viewSettings, GameDataSession gameData, RunLibrary runLibrary)
+    public ShellViewModel(WarcraftLogsSession session, LibraryViewModel library, SettingsViewModel settings, StatusBarViewModel statusBar, ReplayViewModelFactory replays, ViewSettingsSession viewSettings, GameDataSession gameData, RunLibrary runLibrary, ToolsSession tools, FootageStatuses footageStatuses)
     {
+        _tools = tools;
         _gameData = gameData;
         _runLibrary = runLibrary;
         _session = session;
@@ -40,6 +43,7 @@ public sealed partial class ShellViewModel : ObservableObject
         CurrentScreen = library;
 
         library.SettingsRequested += (_, _) => ShowSettings();
+        footageStatuses.SetPathRequested += (_, _) => ShowSettings(SettingsSection.Tools);
         statusBar.SettingsRequested += (_, _) => ShowSettings();
         settings.BackRequested += (_, _) => CurrentScreen = _behindSettings;
         library.ReplayRequested += (_, run) => ShowReplay(run);
@@ -75,6 +79,8 @@ public sealed partial class ShellViewModel : ObservableObject
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await _viewSettings.LoadAsync(cancellationToken);
+        // The tools are looked for in the background: what needs one waits for its own.
+        _ = _tools.CheckAllAsync(cancellationToken);
         await Library.LoadAsync(cancellationToken);
         await _gameData.LoadAsync(cancellationToken);
         _ = _gameData.UpdateIfDueAsync(cancellationToken);
@@ -144,7 +150,7 @@ public sealed partial class ShellViewModel : ObservableObject
         }
     }
 
-    private void ShowSettings()
+    private void ShowSettings(SettingsSection? section = null)
     {
         if (CurrentScreen != Settings)
         {
@@ -157,7 +163,7 @@ public sealed partial class ShellViewModel : ObservableObject
             }
 
             (CurrentScreen as ReplayViewModel)?.Pause();
-            Settings.Opened();
+            Settings.Opened(section);
             CurrentScreen = Settings;
         }
     }

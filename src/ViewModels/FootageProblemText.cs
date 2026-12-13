@@ -15,7 +15,7 @@ internal static class FootageProblemText
     {
         FootageAvailability.Available => null,
         FootageAvailability.Gone gone => Unplayable(platform, gone.Reason),
-        FootageAvailability.ToolMissing missing => $"{missing.Tool} not found",
+        FootageAvailability.ToolMissing missing => ToolText.Problem(missing.Problem),
         FootageAvailability.Unknown unknown => Unplayable(platform, unknown.Reason),
         _ => throw new InvalidOperationException($"Unhandled availability {availability.GetType().Name}"),
     };

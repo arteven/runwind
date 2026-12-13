@@ -1,15 +1,16 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
 using Runwind.Sources.Processes;
 
 namespace Runwind.Sources.Footage;
 
 /// <summary>Resolves Twitch Footage with yt-dlp: one stream with picture and sound.</summary>
 public sealed class YtDlpTwitchResolver(
-    YtDlpOptions options,
+    IToolPrograms tools,
     IProcessRunner processes,
     TimeProvider timeProvider,
-    ILogger<YtDlpTwitchResolver> logger) : YtDlpFootageResolver(options, processes, timeProvider, logger)
+    ILogger<YtDlpTwitchResolver> logger) : YtDlpFootageResolver(tools, processes, timeProvider, logger)
 {
     protected override string Platform => "Twitch";
 

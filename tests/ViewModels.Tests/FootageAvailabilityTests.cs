@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Footage;
 using Runwind.Core.Library;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
@@ -56,9 +57,9 @@ public class FootageAvailabilityTests
         _session,
         _harness.Library,
         _harness.NewSettings(_session),
-        new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView),
+        new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView),
         _harness.Replays,
-        _harness.ViewSettings, _harness.GameData, _harness.RunLibrary);
+        _harness.ViewSettings, _harness.GameData, _harness.RunLibrary, _harness.ToolSession, _harness.Footage);
 
     private async Task OpenLinkAsync()
     {
@@ -268,7 +269,7 @@ public class FootageAvailabilityTests
     }
 
     private static FootageAvailability LearntNothing(string cause) =>
-        cause == "tool" ? new FootageAvailability.ToolMissing("yt-dlp") : new FootageAvailability.Unknown("yt-dlp took too long");
+        cause == "tool" ? new FootageAvailability.ToolMissing(new ToolProblem(Tool.YtDlp)) : new FootageAvailability.Unknown("yt-dlp took too long");
 
     [Fact]
     public async Task A_check_that_cannot_be_saved_still_shows_and_the_app_goes_on()

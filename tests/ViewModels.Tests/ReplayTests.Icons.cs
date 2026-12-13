@@ -174,8 +174,8 @@ public partial class ReplayTests
     private ShellViewModel RestartedShell()
     {
         var library = _harness.Restart();
-        var statusBar = new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView);
-        return new ShellViewModel(_session, library, _harness.NewSettings(_session), statusBar, _harness.Replays, _harness.ViewSettings, _harness.GameData, _harness.RunLibrary);
+        var statusBar = new StatusBarViewModel(_session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView);
+        return new ShellViewModel(_session, library, _harness.NewSettings(_session), statusBar, _harness.Replays, _harness.ViewSettings, _harness.GameData, _harness.RunLibrary, _harness.ToolSession, _harness.Footage);
     }
 
     private static async Task Until(Func<bool> condition)
