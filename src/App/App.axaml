@@ -157,6 +157,9 @@
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
+    <Style Selector="Button.row-header.dim">
+      <Setter Property="Foreground" Value="#5f6b72" />
+    </Style>
     <Style Selector="Button.row-header.on">
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>

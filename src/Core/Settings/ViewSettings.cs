@@ -16,6 +16,8 @@ namespace Runwind.Core.Settings;
 /// <param name="ZoomedOut">What overlapping marks on the timeline become: <c>merge</c>, <c>bin</c> or <c>thin</c> (see <see cref="ZoomedOutLook"/>); null for the default.</param>
 /// <param name="IconsUpToSeconds">The widest window that draws marks as icons, in seconds (see <see cref="IconThreshold.FromSeconds"/>); null for the default.</param>
 /// <param name="HiddenSpells">The spells hidden everywhere, in the order they were hidden; null for none.</param>
+/// <param name="HiddenRows">The rows hidden on the lanes of each role (<c>tank</c>, <c>healer</c>, <c>dps</c>): a <see cref="LaneRowKind"/> in lower case, or <c>cooldown:</c> and the ability for a tank's cooldown row. Null for none.</param>
+/// <param name="CastCategoriesOff">For each role whose Casts row is filtered other than by default, the <see cref="CastCategory"/>s it leaves off, in lower case. Null for every role at its default.</param>
 public sealed record ViewSettings(
     [property: JsonPropertyName("logLevel")] string? LogLevel = null,
     [property: JsonPropertyName("videoRender")] string? VideoRender = null,
@@ -28,7 +30,9 @@ public sealed record ViewSettings(
     [property: JsonPropertyName("speed")] double? Speed = null,
     [property: JsonPropertyName("zoomedOut")] string? ZoomedOut = null,
     [property: JsonPropertyName("iconsUpToSeconds")] int? IconsUpToSeconds = null,
-    [property: JsonPropertyName("hiddenSpells")] IReadOnlyList<HiddenSpellEntry?>? HiddenSpells = null)
+    [property: JsonPropertyName("hiddenSpells")] IReadOnlyList<HiddenSpellEntry?>? HiddenSpells = null,
+    [property: JsonPropertyName("hiddenRows")] IReadOnlyDictionary<string, IReadOnlyList<string?>?>? HiddenRows = null,
+    [property: JsonPropertyName("castCategoriesOff")] IReadOnlyDictionary<string, IReadOnlyList<string?>?>? CastCategoriesOff = null)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

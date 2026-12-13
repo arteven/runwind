@@ -175,7 +175,7 @@ internal static class MarkLayout
         MarkKind.NearDeath => 3,
         MarkKind.DangerousEnemyCast => 2,
         MarkKind.Interrupt or MarkKind.Dispel or MarkKind.Healing or MarkKind.Raid or MarkKind.Personal or MarkKind.External => 1,
-        MarkKind.Cast or MarkKind.EnemyCast => 0,
+        MarkKind.Cast or MarkKind.CastOnParty or MarkKind.Utility or MarkKind.Offensive or MarkKind.EnemyCast => 0,
         _ => throw new InvalidOperationException($"Unhandled mark kind {kind}"),
     };
 

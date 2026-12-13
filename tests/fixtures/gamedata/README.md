@@ -23,7 +23,8 @@ The spell data is Blizzard's. Runwind never ships it: the app downloads it to th
   (asset `omnicd-v2.8.35.1.zip`).
 - **Downloaded:** 2026-12-13.
 - **Lines:** a dozen real records the tests ask about (a class's defensives, externals, healing and raid cooldowns,
-  and an interrupt, an offensive and a PvP trinket that are none of them), cut from their classes' tables. Their lines are
+  and an interrupt, an offensive, dispels, a crowd control and a PvP trinket that are none of them), cut from their
+  classes' tables. Their lines are
   as the addon has them: a cooldown per spec, a record broken over two lines, a comment, and a name where a number is
   expected (`E.HEALER_SPEC`).
 

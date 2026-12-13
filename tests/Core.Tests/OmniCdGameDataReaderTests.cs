@@ -33,11 +33,31 @@ public sealed class OmniCdGameDataReaderTests
         Ability(spell).Category.ShouldBe(category);
 
     [Theory]
-    [InlineData(57994)] // Wind Shear: an interrupt
-    [InlineData(2825)] // Bloodlust: offensive
-    [InlineData(336126)] // A PvP trinket
-    [InlineData(9999999)] // Not in the list at all
-    public void An_ability_of_no_category_Runwind_reads_is_not_one(int spell) => Excerpt().Ability(spell).ShouldBeNull();
+    [InlineData(57994, AbilityCategory.Interrupt)] // Wind Shear: interrupt
+    [InlineData(77130, AbilityCategory.Dispel)] // Purify Spirit: dispel
+    [InlineData(2825, AbilityCategory.Offensive)] // Bloodlust: offensive
+    [InlineData(192058, AbilityCategory.Utility)] // Capacitor Totem: aoeCC, one of the many types with no name of their own here
+    [InlineData(336126, AbilityCategory.Utility)] // A PvP trinket
+    public void An_ability_that_is_no_cooldown_has_a_category_too(int spell, AbilityCategory category) =>
+        Ability(spell).Category.ShouldBe(category);
+
+    [Fact]
+    public void A_spell_not_in_the_list_is_no_ability() => Excerpt().Ability(9999999).ShouldBeNull();
+
+    [Theory]
+    [InlineData("offensive", "heal")]
+    [InlineData("heal", "offensive")]
+    public void A_spell_listed_both_as_a_cooldown_and_as_something_else_is_the_cooldown(string first, string second)
+    {
+        var part = Part($$"""
+            E.spell_db = { ["X"] = {
+              { ["type"]="{{first}}",["duration"]=60,["spellID"]=1, },
+              { ["type"]="{{second}}",["duration"]=60,["spellID"]=1, },
+            }, }
+            """);
+
+        part.Ability(1).ShouldNotBeNull().Category.ShouldBe(AbilityCategory.Healing);
+    }
 
     [Fact]
     public void A_tank_s_defensive_is_a_personal_one()
@@ -208,7 +228,7 @@ public sealed class OmniCdGameDataReaderTests
 
         var read = live.Read(new InMemoryGameDataFiles(FixtureGameData.OmniCd()));
 
-        read.ShouldBeOfType<GameDataRead.Rejected>().Reason.ShouldBe("the list has 15 spells, expected at least 350");
+        read.ShouldBeOfType<GameDataRead.Rejected>().Reason.ShouldBe("the list has 18 spells, expected at least 350");
     }
 
     [Fact]
@@ -224,7 +244,7 @@ public sealed class OmniCdGameDataReaderTests
     }
 
     [Fact]
-    public void A_type_it_does_not_know_and_a_field_it_does_not_know_are_passed_over()
+    public void A_type_it_does_not_know_is_utility_and_a_field_it_does_not_know_is_passed_over()
     {
         var part = Part("""
             E.spell_db = { ["X"] = {
@@ -233,7 +253,7 @@ public sealed class OmniCdGameDataReaderTests
             }, }
             """);
 
-        part.Ability(1).ShouldBeNull();
+        part.Ability(1).ShouldNotBeNull().Category.ShouldBe(AbilityCategory.Utility);
         part.Ability(2).ShouldNotBeNull().Category.ShouldBe(AbilityCategory.Healing);
     }
 

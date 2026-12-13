@@ -9,8 +9,17 @@ namespace Runwind.ViewModels.Replay;
 /// </summary>
 public enum MarkKind
 {
-    /// <summary>A press that is neither of the two below.</summary>
+    /// <summary>A press that game data doesn't list, of a spell never cast on a party member in the Run.</summary>
     Cast,
+
+    /// <summary>A press that game data doesn't list, of a spell cast on a party member in the Run.</summary>
+    CastOnParty,
+
+    /// <summary>A press of crowd control, movement or anything else game data lists as none of the others.</summary>
+    Utility,
+
+    /// <summary>A press of an offensive ability.</summary>
+    Offensive,
 
     /// <summary>An Enemy ability cast the row shows that is not dangerous.</summary>
     EnemyCast,

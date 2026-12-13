@@ -1,4 +1,6 @@
 using Runwind.Core.Replay;
+using Runwind.Core.Runs;
+using Runwind.Core.Settings;
 using Runwind.Core.Time;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
@@ -95,6 +97,8 @@ public partial class ReplayTests
     [Fact]
     public async Task Every_press_is_on_one_row_of_the_lane()
     {
+        // Every category on, so that the Casts row leaves nothing out.
+        await _harness.ViewSettings.SetCastCategoryAsync(PartyRole.Healer, CastCategory.UncategorisedOther, shown: true, Cancel);
         var replay = await ReplayOfRunAAsync();
 
         var drawn = HealerRows.SelectMany(row => Presses(replay, row)).ToList();
@@ -111,7 +115,7 @@ public partial class ReplayTests
         var casts = Presses(replay, TimelineRow.Casts).Select(press => press.Ability).Distinct().Order().ToList();
         var counters = Presses(replay, TimelineRow.DispelsAndInterrupts).Select(press => press.Ability).Distinct().Order().ToList();
 
-        casts.ShouldBe(["Chain Heal", "Chain Lightning", "Flame Shock", "Healing Stream Totem", "Healing Wave", "Riptide", "Spirit Link Totem"]);
+        casts.ShouldBe(["Chain Heal", "Healing Wave", "Riptide"]);
         counters.ShouldBe(["Poison Cleansing Totem", "Purify Spirit", "Wind Shear"]);
     }
 
@@ -237,7 +241,7 @@ public partial class ReplayTests
         var replay = await ReplayOfRunAAsync();
 
         replay.Layout.Rows.Where(row => row.Row != TimelineRow.Axis).ShouldAllBe(row => row.Tip != null && row.Tip.Title.Length > 0 && row.Tip.Detail.Length > 0);
-        TipOf(replay, TimelineRow.Casts).ShouldBe(new MarkTooltip("Casts not drawn in another row of this lane", "Presses of one ability within 1.5 s are one mark"));
+        TipOf(replay, TimelineRow.Casts).ShouldBe(new MarkTooltip("Casts not drawn in another row of this lane", "Hidden: Offensive, Uncategorised · other"));
         TipOf(replay, TimelineRow.Debuffs).Title.ShouldContain("Dangerous abilities");
         TipOf(replay, TimelineRow.DispelsAndInterrupts).Detail.ShouldContain("removed something");
         TipOf(replay, TimelineRow.HealingCooldowns).Detail.ShouldContain("game data");

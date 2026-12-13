@@ -792,6 +792,79 @@ public sealed record SnapshotState(
                     _ => new Point(40, casts));
             }),
 
+        // The board's RowChooser: the healer's row chooser open, with its Casts row unticked.
+        new("replay-row-chooser",
+            "The healer's row chooser open below its icon on the lane header: Healer rows, a ticked line for each row with Casts unticked, a hairline and Reset",
+            async scene =>
+            {
+                await ReplayWithCooldownsAsync(scene, 565_000);
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                replay.HideRowCommand.Execute(replay.Layout.Of(TimelineRow.Casts, 1));
+                await replay.SaveTask;
+            },
+            scene => OpenLaneMenuAsync(scene, "RowChooser")),
+
+        new("replay-row-hide-tooltip",
+            "The pointer on the healer's Casts row header: the filter icon and the ⊘ appear, and the ⊘'s tooltip says it hides the row for healers",
+            scene => ReplayWithCooldownsAsync(scene, 565_000),
+            async scene =>
+            {
+                HoverCastsHeader(scene);
+                await SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Button>(window, "HideRow"));
+            }),
+
+        new("replay-casts-filter",
+            "The Casts row's filter open: Healer casts, a line for each category with a square in its mark colour, Offensive and Uncategorised · other unticked, and Reset",
+            scene => ReplayWithCooldownsAsync(scene, 565_000),
+            scene =>
+            {
+                HoverCastsHeader(scene);
+                return OpenLaneMenuAsync(scene, "CastFilter");
+            }),
+
+        new("replay-casts-filter-no-game-data",
+            "The Casts row's filter open while game data is still downloading: the category lines are muted and disabled, and the two Uncategorised lines are ticked and working",
+            async scene =>
+            {
+                scene.HoldFirstDownload();
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                HoverCastsHeader(scene);
+                return OpenLaneMenuAsync(scene, "CastFilter");
+            }),
+
+        new("replay-casts-filtered",
+            "The healer's Casts row with Offensive and Uncategorised · other ticked and the pointer elsewhere: the filter icon stays, muted, because the categories are not the defaults",
+            async scene =>
+            {
+                var replay = await ReplayWithCooldownsAsync(scene, 565_000);
+                var menu = replay.CastMenuOf(1);
+                foreach (var choice in menu.Choices.Where(choice => choice.Label is "Offensive" or "Uncategorised · other"))
+                {
+                    choice.ToggleCommand.Execute(null);
+                }
+
+                await replay.SaveTask;
+            }),
+
+        new("replay-row-hidden",
+            "The healer's Healing & raid CDs row hidden with its ⊘: its Healing Stream Totems and Spirit Link Totem are drawn on the Casts row instead",
+            async scene =>
+            {
+                var replay = await ReplayWithCooldownsAsync(scene, 565_000);
+                replay.HideRowCommand.Execute(replay.Layout.Of(TimelineRow.HealingCooldowns, 1));
+                await replay.SaveTask;
+            }),
+
+        new("replay-tank-row-chooser",
+            "The tank's row chooser open: Tank rows, a line for each defensive cooldown row and for the rest of the tank's rows",
+            TrackedTankAsync,
+            scene => OpenLaneMenuAsync(scene, "RowChooser")),
+
         new("replay-interrupt-tooltip",
             "The tooltip of one of the healer's interrupts open: what was interrupted on which enemy",
             async scene =>
@@ -1597,6 +1670,24 @@ public sealed record SnapshotState(
         var replay = await scene.OpenDesignReplayAsync();
         replay.SeekTo(new LogTime(at));
         return replay;
+    }
+
+    // The pointer on the healer's Casts row header, where its ⊘ and its filter appear.
+    private static void HoverCastsHeader(SnapshotScene scene)
+    {
+        var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+        var headers = scene.Window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single();
+        var casts = replay.Layout.TopOf(TimelineRow.Casts, 1) + (TimelineLayout.TrackedRowHeight / 2);
+        scene.Window.MouseMove(headers.TranslatePoint(new Point(40, casts), scene.Window)!.Value);
+        SnapshotInput.Settle();
+    }
+
+    // Opens the popover of the header button of that name.
+    private static Task OpenLaneMenuAsync(SnapshotScene scene, string button)
+    {
+        VisibleNamed<Button>(scene, button).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        SnapshotInput.Settle();
+        return Task.CompletedTask;
     }
 
     private static async Task TrackedTankAsync(SnapshotScene scene)

@@ -16,12 +16,13 @@ internal static class TimelineTip
         var panel = new StackPanel
         {
             Spacing = 2,
-            Children =
-            {
-                new TextBlock { Text = tip.Title, FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = tip.Detail, Foreground = TimelinePalette.Muted },
-            },
+            Children = { new TextBlock { Text = tip.Title, FontWeight = FontWeight.SemiBold } },
         };
+        if (tip.Detail.Length > 0)
+        {
+            panel.Children.Add(new TextBlock { Text = tip.Detail, Foreground = TimelinePalette.Muted });
+        }
+
         if (tip.Description is { } description)
         {
             panel.Children.Add(new TextBlock

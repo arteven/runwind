@@ -6,9 +6,9 @@ using Runwind.Core.GameData.Db2;
 namespace Runwind.Core.GameData.OmniCd;
 
 /// <summary>
-/// Reads OmniCD's retail spell list (<c>Spells_Mainline.lua</c>) into which player abilities are personal, external, healing
-/// and raid cooldowns, and how long the addon says each takes to come back. The list is all rights reserved: it is read on the
-/// user's machine and its copy is never shipped. The release is the GitHub mirror's, and its version the addon's, not the
+/// Reads OmniCD's retail spell list (<c>Spells_Mainline.lua</c>) into what each player ability is for, above all which are
+/// personal, external, healing and raid cooldowns, and how long the addon says each takes to come back. The list is all
+/// rights reserved: it is read on the user's machine and its copy is never shipped. The release is the GitHub mirror's, and its version the addon's, not the
 /// mirror's daily tag.
 /// </summary>
 public sealed partial class OmniCdGameDataReader(OmniCdExpectations expected) : IGameDataReader
@@ -16,7 +16,8 @@ public sealed partial class OmniCdGameDataReader(OmniCdExpectations expected) : 
     /// <summary>The file of the addon's zip that holds the list.</summary>
     public const string ListFile = "Spells_Mainline";
 
-    // What OmniCD calls the abilities of each category: a tank's defensives are personal ones.
+    // What OmniCD calls the abilities of each category: a tank's defensives are personal ones. Every type it has that is
+    // not here (crowd control, movement, trinkets and so on) is utility.
     private static readonly Dictionary<string, AbilityCategory> Types = new(StringComparer.Ordinal)
     {
         ["defensive"] = AbilityCategory.Personal,
@@ -24,6 +25,9 @@ public sealed partial class OmniCdGameDataReader(OmniCdExpectations expected) : 
         ["externalDefensive"] = AbilityCategory.External,
         ["heal"] = AbilityCategory.Healing,
         ["raidDefensive"] = AbilityCategory.Raid,
+        ["dispel"] = AbilityCategory.Dispel,
+        ["interrupt"] = AbilityCategory.Interrupt,
+        ["offensive"] = AbilityCategory.Offensive,
     };
 
     public int Format => OmniCdCodec.Format;
@@ -95,12 +99,20 @@ public sealed partial class OmniCdGameDataReader(OmniCdExpectations expected) : 
             }
 
             records++;
-            if (record.Text("type") is not { } type || !Types.TryGetValue(type, out var category))
+            if (record.Text("type") is not { } type)
             {
                 continue;
             }
 
-            perType[type]++;
+            if (Types.TryGetValue(type, out var category))
+            {
+                perType[type]++;
+            }
+            else
+            {
+                category = AbilityCategory.Utility;
+            }
+
             var buff = record.Number("buff") is { } aura and >= 1 and <= int.MaxValue ? (int)aura : 0;
             abilities.Add(new PlayerAbility((int)spell, category, Cooldown(record)) { BuffId = buff == (int)spell ? 0 : buff });
         }

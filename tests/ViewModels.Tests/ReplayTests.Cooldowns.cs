@@ -92,7 +92,7 @@ public partial class ReplayTests
 
         Presses(replay, TimelineRow.Casts).Select(press => press.Ability).ShouldNotContain("Healing Stream Totem");
         Presses(replay, TimelineRow.Casts).Select(press => press.Ability).ShouldNotContain("Spirit Link Totem");
-        Presses(replay, TimelineRow.Casts).Select(press => press.Ability).Distinct().Order().ShouldBe(["Chain Heal", "Chain Lightning", "Flame Shock", "Healing Wave", "Riptide"]);
+        Presses(replay, TimelineRow.Casts).Select(press => press.Ability).Distinct().Order().ShouldBe(["Chain Heal", "Healing Wave", "Riptide"]);
     }
 
     [Fact]

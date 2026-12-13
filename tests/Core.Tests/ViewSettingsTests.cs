@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Runwind.Core.Replay;
+using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Testing;
 using Shouldly;
@@ -151,4 +152,112 @@ public class ViewSettingsTests
     [InlineData("7", VideoRenderModes.Default)]
     public void The_render_mode_comes_from_the_setting_and_falls_back_to_the_default(string? setting, VideoRenderMode expected) =>
         VideoRenderModes.Resolve(setting).ShouldBe(expected);
+
+    private static readonly CancellationToken Cancel = TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Hidden_rows_and_the_categories_off_are_kept_by_role_in_the_file_and_read_back()
+    {
+        var store = new InMemoryViewSettingsStore();
+        var session = new ViewSettingsSession(store, new FakeLogger<ViewSettingsSession>());
+
+        await session.SetRowHiddenAsync(PartyRole.Healer, new LaneRow(LaneRowKind.Mana), hidden: true, Cancel);
+        await session.SetRowHiddenAsync(PartyRole.Tank, new LaneRow(LaneRowKind.Cooldown, "Barkskin"), hidden: true, Cancel);
+        await session.SetCastCategoryAsync(PartyRole.Dps, CastCategory.Offensive, shown: true, Cancel);
+
+        var written = Encoding.UTF8.GetString(store.Saved.ToJson());
+        written.ShouldContain("\"healer\"");
+        written.ShouldContain("\"cooldown:Barkskin\"");
+        written.ShouldContain("\"uncategorisedother\"");
+        var reopened = new ViewSettingsSession(store, new FakeLogger<ViewSettingsSession>());
+        await reopened.LoadAsync(Cancel);
+        reopened.LaneFiltersOf(PartyRole.Healer).HiddenRows.ShouldBe([new LaneRow(LaneRowKind.Mana)]);
+        reopened.LaneFiltersOf(PartyRole.Tank).HiddenRows.ShouldBe([new LaneRow(LaneRowKind.Cooldown, "Barkskin")]);
+        reopened.LaneFiltersOf(PartyRole.Dps).CategoriesOff.ShouldBe([CastCategory.UncategorisedOther]);
+        reopened.LaneFiltersOf(PartyRole.Healer).CategoriesOff.ShouldBe([CastCategory.Offensive, CastCategory.UncategorisedOther]);
+    }
+
+    [Fact]
+    public async Task A_role_with_default_categories_and_no_hidden_rows_writes_nothing()
+    {
+        var store = new InMemoryViewSettingsStore();
+        var session = new ViewSettingsSession(store, new FakeLogger<ViewSettingsSession>());
+        await session.SetCastCategoryAsync(PartyRole.Healer, CastCategory.Healing, shown: false, Cancel);
+        await session.SetRowHiddenAsync(PartyRole.Healer, new LaneRow(LaneRowKind.Mana), hidden: true, Cancel);
+
+        await session.SetCastCategoryAsync(PartyRole.Healer, CastCategory.Healing, shown: true, Cancel);
+        await session.SetRowHiddenAsync(PartyRole.Healer, new LaneRow(LaneRowKind.Mana), hidden: false, Cancel);
+
+        store.Saved.HiddenRows.ShouldBeNull();
+        store.Saved.CastCategoriesOff.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Saved_names_that_are_no_row_or_category_are_left_out_with_a_warning_and_the_rest_stand()
+    {
+        var store = new InMemoryViewSettingsStore
+        {
+            Saved = ViewSettings.TryParse(
+                """
+                {"hiddenRows":{"healer":["mana","nonsense","cooldown:","cooldown"],"wizard":["debuffs"]},
+                 "castCategoriesOff":{"healer":["healing","nope",null]}}
+                """u8)!,
+        };
+        var logger = new FakeLogger<ViewSettingsSession>();
+        var session = new ViewSettingsSession(store, logger);
+
+        await session.LoadAsync(Cancel);
+
+        session.LaneFiltersOf(PartyRole.Healer).HiddenRows.ShouldBe([new LaneRow(LaneRowKind.Mana)]);
+        session.LaneFiltersOf(PartyRole.Healer).CategoriesOff.ShouldBe([CastCategory.Healing]);
+        session.LaneFiltersOf(PartyRole.Tank).ShouldBe(LaneFilters.Default);
+        logger.Collector.GetSnapshot().Count(record => record.Level == LogLevel.Warning).ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task Resetting_the_categories_leaves_the_rows_and_resetting_the_rows_leaves_the_categories()
+    {
+        var session = new ViewSettingsSession(new InMemoryViewSettingsStore(), new FakeLogger<ViewSettingsSession>());
+        await session.SetRowHiddenAsync(PartyRole.Healer, new LaneRow(LaneRowKind.Mana), hidden: true, Cancel);
+        await session.SetCastCategoryAsync(PartyRole.Healer, CastCategory.Healing, shown: false, Cancel);
+
+        await session.ResetCastCategoriesAsync(PartyRole.Healer, Cancel);
+
+        session.LaneFiltersOf(PartyRole.Healer).HasDefaultCategories.ShouldBeTrue();
+        session.LaneFiltersOf(PartyRole.Healer).HiddenRows.ShouldBe([new LaneRow(LaneRowKind.Mana)]);
+
+        await session.SetCastCategoryAsync(PartyRole.Healer, CastCategory.Healing, shown: false, Cancel);
+        await session.ResetRowsAsync(PartyRole.Healer, Cancel);
+
+        session.LaneFiltersOf(PartyRole.Healer).HiddenRows.ShouldBeEmpty();
+        session.LaneFiltersOf(PartyRole.Healer).CategoriesOff.ShouldContain(CastCategory.Healing);
+    }
+
+    [Fact]
+    public async Task A_choice_that_cannot_be_written_applies_and_is_written_by_the_next_save()
+    {
+        var store = new InMemoryViewSettingsStore { SaveFailure = new UnauthorizedAccessException("read-only") };
+        var session = new ViewSettingsSession(store, new FakeLogger<ViewSettingsSession>());
+
+        (await session.SetRowHiddenAsync(PartyRole.Healer, new LaneRow(LaneRowKind.Mana), hidden: true, Cancel)).ShouldBeFalse();
+
+        session.LaneFiltersOf(PartyRole.Healer).Shows(new LaneRow(LaneRowKind.Mana)).ShouldBeFalse();
+        store.SaveFailure = null;
+        (await session.SetCastCategoryAsync(PartyRole.Dps, CastCategory.Offensive, shown: true, Cancel)).ShouldBeTrue();
+        store.Saved.HiddenRows!["healer"].ShouldBe(["mana"]);
+    }
+
+    [Fact]
+    public async Task A_change_raises_FiltersChanged_once_and_a_choice_that_changes_nothing_raises_none()
+    {
+        var session = new ViewSettingsSession(new InMemoryViewSettingsStore(), new FakeLogger<ViewSettingsSession>());
+        var raised = 0;
+        session.FiltersChanged += (_, _) => raised++;
+
+        await session.SetCastCategoryAsync(PartyRole.Healer, CastCategory.Healing, shown: true, Cancel);
+        await session.SetCastCategoryAsync(PartyRole.Healer, CastCategory.Healing, shown: false, Cancel);
+        await session.ResetAsync(Cancel);
+
+        raised.ShouldBe(2);
+    }
 }

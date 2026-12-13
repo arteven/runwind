@@ -55,11 +55,11 @@ public sealed partial class PartyTimeline
     // Each lane's columns over the whole Run, by how long a column is: the plot asks on every redraw.
     private readonly Dictionary<(int Lane, TimeSpan Length), ImmutableArray<DamageColumn>> _damage = [];
 
-    /// <summary>A lane's cooldown rows, the longest cooldown first. A hidden spell has none.</summary>
+    /// <summary>A lane's cooldown rows, hidden or not, the longest cooldown first. A hidden spell has none.</summary>
     public ImmutableArray<CooldownRow> CooldownRows(int lane) =>
     [
-        .. PressesOn(lane, TimelineRow.Cooldown)
-            .GroupBy(CooldownKeyOf)
+        .. OwnPressesOn(lane, TimelineRow.Cooldown)
+            .GroupBy(TrackedRows.CooldownKeyOf)
             .Select(presses => new CooldownRow(
                 presses.Key,
                 Named(presses.First().Ability, "Unknown ability"),
@@ -72,7 +72,7 @@ public sealed partial class PartyTimeline
 
     /// <summary>The presses of one of a lane's cooldown rows.</summary>
     public IEnumerable<PlayerPress> Presses(int lane, TimelineRow row, string ability) =>
-        PressesOn(lane, row).Where(press => CooldownKeyOf(press) == ability);
+        PressesOn(lane, row).Where(press => TrackedRows.CooldownKeyOf(press) == ability);
 
     /// <summary>The columns of a lane's damage taken that are in <paramref name="viewport"/>.</summary>
     public IReadOnlyList<DamageColumn> DamageColumns(int lane, TimelineViewport viewport) =>
@@ -108,9 +108,6 @@ public sealed partial class PartyTimeline
             $"{Amount(under.Amount)} damage taken",
             string.Join('\n', taken.Prepend($"{ReplayTime.Clock(under.Start)} – {ReplayTime.Clock(under.End)}")));
     }
-
-    private static string CooldownKeyOf(PlayerPress press) =>
-        press.Ability.Length > 0 ? press.Ability : string.Create(CultureInfo.InvariantCulture, $"#{press.AbilityId}");
 
     // How much of the Run, from Key start, what the presses did was on: where two overlap, once.
     private TimeSpan UpTime(IEnumerable<PlayerPress> presses)

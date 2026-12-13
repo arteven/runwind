@@ -19,11 +19,19 @@ public sealed partial class PartyTimeline
     private readonly ImmutableArray<LogTime> _deaths;
     private readonly ImmutableDictionary<int, GameSpell> _spells;
     private readonly HashSet<SpellKey> _hidden;
+    private readonly ImmutableDictionary<PartyRole, LaneFilters> _filters;
 
     /// <param name="hidden">The spells hidden everywhere: their presses and debuffs are left out. Deaths stay.</param>
-    public PartyTimeline(ImmutableArray<PartyLane> party, NearDeathThreshold threshold, ImmutableDictionary<int, GameSpell>? spells = null, IReadOnlyCollection<SpellKey>? hidden = null)
+    /// <param name="filters">What each role leaves off its rows; a role it doesn't name has the default.</param>
+    public PartyTimeline(
+        ImmutableArray<PartyLane> party,
+        NearDeathThreshold threshold,
+        ImmutableDictionary<int, GameSpell>? spells = null,
+        IReadOnlyCollection<SpellKey>? hidden = null,
+        ImmutableDictionary<PartyRole, LaneFilters>? filters = null)
     {
         _hidden = hidden?.ToHashSet() ?? [];
+        _filters = filters ?? ImmutableDictionary<PartyRole, LaneFilters>.Empty;
         _threshold = threshold;
         _spells = spells ?? ImmutableDictionary<int, GameSpell>.Empty;
 
@@ -223,10 +231,21 @@ public sealed partial class PartyTimeline
     public static MarkTooltip TooltipOf(ManaPoint mana, LogTime time) =>
         new(string.Create(CultureInfo.InvariantCulture, $"Mana {mana.Fraction * 100:0}%"), ReplayTime.Clock(time));
 
+    private LaneFilters FiltersOf(PartyRole role) => _filters.GetValueOrDefault(role, LaneFilters.Default);
+
+    // The presses a row draws, with what the role leaves off.
     private IEnumerable<PlayerPress> PressesOn(int lane, TimelineRow row) =>
         lane < 0 || lane >= Lanes.Length
             ? []
-            : Lanes[lane].Presses.Where(press => TrackedRows.RowOf(press, Lanes[lane].Member.Role) == row && !_hidden.Contains(SpellKeys.Of(press)));
+            : ShownPresses(lane).Where(press => TrackedRows.DrawnOn(press, Lanes[lane].Member.Role, FiltersOf(Lanes[lane].Member.Role)) == row);
+
+    // The presses that are a row's own, whether or not it is hidden.
+    private IEnumerable<PlayerPress> OwnPressesOn(int lane, TimelineRow row) =>
+        lane < 0 || lane >= Lanes.Length
+            ? []
+            : ShownPresses(lane).Where(press => TrackedRows.RowOf(press, Lanes[lane].Member.Role) == row);
+
+    private IEnumerable<PlayerPress> ShownPresses(int lane) => Lanes[lane].Presses.Where(press => !_hidden.Contains(SpellKeys.Of(press)));
 
     private static string Named(string name, string otherwise) => name.Length > 0 ? name : otherwise;
 

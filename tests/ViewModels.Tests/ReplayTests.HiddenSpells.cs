@@ -130,7 +130,7 @@ public partial class ReplayTests
         await HideAsync(replay, PlayerSpell("Wind Shear"));
 
         var drawn = HealerRows.SelectMany(row => Presses(replay, row)).Select(press => press.Ability).Distinct().Order().ToList();
-        drawn.ShouldBe(["Chain Heal", "Chain Lightning", "Flame Shock", "Healing Stream Totem", "Healing Wave", "Poison Cleansing Totem", "Purify Spirit", "Spirit Link Totem"]);
+        drawn.ShouldBe(["Chain Heal", "Healing Wave", "Poison Cleansing Totem", "Purify Spirit"]);
         replay.HitTest(TimelineRow.Casts, Plot(replay), Seconds(40), HealerLane).ShouldBeNull();
         replay.MarksOn(replay.Layout.Of(TimelineRow.Casts, HealerLane), Plot(replay)).Items
             .ShouldNotContain(item => item.Start == Seconds(40));
