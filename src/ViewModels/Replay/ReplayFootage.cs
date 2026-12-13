@@ -45,6 +45,9 @@ public sealed partial class FootageItem : ObservableObject
     /// <summary>The picker ticks the chosen Footage, unless it can't play: then the red mark is there.</summary>
     public bool ShowsCheck => IsSelected && !IsUnavailable;
 
+    /// <summary>"Pookiexo POV": whose point of view it is, as the video window's picker says it.</summary>
+    public string PovCaption => $"{Pov} POV";
+
     /// <summary>Chooses this Footage, with the item as its parameter.</summary>
     public ICommand SelectCommand { get; }
 
@@ -116,8 +119,38 @@ public sealed partial class ReplayFootage : ObservableObject
     /// <summary>True when there is a picture to show: the chosen Footage plays, or is about to.</summary>
     public bool ShowsVideo => Selected is { IsUnavailable: false };
 
-    /// <summary>This while there is a picture to show, else null: what the video panel is made from.</summary>
-    public ReplayFootage? Video => ShowsVideo ? this : null;
+    /// <summary>True while the video is in its own window.</summary>
+    public bool IsDetached { get; private set; }
+
+    /// <summary>This while there is a picture to show in the main window, else null: what the docked video panel is made from.</summary>
+    public ReplayFootage? DockedVideo => ShowsVideo && !IsDetached ? this : null;
+
+    /// <summary>This while there is a picture to show in the video window, else null: what that window's panel is made from.</summary>
+    public ReplayFootage? DetachedVideo => ShowsVideo && IsDetached ? this : null;
+
+    /// <summary>"Twitch", or "Twitch · 1 of 3" where the Run has more Footage than this one, as the video window's picker says it.</summary>
+    public string SelectedDetail => Selected is not { } selected
+        ? string.Empty
+        : Items.Count > 1 ? $"{selected.Platform} · {Items.ToList().IndexOf(selected) + 1} of {Items.Count}" : selected.Platform;
+
+    /// <summary>
+    /// Moves the video between the windows. mpv draws into one surface at a time, so the window that loses the video
+    /// is told first, and the surface in it is gone before the next one asks for the player.
+    /// </summary>
+    internal void SetDetached(bool detached)
+    {
+        IsDetached = detached;
+        if (detached)
+        {
+            OnPropertyChanged(nameof(DockedVideo));
+            OnPropertyChanged(nameof(DetachedVideo));
+        }
+        else
+        {
+            OnPropertyChanged(nameof(DetachedVideo));
+            OnPropertyChanged(nameof(DockedVideo));
+        }
+    }
 
     internal void Select(FootageItem? item)
     {
@@ -132,6 +165,7 @@ public sealed partial class ReplayFootage : ObservableObject
         }
 
         Selected = item;
+        OnPropertyChanged(nameof(SelectedDetail));
         OnShowsVideoChanged();
     }
 
@@ -161,6 +195,7 @@ public sealed partial class ReplayFootage : ObservableObject
     private void OnShowsVideoChanged()
     {
         OnPropertyChanged(nameof(ShowsVideo));
-        OnPropertyChanged(nameof(Video));
+        OnPropertyChanged(nameof(DockedVideo));
+        OnPropertyChanged(nameof(DetachedVideo));
     }
 }
