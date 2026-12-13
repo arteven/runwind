@@ -1039,6 +1039,36 @@ public sealed record SnapshotState(
                     });
             }),
 
+        new("replay-mdt-enemy-tooltip",
+            "The Replay with Mythic Dungeon Tools' details in the tooltip of a Healing Breeze: interruptible, its dispel flag and the enemies that cast it, MDT listed among the reasons beside the boss mods",
+            async scene =>
+            {
+                const int HealingBreeze = 9102;
+                scene.HaveGameData(
+                    SampleGameData.Empty(),
+                    bossMods: SampleBossMods.Files(SampleBossMods.Trash(SampleBossMods.DenOfNalorakk, HealingBreeze)),
+                    mdt: SampleMdt.Files(SampleMdt.Dungeon(
+                        SampleMdt.DenOfNalorakk,
+                        new SampleMdt.Enemy(241814, "Earthwhisper Tender", new SampleMdt.Spell(HealingBreeze, "interruptible", "magic")),
+                        new SampleMdt.Enemy(245855, "Spirit of Hunger", new SampleMdt.Spell(HealingBreeze)))));
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var cast = replay.Enemies.Casts.First(cast => cast.Ability == "Healing Breeze");
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        return new Point(viewport.XOf(cast.Time) + (MarkSizes.Icon / 2), replay.Layout.TopOf(TimelineRow.Enemy) + (TimelineLayout.EnemyHeight / 2));
+                    });
+            }),
+
         new("replay-enemies-expanded",
             "The Replay on Nalorakk with the Enemy row expanded: a row for each ability shown in that Pull",
             async scene =>

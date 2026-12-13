@@ -141,4 +141,14 @@ public partial class ReplayTests
         (await DetailOfTheOnlyCastAsync(replay)).ShouldContain("MDT: Interruptible\nMDT casters: Earthwhisper Tender");
         _harness.GameData.Statuses.Single(status => status.Source == GameDataSourceId.Mdt).Problem.ShouldBeNull();
     }
+
+    [Fact]
+    public async Task A_debuff_flagged_only_by_MDT_is_not_on_the_Debuffs_row()
+    {
+        var replay = await ReplayOfRazorDiveAsync();
+
+        await DownloadMdtAsync(replay, Den(new Enemy(241816, "Ridge Swooper", new Spell(DiveDamage))));
+
+        DebuffNames(replay).ShouldNotContain("Razor Dive");
+    }
 }
