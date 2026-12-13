@@ -1,4 +1,5 @@
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
 
 namespace Runwind.Testing;
 
@@ -56,6 +57,9 @@ public sealed class ScriptedFootageResolver : IFootageResolver
         _ => false,
     };
 
+    public IReadOnlyList<Tool> ToolsFor(FootageLocator locator) =>
+        locator is FootageLocator.YouTube ? [Tool.YtDlp, Tool.Deno] : [Tool.YtDlp];
+
     public async Task<FootageResolution> ResolveAsync(FootageLocator locator, CancellationToken cancellationToken)
     {
         Resolved.Add(locator);
@@ -93,7 +97,7 @@ public sealed class ScriptedFootageResolver : IFootageResolver
 
         return _answers.GetValueOrDefault(locator) switch
         {
-            FootageResolution.ToolMissing missing => new FootageAvailability.ToolMissing(missing.Tool),
+            FootageResolution.ToolMissing missing => new FootageAvailability.ToolMissing(missing.Problem),
             FootageResolution.Unavailable unavailable => new FootageAvailability.Gone(unavailable.Reason),
             _ => new FootageAvailability.Available(),
         };

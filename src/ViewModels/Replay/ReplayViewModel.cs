@@ -160,6 +160,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             run.Footage.Where(openFootage.CanOpen),
             run.Summary.Roster,
             SelectFootageCommand,
+            footageStatuses.SetPathCommand,
             footage => FootageProblemText.Kept(footage.Platform.ToString(), footage.Check, timeProvider));
         FootageTask = Task.CompletedTask;
         ChecksTask = Task.CompletedTask;
@@ -522,13 +523,15 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         // A check that couldn't find out learnt nothing: the Footage stays as it was. And a video that was
         // asked for speaks for itself.
-        if (availability is FootageAvailability.Unknown || (item == Footage.Selected && _footageLoad is not null))
+        // The exception is Footage a missing tool kept from playing: it is asked for again once the tool is back.
+        var waitedForTool = item.NeedsTool;
+        if (availability is FootageAvailability.Unknown || (item == Footage.Selected && _footageLoad is not null && !waitedForTool))
         {
             return;
         }
 
-        Footage.Checked(item, status.Problem);
-        if (_footageLoad is not null)
+        Footage.Checked(item, status.Problem, status.ShowsToolProblem);
+        if (_footageLoad is not null && !waitedForTool)
         {
             return;
         }
@@ -715,6 +718,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private async Task AwaitFootageAsync(FootageItem item, Task<FootageOpenOutcome> opening, CancellationToken cancellationToken)
     {
         string problem;
+        var needsTool = false;
         try
         {
             var outcome = await opening;
@@ -726,9 +730,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            needsTool = outcome is FootageOpenOutcome.ToolMissing;
             problem = outcome switch
             {
-                FootageOpenOutcome.ToolMissing missing => $"{missing.Tool} not found",
+                FootageOpenOutcome.ToolMissing missing => ToolText.Problem(missing.Problem),
                 FootageOpenOutcome.PlayerUnavailable unavailable => item.Unplayable(unavailable.Reason),
                 FootageOpenOutcome.Unavailable unavailable => item.Unplayable(unavailable.Reason),
                 _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
@@ -747,7 +752,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         // The Replay carries on along the timeline alone, playing if that was asked.
-        FallBack(item, problem, _clock?.IsPlaying ?? false);
+        FallBack(item, problem, _clock?.IsPlaying ?? false, needsTool);
     }
 
     private void OnFootageFailed(object? sender, FootageFailedEventArgs e)
@@ -759,10 +764,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void FallBack(FootageItem item, string problem, bool playing)
+    private void FallBack(FootageItem item, string problem, bool playing, bool needsTool = false)
     {
         IsVideoReady = false;
-        Footage.Failed(item, problem);
+        Footage.Failed(item, problem, needsTool);
         DropResync();
         var (position, _) = Release();
 

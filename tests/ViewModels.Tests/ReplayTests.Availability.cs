@@ -1,4 +1,5 @@
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
 using Runwind.Core.Library;
 using Runwind.Core.Time;
 using Runwind.Testing;
@@ -242,7 +243,7 @@ public partial class ReplayTests
     [InlineData(true)]
     public async Task Only_a_check_that_could_not_find_out_leaves_the_chosen_Footage_to_the_video(bool toolMissing)
     {
-        _harness.Resolver.SetCheck(HealersFootage, toolMissing ? new FootageAvailability.ToolMissing("yt-dlp") : new FootageAvailability.Unknown("yt-dlp took too long"));
+        _harness.Resolver.SetCheck(HealersFootage, toolMissing ? new FootageAvailability.ToolMissing(new ToolProblem(Tool.YtDlp)) : new FootageAvailability.Unknown("yt-dlp took too long"));
 
         var replay = await ReplayWithAsync(HealerTwitch);
 

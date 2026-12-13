@@ -83,6 +83,9 @@ internal sealed class Harness
 
     public ToolsViewModel ToolsView { get; private set; } = null!;
 
+    /// <summary>The availability checks the running app goes by.</summary>
+    public FootageStatuses Footage { get; private set; } = null!;
+
     /// <summary>The file dialog, which shows nothing.</summary>
     public InMemoryFilePicker Files { get; } = new();
 
@@ -190,9 +193,9 @@ internal sealed class Harness
             GameDataLogger);
         SpellIcons = new SpellIcons(IconSource, GameDataStore, IconLogger);
         GameDataView = new GameDataViewModel(GameData, SpellIcons, Time);
-        var resolvers = new FootageResolverRegistry([Resolver]);
-        var footage = new OpenFootageWorkflow(resolvers, Player, FootageLogger);
-        var footageStatuses = new FootageStatuses(new CheckFootageWorkflow(resolvers, library, Time, CheckLogger));
+        var resolvers = new FootageResolverRegistry([Resolver], ToolSession);
+        var footage = new OpenFootageWorkflow(resolvers, ToolSession, Player, FootageLogger);
+        var footageStatuses = Footage = new FootageStatuses(new CheckFootageWorkflow(resolvers, ToolSession, library, Time, CheckLogger), ToolSession);
         var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
         var logStatuses = new LogStatuses(Time);
         var logActions = new LogActions(logStatuses, attach, new RedownloadLogWorkflow(attach, NullLogger<RedownloadLogWorkflow>.Instance), NullLogger<LogActions>.Instance);

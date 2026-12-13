@@ -287,9 +287,17 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(MouseWheel));
     }
 
+    /// <summary>The section the page was last opened at; null for wherever it was.</summary>
+    [ObservableProperty]
+    public partial SettingsSection? Section { get; private set; }
+
     /// <summary>Called as the page opens, so it shows the client as saved rather than what was half-typed last time.</summary>
-    public void Opened()
+    /// <param name="section">The section to show, or null to leave the page as it was.</param>
+    public void Opened(SettingsSection? section = null)
     {
+        // Set afresh even when it is the one of last time: the page is to go there again.
+        Section = null;
+        Section = section;
         WarcraftLogsForm.Reset();
         GameData.Refresh();
         Tools.Recheck();
