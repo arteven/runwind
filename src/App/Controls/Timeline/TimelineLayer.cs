@@ -159,13 +159,17 @@ public sealed class TimelineLayer : Control
 
             if (block.Width > 24)
             {
-                var label = new FormattedText(PullStrip.DisplayName(pull), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Ink)
+                var label = new FormattedText(PullStrip.DisplayName(pull), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Ink);
+
+                // A Lust window's tag is drawn over the strip, so the name keeps clear of it.
+                var (from, to) = _replay.Lust.NameRoom(block.X + 6, block.Right - 6, label.Width, viewport);
+                if (to - from > 12)
                 {
-                    MaxTextWidth = block.Width - 12,
-                    MaxLineCount = 1,
-                    Trimming = TextTrimming.CharacterEllipsis,
-                };
-                context.DrawText(label, new Point(block.X + 6, block.Y + ((block.Height - label.Height) / 2)));
+                    label.MaxTextWidth = to - from;
+                    label.MaxLineCount = 1;
+                    label.Trimming = TextTrimming.CharacterEllipsis;
+                    context.DrawText(label, new Point(from, block.Y + ((block.Height - label.Height) / 2)));
+                }
             }
         }
     }
@@ -185,9 +189,9 @@ public sealed class TimelineLayer : Control
             context.DrawLine(TimelinePalette.LustEdgePen, new Point(right - 0.5, top), new Point(right - 0.5, Bounds.Height));
 
             var label = new FormattedText(LustTimeline.TagOf(window), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, bold, 10, TimelinePalette.Lust);
-            var tag = new Rect(Math.Round(LustTimeline.TagLeft(window, viewport)), top + 3, Math.Ceiling(label.Width) + 10, Math.Ceiling(label.Height) + 2);
+            var tag = new Rect(Math.Round(LustTimeline.TagLeft(window, viewport)), top + 3, MarkSizes.LustTag, Math.Ceiling(label.Height) + 2);
             context.DrawRectangle(TimelinePalette.LustTagGround, null, tag, 3, 3);
-            context.DrawText(label, new Point(tag.X + 5, tag.Y + ((tag.Height - label.Height) / 2)));
+            context.DrawText(label, new Point(tag.X + ((tag.Width - label.Width) / 2), tag.Y + ((tag.Height - label.Height) / 2)));
         }
     }
 

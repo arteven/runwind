@@ -114,4 +114,29 @@ public partial class ReplayTests
         var late = new TimelineViewport(Seconds(750), span, 1000);
         LustTimeline.TagLeft(window, late).ShouldBe(late.XOf(window.End) - MarkSizes.LustTag, 0.001);
     }
+
+    // A window at 100 s in a view of 1 px a second: its tag runs from 104 to 166.
+    private static readonly LustTimeline OneLust = new([new LustWindow(Seconds(100), Seconds(140))]);
+
+    private static TimelineViewport APixelASecond(double from = 0) => new(Seconds(from), TimeSpan.FromSeconds(1000), 1000);
+
+    [Fact]
+    public void A_Pull_name_the_tag_would_cover_starts_after_it()
+    {
+        OneLust.NameRoom(102, 400, 40, APixelASecond()).ShouldBe((170, 400));
+    }
+
+    [Theory]
+    [InlineData(20, 40)]
+    [InlineData(200, 40)]
+    public void A_Pull_name_the_tag_does_not_reach_stays_where_it_is(double left, double nameWidth)
+    {
+        OneLust.NameRoom(left, 400, nameWidth, APixelASecond()).ShouldBe((left, 400));
+    }
+
+    [Fact]
+    public void A_Pull_name_keeps_the_longer_stretch_before_a_tag_near_its_Pull_s_end()
+    {
+        OneLust.NameRoom(40, 180, 100, APixelASecond()).ShouldBe((40, 100));
+    }
 }

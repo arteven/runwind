@@ -14,6 +14,9 @@ public sealed class LustTimeline(ImmutableArray<LustWindow> windows)
     // How far the tag stands in from where it starts.
     private const double TagInset = 4;
 
+    // The ground left between a tag and a Pull's name.
+    private const double NameGap = 4;
+
     public static LustTimeline Empty { get; } = new([]);
 
     /// <summary>Every Lust window of the Run, in time order.</summary>
@@ -42,6 +45,26 @@ public sealed class LustTimeline(ImmutableArray<LustWindow> windows)
         var start = viewport.XOf(window.Start);
         var last = Math.Max(start, viewport.XOf(window.End) - MarkSizes.LustTag - TagInset);
         return Math.Clamp(0, start, last) + TagInset;
+    }
+
+    /// <summary>
+    /// Where on the Pull strip a name of <paramref name="nameWidth"/> pixels may go, of the stretch from
+    /// <paramref name="left"/> to <paramref name="right"/>: clear of every tag it would run into, after it or, where
+    /// more is left there, before it.
+    /// </summary>
+    public (double Left, double Right) NameRoom(double left, double right, double nameWidth, TimelineViewport viewport)
+    {
+        foreach (var window in Visible(viewport.Start, viewport.End))
+        {
+            var tag = TagLeft(window, viewport);
+            if (tag < Math.Min(left + nameWidth, right) && tag + MarkSizes.LustTag > left)
+            {
+                var (before, after) = (tag - NameGap, tag + MarkSizes.LustTag + NameGap);
+                (left, right) = right - after >= before - left ? (after, right) : (left, before);
+            }
+        }
+
+        return (left, right);
     }
 
     /// <summary>What the tag reads: when the window began.</summary>
