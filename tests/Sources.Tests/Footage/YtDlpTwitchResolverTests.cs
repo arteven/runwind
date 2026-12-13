@@ -216,6 +216,9 @@ public class YtDlpTwitchResolverTests
         /// <summary>Programs that are not installed, whatever <see cref="Answer"/> says.</summary>
         public HashSet<string> Missing { get; } = [];
 
+        /// <summary>What asking a program its version comes to.</summary>
+        public ProcessRun Version { get; set; } = new ProcessRun.Exited(0, "deno 2.9.8", string.Empty);
+
         public List<string> Programs { get; } = [];
 
         public string? Program { get; private set; }
@@ -233,7 +236,7 @@ public class YtDlpTwitchResolverTests
             // A tool's version, as asked before it is relied on.
             if (arguments is ["--version"])
             {
-                return new ProcessRun.Exited(0, "deno 2.9.8", string.Empty);
+                return Version;
             }
 
             Program = program;

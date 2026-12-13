@@ -93,9 +93,8 @@ public abstract partial class YtDlpFootageResolver(
         ProcessRun run;
         try
         {
-            if (NeedsDeno && await processes.RunAsync(DenoProgram, ["--version"], either.Token) is not ProcessRun.Exited)
+            if (NeedsDeno && !await DenoWorksAsync(id, either.Token))
             {
-                logger.LogWarning("Deno was not found, so {Platform} Footage {VideoId} can't be resolved", Platform, id);
                 return (new FootageResolution.ToolMissing("Deno"), false);
             }
 
@@ -120,6 +119,27 @@ public abstract partial class YtDlpFootageResolver(
 
         logger.LogInformation("yt-dlp for {Platform} Footage {VideoId} exited with {ExitCode} in {ElapsedMs} ms", Platform, id, exited.ExitCode, ElapsedMs(started));
         return exited.ExitCode == 0 ? (ReadStreams(id, exited.Output), false) : Failure(id, exited.Error);
+    }
+
+    // yt-dlp goes on without a Deno whose version it can't get, just as without none.
+    private async Task<bool> DenoWorksAsync(string id, CancellationToken cancellationToken)
+    {
+        var run = await processes.RunAsync(DenoProgram, ["--version"], cancellationToken);
+        if (run is ProcessRun.Exited { ExitCode: 0 })
+        {
+            return true;
+        }
+
+        if (run is ProcessRun.Exited failed)
+        {
+            logger.LogWarning("Deno exited with {ExitCode}, so {Platform} Footage {VideoId} can't be resolved", failed.ExitCode, Platform, id);
+        }
+        else
+        {
+            logger.LogWarning("Deno was not found, so {Platform} Footage {VideoId} can't be resolved", Platform, id);
+        }
+
+        return false;
     }
 
     private FootageResolution ReadStreams(string id, string output)

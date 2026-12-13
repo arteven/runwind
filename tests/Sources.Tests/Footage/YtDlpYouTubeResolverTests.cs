@@ -108,6 +108,19 @@ public class YtDlpYouTubeResolverTests
         Log.ShouldContain(record => record.Level == LogLevel.Warning && record.Message.Contains("Deno was not found"));
     }
 
+    // A version manager's shim with no version set, say: yt-dlp goes on without it just the same.
+    [Fact]
+    public async Task A_Deno_that_fails_counts_as_missing()
+    {
+        _runner.Version = new ProcessRun.Exited(1, string.Empty, "No version is set for shim: deno");
+        Answer(Pair());
+
+        (await Resolver.ResolveAsync(Locator, Cancel)).ShouldBe(new FootageResolution.ToolMissing("Deno"));
+
+        _runner.Programs.ShouldNotContain("yt-dlp");
+        Log.ShouldContain(record => record.Level == LogLevel.Warning && record.Message.Contains("Deno exited with 1"));
+    }
+
     [Fact]
     public async Task A_missing_yt_dlp_is_named()
     {
