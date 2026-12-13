@@ -52,7 +52,9 @@ public sealed class FolderGameDataStore(string directory, ILogger<FolderGameData
     {
         var folder = FolderOf(source);
         Directory.CreateDirectory(folder);
-        var name = $"copy-{copy.Info.Version}-{copy.Info.Format}.gz";
+        // A version is whatever its source calls it, "430.1 / v12.1.31" among them: only its letters, digits and dots name a file.
+        var version = string.Concat(copy.Info.Version.Select(c => char.IsAsciiLetterOrDigit(c) || c == '.' ? c : '-'));
+        var name = $"copy-{version}-{copy.Info.Format}.gz";
         await Task.Run(
             async () =>
             {

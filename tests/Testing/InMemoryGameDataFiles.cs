@@ -9,6 +9,8 @@ public sealed class InMemoryGameDataFiles(IReadOnlyDictionary<string, string> fi
     /// <summary>True once the reader of the download let it go.</summary>
     public bool IsDisposed { get; private set; }
 
+    public IEnumerable<string> Names => files.Keys;
+
     public Stream? Open(string name) =>
         files.TryGetValue(name, out var text) ? new MemoryStream(Encoding.UTF8.GetBytes(text)) : null;
 

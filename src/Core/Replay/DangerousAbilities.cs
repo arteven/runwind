@@ -3,14 +3,17 @@ using System.Collections.Immutable;
 namespace Runwind.Core.Replay;
 
 /// <summary>
-/// What the danger rules' flags come to for a Run's casts. A flagged id is every cast of that id; and where it is
-/// the id of damage, as a hit's is when the cast that caused it has another, it is also every cast of the same spell
-/// name from an enemy that dealt it. The match uses the Log alone, and may find casts of several ids, or none.
+/// What the danger rules' flags come to for a Run's casts and debuffs. A flagged id is every cast of that id; and where it
+/// is the id of damage or of a debuff, as a hit's is when the cast that caused it has another, it is also every cast of the
+/// same spell name from an enemy that dealt it. The match uses the Log alone, and may find casts of several ids, or none.
 /// </summary>
 internal sealed class DangerousAbilities
 {
     private readonly Dictionary<int, HashSet<DangerReason>> _byId = [];
     private readonly Dictionary<(int Caster, string Ability), HashSet<DangerReason>> _byName = [];
+
+    // Why the casts of each name from each caster are dangerous: what a debuff they leave is dangerous for too.
+    private readonly Dictionary<(int Caster, string Ability), HashSet<DangerReason>> _byCast = [];
 
     public DangerousAbilities(IEnumerable<IDangerRule> rules, DangerContext context)
     {
@@ -23,27 +26,43 @@ internal sealed class DangerousAbilities
                 Add(_byName, dealer, flag.Reason);
             }
         }
+
+        foreach (var cast in context.Events.EnemyCasts.Where(cast => cast.Ability.Length > 0))
+        {
+            foreach (var reason in ReasonsFor(cast))
+            {
+                Add(_byCast, (cast.CasterId, cast.Ability), reason);
+            }
+        }
     }
 
     /// <summary>Why <paramref name="cast"/> is dangerous, each reason once; empty when it is not.</summary>
     public ImmutableArray<DangerReason> ReasonsFor(EnemyCast cast) => ReasonsFor(cast.AbilityId, cast.CasterId, cast.Ability);
 
     /// <summary>
-    /// Why the ability is dangerous as <paramref name="source"/> uses it, whether a cast or the debuff it leaves; each
-    /// reason once, empty when it is not.
+    /// Why the ability behind <paramref name="debuff"/> is dangerous, each reason once; empty when it is not. Its own id may
+    /// be flagged, or the Enemy ability that left it: the casts of the same name from the same caster.
     /// </summary>
-    public ImmutableArray<DangerReason> ReasonsFor(int abilityId, int source, string ability) =>
+    public ImmutableArray<DangerReason> ReasonsFor(PlayerDebuff debuff) =>
+    [
+        .. ReasonsFor(debuff.AbilityId, debuff.SourceId, debuff.Ability)
+            .Union(_byCast.GetValueOrDefault((debuff.SourceId, debuff.Ability), []))
+            .Order(),
+    ];
+
+    private ImmutableArray<DangerReason> ReasonsFor(int abilityId, int source, string ability) =>
     [
         .. _byId.GetValueOrDefault(abilityId, [])
             .Union(_byName.GetValueOrDefault((source, ability), []))
             .Order(),
     ];
 
-    // Who did damage with each ability id, and what the Log calls it.
+    // Who did damage or left a debuff with each ability id, and what the Log calls it.
     private static ILookup<int, (int Caster, string Ability)> Dealers(CombatEvents events) => events.Hits
         .Select(hit => (hit.AbilityId, hit.SourceId, hit.Ability))
         .Concat(events.Damage.Select(damage => (damage.AbilityId, damage.SourceId, damage.Ability)))
         .Concat(events.Deaths.Select(death => (death.AbilityId, death.SourceId, death.Ability)))
+        .Concat(events.Debuffs.Select(debuff => (debuff.AbilityId, debuff.SourceId, debuff.Ability)))
         .Where(dealt => dealt.Ability.Length > 0)
         .Distinct()
         .ToLookup(dealt => dealt.AbilityId, dealt => (dealt.SourceId, dealt.Ability));

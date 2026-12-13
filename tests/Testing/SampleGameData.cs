@@ -46,10 +46,15 @@ public static class SampleGameData
     ];
 
     /// <summary>The tables, by name.</summary>
-    public static IReadOnlyDictionary<string, string> Db2() => Tables(Spells);
+    /// <param name="journal">The Encounter Journal's sections: a boss encounter, a spell and its flags. None unless given.</param>
+    /// <param name="timeline">The boss timeline's rows: a spell, its severity and the encounter it is tied to, 0 for none. None unless given.</param>
+    public static IReadOnlyDictionary<string, string> Db2(
+        IReadOnlyList<(int Encounter, int Spell, int IconFlags)>? journal = null,
+        IReadOnlyList<(int Spell, int Severity, int Encounter)>? timeline = null) =>
+        Tables(Spells, journal ?? [], timeline ?? []);
 
     /// <summary>The tables with their columns and no spell in them: a whole download that knows nothing.</summary>
-    public static IReadOnlyDictionary<string, string> Empty() => Tables([]);
+    public static IReadOnlyDictionary<string, string> Empty() => Tables([], [], []);
 
     /// <summary>The copy the cache would keep of <paramref name="tables"/>.</summary>
     public static GameDataCopy Copy(IReadOnlyDictionary<string, string> tables, string version, DateTimeOffset at)
@@ -60,11 +65,15 @@ public static class SampleGameData
         return new GameDataCopy(new GameDataCopyInfo(version, reader.Format, at, at), read.Content);
     }
 
-    private static Dictionary<string, string> Tables(IReadOnlyList<Spell> spells)
+    private static Dictionary<string, string> Tables(
+        IReadOnlyList<Spell> spells,
+        IReadOnlyList<(int Encounter, int Spell, int IconFlags)> journal,
+        IReadOnlyList<(int Spell, int Severity, int Encounter)> timeline)
     {
         var durations = spells.Where(spell => spell.DurationMs > 0).Select(spell => spell.DurationMs).Distinct().Order().ToList();
         var casts = spells.Where(spell => spell.CastMs > 0).Select(spell => spell.CastMs).Distinct().Order().ToList();
         var charged = spells.Where(spell => spell.Charges > 0).ToList();
+        var encounters = journal.Select(section => section.Encounter).Distinct().Order().ToList();
         return new Dictionary<string, string>
         {
             ["SpellDispelType"] = Table("ID,Name_lang", ["1,Magic", "2,Curse", "3,Disease", "4,Poison", "9,Enrage", "11,Bleed"]),
@@ -86,6 +95,14 @@ public static class SampleGameData
             ["SpellCastTimes"] = Table("ID,Base", casts.Select((milliseconds, index) => $"{index + 1},{milliseconds}")),
             ["SpellDuration"] = Table("ID,Duration", durations.Select((milliseconds, index) => $"{index + 1},{milliseconds}")),
             ["SpellRadius"] = Table("ID,Radius", []),
+            // The journal numbers its encounters its own way.
+            ["JournalEncounter"] = Table("ID,DungeonEncounterID", encounters.Select((encounter, index) => $"{index + 1},{encounter}")),
+            ["JournalEncounterSection"] = Table(
+                "ID,JournalEncounterID,SpellID,IconFlags",
+                journal.Select((section, index) => $"{index + 1},{encounters.IndexOf(section.Encounter) + 1},{section.Spell},{section.IconFlags}")),
+            ["EncounterEvent"] = Table(
+                "ID,SpellID,Severity,DungeonEncounterID",
+                timeline.Select((row, index) => $"{index + 1},{row.Spell},{row.Severity},{row.Encounter}")),
             ["SpellLabel"] = Table("ID,LabelID,SpellID", spells.Where(spell => spell.Label > 0).Select((spell, index) => $"{index + 1},{spell.Label},{spell.Id}")),
         };
     }

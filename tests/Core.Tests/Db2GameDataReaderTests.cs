@@ -78,7 +78,7 @@ public sealed class Db2GameDataReaderTests
     {
         var part = Load(FixtureGameData.Db2());
 
-        part.Provides.ShouldBe(GameDataKinds.DispelTypes);
+        part.Provides.ShouldBe(GameDataKinds.DispelTypes | GameDataKinds.DangerFlags);
         part.Spell(999_999_999).ShouldBeNull();
         part.Spell(57994)!.Name.ShouldBe("Wind Shear");
     }

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
+using Runwind.Core.GameData.BossMods;
 using Runwind.Core.GameData.Db2;
 using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
@@ -34,6 +35,7 @@ internal sealed class Harness
         _hasGameData = gameData;
         GameDataSource = new InMemoryGameDataSource();
         OmniCdSource = new InMemoryGameDataSource(GameDataSourceId.OmniCd) { Files = FixtureGameData.OmniCd() };
+        BossModsSource = new InMemoryGameDataSource(GameDataSourceId.BossMods) { Files = SampleBossMods.Files() };
         GameDataStore = new InMemoryGameDataStore();
         GameDataLogger = new FakeLogger<GameDataSession>();
         IconSource = new InMemoryIconSource();
@@ -69,6 +71,9 @@ internal sealed class Harness
 
     /// <summary>The OmniCD spell list, which serves the committed excerpt until a test says otherwise.</summary>
     public InMemoryGameDataSource OmniCdSource { get; }
+
+    /// <summary>The BigWigs and LittleWigs modules, which warn of nothing until a test says so.</summary>
+    public InMemoryGameDataSource BossModsSource { get; }
 
     /// <summary>The game-data cache, which outlives a <see cref="Restart"/>.</summary>
     public InMemoryGameDataStore GameDataStore { get; }
@@ -150,12 +155,17 @@ internal sealed class Harness
         var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), library, Time, OpenLogger);
         var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], Budget, Time, NullLoggerFactory.Instance);
         var origins = new RunOriginRegistry([Origin]);
-        var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), [new LogPromotionRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
+        var load = new LoadReplayWorkflow(Store, origins, new LogParserRegistry([_parser]), [new LogPromotionRule(), new BossModDangerRule(), new EncounterJournalDangerRule(), new BossTimelineDangerRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
         var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
         GameData = new GameDataSession(
-            _hasGameData ? [GameDataSource, OmniCdSource] : [],
-            new GameDataReaderRegistry([new Db2GameDataReader(Db2Expectations.None), new OmniCdGameDataReader(OmniCdExpectations.None)]),
+            _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource] : [],
+            new GameDataReaderRegistry([
+                new Db2GameDataReader(Db2Expectations.None),
+                new OmniCdGameDataReader(OmniCdExpectations.None),
+                // A download must declare a module to be believed, so that a test can make one fail its check.
+                new BossModGameDataReader(new BossModExpectations(1, 0, 0), NullLogger<BossModGameDataReader>.Instance),
+            ]),
             GameDataStore,
             Time,
             GameDataLogger);

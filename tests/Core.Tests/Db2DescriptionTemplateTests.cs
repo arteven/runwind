@@ -129,6 +129,9 @@ public sealed class Db2DescriptionTemplateTests
             ["SpellDuration"] = "ID,Duration\n1,90000\n",
             ["SpellRadius"] = "ID,Radius\n",
             ["SpellLabel"] = "ID,LabelID,SpellID\n",
+            ["JournalEncounter"] = "ID,DungeonEncounterID\n",
+            ["JournalEncounterSection"] = "ID,JournalEncounterID,SpellID,IconFlags\n",
+            ["EncounterEvent"] = "ID,SpellID,Severity,DungeonEncounterID\n",
         };
     }
 

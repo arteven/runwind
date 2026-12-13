@@ -30,6 +30,22 @@ public enum DispelType
     Bleed = 11,
 }
 
+/// <summary>
+/// The warnings the Encounter Journal puts on a section that make its spell dangerous, numbered as the game numbers them
+/// (<c>JournalEncounterSection.IconFlags</c>). Its other icons (a tank's, a dispel's) are no warning.
+/// </summary>
+[Flags]
+public enum JournalFlags
+{
+    None = 0,
+    Healer = 4,
+    Deadly = 16,
+    Important = 32,
+}
+
+/// <summary>A spell the Encounter Journal warns of, and how.</summary>
+public sealed record JournalSpell(int SpellId, JournalFlags Flags);
+
 /// <summary>What game data says about one spell.</summary>
 /// <param name="Name">Empty when it has none.</param>
 /// <param name="Description">What it does, its values filled in; empty when it has none.</param>
@@ -63,6 +79,18 @@ public abstract class GameDataPart
 
     /// <summary>What this source says of a player ability, by the id of its cast or of its aura; null when it says nothing.</summary>
     public virtual PlayerAbility? Ability(int id) => null;
+
+    /// <summary>The spells this source's Encounter Journal warns of in the boss encounter with this id.</summary>
+    public virtual IEnumerable<JournalSpell> JournalSpells(int encounterId) => [];
+
+    /// <summary>The spells the boss timeline rates High in some encounter, as far as this source tells.</summary>
+    public virtual IEnumerable<int> BossTimelineSpells => [];
+
+    /// <summary>
+    /// The spells this source's boss mods warn of: those of the modules of the instance <paramref name="zone"/>, and of
+    /// the modules of any of the boss encounters <paramref name="encounters"/>. A zone of 0 is one that isn't known.
+    /// </summary>
+    public virtual IEnumerable<int> BossModSpells(int zone, IReadOnlySet<int> encounters) => [];
 }
 
 /// <summary>
@@ -80,6 +108,15 @@ public sealed class GameDataCatalog(IEnumerable<GameDataPart> parts)
 
     /// <summary>The player ability with this cast or aura id, as the first source that knows it says; null for none.</summary>
     public PlayerAbility? Ability(int id) => _parts.Select(part => part.Ability(id)).FirstOrDefault(ability => ability is not null);
+
+    /// <inheritdoc cref="GameDataPart.JournalSpells"/>
+    public IEnumerable<JournalSpell> JournalSpells(int encounterId) => _parts.SelectMany(part => part.JournalSpells(encounterId));
+
+    /// <inheritdoc cref="GameDataPart.BossTimelineSpells"/>
+    public IEnumerable<int> BossTimelineSpells => _parts.SelectMany(part => part.BossTimelineSpells);
+
+    /// <inheritdoc cref="GameDataPart.BossModSpells"/>
+    public IEnumerable<int> BossModSpells(int zone, IReadOnlySet<int> encounters) => _parts.SelectMany(part => part.BossModSpells(zone, encounters));
 
     /// <summary>
     /// How long <paramref name="ability"/> takes to come back: what the game's own tables say, which is the base cooldown or a

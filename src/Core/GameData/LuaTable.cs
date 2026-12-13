@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using Runwind.Core.GameData.Db2;
 
-namespace Runwind.Core.GameData.OmniCd;
+namespace Runwind.Core.GameData;
 
 /// <summary>A Lua table literal: the fields it names and the values it lists. Values are strings, numbers, booleans and tables.</summary>
 internal sealed class LuaTable
@@ -19,7 +19,7 @@ internal sealed class LuaTable
 }
 
 /// <summary>
-/// Reads the table an addon file assigns to a name, as <c>E.spell_db = { … }</c>. It reads data, not code: an expression it
+/// Reads a table literal of an addon file, assigned to a name as <c>E.spell_db = { … }</c> or passed to a call. It reads data, not code: an expression it
 /// doesn't know (a name, a call) is a value it passes over and reads as none, so a file that grows one still reads. A
 /// download is untrusted, so how deep tables nest is bounded.
 /// </summary>
@@ -51,6 +51,10 @@ internal sealed class LuaReader
 
         return null;
     }
+
+    /// <summary>The table whose opening brace is at <paramref name="brace"/>.</summary>
+    /// <exception cref="GameDataRejectedException">The table breaks off or nests too deep.</exception>
+    public static LuaTable ReadAt(string text, int brace) => new LuaReader(text) { _position = brace }.ReadTable(0);
 
     private LuaTable ReadTable(int depth)
     {

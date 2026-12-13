@@ -434,6 +434,9 @@ public sealed record WarcraftLogsReportJson
         long End = 1900000,
         IReadOnlyList<DungeonPull>? Pulls = null)
     {
+        /// <summary>The game's id of the instance the fight was in (<c>gameZone.id</c>).</summary>
+        public int ZoneId { get; init; } = SampleBossMods.DenOfNalorakk;
+
         /// <summary>The Pulls the fight header lists (<c>dungeonPulls</c>). None unless given.</summary>
         public IReadOnlyList<DungeonPull> Pulls { get; init; } = Pulls ?? [];
 
@@ -446,7 +449,7 @@ public sealed record WarcraftLogsReportJson
             ["keystoneTime"] = KeystoneTime,
             ["startTime"] = Start,
             ["endTime"] = End,
-            ["gameZone"] = new JsonObject { ["id"] = 1, ["name"] = Zone },
+            ["gameZone"] = new JsonObject { ["id"] = ZoneId, ["name"] = Zone },
         };
     }
 
