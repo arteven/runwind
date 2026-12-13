@@ -64,6 +64,9 @@ internal static class TimelinePalette
     public static readonly IBrush OnMark = Brush("#0e1113");
     public static readonly IBrush Mana = Brush("#5b9cf0");
 
+    // Damage taken: a muted red, so that it doesn't read as a death.
+    public static readonly IBrush DamageTaken = Brush("#a8616a");
+
     public static readonly IBrush BossFill = Brush("#3a2448");
     public static readonly IBrush BossEdge = Brush("#c77dff");
     public static readonly IBrush TrashFill = Brush("#223039");

@@ -57,7 +57,7 @@ public partial class ReplayTests
     {
         var replay = await TrackedTankAsync();
 
-        CooldownRowsOf(replay).Select(row => row.Sublabel).ShouldBe(["3 min · <1%", "1 min · <1%"]);
+        CooldownRowsOf(replay).Select(row => row.Sublabel).ShouldBe(["3m · <1%", "1m · <1%"]);
         var tip = CooldownRowsOf(replay)[1].Tip.ShouldNotBeNull();
         (tip.Title, tip.Detail).ShouldBe(("Barkskin", "Cooldown 1 min\nUp for 8 s of 28:11\nCooldowns of 30 s or longer"));
     }
@@ -73,7 +73,7 @@ public partial class ReplayTests
             Buffs = [.. report.Buffs, .. more.Select(at => new WarcraftLogsReportJson.Buffing(at + 10, TankId, TankId, SampleGameData.Barkskin, 8000))],
         }));
 
-        replay.Layout.Of(TimelineRow.Cooldown, TankLane, "Barkskin").Sublabel.ShouldBe("1 min · 2%");
+        replay.Layout.Of(TimelineRow.Cooldown, TankLane, "Barkskin").Sublabel.ShouldBe("1m · 2%");
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public partial class ReplayTests
         }));
 
         var row = replay.Layout.Of(TimelineRow.Cooldown, TankLane, "Survival Instincts");
-        row.Sublabel.ShouldBe("3 min");
+        row.Sublabel.ShouldBe("3m");
         row.Tip.ShouldNotBeNull().Detail.ShouldContain("No buff in the Log");
     }
 

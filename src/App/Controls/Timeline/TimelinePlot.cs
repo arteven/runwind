@@ -225,7 +225,7 @@ public sealed class TimelinePlot : Panel
         }
 
         var viewport = _layer.Viewport;
-        var spells = _replay.SpellsAt(row.Row, viewport, viewport.TimeAt(position.X), row.Lane);
+        var spells = _replay.SpellsAt(row.Row, viewport, viewport.TimeAt(position.X), row.Lane, row.Ability);
         if (spells.IsEmpty)
         {
             return;
@@ -247,7 +247,7 @@ public sealed class TimelinePlot : Panel
         }
 
         var viewport = _layer.Viewport;
-        return _replay.HitTest(row.Row, viewport, viewport.TimeAt(position.X), row.Lane);
+        return _replay.HitTest(row.Row, viewport, viewport.TimeAt(position.X), row.Lane, row.Ability);
     }
 
     // One tooltip for the whole plot: its words change with the mark, and it closes when there is none.

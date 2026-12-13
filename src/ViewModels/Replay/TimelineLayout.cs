@@ -192,7 +192,7 @@ public sealed class TimelineLayout
         {
             Lane = lane,
             Ability = cooldown.Ability,
-            Sublabel = uptime.Length > 0 ? $"{length} · {uptime}" : length,
+            Sublabel = uptime.Length > 0 ? $"{cooldown.ShortLength} · {uptime}" : cooldown.ShortLength,
             Help = new MarkTooltip(cooldown.Name, $"Cooldown {length}\n{cooldown.UpWords}\nCooldowns of {from} or longer"),
         };
     }

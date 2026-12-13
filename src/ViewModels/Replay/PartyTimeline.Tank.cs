@@ -13,6 +13,11 @@ namespace Runwind.ViewModels.Replay;
 /// </summary>
 public sealed record CooldownRow(string Ability, string Name, TimeSpan Length, TimeSpan Up, TimeSpan Of)
 {
+    /// <summary>"45s" and "1.5m": the length as the row's header has room for it.</summary>
+    public string ShortLength => Length < TimeSpan.FromMinutes(1)
+        ? string.Create(CultureInfo.InvariantCulture, $"{Length.TotalSeconds:0.#}s")
+        : string.Create(CultureInfo.InvariantCulture, $"{Length.TotalMinutes:0.##}m");
+
     /// <summary>"12%", "&lt;1%", or empty when the Log has no buff to say.</summary>
     public string Uptime
     {
