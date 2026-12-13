@@ -67,6 +67,34 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     }
 
     /// <summary>
+    /// Removes a Run from the Library, deleting everything the store keeps of it. It waits for a write of
+    /// the Run under way, so that none lands after it.
+    /// </summary>
+    /// <returns>False when it could not be deleted: the Run stays as it was.</returns>
+    public async Task<bool> RemoveAsync(RunId id, CancellationToken cancellationToken)
+    {
+        await _writes.WaitAsync(cancellationToken);
+        try
+        {
+            await store.RemoveAsync(id, cancellationToken);
+            _runs.RemoveAll(run => run.Id == id);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "Run {RunId} could not be removed from the Library", id);
+            return false;
+        }
+        finally
+        {
+            _writes.Release();
+        }
+
+        logger.LogInformation("Removed Run {RunId} from the Library", id);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>
     /// Keeps a Run's Log, and the Run as the Library lists it from now on: with its Log, in the same row.
     /// A Run that has a Log has it replaced, the Footage and their Syncs untouched: a Sync is tied to the Log's own
     /// clock (<c>dungeonstart</c>), which every upload of the same key shares.
@@ -146,7 +174,8 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         var index = IndexOf(id);
         if (index < 0)
         {
-            logger.LogError("The Library has no Run {RunId} to keep the {What} of its Footage", id, what);
+            // A Run removed while a check of its Footage was under way.
+            logger.LogWarning("The Library has no Run {RunId} to keep the {What} of its Footage", id, what);
             return false;
         }
 
@@ -160,7 +189,13 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         try
         {
             // The Run as it is when its turn comes, with whatever changed while this waited.
-            await store.SaveAsync(Kept(id)!, cancellationToken);
+            if (Kept(id) is not { } run)
+            {
+                logger.LogDebug("Run {RunId} was removed before the {What} of its Footage was saved", id, what);
+                return false;
+            }
+
+            await store.SaveAsync(run, cancellationToken);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

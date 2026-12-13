@@ -180,6 +180,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>Raised when the user presses the back arrow.</summary>
     public event EventHandler? BackRequested;
 
+    /// <summary>Raised with the Run when the user chooses Remove from Library in the Replay's menu.</summary>
+    public event EventHandler<RunRecord>? RemoveRequested;
+
     /// <summary>"Den of Nalorakk +24".</summary>
     public string Title { get; }
 
@@ -304,12 +307,19 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>False while the Log is on its way, or with no Warcraft Logs client to fetch it with.</summary>
     public bool CanAttach => (_run.Log is null || IsReplacingLog) && !LogStatus.IsUnderWay && _session.Credentials is not null;
 
-    // The Run's ⋯ menu, at the right end of the run header: what can be done to its Log. Hidden with no Log to act on.
+    // The Run's ⋯ menu, at the right end of the run header: what can be done to its Log, then Remove from Library.
 
-    /// <summary>True when the ⋯ menu has anything to offer. Its Log items are hidden on a Run without a Log.</summary>
-    public bool ShowsRunMenu => _run.Log is not null;
+    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a Log.</summary>
+    public bool ShowsLogItems => _run.Log is not null;
 
-    /// <summary>True unless a Log action is running for this Run: the menu items are then disabled.</summary>
+    /// <summary>True unless a Log action is running for this Run: Remove from Library is then disabled.</summary>
+    public bool CanRemove => !LogStatus.IsUnderWay;
+
+    /// <summary>Asks to remove the Run from the Library.</summary>
+    [RelayCommand(CanExecute = nameof(CanRemove))]
+    private void Remove() => RemoveRequested?.Invoke(this, _run);
+
+    /// <summary>True unless a Log action is running for this Run: the Log items are then disabled.</summary>
     public bool CanChangeLog => _run.Log is not null && !LogStatus.IsUnderWay;
 
     /// <summary>
@@ -1119,8 +1129,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private void RefreshAttach()
     {
         OnPropertyChanged(nameof(CanAttach));
-        OnPropertyChanged(nameof(ShowsRunMenu));
+        OnPropertyChanged(nameof(ShowsLogItems));
         OnPropertyChanged(nameof(CanChangeLog));
+        OnPropertyChanged(nameof(CanRemove));
+        RemoveCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(ShowsLogIcon));
         OnPropertyChanged(nameof(ShowsReplaceLine));
         AttachCommand.NotifyCanExecuteChanged();
