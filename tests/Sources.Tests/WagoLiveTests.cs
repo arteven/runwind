@@ -33,6 +33,7 @@ public sealed class WagoLiveTests
             painSuppression.Description.ShouldContain("%");
             painSuppression.Cooldown.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(30));
             part.Spell(1238439).ShouldNotBeNull().Dispel.ShouldBe(DispelType.Bleed);
+            part.Spell(57724).ShouldNotBeNull().LocksOutLust.ShouldBeTrue();
         }
         finally
         {

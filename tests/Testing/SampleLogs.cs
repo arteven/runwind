@@ -54,6 +54,7 @@ public static class SampleLogs
     // Debuffs that hurt nobody, so no rule of the Log's own flags them.
     private const int Hex = 9201;
     private const int Spores = 9202;
+    private const int Sated = SampleGameData.Sated;
 
     // What the party presses, by the game's own ids.
     private const int Riptide = 61295;
@@ -178,8 +179,13 @@ public static class SampleLogs
     ];
 
     /// <summary>
-    /// The debuffs of Run A: Savage Rend on Healer1 from each trash cast of it, 5 s long, which the Log promotes; and
-    /// ones it does not, which were dispelled.
+    /// When Run A's party gets Lust, in seconds from <c>dungeonstart</c>. The second is the design board's "Lust 11:42".
+    /// </summary>
+    public static IReadOnlyList<double> RunALusts { get; } = [40, 711.5, 1350];
+
+    /// <summary>
+    /// The debuffs of Run A: Savage Rend on Healer1 from each trash cast of it, 5 s long, which the Log promotes; ones
+    /// it does not, which were dispelled; and Sated on all five at each of <see cref="RunALusts"/>.
     /// </summary>
     public static IReadOnlyList<WarcraftLogsReportJson.Debuffing> RunADebuffs { get; } =
     [
@@ -187,6 +193,10 @@ public static class SampleLogs
         new(436_000, Tank, Tender, Hex, 4000),
         new(652_000, Healer, Tender, Spores, 9000),
         new(686_000, Tank, Tender, Hex, 4000),
+
+        // As a Log has it: each player is the source of their own, a few milliseconds apart.
+        .. RunALusts.SelectMany(lust => Enumerable.Range(1, 5).Select(player =>
+            new WarcraftLogsReportJson.Debuffing((long)(lust * 1000) + ((player - 1) * 3), player, player, Sated, 600_000))),
     ];
 
     // Healer1's rotation through one Pull.
@@ -230,6 +240,7 @@ public static class SampleLogs
             (HealingStreamTotem, "Healing Stream Totem"), (WindShear, "Wind Shear"), (PurifySpirit, "Purify Spirit"),
             (CleansingTotem, "Poison Cleansing Totem"), (PoisonCleansing, "Poison Cleansing"), (Mangle, "Mangle"),
             (BearForm, "Bear Form"), (SkullBash, "Skull Bash"), (Pummel, "Pummel"), (Backstab, "Backstab"),
+            (Sated, "Sated"),
         ],
         Pets = [(Totem, "Poison Cleansing Totem")],
         PetOwners = new Dictionary<int, int> { [Totem] = Healer },

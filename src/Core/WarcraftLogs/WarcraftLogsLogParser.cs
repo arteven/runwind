@@ -113,6 +113,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
                 Resources = pressed.Resources,
                 InterruptsAndDispels = ReadInterruptsAndDispels(files, start, names),
                 Debuffs = ReadDebuffs(files, start, end, names),
+                DebuffApplications = ReadDebuffApplications(files, start, names),
             };
             return new LogParseResult.Parsed(events);
         }
@@ -521,6 +522,25 @@ public sealed class WarcraftLogsLogParser : ILogParser
         }
 
         return [.. debuffs.OrderBy(debuff => debuff.Start).ThenBy(debuff => debuff.AbilityId)];
+    }
+
+    // Each `applydebuff` on a player, whatever put it there.
+    private static ImmutableArray<DebuffApplication> ReadDebuffApplications(IReadOnlyList<LogFile> files, long fightStart, Names names)
+    {
+        var applications = new List<DebuffApplication>();
+        ForEachEvent(files, DebuffsFilePrefix, item =>
+        {
+            if (Text(item, "type") == "applydebuff"
+                && Number(item, "timestamp") is { } at
+                && Number(item, "targetID") is { } target
+                && names.IsPlayer((int)target)
+                && Number(item, "abilityGameID") is { } ability)
+            {
+                applications.Add(new DebuffApplication(new LogTime(at - fightStart), (int)target, (int)ability));
+            }
+        });
+
+        return [.. applications.OrderBy(application => application.Time)];
     }
 
     private readonly record struct DebuffKey(int Target, int Source, int Instance, int Ability);

@@ -10,7 +10,7 @@ using Runwind.ViewModels.Replay;
 namespace Runwind.App.Controls.Timeline;
 
 /// <summary>
-/// The timeline's static render layer: the rows, the axis ticks, the Pulls, the deaths' lines, and the
+/// The timeline's static render layer: the rows, the axis ticks, the Pulls, the Lust windows, the deaths' lines, and the
 /// Enemy rows' and party lanes' marks in the visible window, and nothing else. It draws only what is in view and
 /// is redrawn only when the view, the model or the selection changes, never on a playhead tick: the
 /// playhead is a separate visual.
@@ -58,6 +58,7 @@ public sealed class TimelineLayer : Control
         DrawAxis(context, typeface, viewport);
         DrawSpikeChips(context, viewport);
         DrawPulls(context, typeface, viewport);
+        DrawLustWindows(context, typeface, viewport);
         DrawDeathLines(context, viewport);
         DrawEnemies(context, typeface, viewport);
         DrawLanes(context, viewport);
@@ -158,14 +159,39 @@ public sealed class TimelineLayer : Control
 
             if (block.Width > 24)
             {
-                var label = new FormattedText(PullStrip.DisplayName(pull), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Ink)
+                var label = new FormattedText(PullStrip.DisplayName(pull), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Ink);
+
+                // A Lust window's tag is drawn over the strip, so the name keeps clear of it.
+                var (from, to) = _replay.Lust.NameRoom(block.X + 6, block.Right - 6, label.Width, viewport);
+                if (to - from > 12)
                 {
-                    MaxTextWidth = block.Width - 12,
-                    MaxLineCount = 1,
-                    Trimming = TextTrimming.CharacterEllipsis,
-                };
-                context.DrawText(label, new Point(block.X + 6, block.Y + ((block.Height - label.Height) / 2)));
+                    label.MaxTextWidth = to - from;
+                    label.MaxLineCount = 1;
+                    label.Trimming = TextTrimming.CharacterEllipsis;
+                    context.DrawText(label, new Point(from, block.Y + ((block.Height - label.Height) / 2)));
+                }
             }
+        }
+    }
+
+    // A Lust window is the party's: hatching across the rows under the axis, over the Pull strip and behind the marks,
+    // with its tag on the strip. Where the tag goes is the ViewModel's to say, as it is what the pointer is over there.
+    private void DrawLustWindows(DrawingContext context, Typeface typeface, TimelineViewport viewport)
+    {
+        var top = Layout.TopOf(TimelineRow.Pulls);
+        var bold = new Typeface(typeface.FontFamily, FontStyle.Normal, FontWeight.SemiBold);
+        foreach (var window in _replay!.Lust.Visible(viewport.Start, viewport.End))
+        {
+            var left = Math.Round(viewport.XOf(window.Start));
+            var right = Math.Max(Math.Round(viewport.XOf(window.End)), left + 2);
+            context.FillRectangle(TimelinePalette.LustHatching, new Rect(left, top, right - left, Bounds.Height - top));
+            context.DrawLine(TimelinePalette.LustEdgePen, new Point(left + 0.5, top), new Point(left + 0.5, Bounds.Height));
+            context.DrawLine(TimelinePalette.LustEdgePen, new Point(right - 0.5, top), new Point(right - 0.5, Bounds.Height));
+
+            var label = new FormattedText(LustTimeline.TagOf(window), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, bold, 10, TimelinePalette.Lust);
+            var tag = new Rect(Math.Round(LustTimeline.TagLeft(window, viewport)), top + 3, MarkSizes.LustTag, Math.Ceiling(label.Height) + 2);
+            context.DrawRectangle(TimelinePalette.LustTagGround, null, tag, 3, 3);
+            context.DrawText(label, new Point(tag.X + ((tag.Width - label.Width) / 2), tag.Y + ((tag.Height - label.Height) / 2)));
         }
     }
 

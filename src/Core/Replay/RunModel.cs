@@ -55,6 +55,9 @@ public sealed record RunModel(
     /// <summary>Every cast of an Enemy ability in the Run, in the order they began, whether or not it shows by default.</summary>
     public ImmutableArray<EnemyAbilityCast> EnemyCasts { get; init; } = [];
 
+    /// <summary>When the party had Lust, in time order. Only game data tells: without it there are none.</summary>
+    public ImmutableArray<LustWindow> LustWindows { get; init; } = [];
+
     /// <summary>
     /// What the game data that went into the model can tell. Without danger flags only the Log says which abilities
     /// are dangerous, and without cooldown categories no press is a cooldown.
@@ -133,6 +136,7 @@ public sealed record RunModel(
         return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, SpikeRule.Find(events), threshold, [.. warnings])
         {
             EnemyCasts = casts,
+            LustWindows = LustRule.Find(events, catalog),
             GameData = catalog?.Provides ?? GameDataKinds.None,
             Spells = spells,
             Icons = events.Icons,

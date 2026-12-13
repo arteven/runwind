@@ -6,6 +6,9 @@ namespace Runwind.Core.GameData.Db2;
 /// </summary>
 public sealed record Db2Expectations(IReadOnlyDictionary<string, int> MinimumRows)
 {
+    /// <summary>How many spells must carry the label of the debuffs a Lust leaves.</summary>
+    public int MinimumLustLockouts { get; init; }
+
     /// <summary>No row counts: for excerpts of the tables.</summary>
     public static Db2Expectations None { get; } = new(new Dictionary<string, int>());
 
@@ -23,5 +26,9 @@ public sealed record Db2Expectations(IReadOnlyDictionary<string, int> MinimumRow
         ["SpellCastTimes"] = 100,
         ["SpellDuration"] = 200,
         ["SpellRadius"] = 100,
-    });
+        ["SpellLabel"] = 70_000,
+    })
+    {
+        MinimumLustLockouts = 4,
+    };
 }

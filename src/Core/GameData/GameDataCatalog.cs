@@ -44,7 +44,14 @@ public sealed record GameSpell(
     TimeSpan Cooldown,
     int Charges,
     TimeSpan CastTime,
-    DispelType Dispel);
+    DispelType Dispel)
+{
+    /// <summary>
+    /// Whether it is the debuff a Lust leaves (Sated, Exhaustion and their like), which keeps its wearer from
+    /// gaining from another.
+    /// </summary>
+    public bool LocksOutLust { get; init; }
+}
 
 /// <summary>What one source gives the catalog. Immutable, and safe to ask from any thread.</summary>
 public abstract class GameDataPart

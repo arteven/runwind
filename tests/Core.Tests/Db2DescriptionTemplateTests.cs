@@ -128,6 +128,7 @@ public sealed class Db2DescriptionTemplateTests
             ["SpellCastTimes"] = "ID,Base\n",
             ["SpellDuration"] = "ID,Duration\n1,90000\n",
             ["SpellRadius"] = "ID,Radius\n",
+            ["SpellLabel"] = "ID,LabelID,SpellID\n",
         };
     }
 

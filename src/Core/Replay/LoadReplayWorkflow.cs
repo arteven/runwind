@@ -81,12 +81,13 @@ public sealed class LoadReplayWorkflow(
                 }
 
                 logger.LogInformation(
-                    "Built the Replay of {RunId}: {PullCount} Pulls, {EnemyCastCount} enemy casts ({DangerousCastCount} dangerous), {SpikeCount} Spikes, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}% in {ElapsedMs} ms",
+                    "Built the Replay of {RunId}: {PullCount} Pulls, {EnemyCastCount} enemy casts ({DangerousCastCount} dangerous), {SpikeCount} Spikes, {LustWindowCount} Lust windows, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}% in {ElapsedMs} ms",
                     run.Id,
                     loaded.Model.Pulls.Length,
                     loaded.Model.EnemyCasts.Length,
                     loaded.Model.EnemyCasts.Count(cast => cast.IsDangerous),
                     loaded.Model.Spikes.Length,
+                    loaded.Model.LustWindows.Length,
                     loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.Death)),
                     loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.NearDeath)),
                     nearDeathAt.Percent,

@@ -5,7 +5,7 @@ namespace Runwind.Core.GameData.Db2;
 
 /// <summary>
 /// Reads the DB2 tables wago.tools serves as CSV into what is known of each spell: its name and
-/// description, cooldown, cast time and dispel type. Tables are read by column name, and a row of a
+/// description, cooldown, cast time, dispel type and whether it locks out Lust. Tables are read by column name, and a row of a
 /// difficulty Mythic+ doesn't use, or a value of a kind that isn't known, is passed over.
 /// </summary>
 public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameDataReader
@@ -22,6 +22,12 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
     // The types the Debuffs row and the tooltips go by. The tables must still number them so.
     private static readonly (int Id, string Name)[] DispelTypes =
         [(1, "Magic"), (2, "Curse"), (3, "Disease"), (4, "Poison"), (9, "Enrage"), (11, "Bleed")];
+
+    /// <summary>
+    /// The <c>SpellLabel</c> the game gives the debuffs a Lust leaves, and nothing else: Sated, Exhaustion, Temporal
+    /// Displacement, Insanity and Fatigued.
+    /// </summary>
+    public const int LustLockoutLabel = 933;
 
     private const string Names = "SpellName";
 
@@ -42,6 +48,7 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
         new("SpellCastTimes", 4_000),
         new("SpellDuration", 9_000),
         new("SpellRadius", 6_000),
+        new("SpellLabel", 2_500_000),
     ];
 
     public bool Handles(GameDataSourceId source) => source == GameDataSourceId.Db2;
@@ -123,11 +130,13 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
         var cooldowns = ByDifficulty(files, "SpellCooldowns", ["RecoveryTime", "CategoryRecoveryTime"], (table, columns) => Math.Max(table.Integer(columns[0]), table.Integer(columns[1])));
         var categories = ByDifficulty(files, "SpellCategories", ["DispelType", "ChargeCategory"], (table, columns) => (Dispel: table.Integer(columns[0]), Charge: table.Integer(columns[1])));
         var charges = Charges(files);
+        var lockouts = LustLockouts(files);
 
         var ids = new HashSet<int>(templates.Descriptions.Keys);
         ids.UnionWith(templates.AuraDescriptions.Keys);
         ids.UnionWith(cooldowns.Where(item => item.Value > 0).Select(item => item.Key));
         ids.UnionWith(casts.Keys);
+        ids.UnionWith(lockouts);
         ids.UnionWith(categories.Where(item => item.Value.Dispel != 0 || charges.ContainsKey(item.Value.Charge)).Select(item => item.Key));
 
         var formatter = new SpellDescriptionFormatter(templates);
@@ -151,7 +160,10 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
                 TimeSpan.FromMilliseconds(cooldown),
                 count,
                 TimeSpan.FromMilliseconds(casts.GetValueOrDefault(id)),
-                Enum.IsDefined((DispelType)category.Dispel) ? (DispelType)category.Dispel : DispelType.None)));
+                Enum.IsDefined((DispelType)category.Dispel) ? (DispelType)category.Dispel : DispelType.None)
+            {
+                LocksOutLust = lockouts.Contains(id),
+            }));
         }
 
         return spells;
@@ -350,6 +362,27 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
             }
         });
         return values;
+    }
+
+    private HashSet<int> LustLockouts(IGameDataFiles files)
+    {
+        var spells = new HashSet<int>();
+        Table(files, "SpellLabel", table =>
+        {
+            var (label, spell) = (table.Column("LabelID"), table.Column("SpellID"));
+            while (table.Read())
+            {
+                if (table.Integer(label) == LustLockoutLabel)
+                {
+                    spells.Add(table.Integer(spell));
+                }
+            }
+        });
+
+        // A label the game has renumbered would take every Lust window away without a word.
+        return spells.Count >= expected.MinimumLustLockouts
+            ? spells
+            : throw new GameDataRejectedException($"SpellLabel gives label {LustLockoutLabel} to {spells.Count} spells, expected at least {expected.MinimumLustLockouts}");
     }
 
     [GeneratedRegex(@"^\d+\.\d+\.\d+\.\d+$")]

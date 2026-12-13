@@ -134,4 +134,23 @@ public class WarcraftLogsPlayerEventsTests
             (new LogTime(30_000), events.End, "Earthwhisper Tender", "Toxic Spores", 1),
         ]);
     }
+
+    [Fact]
+    public void Every_time_a_debuff_goes_on_a_player_is_read_the_party_s_own_too()
+    {
+        var events = Parse(new()
+        {
+            Debuffs =
+            [
+                new Debuffing(40_000, Healer, Healer, Poison, 1000),
+                new Debuffing(30_000, Tank, Add, Poison, null),
+            ],
+        });
+
+        events.DebuffApplications.ShouldBe(
+        [
+            new DebuffApplication(new LogTime(30_000), Tank, Poison),
+            new DebuffApplication(new LogTime(40_000), Healer, Poison),
+        ]);
+    }
 }

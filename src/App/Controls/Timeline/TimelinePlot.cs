@@ -79,6 +79,7 @@ public sealed class TimelinePlot : Panel
             case nameof(ReplayViewModel.Pulls):
             case nameof(ReplayViewModel.Party):
             case nameof(ReplayViewModel.Spikes):
+            case nameof(ReplayViewModel.Lust):
             case nameof(ReplayViewModel.Enemies):
             case nameof(ReplayViewModel.IsEnemyRowExpanded):
             case nameof(ReplayViewModel.Layout):

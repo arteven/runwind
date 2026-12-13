@@ -41,6 +41,12 @@ public sealed record CombatEvents(LogTime End, ImmutableArray<CombatPull> Pulls)
     /// <summary>The debuffs others put on players, in the order they went on.</summary>
     public ImmutableArray<PlayerDebuff> Debuffs { get; init; } = [];
 
+    /// <summary>
+    /// Every time a debuff went on a player, whoever put it there, in time order. A party's own debuffs are not in
+    /// <see cref="Debuffs"/>; the ones a Lust leaves are found here.
+    /// </summary>
+    public ImmutableArray<DebuffApplication> DebuffApplications { get; init; } = [];
+
     /// <summary>What the Log says of players' resources when they cast, in time order.</summary>
     public ImmutableArray<ResourceReading> Resources { get; init; } = [];
 }
@@ -94,6 +100,9 @@ public sealed record PlayerDebuff(LogTime Start, LogTime End, int PlayerId, int 
     /// <summary>The most stacks it reached.</summary>
     public int Stacks { get; init; } = 1;
 }
+
+/// <summary>The moment a debuff went on a player.</summary>
+public sealed record DebuffApplication(LogTime Time, int PlayerId, int AbilityId);
 
 /// <summary>
 /// A player's resources at one of their casts. <paramref name="Mana"/> is how full their mana was, from 0 to 1,

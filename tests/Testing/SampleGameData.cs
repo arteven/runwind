@@ -20,6 +20,9 @@ public static class SampleGameData
     public const int HealingWave = 77472;
     public const int WindShear = 57994;
 
+    /// <summary>The debuff Bloodlust leaves: the one spell here that locks out Lust.</summary>
+    public const int Sated = 57724;
+
     private static readonly Spell[] Spells =
     [
         new(Smash, "Crushing Smash", "Slams the ground in front of the caster, inflicting $s1 Physical damage and reducing movement speed by $s2% for $d.")
@@ -33,6 +36,7 @@ public static class SampleGameData
         new(Riptide, "Riptide", "Restorative waters wash over a friendly target, healing them for $s1 over $d.") { DurationMs = 18000, ChargeRecoveryMs = 6000, Charges = 2 },
         new(HealingWave, "Healing Wave", "An efficient wave of healing energy that restores $s1 of a friendly target's health.") { CastMs = 2000 },
         new(WindShear, "Wind Shear", "Disrupts the target's concentration, interrupting spellcasting for $d.") { DurationMs = 4000, CooldownMs = 12000 },
+        new(Sated, "Sated", "Cannot benefit from Bloodlust or other similar effects.") { DurationMs = 600_000, Label = Db2GameDataReader.LustLockoutLabel },
     ];
 
     /// <summary>The tables, by name.</summary>
@@ -76,6 +80,7 @@ public static class SampleGameData
             ["SpellCastTimes"] = Table("ID,Base", casts.Select((milliseconds, index) => $"{index + 1},{milliseconds}")),
             ["SpellDuration"] = Table("ID,Duration", durations.Select((milliseconds, index) => $"{index + 1},{milliseconds}")),
             ["SpellRadius"] = Table("ID,Radius", []),
+            ["SpellLabel"] = Table("ID,LabelID,SpellID", spells.Where(spell => spell.Label > 0).Select((spell, index) => $"{index + 1},{spell.Label},{spell.Id}")),
         };
     }
 
@@ -109,5 +114,7 @@ public static class SampleGameData
         public int Charges { get; init; }
 
         public DispelType Dispel { get; init; }
+
+        public int Label { get; init; }
     }
 }
