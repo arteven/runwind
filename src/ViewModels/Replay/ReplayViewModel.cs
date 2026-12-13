@@ -523,15 +523,16 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         // A check that couldn't find out learnt nothing: the Footage stays as it was. And a video that was
         // asked for speaks for itself.
-        // The exception is Footage a missing tool kept from playing: it is asked for again once the tool is back.
-        var waitedForTool = item.NeedsTool;
-        if (availability is FootageAvailability.Unknown || (item == Footage.Selected && _footageLoad is not null && !waitedForTool))
+        // The exception is the chosen Footage that a missing tool kept from playing: it is asked for again once
+        // the tool is back. Another Footage getting its tool back must not reopen the one on screen.
+        var retries = item == Footage.Selected && item.NeedsTool;
+        if (availability is FootageAvailability.Unknown || (item == Footage.Selected && _footageLoad is not null && !retries))
         {
             return;
         }
 
         Footage.Checked(item, status.Problem, status.ShowsToolProblem);
-        if (_footageLoad is not null && !waitedForTool)
+        if (_footageLoad is not null && !retries)
         {
             return;
         }

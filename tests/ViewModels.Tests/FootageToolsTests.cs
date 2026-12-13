@@ -187,4 +187,43 @@ public sealed class FootageToolsTests
         replay.Footage.Items[0].Problem.ShouldBe("yt-dlp not found");
         _harness.ToolSession.ProblemOf(Tool.YtDlp).ShouldNotBeNull();
     }
+
+    [Fact]
+    public async Task A_tool_coming_back_leaves_another_Footage_that_is_playing_alone()
+    {
+        Missing(_harness.Deno);
+        await OpenLinkAsync();
+        var replay = await OpenReplayAsync();
+        replay.Footage.Selected.ShouldNotBeNull().Platform.ShouldBe("Twitch");
+
+        _harness.Deno.Installed = new ToolState.Found("/usr/bin/deno", "2.9.8");
+        await _harness.ToolSession.CheckAllAsync(Cancel);
+        await replay.ChecksTask;
+        await replay.FootageTask;
+
+        replay.Footage.Items.ShouldAllBe(item => item.Problem == null);
+        replay.Footage.Selected.Platform.ShouldBe("Twitch");
+        replay.IsVideoReady.ShouldBeTrue();
+        _harness.Resolver.Resolved.ShouldBe([new FootageLocator.Twitch(TwitchVideo)]);
+    }
+
+    [Fact]
+    public async Task The_chosen_Footage_that_lost_its_tool_while_opening_plays_once_the_tool_is_back()
+    {
+        await OpenLinkAsync();
+        var twitch = new FootageLocator.Twitch(TwitchVideo);
+        _harness.Resolver.Set(twitch, new FootageResolution.ToolMissing(new ToolProblem(Tool.YtDlp)));
+        Missing(_harness.YtDlp);
+        var replay = await OpenReplayAsync();
+        replay.IsVideoReady.ShouldBeFalse();
+
+        _harness.Resolver.Reset(twitch);
+        _harness.YtDlp.Installed = new ToolState.Found("/usr/bin/yt-dlp", "2026.12.06");
+        await _harness.ToolSession.CheckAllAsync(Cancel);
+        await replay.ChecksTask;
+        await replay.FootageTask;
+
+        replay.Footage.Selected.ShouldNotBeNull().Platform.ShouldBe("Twitch");
+        replay.IsVideoReady.ShouldBeTrue();
+    }
 }

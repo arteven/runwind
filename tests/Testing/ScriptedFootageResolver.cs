@@ -47,6 +47,9 @@ public sealed class ScriptedFootageResolver : IFootageResolver
     /// <summary>What resolving <paramref name="locator"/> gives from now on.</summary>
     public void Set(FootageLocator locator, FootageResolution resolution) => _answers[locator] = resolution;
 
+    /// <summary>Takes back what <see cref="Set"/> said of <paramref name="locator"/>: it resolves as any other again.</summary>
+    public void Reset(FootageLocator locator) => _answers.Remove(locator);
+
     /// <summary>What checking <paramref name="locator"/> finds from now on.</summary>
     public void SetCheck(FootageLocator locator, FootageAvailability availability) => _checks[locator] = availability;
 
