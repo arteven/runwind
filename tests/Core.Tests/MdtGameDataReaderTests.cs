@@ -66,6 +66,19 @@ public sealed class MdtGameDataReaderTests
     }
 
     [Fact]
+    public void A_check_that_fails_beside_unreadable_tables_says_so()
+    {
+        var files = new InMemoryGameDataFiles(new Dictionary<string, string>
+        {
+            ["broken.lua"] = "MDT.dungeonEnemies[dungeonIndex] = {\n  [1] = { [\"id\"] = 1,",
+            ["whole.lua"] = Dungeon(584, 101),
+        });
+
+        Reader(new MdtExpectations([Den], 0)).Read(files)
+            .ShouldBe(new GameDataRead.Rejected("no enemy spells for dungeon map id 586 (tables that couldn't be read: 1)"));
+    }
+
+    [Fact]
     public void Too_few_spells_fail_the_check() =>
         Reader(new MdtExpectations([Den], 3)).Read(new InMemoryGameDataFiles(SampleMdt.Files(Dungeon(Den, 101, 102))))
             .ShouldBe(new GameDataRead.Rejected("only 2 enemy spells, expected at least 3"));

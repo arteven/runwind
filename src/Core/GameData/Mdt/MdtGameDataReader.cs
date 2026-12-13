@@ -71,19 +71,23 @@ public sealed partial class MdtGameDataReader(MdtExpectations expected, ILogger<
         var missing = expected.CurrentDungeons.Where(mapId => dungeons.All(dungeon => dungeon.MapId != mapId)).ToList();
         if (missing.Count > 0)
         {
-            return new GameDataRead.Rejected($"no enemy spells for dungeon map id {string.Join(", ", missing)}");
+            return Rejected($"no enemy spells for dungeon map id {string.Join(", ", missing)}", unreadable);
         }
 
         var spells = dungeons.SelectMany(dungeon => dungeon.Enemies).SelectMany(enemy => enemy.Spells).Select(spell => spell.Id).Distinct().Count();
         if (spells == 0 || spells < expected.MinimumSpells)
         {
-            return new GameDataRead.Rejected(spells == 0 ? "no enemy spells" : $"only {spells} enemy spells, expected at least {expected.MinimumSpells}");
+            return Rejected(spells == 0 ? "no enemy spells" : $"only {spells} enemy spells, expected at least {expected.MinimumSpells}", unreadable);
         }
 
         return new GameDataRead.Copy(MdtCodec.Encode(dungeons));
     }
 
     public GameDataPart Load(byte[] copy) => MdtCodec.Decode(copy);
+
+    // A table left out may be why the check failed, so the reason the status shows says there was one.
+    private static GameDataRead.Rejected Rejected(string reason, int unreadable) =>
+        new(unreadable > 0 ? $"{reason} (tables that couldn't be read: {unreadable})" : reason);
 
     // It goes into the download's address, so nothing but a version number is taken.
     [GeneratedRegex(@"^v?\d+(\.\d+)*$")]
