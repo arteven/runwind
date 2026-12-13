@@ -15,11 +15,12 @@ public sealed class YtDlpYouTubeResolver(
     ILogger<YtDlpYouTubeResolver> logger) : YtDlpFootageResolver(options, processes, timeProvider, logger)
 {
     // What YouTube says, what it comes to, and whether that is about the video. The first that matches counts:
-    // YouTube turning requests away also says "Video unavailable".
+    // YouTube turning requests away, or asking for a captcha, can say "Video unavailable" too.
     private static readonly (string Says, string Reason, bool AboutTheVideo)[] Messages =
     [
         ("try again later", "YouTube is turning requests away for now", false),
         ("not a bot", "YouTube asks for a sign-in to show this is not a bot", false),
+        ("captcha", "YouTube asks for a captcha before playback", false),
         ("private video", "the video is private", true),
         ("video is private", "the video is private", true),
         ("members-only", "the video is for members only", true),

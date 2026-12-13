@@ -174,6 +174,7 @@ public class YtDlpYouTubeResolverTests
     [InlineData("Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authentication.", "YouTube asks for a sign-in to show this is not a bot")]
     [InlineData("Unable to download API page: HTTP Error 503: Service Unavailable", "yt-dlp failed: Unable to download API page: HTTP Error 503: Service Unavailable")]
     [InlineData("Requested format is not available", "yt-dlp failed: Requested format is not available")]
+    [InlineData("Video unavailable. YouTube is requiring a captcha challenge before playback", "YouTube asks for a captcha before playback")]
     public async Task A_check_that_fails_for_another_reason_does_not_know(string message, string reason)
     {
         Fail($"ERROR: [youtube] abc-DEF_123: {message}");
