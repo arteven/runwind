@@ -57,6 +57,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private readonly LoadReplayWorkflow _workflow;
     private readonly OpenFootageWorkflow _openFootage;
     private readonly LogActions _logActions;
+    private readonly RefreshActions _refreshActions;
     private readonly RunLibrary _library;
     private readonly WarcraftLogsSession _session;
     private readonly PlayheadClockRegistry _clocks;
@@ -75,7 +76,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _footageLoad;
     private bool _disposed;
     private readonly FootageStatuses _footageStatuses;
-    private readonly IReadOnlyList<FootageStatus> _checks;
+    private readonly List<FootageStatus> _checks;
     private bool _checksStarted;
 
     // True once the screen knows what it shows: from then, Footage found playable can be started.
@@ -106,6 +107,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         LogActions logActions,
         RunLibrary library,
         LogStatus logStatus,
+        RefreshActions refreshActions,
+        RefreshStatus refreshStatus,
         WarcraftLogsSession session,
         PlayheadClockRegistry clocks,
         ViewSettingsSession viewSettings,
@@ -122,6 +125,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _library = library;
         _session = session;
         LogStatus = logStatus;
+        _refreshActions = refreshActions;
+        RefreshStatus = refreshStatus;
         IsAwaitingLog = run.Log is null;
         _clocks = clocks;
         _viewSettings = viewSettings;
@@ -143,16 +148,6 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _follow.Use(viewSettings.FollowMode);
         FollowChoices = [.. FollowChoice.All.Select(choice => new FollowOption(choice, choice.Mode == viewSettings.FollowMode))];
 
-        var summary = run.Summary;
-        Title = $"{summary.Dungeon} +{summary.Level}";
-        Subtitle = $"{summary.Region} · {TimeZoneInfo.ConvertTime(summary.CompletedAt, timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture)} · Clear {(int)summary.ClearTime.TotalMinutes}:{summary.ClearTime.Seconds:00}";
-        ResultText = summary.Result switch
-        {
-            RunResult.Timed => "Timed",
-            RunResult.Depleted => "Depleted",
-            _ => throw new InvalidOperationException($"Unhandled result {summary.Result.GetType().Name}"),
-        };
-        IsDepleted = summary.Result is RunResult.Depleted;
         Position = LogTime.KeyStart;
         View = new TimelineWindow(LogTime.KeyStart, viewSettings.ZoomSpan ?? DefaultSpan);
         LoadTask = Task.CompletedTask;
@@ -165,7 +160,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         FootageTask = Task.CompletedTask;
         ChecksTask = Task.CompletedTask;
         Footage.PropertyChanged += OnFootageSelectionChanged;
-        _checks = footageStatuses.Of(run);
+        _checks = [.. footageStatuses.Of(run)];
         foreach (var check in _checks)
         {
             check.PropertyChanged += OnFootageChecked;
@@ -179,8 +174,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         logStatus.PropertyChanged += OnLogStatusChanged;
+        refreshStatus.PropertyChanged += OnRefreshStatusChanged;
         library.Changed += OnLibraryChanged;
         library.LogReplaced += OnLogReplaced;
+        library.Refreshed += OnRefreshed;
         session.StatusChanged += OnSessionChanged;
     }
 
@@ -191,21 +188,29 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     public event EventHandler<RunRecord>? RemoveRequested;
 
     /// <summary>"Den of Nalorakk +24".</summary>
-    public string Title { get; }
+    public string Title => $"{_run.Summary.Dungeon} +{_run.Summary.Level}";
 
     /// <summary>"US · Dec 5 · Clear 28:27".</summary>
-    public string Subtitle { get; }
+    public string Subtitle =>
+        $"{_run.Summary.Region} · {TimeZoneInfo.ConvertTime(_run.Summary.CompletedAt, _timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture)} · Clear {(int)_run.Summary.ClearTime.TotalMinutes}:{_run.Summary.ClearTime.Seconds:00}";
 
     /// <summary>"Timed" or "Depleted".</summary>
-    public string ResultText { get; }
+    public string ResultText => _run.Summary.Result switch
+    {
+        RunResult.Timed => "Timed",
+        RunResult.Depleted => "Depleted",
+        var other => throw new InvalidOperationException($"Unhandled result {other.GetType().Name}"),
+    };
 
-    public bool IsDepleted { get; }
+    public bool IsDepleted => _run.Summary.Result is RunResult.Depleted;
 
     /// <summary>The Run's model, once built. Replaced whole, never changed.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsTimeline))]
     [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
     [NotifyPropertyChangedFor(nameof(ShowsDockedFootageArea))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootageBar))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootagePicker))]
     [NotifyPropertyChangedFor(nameof(IsResyncing))]
     [NotifyPropertyChangedFor(nameof(CanRestoreSync))]
     [NotifyPropertyChangedFor(nameof(DurationText))]
@@ -299,6 +304,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
     [NotifyPropertyChangedFor(nameof(ShowsDockedFootageArea))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootageBar))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootagePicker))]
     public partial bool IsAwaitingLog { get; private set; }
 
     /// <summary>True when the screen has its Footage bar and video: over a timeline, or over the attach block.</summary>
@@ -306,6 +313,20 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     /// <summary>True when the main window has the Footage bar and video band: the area is there, and the video is not in its own window.</summary>
     public bool ShowsDockedFootageArea => ShowsFootageArea && !IsDetached;
+
+    /// <summary>True when the Footage bar has its picker: the Run has Footage, over a timeline or an attach block.</summary>
+    public bool ShowsFootagePicker => ShowsFootageArea && Footage.HasFootage;
+
+    /// <summary>
+    /// True when the main window has the Footage bar: with the picker, or with what a refresh has to say, which needs the
+    /// bar on a Run without Footage and on a Replay that couldn't open too.
+    /// </summary>
+    public bool ShowsFootageBar => !IsDetached && (ShowsFootagePicker || ShowsRefreshIcon);
+
+    /// <summary>The refresh's ring, amber clock or red !, at the right end of the Footage bar, shared with the Run's Library row.</summary>
+    public RefreshStatus RefreshStatus { get; }
+
+    public bool ShowsRefreshIcon => RefreshStatus.IsShown;
 
     /// <summary>The attach's progress or why it failed, shared with the Run's Library row.</summary>
     public LogStatus LogStatus { get; }
@@ -318,13 +339,21 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>False while the Log is on its way, or with no Warcraft Logs client to fetch it with.</summary>
     public bool CanAttach => (_run.Log is null || IsReplacingLog) && !LogStatus.IsUnderWay && _session.Credentials is not null;
 
-    // The Run's ⋯ menu, at the right end of the run header: what can be done to its Log, then Remove from Library.
+    // The Run's ⋯ menu, at the right end of the run header: Refresh from Raider.IO, what can be done to its Log, then
+    // Remove from Library.
+
+    /// <summary>True unless a refresh is running for this Run: the menu item is then disabled.</summary>
+    public bool CanRefresh => !RefreshStatus.IsUnderWay;
+
+    /// <summary>Asks Raider.IO for the Run again, to add the Footage linked since. The Run keeps what it has until then.</summary>
+    [RelayCommand(CanExecute = nameof(CanRefresh))]
+    private Task RefreshAsync(CancellationToken cancellationToken) => _refreshActions.RefreshAsync(_run, cancellationToken);
 
     /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a Log.</summary>
     public bool ShowsLogItems => _run.Log is not null;
 
-    /// <summary>True unless a Log action is running for this Run: Remove from Library is then disabled.</summary>
-    public bool CanRemove => !LogStatus.IsUnderWay;
+    /// <summary>True unless a Log action or a refresh is running for this Run: Remove from Library is then disabled.</summary>
+    public bool CanRemove => !LogStatus.IsUnderWay && !RefreshStatus.IsUnderWay;
 
     /// <summary>Asks to remove the Run from the Library.</summary>
     [RelayCommand(CanExecute = nameof(CanRemove))]
@@ -1231,6 +1260,56 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void OnRefreshStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(ShowsRefreshIcon));
+        OnPropertyChanged(nameof(ShowsFootageBar));
+        OnPropertyChanged(nameof(CanRefresh));
+        OnPropertyChanged(nameof(CanRemove));
+        RefreshCommand.NotifyCanExecuteChanged();
+        RemoveCommand.NotifyCanExecuteChanged();
+    }
+
+    // The Run has a new Raider.IO snapshot: what was built from the old one is built again, and the Footage it added
+    // joins the picker. The playhead, the zoom, the Sync and the chosen Footage stay as they are.
+    private void OnRefreshed(object? sender, RunId id)
+    {
+        if (id != _run.Id || _library.Runs.FirstOrDefault(run => run.Id == id) is not { } refreshed)
+        {
+            return;
+        }
+
+        _run = refreshed;
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(ResultText));
+        OnPropertyChanged(nameof(IsDepleted));
+        Footage.Update(refreshed.Footage.Where(_openFootage.CanOpen), refreshed.Summary.Roster);
+        OnPropertyChanged(nameof(ShowsFootagePicker));
+        OnPropertyChanged(nameof(ShowsFootageBar));
+        foreach (var check in _footageStatuses.Of(refreshed).Except(_checks))
+        {
+            _checks.Add(check);
+            check.PropertyChanged += OnFootageChecked;
+        }
+
+        // A Run that had nothing to show now does: it comes on as it would have on opening. Before the screen knows what
+        // it shows, choosing it is enough.
+        if (Footage.Selected is null)
+        {
+            Footage.SelectDefault();
+            if (_canStartFootage && Footage.Selected is { IsUnavailable: false } added)
+            {
+                ShowFootage(added);
+            }
+        }
+
+        if (_load is not null)
+        {
+            StartLoading();
+        }
+    }
+
     private void RefreshAttach()
     {
         OnPropertyChanged(nameof(CanAttach));
@@ -1586,6 +1665,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _viewSettings.MarkLookChanged -= OnMarkLookChanged;
         _library.Changed -= OnLibraryChanged;
         _library.LogReplaced -= OnLogReplaced;
+        _library.Refreshed -= OnRefreshed;
+        RefreshStatus.PropertyChanged -= OnRefreshStatusChanged;
         _session.StatusChanged -= OnSessionChanged;
         LogStatus.PropertyChanged -= OnLogStatusChanged;
         foreach (var check in _checks)

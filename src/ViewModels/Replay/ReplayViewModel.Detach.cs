@@ -11,6 +11,7 @@ public sealed partial class ReplayViewModel
     /// <summary>True while the video is in its own window. The Footage bar and video band leave the main window, and the timeline takes their height.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsDockedFootageArea))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootageBar))]
     public partial bool IsDetached { get; private set; }
 
     /// <summary>"Pookiexo POV in its own window": what the run header's chip says while the video is out.</summary>

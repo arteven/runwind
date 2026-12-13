@@ -204,7 +204,7 @@ internal sealed class Harness
         var logActions = new LogActions(logStatuses, attach, new RedownloadLogWorkflow(attach, NullLogger<RedownloadLogWorkflow>.Instance), NullLogger<LogActions>.Instance);
         var refreshStatuses = new RefreshStatuses(Time);
         var refreshActions = new RefreshActions(refreshStatuses, new RefreshRunWorkflow(origins, library, Store, load, Time, RefreshLogger), footageStatuses, NullLogger<RefreshActions>.Instance);
-        Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, Session, playheads, ViewSettings, GameData, SpellIcons, Time, ReplayLogger);
+        Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, refreshActions, refreshStatuses, Session, playheads, ViewSettings, GameData, SpellIcons, Time, ReplayLogger);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, refreshStatuses, refreshActions, Time);
     }
 

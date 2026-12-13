@@ -3,6 +3,7 @@ using Runwind.Core.Library;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
 using Runwind.Testing;
+using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
 using Shouldly;
 
@@ -335,5 +336,164 @@ public partial class ReplayTests
         row.HasLog.ShouldBeFalse();
         row.ShowsNoLog.ShouldBeTrue();
         Kept().Footage.Length.ShouldBe(2);
+    }
+
+    // The Replay
+
+    // Run A as `before` lists it, with its Log and its Replay open; Raider.IO then lists what `now` says.
+    private async Task<ReplayViewModel> ReplayBeforeRefreshAsync(RaiderIoRunJson before, RaiderIoRunJson now, string? logLink = null)
+    {
+        KnowVideos(FirstVideo, NewTwitchVideo);
+        _harness.Know(before);
+        await StartAsync();
+        await OpenRunAsync(RunA, logLink ?? _runALogLink);
+        Library.Runs.Single().OpenCommand.Execute(null);
+        var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
+        await replay.LoadTask;
+        await replay.ChecksTask;
+        _harness.Know(now);
+        return replay;
+    }
+
+    [Fact]
+    public async Task Refresh_in_the_Replay_adds_the_new_Footage_to_the_picker_and_rebuilds_keeping_playhead_zoom_and_Sync()
+    {
+        var replay = await ReplayBeforeRefreshAsync(Listing(HealersTwitch), Listing(HealersTwitch, DpsTwitch, TanksYouTube));
+        replay.ZoomInCommand.Execute(null);
+        replay.SeekForwardCommand.Execute(null);
+        var (position, span, model, selected, sync) = (replay.Position, replay.ViewSpan, replay.Model, replay.Footage.Selected, replay.SyncStatus);
+        _harness.Resolver.Checked.Clear();
+        var resolved = _harness.Resolver.Resolved.Count;
+
+        await replay.RefreshCommand.ExecuteAsync(null);
+        await replay.LoadTask;
+
+        replay.Model.ShouldNotBeSameAs(model);
+        replay.Position.ShouldBe(position);
+        replay.ViewSpan.ShouldBe(span);
+        replay.SyncStatus.ShouldBe(sync);
+        replay.Footage.Selected.ShouldBeSameAs(selected);
+        replay.Footage.Items.Select(item => (item.Pov, item.Platform)).ShouldBe([("Healer1", "Twitch"), ("Dps1", "Twitch"), ("Tank1", "YouTube")]);
+        replay.Footage.SelectedDetail.ShouldBe("Twitch · 1 of 3");
+        replay.ShowsRefreshIcon.ShouldBeFalse();
+        _harness.Resolver.Checked.Count.ShouldBe(2);
+        _harness.Resolver.Resolved.Count.ShouldBe(resolved);
+    }
+
+    [Fact]
+    public async Task A_new_Footage_that_turns_out_to_be_gone_is_struck_through_in_the_open_Replay()
+    {
+        var replay = await ReplayBeforeRefreshAsync(Listing(HealersTwitch), Listing(HealersTwitch, DpsTwitch));
+        _harness.Resolver.SetCheck(new FootageLocator.Twitch(NewTwitchVideo), new FootageAvailability.Gone("the video was removed"));
+
+        await replay.RefreshCommand.ExecuteAsync(null);
+
+        replay.Footage.Items.Last().Problem.ShouldBe("Twitch: the video was removed · checked on open");
+        replay.Footage.Items.First().IsUnavailable.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task While_refreshing_the_Footage_bar_has_a_ring_and_the_menu_item_is_disabled()
+    {
+        var replay = await ReplayBeforeRefreshAsync(Listing(HealersTwitch), Listing(HealersTwitch, DpsTwitch));
+        var gate = new TaskCompletionSource();
+        _harness.Origin.Gate = gate.Task;
+
+        var refreshing = replay.RefreshCommand.ExecuteAsync(null);
+
+        replay.ShowsRefreshIcon.ShouldBeTrue();
+        replay.ShowsFootageBar.ShouldBeTrue();
+        replay.RefreshStatus.State.ShouldBe(StatusState.Busy);
+        replay.RefreshStatus.Tooltip.ShouldBe("Refreshing from Raider.IO");
+        replay.RefreshCommand.CanExecute(null).ShouldBeFalse();
+        replay.RemoveCommand.CanExecute(null).ShouldBeFalse();
+        replay.RedownloadLogCommand.CanExecute(null).ShouldBeTrue();
+
+        gate.SetResult();
+        await refreshing;
+
+        replay.ShowsRefreshIcon.ShouldBeFalse();
+        replay.RefreshCommand.CanExecute(null).ShouldBeTrue();
+        replay.RemoveCommand.CanExecute(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_refresh_that_fails_leaves_the_Replay_as_it_was_with_a_red_icon_on_the_Footage_bar()
+    {
+        var replay = await ReplayBeforeRefreshAsync(Listing(HealersTwitch), Listing(HealersTwitch, DpsTwitch));
+        var model = replay.Model;
+        _harness.Origin.Forced = new RunOriginResponse.Unavailable("Can't reach Raider.IO");
+
+        await replay.RefreshCommand.ExecuteAsync(null);
+
+        replay.Model.ShouldBeSameAs(model);
+        replay.Footage.Items.Count.ShouldBe(1);
+        replay.ShowsRefreshIcon.ShouldBeTrue();
+        replay.ShowsFootageBar.ShouldBeTrue();
+        replay.RefreshStatus.State.ShouldBe(StatusState.Error);
+    }
+
+    [Fact]
+    public async Task A_Run_without_Footage_shows_its_Footage_bar_while_refreshing_and_plays_the_Footage_that_arrives()
+    {
+        var replay = await ReplayBeforeRefreshAsync(Listing(), Listing(HealersTwitch));
+        replay.ShowsFootageBar.ShouldBeFalse();
+        var gate = new TaskCompletionSource();
+        _harness.Origin.Gate = gate.Task;
+
+        var refreshing = replay.RefreshCommand.ExecuteAsync(null);
+        replay.ShowsFootageBar.ShouldBeTrue();
+        replay.ShowsFootagePicker.ShouldBeFalse();
+        gate.SetResult();
+        await refreshing;
+        await replay.LoadTask;
+        await replay.FootageTask;
+
+        replay.ShowsFootagePicker.ShouldBeTrue();
+        replay.Footage.Selected.ShouldNotBeNull().Pov.ShouldBe("Healer1");
+        replay.Footage.ShowsVideo.ShouldBeTrue();
+        replay.SyncStatus.ShouldNotBeNull().State.ShouldBe(SyncState.Estimated);
+    }
+
+    [Fact]
+    public async Task A_refresh_begun_on_the_row_shows_and_lands_in_a_Replay_opened_while_it_runs()
+    {
+        KnowVideos(FirstVideo, NewTwitchVideo);
+        var row = await RowBeforeRefreshAsync(Listing(HealersTwitch, DpsTwitch));
+        var gate = new TaskCompletionSource();
+        _harness.Origin.Gate = gate.Task;
+        var refreshing = row.RefreshCommand.ExecuteAsync(null);
+
+        row.OpenCommand.Execute(null);
+        var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
+        await replay.LoadTask;
+        replay.ShowsRefreshIcon.ShouldBeTrue();
+        gate.SetResult();
+        await refreshing;
+        await replay.LoadTask;
+
+        replay.Footage.Items.Count.ShouldBe(2);
+        replay.ShowsRefreshIcon.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_Run_without_a_Log_gets_the_new_Footage_in_its_Replay_and_the_attach_block_stays()
+    {
+        KnowVideos(FirstVideo, NewTwitchVideo);
+        _harness.Know(Listing());
+        await StartAsync();
+        await OpenRunAsync(RunA);
+        Library.Runs.Single().OpenCommand.Execute(null);
+        var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
+        await replay.LoadTask;
+        _harness.Know(Listing(HealersTwitch));
+
+        await replay.RefreshCommand.ExecuteAsync(null);
+        await replay.LoadTask;
+        await replay.FootageTask;
+
+        replay.IsAwaitingLog.ShouldBeTrue();
+        replay.Footage.Selected.ShouldNotBeNull().Pov.ShouldBe("Healer1");
+        replay.Footage.ShowsVideo.ShouldBeTrue();
     }
 }

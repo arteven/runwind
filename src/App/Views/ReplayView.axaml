@@ -269,11 +269,13 @@
             <Button.Flyout>
               <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu">
                 <StackPanel Width="160">
+                  <Button Classes="plain menu-item" Content="Refresh from Raider.IO" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
+                          Command="{Binding RefreshCommand}" Click="OnRunMenuChosen" />
                   <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                           Command="{Binding RedownloadLogCommand}" Click="OnRunMenuChosen" IsVisible="{Binding ShowsLogItems}" />
                   <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                           Command="{Binding ReplaceLogCommand}" Click="OnRunMenuChosen" IsVisible="{Binding ShowsLogItems}" />
-                  <Border Classes="menu-separator" IsVisible="{Binding ShowsLogItems}" />
+                  <Border Classes="menu-separator" />
                   <Button Classes="plain menu-item danger" Content="Remove from Library" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                           Command="{Binding RemoveCommand}" Click="OnRemoveChosen" />
                 </StackPanel>
@@ -287,16 +289,24 @@
 
     <!-- The Footage bar: whose video is on, and the others. It stays when the video can't play, so that
          the reason is one hover away. -->
-    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsDockedFootageArea}">
+    <Panel DockPanel.Dock="Top">
       <Border x:Name="FootageBar" Height="32" BorderThickness="0,0,0,1" Classes="hairline" Background="#121619"
-              IsVisible="{Binding Footage.HasFootage}">
+              IsVisible="{Binding ShowsFootageBar}">
         <DockPanel>
+        <!-- A refresh from Raider.IO at the right end: its ring, the amber clock, or the red ! with the reason. -->
+        <Border x:Name="RefreshIcon" DockPanel.Dock="Right" Background="Transparent" Margin="0,0,10,0" VerticalAlignment="Center"
+                IsVisible="{Binding ShowsRefreshIcon}" ToolTip.Tip="{Binding RefreshStatus.Tooltip}">
+          <controls:StatusIcon State="{Binding RefreshStatus.State}" />
+        </Border>
         <!-- Detach: the video goes to a window of its own, and the timeline takes its height. -->
-        <Button x:Name="Detach" DockPanel.Dock="Right" Classes="plain" Focusable="False" Margin="0,0,8,0" VerticalAlignment="Center"
-                Command="{Binding DetachCommand}" IsVisible="{Binding Footage.ShowsVideo}" ToolTip.Tip="Detach video">
-          <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Open}" Foreground="{DynamicResource MutedBrush}" />
-        </Button>
-        <Button x:Name="FootagePicker" Classes="plain picker" Focusable="False" Margin="4,0" HorizontalAlignment="Left" VerticalAlignment="Center">
+        <Panel DockPanel.Dock="Right" IsVisible="{Binding ShowsFootagePicker}">
+          <Button x:Name="Detach" Classes="plain" Focusable="False" Margin="0,0,8,0" VerticalAlignment="Center"
+                  Command="{Binding DetachCommand}" IsVisible="{Binding Footage.ShowsVideo}" ToolTip.Tip="Detach video">
+            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Open}" Foreground="{DynamicResource MutedBrush}" />
+          </Button>
+        </Panel>
+        <Button x:Name="FootagePicker" Classes="plain picker" Focusable="False" Margin="4,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                IsVisible="{Binding ShowsFootagePicker}">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <StackPanel x:Name="ChosenFootage" Orientation="Horizontal" Spacing="8"
                         DataContext="{Binding Footage.Selected}" x:DataType="vm:FootageItem">
