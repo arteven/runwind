@@ -21,6 +21,9 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
     /// <summary>The folder of a Run that holds its Logs, one folder per report and fight.</summary>
     public const string LogFolderName = "log";
 
+    /// <summary>What a Run's folder is renamed to before it is deleted, so that what a cut-short removal leaves isn't taken for a Run.</summary>
+    public const string RemovedSuffix = ".removed";
+
     // What a Log folder is renamed to while a new copy takes its place.
     private const string ReplacedSuffix = ".old";
 
@@ -37,6 +40,13 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = Path.GetFileName(folder);
+            if (name.EndsWith(RemovedSuffix, StringComparison.Ordinal) && RunId.TryParse(name[..^RemovedSuffix.Length], out _))
+            {
+                logger.LogInformation("Deleting {Folder}, left by a removal that was cut short", name);
+                TryDelete(folder);
+                continue;
+            }
+
             if (!RunId.TryParse(name, out var folderId))
             {
                 logger.LogDebug("Skipping {Folder}: not named by a Run id", name);
@@ -219,6 +229,30 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
 
         logger.LogDebug("Read the Log of Run {RunId}: {FileCount} responses", run.Id, files.Count);
         return files;
+    }
+
+    public Task RemoveAsync(RunId id, CancellationToken cancellationToken) => Task.Run(() => Remove(id), cancellationToken);
+
+    private void Remove(RunId id)
+    {
+        var folder = FolderOf(id);
+        if (!Directory.Exists(folder))
+        {
+            logger.LogDebug("No folder of Run {RunId} to delete", id);
+            return;
+        }
+
+        // Renamed first, which is whole or nothing: from then on the Run is gone, and a delete that stops half way
+        // leaves no broken Run behind. The next scan finishes it.
+        var removed = folder + RemovedSuffix;
+        if (Directory.Exists(removed))
+        {
+            Directory.Delete(removed, recursive: true);
+        }
+
+        Directory.Move(folder, removed);
+        TryDelete(removed);
+        logger.LogInformation("Removed Run {RunId} from the Library", id);
     }
 
     private string FolderOf(RunId id) => Path.Combine(libraryDirectory, id.Value);

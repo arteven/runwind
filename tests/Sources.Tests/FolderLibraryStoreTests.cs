@@ -116,6 +116,32 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
     }
 
     [Fact]
+    public async Task Removing_a_Run_deletes_its_folder()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson();
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+
+        await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
+
+        Directory.EnumerateFileSystemEntries(_library).ShouldBeEmpty();
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Information && record.Message.Contains(run.Id.Value));
+    }
+
+    [Fact]
+    public async Task What_is_left_of_a_removal_cut_short_is_deleted_by_the_next_scan()
+    {
+        var left = FolderOf(RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")) + FolderLibraryStore.RemovedSuffix;
+        Directory.CreateDirectory(Path.Combine(left, FolderLibraryStore.LogFolderName));
+        await File.WriteAllTextAsync(Path.Combine(left, FolderLibraryStore.RunFileName), "{}", TestContext.Current.CancellationToken);
+
+        (await CreateStore().ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+
+        Directory.Exists(left).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_run_file_of_an_older_schema_is_upgraded_when_read_and_kept_upgraded()
     {
         FixtureRuns.CopyTo(_library);
