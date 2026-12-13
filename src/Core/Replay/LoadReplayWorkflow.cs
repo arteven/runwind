@@ -69,8 +69,25 @@ public sealed class LoadReplayWorkflow(
         GameDataCatalog? catalog,
         CancellationToken cancellationToken)
     {
-        var started = timeProvider.GetTimestamp();
         var snapshot = await store.ReadSnapshotAsync(run.Id, cancellationToken);
+        return await BuildAsync(run, log, snapshot, files, nearDeathAt, cooldownFrom, catalog, cancellationToken);
+    }
+
+    /// <summary>
+    /// The same from a Raider.IO snapshot that is not in the Library yet either: a new one is only kept once this says
+    /// <see cref="ReplayLoadOutcome.Loaded"/>. No I/O.
+    /// </summary>
+    internal async Task<ReplayLoadOutcome> BuildAsync(
+        RunRecord run,
+        LogLocator log,
+        byte[] snapshot,
+        IReadOnlyList<LogFile> files,
+        NearDeathThreshold nearDeathAt,
+        CooldownThreshold cooldownFrom,
+        GameDataCatalog? catalog,
+        CancellationToken cancellationToken)
+    {
+        var started = timeProvider.GetTimestamp();
 
         // Off the caller's thread, which is the UI's: nothing past this point touches it.
         var outcome = await Task.Run(() => Build(run, log, snapshot, files, nearDeathAt, cooldownFrom, catalog), cancellationToken);

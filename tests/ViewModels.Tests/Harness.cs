@@ -60,6 +60,7 @@ internal sealed class Harness
         OpenLogger = new FakeLogger<OpenRunWorkflow>();
         ReplayLogger = new FakeLogger<ReplayViewModel>();
         LibraryLogger = new FakeLogger<RunLibrary>();
+        RefreshLogger = new FakeLogger<RefreshRunWorkflow>();
         Library = Build();
     }
 
@@ -147,6 +148,8 @@ internal sealed class Harness
 
     public FakeLogger<RunLibrary> LibraryLogger { get; }
 
+    public FakeLogger<RefreshRunWorkflow> RefreshLogger { get; }
+
     /// <summary>The Library the running app goes by. A new one after a <see cref="Restart"/>.</summary>
     public RunLibrary RunLibrary { get; private set; } = null!;
 
@@ -199,8 +202,10 @@ internal sealed class Harness
         var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
         var logStatuses = new LogStatuses(Time);
         var logActions = new LogActions(logStatuses, attach, new RedownloadLogWorkflow(attach, NullLogger<RedownloadLogWorkflow>.Instance), NullLogger<LogActions>.Instance);
+        var refreshStatuses = new RefreshStatuses(Time);
+        var refreshActions = new RefreshActions(refreshStatuses, new RefreshRunWorkflow(origins, library, Store, load, Time, RefreshLogger), footageStatuses, NullLogger<RefreshActions>.Instance);
         Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, Session, playheads, ViewSettings, GameData, SpellIcons, Time, ReplayLogger);
-        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, Time);
+        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, refreshStatuses, refreshActions, Time);
     }
 
     /// <summary>Makes Warcraft Logs know Run A's report, and returns the link to it, the Log of <paramref name="run"/>.</summary>

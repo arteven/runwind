@@ -27,10 +27,12 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly LogStatuses _logStatuses;
     private readonly LogActions _logActions;
     private readonly FootageStatuses _footageStatuses;
+    private readonly RefreshStatuses _refreshStatuses;
+    private readonly RefreshActions _refreshActions;
     private readonly TimeProvider _timeProvider;
     private List<RunRowViewModel> _rows = [];
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, TimeProvider timeProvider)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, TimeProvider timeProvider)
     {
         _session = session;
         _library = library;
@@ -38,6 +40,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         _logStatuses = logStatuses;
         _logActions = logActions;
         _footageStatuses = footageStatuses;
+        _refreshStatuses = refreshStatuses;
+        _refreshActions = refreshActions;
         _timeProvider = timeProvider;
         ConnectForm = new ClientFormViewModel(session, changesSavedClient: false);
         session.StatusChanged += (_, _) => RefreshConnection();
@@ -278,7 +282,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (row is null)
         {
-            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _logActions, _timeProvider, OpenReplay, AskToRemove);
+            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _logActions, _refreshStatuses.Of(run.Id), _refreshActions, _timeProvider, OpenReplay, AskToRemove);
         }
 
         row.Update(run);

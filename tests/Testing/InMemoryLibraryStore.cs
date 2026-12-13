@@ -15,6 +15,9 @@ public sealed class InMemoryLibraryStore : ILibraryStore
     /// <summary>Thrown by <see cref="SaveAsync"/> while set, after nothing has been kept.</summary>
     public Exception? SaveFailure { get; set; }
 
+    /// <summary>Thrown by <see cref="ReplaceSnapshotAsync"/> while set, after nothing has been kept.</summary>
+    public Exception? ReplaceSnapshotFailure { get; set; }
+
     /// <summary>Thrown by <see cref="ScanAsync"/> while set.</summary>
     public Exception? ScanFailure { get; set; }
 
@@ -71,6 +74,22 @@ public sealed class InMemoryLibraryStore : ILibraryStore
         }
 
         _runs[run.Id] = (run, entry.Snapshot);
+        return Task.CompletedTask;
+    }
+
+    public Task ReplaceSnapshotAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
+    {
+        if (ReplaceSnapshotFailure is not null)
+        {
+            return Task.FromException(ReplaceSnapshotFailure);
+        }
+
+        if (!_runs.ContainsKey(run.Id))
+        {
+            return Task.FromException(new FileNotFoundException($"No Run {run.Id}"));
+        }
+
+        _runs[run.Id] = (run, raiderIoSnapshot);
         return Task.CompletedTask;
     }
 

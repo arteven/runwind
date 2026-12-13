@@ -21,6 +21,25 @@ public sealed record RunRecord(RunId Id, RunOrigin Origin, RunSummary Summary, I
     public ImmutableArray<TrackedChange> TrackedChanges { get; init; } = [];
 
     public static RunRecord From(RunId id, RunFacts facts) => new(id, facts.Origin, RunSummary.From(facts), [.. facts.Footage.Select(RunFootage.From)]);
+
+    /// <summary>
+    /// The Run with what its origin says now. The summary is the new one, and what the user and Runwind added stays:
+    /// the Log, the Tracked players, and each Footage's Sync and last check. Footage is matched by platform and video id;
+    /// new Footage is added at the end as <see cref="RunFootage.From"/> first keeps it, and Footage the origin no longer
+    /// lists is kept. Doing it twice with the same facts changes nothing the second time.
+    /// </summary>
+    public RunRecord Refreshed(RunFacts facts)
+    {
+        var listed = facts.Footage.Select(RunFootage.From).DistinctBy(footage => (footage.Platform, footage.VideoId)).ToList();
+        var known = Footage.Select(footage => listed.FirstOrDefault(footage.IsSameVideo) is { } now
+            ? footage with { Pov = now.Pov, TwitchStart = now.TwitchStart, Sync = footage.Sync ?? now.Sync }
+            : footage);
+        return this with
+        {
+            Summary = RunSummary.From(facts) with { HasLog = Log is not null },
+            Footage = [.. known, .. listed.Where(footage => !Footage.Any(footage.IsSameVideo))],
+        };
+    }
 }
 
 /// <summary>
@@ -32,6 +51,9 @@ public sealed record RunFootage(FootagePlatform Platform, string VideoId, Footag
 {
     /// <summary>Where the video lives.</summary>
     public FootageLocator Locator => FootageLocator.For(Platform, VideoId);
+
+    /// <summary>True when both are the same video on the same platform.</summary>
+    public bool IsSameVideo(RunFootage other) => Platform == other.Platform && VideoId == other.VideoId;
 
     /// <summary>Footage as first kept: Twitch Footage with a start time has its estimated Sync at once.</summary>
     public static RunFootage From(FootageOffer offer) => new(

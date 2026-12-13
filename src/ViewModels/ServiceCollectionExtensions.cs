@@ -10,7 +10,7 @@ public static class ServiceCollectionExtensions
     /// <summary>
     /// Registers this project's services. Needs <see cref="Runwind.Core.WarcraftLogs.WarcraftLogsSession"/>,
     /// <see cref="Runwind.Core.WarcraftLogs.WarcraftLogsBudget"/>,
-    /// <see cref="Runwind.Core.Library.RunLibrary"/>, <see cref="Runwind.Core.Library.OpenRunWorkflow"/>, <see cref="Runwind.Core.Library.AttachLogWorkflow"/>, <see cref="Runwind.Core.Library.RedownloadLogWorkflow"/>,
+    /// <see cref="Runwind.Core.Library.RunLibrary"/>, <see cref="Runwind.Core.Library.OpenRunWorkflow"/>, <see cref="Runwind.Core.Library.AttachLogWorkflow"/>, <see cref="Runwind.Core.Library.RedownloadLogWorkflow"/>, <see cref="Runwind.Core.Library.RefreshRunWorkflow"/>,
     /// <see cref="Runwind.Core.Replay.LoadReplayWorkflow"/>, <see cref="Runwind.Core.Footage.OpenFootageWorkflow"/>, <see cref="Runwind.Core.Footage.CheckFootageWorkflow"/>, <see cref="Runwind.Core.Time.PlayheadClockRegistry"/>, <see cref="Runwind.Core.GameData.GameDataSession"/>, <see cref="Runwind.Core.GameData.SpellIcons"/>, <see cref="Microsoft.Extensions.Logging.ILoggerFactory"/>,
     /// <see cref="Runwind.Core.Tools.ToolsSession"/>, <see cref="Runwind.Core.Locations.IFilePicker"/>, <see cref="TimeProvider"/> and <see cref="AppInfo"/> registered by the caller.
     /// </summary>
@@ -19,6 +19,8 @@ public static class ServiceCollectionExtensions
         .AddSingleton<LogStatuses>()
         .AddSingleton<LogActions>()
         .AddSingleton<FootageStatuses>()
+        .AddSingleton<RefreshStatuses>()
+        .AddSingleton<RefreshActions>()
         .AddSingleton<GameDataViewModel>()
         .AddSingleton<StatusBarViewModel>()
         .AddSingleton<LibraryViewModel>()
