@@ -4,6 +4,7 @@ using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.BossMods;
 using Runwind.Core.GameData.Db2;
+using Runwind.Core.GameData.Mdt;
 using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
@@ -103,6 +104,9 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>The versions of BigWigs and LittleWigs the design states have.</summary>
     public const string BossModsVersion = "v430.1 / v12.1.31";
 
+    /// <summary>The version of Mythic Dungeon Tools the design states have.</summary>
+    public const string MdtVersion = "6.3.35";
+
     /// <summary>The report the design Runs' Log links name: its fight is the first design Run.</summary>
     public const string DesignReportCode = SampleLogs.RunACode;
 
@@ -133,6 +137,7 @@ public sealed class SnapshotScene : IDisposable
         GameDataSource = new InMemoryGameDataSource();
         OmniCdSource = new InMemoryGameDataSource(GameDataSourceId.OmniCd) { Files = FixtureGameData.EmptyOmniCd };
         BossModsSource = new InMemoryGameDataSource(GameDataSourceId.BossMods) { Files = SampleBossMods.Files() };
+        MdtSource = new InMemoryGameDataSource(GameDataSourceId.Mdt) { Files = SampleMdt.Files() };
         // Every icon is in at once, unless a state says otherwise.
         IconSource = new InMemoryIconSource { Body = SampleIcons.Jpeg };
         GameDataStore = new InMemoryGameDataStore();
@@ -161,12 +166,14 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IGameDataSource>(GameDataSource)
             .AddSingleton<IGameDataSource>(OmniCdSource)
             .AddSingleton<IGameDataSource>(BossModsSource)
+            .AddSingleton<IGameDataSource>(MdtSource)
             .AddSingleton<IIconSource>(IconSource)
             .AddSingleton<IGameDataStore>(GameDataStore)
             .AddSingleton(Db2Expectations.None)
             .AddSingleton(OmniCdExpectations.None)
             // Only the debuffs are asked for, so that a state can show a copy that fails its check for having none.
             .AddSingleton(new BossModExpectations(0, 0, 1))
+            .AddSingleton(MdtExpectations.None)
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
             .AddSingleton(DesignLocations)
@@ -223,6 +230,9 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>The BigWigs and LittleWigs modules: they warn of nothing until a state says so.</summary>
     public InMemoryGameDataSource BossModsSource { get; }
 
+    /// <summary>Mythic Dungeon Tools: its one enemy casts nothing a Run has until a state says so.</summary>
+    public InMemoryGameDataSource MdtSource { get; }
+
     public InMemoryIconSource IconSource { get; }
 
     /// <summary>The game data the scene's app goes by.</summary>
@@ -241,17 +251,29 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>The cache holds <paramref name="tables"/>, downloaded and checked <paramref name="daysOld"/> days ago.</summary>
     /// <param name="omniCd">The files of OmniCD's list the cache holds with them; a list with no spell in it for none.</param>
     /// <param name="bossMods">The modules of BigWigs and LittleWigs; for none, one that warns of a debuff no Run has.</param>
+    /// <param name="mdt">The dungeons of Mythic Dungeon Tools; for none, one whose enemy casts nothing a Run has.</param>
     public void HaveGameData(
         IReadOnlyDictionary<string, string> tables,
         int daysOld = 2,
         IReadOnlyDictionary<string, string>? omniCd = null,
-        IReadOnlyDictionary<string, string>? bossMods = null)
+        IReadOnlyDictionary<string, string>? bossMods = null,
+        IReadOnlyDictionary<string, string>? mdt = null)
     {
         var at = DesignTimeProvider.Now.AddDays(-daysOld);
         GameDataStore.Copies[GameDataSourceId.Db2] = SampleGameData.Copy(tables, GameDataVersion, at);
         GameDataStore.Copies[GameDataSourceId.OmniCd] = FixtureGameData.OmniCdCopy(omniCd, OmniCdVersion, at);
         GameDataStore.Copies[GameDataSourceId.BossMods] = BossModsCopy(
             bossMods ?? SampleBossMods.Files(SampleBossMods.Trash(SampleBossMods.DenOfNalorakk, 999_999)), at);
+        GameDataStore.Copies[GameDataSourceId.Mdt] = MdtCopy(mdt ?? SampleMdt.Files(), at);
+    }
+
+    // The copy the cache would keep of these dungeons, whatever they hold.
+    private static GameDataCopy MdtCopy(IReadOnlyDictionary<string, string> dungeons, DateTimeOffset at)
+    {
+        var reader = new MdtGameDataReader(MdtExpectations.None, NullLogger<MdtGameDataReader>.Instance);
+        var read = reader.Read(new InMemoryGameDataFiles(dungeons)) as GameDataRead.Copy
+            ?? throw new InvalidOperationException("The sample dungeons fail their own check.");
+        return new GameDataCopy(new GameDataCopyInfo(MdtVersion, reader.Format, at, at), read.Content);
     }
 
     // The copy the cache would keep of these modules, whatever they hold.

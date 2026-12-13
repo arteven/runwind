@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.GameData;
@@ -74,7 +73,7 @@ public sealed class HttpBossModGameDataSource(
 
             try
             {
-                if (!Extract(zip, asset.Addon, found, ref left))
+                if (!ZipEntries.TakeLua(zip, asset.Addon, found, LargestFile, ref left))
                 {
                     return new GameDataDownload.Unavailable($"the {asset.Addon} zip holds no Lua files that can be read");
                 }
@@ -89,26 +88,6 @@ public sealed class HttpBossModGameDataSource(
         }
 
         return new GameDataDownload.Downloaded(new BytesGameDataFiles(found));
-    }
-
-    // Every Lua file of the zip, whatever its folder. False when there is none, or they are more than an addon holds.
-    private static bool Extract(byte[] zip, string addon, Dictionary<string, byte[]> found, ref long left)
-    {
-        using var archive = new ZipArchive(new MemoryStream(zip, writable: false), ZipArchiveMode.Read);
-        var any = false;
-        foreach (var entry in archive.Entries.Where(entry => entry.FullName.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)))
-        {
-            if (ZipEntries.Read(entry, Math.Min(LargestFile, left)) is not { } content)
-            {
-                return false;
-            }
-
-            left -= content.Length;
-            found[$"{addon}/{entry.FullName}"] = content;
-            any = true;
-        }
-
-        return any;
     }
 
     private sealed class Share(Action<double> tell) : IProgress<double>

@@ -60,6 +60,7 @@ public partial class ReplayTests
         _harness.GameDataSource.Offline = "offline";
         _harness.OmniCdSource.Offline = "offline";
         _harness.BossModsSource.Offline = "offline";
+        _harness.MdtSource.Offline = "offline";
         _harness.Know(RunA);
         _harness.Know(RunB);
         _runALogLink = _harness.KnowLogOf(RunA);

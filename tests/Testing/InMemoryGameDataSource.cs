@@ -3,7 +3,7 @@ using Runwind.Core.GameData;
 
 namespace Runwind.Testing;
 
-/// <summary>A game-data source that serves the files it is given, as the DB2 one, the OmniCD one or the boss mods' one.</summary>
+/// <summary>A game-data source that serves the files it is given, as the DB2 one, the OmniCD one, the boss mods' one or MDT's.</summary>
 public sealed class InMemoryGameDataSource(GameDataSourceId? id = null) : IGameDataSource
 {
     public GameDataSourceId Id { get; } = id ?? GameDataSourceId.Db2;
@@ -11,6 +11,7 @@ public sealed class InMemoryGameDataSource(GameDataSourceId? id = null) : IGameD
     /// <summary>The version that is out now.</summary>
     public string Version { get; set; } = id == GameDataSourceId.OmniCd ? "2.8.35.1"
         : id == GameDataSourceId.BossMods ? "v430.1 / v12.1.31"
+        : id == GameDataSourceId.Mdt ? "6.3.35"
         : "12.1.7.71423";
 
     /// <summary>The files of that version, by name.</summary>
@@ -54,6 +55,11 @@ public sealed class InMemoryGameDataSource(GameDataSourceId? id = null) : IGameD
         {
             var versions = Version.Split(" / ");
             return $"[{{\"assets\":[{{\"name\":\"BigWigs-{versions[0]}.zip\"}}]}},{{\"assets\":[{{\"name\":\"LittleWigs-{versions[^1]}.zip\"}}]}}]";
+        }
+
+        if (Id == GameDataSourceId.Mdt)
+        {
+            return $"{{\"tag_name\":\"{Version}\",\"assets\":[{{\"name\":\"MythicDungeonTools-{Version}.zip\"}}]}}";
         }
 
         return Id == GameDataSourceId.OmniCd

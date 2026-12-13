@@ -161,6 +161,7 @@ public sealed class GameDataStatusTests
         Source.Offline = "offline";
         _harness.OmniCdSource.Offline = "offline";
         _harness.BossModsSource.Offline = "offline";
+        _harness.MdtSource.Offline = "offline";
 
         await StartAsync();
 

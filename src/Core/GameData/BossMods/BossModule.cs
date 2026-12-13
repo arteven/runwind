@@ -24,7 +24,7 @@ internal static partial class BossModuleReader
     /// <summary>The modules <paramref name="lua"/> declares, and how many of their lists couldn't be read.</summary>
     public static (ImmutableArray<BossModule> Modules, int Unreadable) Read(string lua)
     {
-        var text = WithoutComments(lua);
+        var text = LuaText.WithoutComments(lua);
         var declarations = NewBoss().Matches(text);
         var modules = ImmutableArray.CreateBuilder<BossModule>(declarations.Count);
         var unreadable = 0;
@@ -109,7 +109,7 @@ internal static partial class BossModuleReader
             switch (text[at])
             {
                 case '"' or '\'':
-                    at = EndOfString(text, at);
+                    at = LuaText.EndOfString(text, at);
                     break;
                 case '(' or '{':
                     nesting++;
@@ -137,54 +137,6 @@ internal static partial class BossModuleReader
             .Select(match => int.TryParse(match.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0)
             .Where(id => id > 0),
     ];
-
-    // The file with its comments blanked, so that none of them reads as a call or breaks a list off. Line breaks stay.
-    private static string WithoutComments(string lua)
-    {
-        var text = new StringBuilder(lua.Length);
-        for (var at = 0; at < lua.Length; at++)
-        {
-            var c = lua[at];
-            if (c is '"' or '\'')
-            {
-                var close = EndOfString(lua, at);
-                text.Append(lua, at, Math.Min(close + 1, lua.Length) - at);
-                at = close;
-            }
-            else if (c == '-' && at + 1 < lua.Length && lua[at + 1] == '-')
-            {
-                var block = string.CompareOrdinal(lua, at + 2, "[[", 0, 2) == 0;
-                var close = block ? lua.IndexOf("]]", at + 4, StringComparison.Ordinal) : lua.IndexOf('\n', at);
-                var end = close < 0 ? lua.Length : block ? close + 2 : close;
-                text.Append('\n', lua.AsSpan(at, end - at).Count('\n'));
-                at = end - 1;
-            }
-            else
-            {
-                text.Append(c);
-            }
-        }
-
-        return text.ToString();
-    }
-
-    // Where the string that opens at `quote` closes, or the last character of a text it never does in.
-    private static int EndOfString(string text, int quote)
-    {
-        for (var at = quote + 1; at < text.Length; at++)
-        {
-            if (text[at] == '\\')
-            {
-                at++;
-            }
-            else if (text[at] == text[quote] || text[at] == '\n')
-            {
-                return at;
-            }
-        }
-
-        return text.Length - 1;
-    }
 
     [GeneratedRegex(@"BigWigs\s*:\s*NewBoss\s*\(")]
     private static partial Regex NewBoss();

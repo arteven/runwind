@@ -5,6 +5,7 @@ using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.BossMods;
 using Runwind.Core.GameData.Db2;
+using Runwind.Core.GameData.Mdt;
 using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
@@ -33,12 +34,15 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDangerRule, BossModDangerRule>();
         services.AddSingleton<IDangerRule, EncounterJournalDangerRule>();
         services.AddSingleton<IDangerRule, BossTimelineDangerRule>();
+        services.AddSingleton<IDangerRule, MdtDangerRule>();
         services.TryAddSingleton(Db2Expectations.Live);
         services.AddSingleton<IGameDataReader, Db2GameDataReader>();
         services.TryAddSingleton(OmniCdExpectations.Live);
         services.AddSingleton<IGameDataReader, OmniCdGameDataReader>();
         services.TryAddSingleton(BossModExpectations.Live);
         services.AddSingleton<IGameDataReader, BossModGameDataReader>();
+        services.TryAddSingleton(MdtExpectations.Live);
+        services.AddSingleton<IGameDataReader, MdtGameDataReader>();
         services.AddSingleton<IPlayheadClockFactory, InternalPlayheadClockFactory>();
         return services
             .AddSingleton<ViewSettingsSession>()

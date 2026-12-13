@@ -15,6 +15,9 @@ public sealed record GameDataSourceId
     /// <summary>The boss modules of the BigWigs and LittleWigs addons, from their GitHub releases.</summary>
     public static readonly GameDataSourceId BossMods = new("bossmods", "BigWigs + LittleWigs", "BigWigs + LittleWigs", "github.com", "");
 
+    /// <summary>The enemies and spells of each dungeon, from the Mythic Dungeon Tools (MDT) addon's GitHub releases.</summary>
+    public static readonly GameDataSourceId Mdt = new("mdt", "Mythic Dungeon Tools", "Mythic Dungeon Tools", "github.com", "v");
+
     private GameDataSourceId(string key, string name, string settingsName, string host, string versionPrefix)
     {
         Key = key;

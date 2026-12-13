@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.GameData;
@@ -159,8 +160,33 @@ internal sealed class BytesGameDataFiles(Dictionary<string, byte[]> files) : IGa
 /// <summary>Takes entries out of an untrusted zip, each no larger than it may be.</summary>
 internal static class ZipEntries
 {
+    /// <summary>
+    /// Puts every Lua file of the zip into <paramref name="found"/>, whatever its folder, under <paramref name="prefix"/>.
+    /// False when there is none, or one is larger than <paramref name="largestFile"/>, or all are more than
+    /// <paramref name="left"/> still allows.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The zip is damaged.</exception>
+    public static bool TakeLua(byte[] zip, string prefix, Dictionary<string, byte[]> found, long largestFile, ref long left)
+    {
+        using var archive = new ZipArchive(new MemoryStream(zip, writable: false), ZipArchiveMode.Read);
+        var any = false;
+        foreach (var entry in archive.Entries.Where(entry => entry.FullName.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (Read(entry, Math.Min(largestFile, left)) is not { } content)
+            {
+                return false;
+            }
+
+            left -= content.Length;
+            found[$"{prefix}/{entry.FullName}"] = content;
+            any = true;
+        }
+
+        return any;
+    }
+
     /// <summary>What the entry holds, or null when that is more than <paramref name="largest"/> bytes, whatever the zip says of it.</summary>
-    public static byte[]? Read(System.IO.Compression.ZipArchiveEntry entry, long largest)
+    public static byte[]? Read(ZipArchiveEntry entry, long largest)
     {
         using var content = entry.Open();
         using var bytes = new MemoryStream();
