@@ -50,6 +50,7 @@ internal sealed class Harness
         CheckLogger = new FakeLogger<CheckFootageWorkflow>();
         AttachLogger = new FakeLogger<AttachLogWorkflow>();
         OpenLogger = new FakeLogger<OpenRunWorkflow>();
+        ReplayLogger = new FakeLogger<ReplayViewModel>();
         Library = Build();
     }
 
@@ -101,6 +102,8 @@ internal sealed class Harness
 
     public FakeLogger<OpenRunWorkflow> OpenLogger { get; }
 
+    public FakeLogger<ReplayViewModel> ReplayLogger { get; }
+
     /// <summary>Where the app's files are, under a home folder that needn't exist.</summary>
     public AppLocations Locations { get; } = AppLocations.Resolve(isWindows: false, _ => null, Path.Combine(Path.DirectorySeparatorChar.ToString(), "home", "nobody"));
 
@@ -142,7 +145,7 @@ internal sealed class Harness
         var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
         var logStatuses = new LogStatuses(Time);
         var logActions = new LogActions(logStatuses, attach, new RedownloadLogWorkflow(attach, NullLogger<RedownloadLogWorkflow>.Instance), NullLogger<LogActions>.Instance);
-        Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, Session, playheads, ViewSettings, GameData, Time, NullLogger<ReplayViewModel>.Instance);
+        Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, Session, playheads, ViewSettings, GameData, Time, ReplayLogger);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, Time);
     }
 

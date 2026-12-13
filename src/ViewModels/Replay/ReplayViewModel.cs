@@ -157,6 +157,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             footage => FootageProblemText.Kept(footage.Platform.ToString(), footage.Check, timeProvider));
         FootageTask = Task.CompletedTask;
         ChecksTask = Task.CompletedTask;
+        Footage.PropertyChanged += OnFootageSelectionChanged;
         _checks = footageStatuses.Of(run);
         foreach (var check in _checks)
         {
@@ -194,6 +195,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsTimeline))]
     [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
+    [NotifyPropertyChangedFor(nameof(ShowsDockedFootageArea))]
     [NotifyPropertyChangedFor(nameof(IsResyncing))]
     [NotifyPropertyChangedFor(nameof(CanRestoreSync))]
     [NotifyPropertyChangedFor(nameof(DurationText))]
@@ -282,10 +284,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
+    [NotifyPropertyChangedFor(nameof(ShowsDockedFootageArea))]
     public partial bool IsAwaitingLog { get; private set; }
 
     /// <summary>True when the screen has its Footage bar and video: over a timeline, or over the attach block.</summary>
     public bool ShowsFootageArea => ShowsTimeline || IsAwaitingLog;
+
+    /// <summary>True when the main window has the Footage bar and video band: the area is there, and the video is not in its own window.</summary>
+    public bool ShowsDockedFootageArea => ShowsFootageArea && !IsDetached;
 
     /// <summary>The attach's progress or why it failed, shared with the Run's Library row.</summary>
     public LogStatus LogStatus { get; }

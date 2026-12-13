@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Runwind.ViewModels.Replay"
+             xmlns:controls="using:Runwind.App.Controls"
+             x:Class="Runwind.App.Views.FootageMenu"
+             x:DataType="vm:ReplayViewModel">
+  <!-- The Run's Footage, one line each: what the Footage picker opens, in the main window and in the video window. -->
+  <ItemsControl Width="232" ItemsSource="{Binding Footage.Items}">
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="vm:FootageItem">
+        <!-- The panel carries the tooltip: a disabled button shows none. -->
+        <Panel Background="Transparent" ToolTip.ServiceEnabled="{Binding IsUnavailable}">
+          <ToolTip.Tip>
+            <StackPanel Spacing="2">
+              <TextBlock Text="Footage unavailable" />
+              <TextBlock Text="{Binding Problem}" Classes="muted small" MaxWidth="360" TextWrapping="Wrap" />
+            </StackPanel>
+          </ToolTip.Tip>
+          <Button Classes="plain menu-item" Focusable="False" IsEnabled="{Binding !IsUnavailable}"
+                  Command="{Binding SelectCommand}" CommandParameter="{Binding}" Click="OnChosen">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+              <Border Width="3" Height="12" CornerRadius="2" VerticalAlignment="Center"
+                      Background="{Binding ClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
+              <TextBlock Grid.Column="1" Text="{Binding Pov}" Classes="small" Classes.struck="{Binding IsUnavailable}" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Text="{Binding Platform}" Classes="small muted" Classes.struck="{Binding IsUnavailable}" VerticalAlignment="Center" />
+              <PathIcon Grid.Column="3" Width="12" Height="12" Data="{StaticResource Icon.Checkmark}" Foreground="{DynamicResource AccentBrush}"
+                        IsVisible="{Binding ShowsCheck}" />
+              <PathIcon Grid.Column="3" Width="14" Height="14" Data="{StaticResource Icon.ErrorCircle}" Foreground="{DynamicResource ErrorBrush}"
+                        IsVisible="{Binding IsUnavailable}" />
+            </Grid>
+          </Button>
+        </Panel>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

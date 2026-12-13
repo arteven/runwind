@@ -139,6 +139,45 @@ public class VideoSurfaceTests
         return 0;
     });
 
+    // Detach: the video leaves the main window's surface for one in a window of its own, playing, and Dock takes it back.
+    [Fact]
+    [Native]
+    public Task The_video_moves_to_a_surface_in_another_window_and_back_while_it_plays() => TestApp.OnUiThread(async () =>
+    {
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        var main = Show(new VideoSurface { Player = player, RenderMode = VideoRenderMode.Software });
+        var other = Show(new Border());
+        try
+        {
+            (await player.OpenAsync(new FootageSource.LocalFile(SampleWithSound), CancellationToken.None)).ShouldBeOfType<FootagePlayerResult.Done>();
+            (await WaitForPicture(main)).ShouldNotBeNull("no video frame was drawn");
+            await player.PlayAsync(CancellationToken.None);
+
+            // The surface that has the video goes before the next one asks for the player.
+            main.Content = null;
+            SnapshotInput.Settle();
+            other.Content = new VideoSurface { Player = player, RenderMode = VideoRenderMode.Software };
+            SnapshotInput.Settle();
+            (await WaitForPicture(other)).ShouldNotBeNull("the video stayed blank in the window it moved to");
+            player.IsPlaying.ShouldBeTrue();
+
+            other.Content = null;
+            SnapshotInput.Settle();
+            main.Content = new VideoSurface { Player = player, RenderMode = VideoRenderMode.Software };
+            SnapshotInput.Settle();
+            (await WaitForPicture(main)).ShouldNotBeNull("the video stayed blank in the window it came back to");
+            player.IsPlaying.ShouldBeTrue();
+        }
+        finally
+        {
+            other.Close();
+            main.Close();
+            SnapshotInput.Settle();
+        }
+
+        return 0;
+    });
+
     // The headless compositor, like a software-rendered desktop, can't share an OpenGL surface.
     [Fact]
     [Native]

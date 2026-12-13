@@ -1,0 +1,83 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Runwind.ViewModels.Replay"
+        xmlns:controls="using:Runwind.App.Controls"
+        xmlns:video="using:Runwind.App.Controls.Video"
+        xmlns:views="using:Runwind.App.Views"
+        x:Class="Runwind.App.VideoWindow"
+        x:DataType="vm:ReplayViewModel"
+        Title="{Binding Title}"
+        Icon="avares://runwind/Assets/placeholder-icon.png"
+        Width="1280"
+        Height="720"
+        MinWidth="480"
+        MinHeight="300"
+        Background="#050607">
+  <Window.Styles>
+    <Style Selector="Button.picker">
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="8,0" />
+    </Style>
+  </Window.Styles>
+  <!-- The video in a window of its own: the Footage picker, whose Run it is, the clock and Dock above the picture, and nothing
+       else. The Sync controls stay in the main window's play bar, and the keys here run the one Replay. -->
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Height="34" BorderThickness="0,0,0,1" Classes="hairline" Background="#121619">
+      <DockPanel Margin="8,0,6,0">
+        <Button x:Name="DockWindow" DockPanel.Dock="Right" Classes="plain" Focusable="False" Command="{Binding DockCommand}" Padding="8,0" Height="26" MinHeight="26"
+                ToolTip.Tip="Dock the video back into the main window">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.PanelBottom}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="Dock to main window" Classes="small muted" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <!-- The timeline's clock; during a Resync the video's own, which is what the picture shows. -->
+        <TextBlock x:Name="Clock" DockPanel.Dock="Right" Text="{Binding PositionText}" FontSize="13" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center"
+                   IsVisible="{Binding !IsResyncing}" />
+        <TextBlock x:Name="VideoClock" DockPanel.Dock="Right" Text="{Binding Unlinked.PositionText}" FontSize="13" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center"
+                   IsVisible="{Binding IsResyncing}" />
+        <Button x:Name="FootagePicker" DockPanel.Dock="Left" Classes="plain picker" Focusable="False" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8" DataContext="{Binding Footage}" x:DataType="vm:ReplayFootage">
+            <Border Width="3" Height="12" CornerRadius="2" VerticalAlignment="Center"
+                    Background="{Binding Selected.ClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
+            <TextBlock Text="{Binding Selected.PovCaption}" Classes="small" Classes.struck="{Binding Selected.IsUnavailable}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding SelectedDetail}" Classes="small muted" Classes.struck="{Binding Selected.IsUnavailable}" VerticalAlignment="Center" />
+            <PathIcon x:Name="FootageProblem" Width="14" Height="14" Data="{StaticResource Icon.ErrorCircle}"
+                      Foreground="{DynamicResource ErrorBrush}" VerticalAlignment="Center" IsVisible="{Binding Selected.IsUnavailable}">
+              <ToolTip.Tip>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Footage unavailable" />
+                  <TextBlock Text="{Binding Selected.Problem}" Classes="muted small" MaxWidth="360" TextWrapping="Wrap" />
+                </StackPanel>
+              </ToolTip.Tip>
+            </PathIcon>
+            <controls:StatusIcon x:Name="Resolving" State="Busy" VerticalAlignment="Center" IsVisible="{Binding ShowsRing}" />
+            <PathIcon Width="10" Height="10" Data="{StaticResource Icon.ChevronDown}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="menu">
+              <views:FootageMenu Chosen="OnFootageChosen" />
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <TextBlock Text="{Binding Title}" Classes="small" Foreground="#5f6b72" Margin="8,0,0,0" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
+    <!-- The picture, as large as fits in the window at 16:9. -->
+    <Panel x:Name="Stage" Background="#050607">
+      <ContentControl x:Name="VideoHost" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Content="{Binding Footage.DetachedVideo}">
+        <ContentControl.ContentTemplate>
+          <DataTemplate x:DataType="vm:ReplayFootage">
+            <video:VideoSurface />
+          </DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
+      <!-- The teal outline of a video that moves on its own, as in the main window. -->
+      <Border x:Name="UnlinkedOutline" BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" IsHitTestVisible="False"
+              IsVisible="{Binding IsResyncing}" />
+    </Panel>
+  </DockPanel>
+</Window>

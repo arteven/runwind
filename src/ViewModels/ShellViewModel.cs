@@ -50,6 +50,13 @@ public sealed partial class ShellViewModel : ObservableObject
     public partial object CurrentScreen { get; private set; }
 
     /// <summary>
+    /// The Replay whose video is in its own window, or null. The window follows this, not the screen shown: the video
+    /// stays up while Settings is open over its Replay, and goes with the Replay when it is left.
+    /// </summary>
+    [ObservableProperty]
+    public partial ReplayViewModel? DetachedReplay { get; private set; }
+
+    /// <summary>
     /// Starts the app: reads the view settings, the Library and the game data from disk, then the saved Warcraft Logs
     /// client, and checks it. Game data that is missing or old downloads in the background meanwhile
     /// (<see cref="GameDataSession.UpdateTask"/>); nothing waits for it.
@@ -68,11 +75,20 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         // One Replay at a time: the open one goes before the next opens.
         _replay?.Dispose();
+        DetachedReplay = null;
         Library.DismissOpeningLines();
 
         var replay = _replay = _replays.Create(run);
+        replay.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ReplayViewModel.IsDetached) && ReferenceEquals(replay, _replay))
+            {
+                DetachedReplay = replay.IsDetached ? replay : null;
+            }
+        };
         replay.BackRequested += (_, _) =>
         {
+            DetachedReplay = null;
             replay.Dispose();
             CurrentScreen = Library;
         };
