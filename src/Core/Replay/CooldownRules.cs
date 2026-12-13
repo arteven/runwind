@@ -19,11 +19,18 @@ internal sealed class CooldownRules
     private readonly CooldownThreshold _threshold;
     private readonly ILookup<(int Source, int Ability), PlayerBuff> _buffs;
 
+    // The ids the Run's buffs go by for each cooldown, by its cast's id.
+    private readonly ILookup<int, int> _auras;
+
     public CooldownRules(GameDataCatalog catalog, CooldownThreshold threshold, CombatEvents events)
     {
         _catalog = catalog;
         _threshold = threshold;
         _buffs = events.Buffs.ToLookup(buff => (buff.SourceId, buff.AbilityId));
+        _auras = events.Buffs.Select(buff => buff.AbilityId).Distinct()
+            .Select(aura => (Aura: aura, Cast: catalog.Ability(aura)?.SpellId ?? 0))
+            .Where(item => item.Cast != 0)
+            .ToLookup(item => item.Cast, item => item.Aura);
     }
 
     /// <summary>
@@ -70,7 +77,7 @@ internal sealed class CooldownRules
         return received.ToImmutable();
     }
 
-    /// <summary>The ids of the abilities game data lists as cooldowns among those of <paramref name="events"/>' buffs and casts.</summary>
+    /// <summary>Whether the ability with this cast or aura id is a cooldown: listed by game data and at or over the threshold.</summary>
     public bool Counts(int abilityId, out PlayerAbility ability)
     {
         ability = null!;
@@ -83,7 +90,8 @@ internal sealed class CooldownRules
         return true;
     }
 
-    // The ids the Log may know a cooldown's effect by: the id of the press, its cast, and its aura.
-    private static IEnumerable<int> Ids(PlayerAbility ability, int pressed) =>
-        new[] { pressed, ability.SpellId, ability.BuffId }.Where(id => id != 0).Distinct();
+    // The ids the Log may know a cooldown's effect by: the id of the press, its cast, its aura, and any other aura game data
+    // says is its.
+    private IEnumerable<int> Ids(PlayerAbility ability, int pressed) =>
+        new[] { pressed, ability.SpellId, ability.BuffId }.Concat(_auras[ability.SpellId]).Where(id => id != 0).Distinct();
 }

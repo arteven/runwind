@@ -6,9 +6,13 @@ namespace Runwind.Core.GameData.OmniCd;
 internal static class OmniCdCodec
 {
     /// <summary>Changes with the layout, or with what goes into it: an older copy is then downloaded again.</summary>
-    public const int Format = 1;
+    public const int Format = 2;
 
     private const int Magic = 0x31434f52; // "ROC1"
+
+    // Auras the list doesn't name, each with the cast that leaves it. Spirit Link Totem is listed with its cast's id for a
+    // buff, but what its totem puts on the party, and so what the Log's buffs carry, is another spell.
+    private static readonly (int Cast, int Aura)[] UnlistedAuras = [(98008, 325174)];
 
     public static byte[] Encode(IReadOnlyList<PlayerAbility> abilities)
     {
@@ -22,6 +26,14 @@ internal static class OmniCdCodec
         foreach (var ability in abilities.Where(ability => ability.BuffId != 0))
         {
             byId.TryAdd(ability.BuffId, ability);
+        }
+
+        foreach (var (cast, aura) in UnlistedAuras)
+        {
+            if (byId.TryGetValue(cast, out var ability))
+            {
+                byId.TryAdd(aura, ability);
+            }
         }
 
         using var output = new MemoryStream();

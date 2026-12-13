@@ -75,14 +75,16 @@ public static class SampleLogs
 
     // Cooldowns, by the game's ids: OmniCD lists each (see SampleGameData's companion, the committed excerpt).
     private const int SpiritLinkTotem = 98008;
+    private const int SpiritLinkAura = 325174;
     private const int Barkskin = 22812;
     private const int SurvivalInstincts = 61336;
     private const int PainSuppression = 33206;
     private const int RallyingCry = 97462;
     private const int RallyingCryBuff = 97463;
 
-    // The healer's totem, which dispels for them.
+    // The healer's totems: one dispels for them, the other puts Spirit Link on the party, under an aura id of its own.
     private const int Totem = 30;
+    private const int LinkTotem = 31;
     private const int Dps1 = 3;
 
     /// <summary>
@@ -212,11 +214,15 @@ public static class SampleLogs
             new WarcraftLogsReportJson.Debuffing((long)(lust * 1000) + ((player - 1) * 3), player, player, Sated, 600_000))),
     ];
 
-    /// <summary>The buffs of Run A's cooldowns: Barkskin (8 s) and Survival Instincts (6 s), on Tank1 themselves.</summary>
+    /// <summary>
+    /// The buffs of Run A's cooldowns: Barkskin (8 s) and Survival Instincts (6 s), on Tank1 themselves, and Spirit Link
+    /// Totem's 6 s on all five, which the totem puts there.
+    /// </summary>
     public static IReadOnlyList<WarcraftLogsReportJson.Buffing> RunABuffs { get; } =
     [
         new(355_010, Tank, Tank, Barkskin, 8000),
         new(470_010, Tank, Tank, SurvivalInstincts, 6000),
+        .. Enumerable.Range(1, 5).Select(player => new WarcraftLogsReportJson.Buffing(570_080, player, LinkTotem, SpiritLinkAura, 6000)),
     ];
 
     /// <summary>
@@ -282,10 +288,10 @@ public static class SampleLogs
             (CleansingTotem, "Poison Cleansing Totem"), (PoisonCleansing, "Poison Cleansing"), (Mangle, "Mangle"),
             (BearForm, "Bear Form"), (SkullBash, "Skull Bash"), (Pummel, "Pummel"), (Backstab, "Backstab"),
             (Sated, "Sated"), (SpiritLinkTotem, "Spirit Link Totem"), (Barkskin, "Barkskin"),
-            (SurvivalInstincts, "Survival Instincts"),
+            (SurvivalInstincts, "Survival Instincts"), (SpiritLinkAura, "Spirit Link Totem"),
         ],
-        Pets = [(Totem, "Poison Cleansing Totem")],
-        PetOwners = new Dictionary<int, int> { [Totem] = Healer },
+        Pets = [(Totem, "Poison Cleansing Totem"), (LinkTotem, "Spirit Link Totem")],
+        PetOwners = new Dictionary<int, int> { [Totem] = Healer, [LinkTotem] = Healer },
         PlayerCasts = RunAPlayerCasts,
         Dispels = RunADispels,
         Debuffs = RunADebuffs,

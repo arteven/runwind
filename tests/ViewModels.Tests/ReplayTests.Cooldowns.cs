@@ -104,7 +104,7 @@ public partial class ReplayTests
         Presses(replay, TimelineRow.Defensives).ShouldBeEmpty();
         SinglesOn(replay, TimelineRow.Externals, HealerLane).ShouldBeEmpty();
         SinglesOn(replay, TimelineRow.Defensives, HealerLane).ShouldBeEmpty();
-        replay.Party.Lanes.ShouldAllBe(lane => lane.Received.IsEmpty);
+        replay.Party.Lanes.SelectMany(lane => lane.Received).ShouldAllBe(received => received.Category == AbilityCategory.Raid);
     }
 
     [Fact]
@@ -154,6 +154,7 @@ public partial class ReplayTests
         [
             ("Barkskin", MarkKind.Personal, Seconds(355)),
             ("Survival Instincts", MarkKind.Personal, Seconds(470)),
+            ("Spirit Link Totem", MarkKind.Raid, Seconds(570.08)),
         ]);
 
         // The effect is the buff, from the press to when it came off.
@@ -162,6 +163,7 @@ public partial class ReplayTests
         [
             ("Barkskin", Seconds(355), Seconds(363.01), MarkKind.Personal),
             ("Survival Instincts", Seconds(470), Seconds(476.01), MarkKind.Personal),
+            ("Spirit Link Totem", Seconds(570.08), Seconds(576.08), MarkKind.Raid),
         ]);
     }
 
@@ -189,7 +191,7 @@ public partial class ReplayTests
         WholeRun(replay);
 
         replay.Party.Lanes[Dps3Lane].Presses.ShouldHaveSingleItem().Cooldown.ShouldBe(AbilityCategory.Healing);
-        SinglesOnLane(replay, Dps3Lane).ShouldBeEmpty();
+        SinglesOnLane(replay, Dps3Lane).ShouldNotContain(mark => mark.Name == "Healing Stream Totem");
     }
 
     [Fact]
@@ -197,8 +199,9 @@ public partial class ReplayTests
     {
         var replay = WholeRun(await ReplayWithRallyingCryAndPainSuppressionAsync());
 
-        Names(SinglesOnLane(replay, Dps2Lane)).ShouldBe(["Rallying Cry"]);
-        SinglesOnLane(replay, Dps2Lane).Single().Kind.ShouldBe(MarkKind.Raid);
+        var given = SinglesOnLane(replay, Dps2Lane).Single(mark => mark.Name == "Rallying Cry");
+        given.Kind.ShouldBe(MarkKind.Raid);
+        given.Subject.ShouldBeOfType<PlayerPress>();
     }
 
     // Externals and raid cooldowns, given and received
@@ -220,7 +223,7 @@ public partial class ReplayTests
         SinglesOn(replay, TimelineRow.Externals, HealerLane).Count(mark => mark.Name == "Rallying Cry").ShouldBe(1);
         Enumerable.Range(0, 5).Sum(lane => SinglesOnLane(replay, lane).Count(mark => mark.Name == "Rallying Cry"))
             .ShouldBe(1 + 3);
-        replay.Party.Lanes[Dps2Lane].Received.ShouldBeEmpty();
+        replay.Party.Lanes[Dps2Lane].Received.ShouldNotContain(cooldown => cooldown.Ability == "Rallying Cry");
     }
 
     [Fact]
@@ -236,6 +239,22 @@ public partial class ReplayTests
         received.Detail.ShouldBe($"{ReplayTime.Clock(Seconds(715.003))} · 10.0 s\nDps2 → Healer1\nRaid cooldown received");
         given.Title.ShouldBe("Rallying Cry");
         given.Detail.ShouldContain("Lasts 10.0 s");
+    }
+
+    [Fact]
+    public async Task Spirit_Link_Totem_is_received_and_has_its_effect_bar_though_the_Log_knows_its_aura_by_another_id_than_its_cast()
+    {
+        var replay = WholeRun(await ReplayWithOmniCdAsync());
+
+        foreach (var lane in new[] { TankLane, Dps1Lane, Dps2Lane, Dps3Lane })
+        {
+            var mark = SinglesOnLane(replay, lane).Single(mark => mark.Name == "Spirit Link Totem");
+            mark.Kind.ShouldBe(MarkKind.Raid);
+            mark.Subject.ShouldBeOfType<ReceivedCooldown>().Source.ShouldBe("Healer1");
+        }
+
+        MarksOn(replay, TimelineRow.HealingCooldowns, HealerLane).Bars
+            .ShouldContain(bar => bar.Name == "Spirit Link Totem" && bar.Start == Seconds(570) && bar.End == Seconds(576.08));
     }
 
     [Fact]
@@ -393,7 +412,7 @@ public partial class ReplayTests
         var link = replay.HitTest(TimelineRow.HealingCooldowns, Plot(replay), Seconds(570), HealerLane).ShouldNotBeNull();
 
         link.Title.ShouldBe("Spirit Link Totem");
-        link.Detail.ShouldBe($"{ReplayTime.Clock(Seconds(570))}\nCooldown 3 min");
+        link.Detail.ShouldBe($"{ReplayTime.Clock(Seconds(570))}\nLasts 6.1 s\nCooldown 3 min");
         link.Description.ShouldBe("Summons a totem at the target location for 6 sec, which redistributes health among all party and raid members within 10 yards.");
     }
 
