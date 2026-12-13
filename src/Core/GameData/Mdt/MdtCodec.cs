@@ -115,16 +115,10 @@ internal sealed class MdtPart : GameDataPart
 
     public override GameSpell? Spell(int id) => null;
 
-    public override EnemyAbilityDetails? EnemyAbility(int spellId, int mapId)
-    {
-        var listed = _bySpell[spellId].Where(entry => IsOf(entry.MapId, mapId)).ToList();
-        return listed.Count == 0
-            ? null
-            : new EnemyAbilityDetails(
-                listed.Any(entry => entry.Spell.IsInterruptible),
-                [.. listed.SelectMany(entry => entry.Spell.Flags).Distinct().Order()],
-                [.. listed.Select(entry => entry.Npc).Distinct()]);
-    }
+    public override EnemyAbilityDetails? EnemyAbility(int spellId, int mapId) => EnemyAbilityDetails.Merge(
+        _bySpell[spellId]
+            .Where(entry => IsOf(entry.MapId, mapId))
+            .Select(entry => new EnemyAbilityDetails(entry.Spell.IsInterruptible, entry.Spell.Flags, [entry.Npc])));
 
     public override IEnumerable<int> EnemySpells(int mapId) => _bySpell
         .Where(spell => spell.Any(entry => IsOf(entry.MapId, mapId)))

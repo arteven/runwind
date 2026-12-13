@@ -52,7 +52,20 @@ public sealed record CastingNpc(int Id, string Name);
 /// <summary>What a catalogue of the dungeons' enemies says of one of their abilities.</summary>
 /// <param name="Flags">How what it leaves can be removed, each once, in the game's order.</param>
 /// <param name="Casters">The enemies listed as casting it, each once, by name.</param>
-public sealed record EnemyAbilityDetails(bool IsInterruptible, ImmutableArray<DispelType> Flags, ImmutableArray<CastingNpc> Casters);
+public sealed record EnemyAbilityDetails(bool IsInterruptible, ImmutableArray<DispelType> Flags, ImmutableArray<CastingNpc> Casters)
+{
+    /// <summary>What several say of one ability, put together; null when none says anything.</summary>
+    public static EnemyAbilityDetails? Merge(IEnumerable<EnemyAbilityDetails> said)
+    {
+        EnemyAbilityDetails[] all = [.. said];
+        return all.Length == 0
+            ? null
+            : new EnemyAbilityDetails(
+                all.Any(details => details.IsInterruptible),
+                [.. all.SelectMany(details => details.Flags).Distinct().Order()],
+                [.. all.SelectMany(details => details.Casters).Distinct().OrderBy(npc => npc.Name, StringComparer.Ordinal).ThenBy(npc => npc.Id)]);
+    }
+}
 
 /// <summary>What game data says about one spell.</summary>
 /// <param name="Name">Empty when it has none.</param>

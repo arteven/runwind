@@ -71,6 +71,14 @@ public sealed class MdtGameDataReaderTests
             .ShouldBe(new GameDataRead.Rejected("only 2 enemy spells, expected at least 3"));
 
     [Fact]
+    public void The_enemies_that_cast_a_spell_come_by_name()
+    {
+        var part = Load(("a.lua", SampleMdt.Dungeon(Den, new Enemy(1, "Swooper", new Spell(101)), new Enemy(2, "Keeper", new Spell(101)))));
+
+        part.EnemyAbility(101, Den).ShouldNotBeNull().Casters.Select(npc => npc.Name).ShouldBe(["Keeper", "Swooper"]);
+    }
+
+    [Fact]
     public void A_damaged_copy_is_refused()
     {
         var copy = Reader().Read(new InMemoryGameDataFiles(SampleMdt.Files(Dungeon(Den, 101))))

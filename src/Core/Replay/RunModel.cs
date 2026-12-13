@@ -182,21 +182,9 @@ public sealed record RunModel(
 
     // What the catalog's enemies say of a cast's spell, under every id it goes by: catalogues list some spells by the id of
     // their cast and others by the id of their damage or debuff.
-    private static EnemyAbilityDetails? DetailsOf(GameDataCatalog? catalog, IEnumerable<int> ids, int mapId)
-    {
-        if (catalog is null)
-        {
-            return null;
-        }
-
-        EnemyAbilityDetails[] found = [.. ids.Select(id => catalog.EnemyAbility(id, mapId)).OfType<EnemyAbilityDetails>()];
-        return found.Length == 0
-            ? null
-            : new EnemyAbilityDetails(
-                found.Any(details => details.IsInterruptible),
-                [.. found.SelectMany(details => details.Flags).Distinct().Order()],
-                [.. found.SelectMany(details => details.Casters).Distinct().OrderBy(npc => npc.Name, StringComparer.Ordinal).ThenBy(npc => npc.Id)]);
-    }
+    private static EnemyAbilityDetails? DetailsOf(GameDataCatalog? catalog, IEnumerable<int> ids, int mapId) => catalog is null
+        ? null
+        : EnemyAbilityDetails.Merge(ids.Select(id => catalog.EnemyAbility(id, mapId)).OfType<EnemyAbilityDetails>());
 
     // The Pull a cast belongs to, of those it falls in with their edges widened: one it is inside before any it is
     // only near. A boss's cast that is inside none is a boss Pull's, begun as the boss is engaged. Then the nearest,
