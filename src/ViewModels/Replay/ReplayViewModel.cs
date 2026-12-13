@@ -858,7 +858,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     private PartyTimeline PartyOf(RunModel model) =>
-        new(model.Party, model.NearDeathAt, model.Spells, _viewSettings.HiddenSpells, LaneFilters()) { RunLength = model.Duration };
+        new(model.Party, model.NearDeathAt, model.Spells, _viewSettings.HiddenSpells, FiltersByRole()) { RunLength = model.Duration };
 
     private EnemyRow EnemiesOf(RunModel model, Pull? expandedOn) =>
         new(model.EnemyCasts, ShowAllCasts, expandedOn, model.Spells, _viewSettings.HiddenSpells);
@@ -932,7 +932,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             CooldownFrom = model.CooldownFrom,
             Cooldowns = cooldowns,
             Unsaved = unsaved,
-            Filters = LaneFilters(),
+            Filters = FiltersByRole(),
         };
     }
 

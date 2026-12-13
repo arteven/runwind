@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
@@ -86,7 +87,7 @@ internal static class LaneMenuPopover
             Focusable = false,
             Command = choice.ToggleCommand,
         };
-        AutomationProperties(line, choice.Label);
+        AutomationProperties.SetName(line, choice.Label);
 
         void Update()
         {
@@ -103,6 +104,4 @@ internal static class LaneMenuPopover
         Update();
         return line;
     }
-
-    private static void AutomationProperties(Control control, string name) => Avalonia.Automation.AutomationProperties.SetName(control, name);
 }

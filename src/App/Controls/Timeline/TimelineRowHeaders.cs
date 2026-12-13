@@ -141,31 +141,14 @@ public sealed class TimelineRowHeaders : Control
     }
 
     private Rect RowButtonAt(TimelineRowLayout row, double width, int fromRight) =>
-        new(width - ButtonsRight - ((fromRight + 1) * RowButtonSize), TopOf(row) + ((row.Height - RowButtonSize) / 2), RowButtonSize, RowButtonSize);
+        new(width - ButtonsRight - ((fromRight + 1) * RowButtonSize), Layout.TopOf(row.Row, row.Lane, row.Ability) + ((row.Height - RowButtonSize) / 2), RowButtonSize, RowButtonSize);
 
     // The left edge of a lane header's row chooser: left of the warning and of the teal dot.
-    private static double ChooserLeft(TimelineRowLayout row, double width)
-    {
-        var right = width - 10 - (row.Warning is null ? 0 : IconSize + 6) - (row.IsExpanded ? TrackedDot + 6 : 0);
-        return right - ButtonSize;
-    }
+    private static double ChooserLeft(TimelineRowLayout row, double width) => width - 10 - MarksWidth(row) - ButtonSize;
 
-    // Where a row starts, counted from its own place in the layout, so that a cooldown row is told from the others.
-    private double TopOf(TimelineRowLayout row)
-    {
-        var top = 0.0;
-        foreach (var layout in Layout.Rows)
-        {
-            if (ReferenceEquals(layout, row))
-            {
-                break;
-            }
-
-            top += layout.Height;
-        }
-
-        return top;
-    }
+    // How much of a lane header's right end its warning and its teal dot take.
+    private static double MarksWidth(TimelineRowLayout row) =>
+        (row.Warning is null ? 0 : IconSize + 6) + (row.IsExpanded ? TrackedDot + 6 : 0);
 
     // A small muted icon on a sub-row's header, one that fits its height.
     private static Button RowButton(string name, string icon)
@@ -230,8 +213,8 @@ public sealed class TimelineRowHeaders : Control
         _hide.IsVisible = _hovered is { Key: not null };
         ToolTip.SetTip(_hide, _hovered?.HideHint);
 
-        UpdateKeyed(_choosers, Layout.Rows.Where(row => row.Row == TimelineRow.Lane && row.HasRowChooser), "RowChooser", "Icon.RowChooser", "RowChooserMenu", lane => _replay!.RowMenuOf(lane), row => row.ChooserHint, ButtonSize);
-        UpdateKeyed(_castFilters, Layout.Rows.Where(row => row.HasCastFilter), "CastFilter", "Icon.Filter", "CastFilterMenu", lane => _replay!.CastMenuOf(lane), row => row.FilterHint, RowButtonSize);
+        UpdateKeyed(_choosers, Layout.Rows.Where(row => row.Row == TimelineRow.Lane && row.HasRowChooser), "RowChooser", "Icon.RowChooser", "RowChooserMenu", lane => _replay!.RowMenuOf(lane), row => row.ChooserHint, NewChooser);
+        UpdateKeyed(_castFilters, Layout.Rows.Where(row => row.HasCastFilter), "CastFilter", "Icon.Filter", "CastFilterMenu", lane => _replay!.CastMenuOf(lane), row => row.FilterHint, RowButton);
         foreach (var (lane, button) in _castFilters)
         {
             var row = Layout.Of(TimelineRow.Casts, lane);
@@ -251,7 +234,7 @@ public sealed class TimelineRowHeaders : Control
         string menuName,
         Func<int, LaneMenu> menuOf,
         Func<TimelineRowLayout, string> hint,
-        double size)
+        Func<string, string, Button> create)
     {
         var wanted = rows.ToDictionary(row => row.Lane);
         foreach (var lane in buttons.Keys.Except(wanted.Keys).ToList())
@@ -265,7 +248,7 @@ public sealed class TimelineRowHeaders : Control
         {
             if (!buttons.TryGetValue(lane, out var button))
             {
-                buttons[lane] = button = size == ButtonSize ? NewChooser(name, icon) : RowButton(name, icon);
+                buttons[lane] = button = create(name, icon);
                 var kind = row.Row;
                 button.Click += (_, _) => OpenMenu(button, (kind, lane), menuOf(lane), menuName);
                 LogicalChildren.Add(button);
@@ -500,7 +483,7 @@ public sealed class TimelineRowHeaders : Control
         var role = new FormattedText(row.Sublabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted);
         var name = new FormattedText(row.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(TextElement.GetFontFamily(this), FontStyle.Normal, FontWeight.SemiBold), 12, TimelinePalette.Ink)
         {
-            MaxTextWidth = Bounds.Width - 20 - 7 - role.Width - 10 - (row.Warning is null ? 0 : IconSize + 6) - (row.IsExpanded ? TrackedDot + 6 : 0) - (row.HasRowChooser ? ButtonSize + 4 : 0),
+            MaxTextWidth = Bounds.Width - 20 - 7 - role.Width - 10 - MarksWidth(row) - (row.HasRowChooser ? ButtonSize + 4 : 0),
             MaxLineCount = 1,
             Trimming = TextTrimming.CharacterEllipsis,
         };

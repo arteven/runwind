@@ -75,7 +75,7 @@ public sealed partial class ReplayViewModel
         }
     }
 
-    private ImmutableDictionary<PartyRole, LaneFilters> LaneFilters() =>
+    private ImmutableDictionary<PartyRole, LaneFilters> FiltersByRole() =>
         Enum.GetValues<PartyRole>().ToImmutableDictionary(role => role, _viewSettings.LaneFiltersOf);
 
     // The choice has applied by now; what is left is to say when it could not be saved.
