@@ -153,7 +153,7 @@ public partial class ReplayTests
 
         replay.BackCommand.Execute(null);
         Icons.Gate.ShouldNotBeNull().SetResult();
-        await replay.IconsTask.ContinueWith(_ => { }, Cancel, TaskContinuationOptions.None, TaskScheduler.Default);
+        await replay.IconsTask;
         await Until(() => _harness.GameDataStore.Icons.Count == Icons.Requests.Count && !_harness.SpellIcons.Status.IsDownloading);
 
         _harness.GameDataStore.Icons.ShouldContainKey(SmashIcon);

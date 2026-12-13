@@ -30,7 +30,7 @@ public sealed class InMemoryIconSource : IIconSource
     public async Task<IconDownload> DownloadAsync(IconName name, CancellationToken cancellationToken)
     {
         Requests.Add(name);
-        MostAtOnce = Math.Max(MostAtOnce, ++_atOnce);
+        MostAtOnce = Math.Max(MostAtOnce, Interlocked.Increment(ref _atOnce));
         try
         {
             if (Gate is { } gate)
@@ -44,7 +44,8 @@ public sealed class InMemoryIconSource : IIconSource
         }
         finally
         {
-            _atOnce--;
+            // Downloads held at the gate end side by side.
+            Interlocked.Decrement(ref _atOnce);
         }
     }
 }
