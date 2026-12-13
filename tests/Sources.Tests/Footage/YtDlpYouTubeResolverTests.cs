@@ -122,6 +122,18 @@ public class YtDlpYouTubeResolverTests
     }
 
     [Fact]
+    public async Task A_Deno_that_cannot_be_started_is_the_one_named()
+    {
+        _runner.Unstartable.Add("deno");
+        Answer(Pair());
+
+        (await Resolver.ResolveAsync(Locator, Cancel)).ShouldBe(new FootageResolution.ToolMissing("Deno"));
+
+        _runner.Programs.ShouldNotContain("yt-dlp");
+        Log.ShouldContain(record => record.Level == LogLevel.Error && record.Message.Contains("Deno could not be run") && record.Exception != null);
+    }
+
+    [Fact]
     public async Task A_missing_yt_dlp_is_named()
     {
         _runner.Missing.Add("yt-dlp");

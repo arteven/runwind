@@ -219,6 +219,9 @@ public class YtDlpTwitchResolverTests
         /// <summary>What asking a program its version comes to.</summary>
         public ProcessRun Version { get; set; } = new ProcessRun.Exited(0, "deno 2.9.8", string.Empty);
 
+        /// <summary>Programs that are there and can't be started.</summary>
+        public HashSet<string> Unstartable { get; } = [];
+
         public List<string> Programs { get; } = [];
 
         public string? Program { get; private set; }
@@ -231,6 +234,11 @@ public class YtDlpTwitchResolverTests
             if (Missing.Contains(program))
             {
                 return new ProcessRun.NotFound();
+            }
+
+            if (Unstartable.Contains(program))
+            {
+                throw new System.ComponentModel.Win32Exception("Permission denied");
             }
 
             // A tool's version, as asked before it is relied on.

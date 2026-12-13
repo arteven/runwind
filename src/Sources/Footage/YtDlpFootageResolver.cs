@@ -105,7 +105,7 @@ public abstract partial class YtDlpFootageResolver(
             logger.LogWarning("yt-dlp for {Platform} Footage {VideoId} was stopped after {ElapsedMs} ms", Platform, id, ElapsedMs(started));
             return (new FootageResolution.Unavailable("yt-dlp took too long"), false);
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (IsFailureToRun(ex))
         {
             logger.LogError(ex, "yt-dlp for {Platform} Footage {VideoId} could not be run", Platform, id);
             return (new FootageResolution.Unavailable("yt-dlp could not be run"), false);
@@ -121,10 +121,24 @@ public abstract partial class YtDlpFootageResolver(
         return exited.ExitCode == 0 ? (ReadStreams(id, exited.Output), false) : Failure(id, exited.Error);
     }
 
+    // What starting a program or reading its output can throw.
+    private static bool IsFailureToRun(Exception ex) =>
+        ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException;
+
     // yt-dlp goes on without a Deno whose version it can't get, just as without none.
     private async Task<bool> DenoWorksAsync(string id, CancellationToken cancellationToken)
     {
-        var run = await processes.RunAsync(DenoProgram, ["--version"], cancellationToken);
+        ProcessRun run;
+        try
+        {
+            run = await processes.RunAsync(DenoProgram, ["--version"], cancellationToken);
+        }
+        catch (Exception ex) when (IsFailureToRun(ex))
+        {
+            logger.LogError(ex, "Deno could not be run, so {Platform} Footage {VideoId} can't be resolved", Platform, id);
+            return false;
+        }
+
         if (run is ProcessRun.Exited { ExitCode: 0 })
         {
             return true;
