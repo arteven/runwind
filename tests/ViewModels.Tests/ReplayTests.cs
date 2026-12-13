@@ -58,6 +58,7 @@ public partial class ReplayTests
         // Out of reach until a test downloads: most Replays here are built with no game data.
         _harness = new Harness(session, gameData: true);
         _harness.GameDataSource.Offline = "offline";
+        _harness.OmniCdSource.Offline = "offline";
         _harness.Know(RunA);
         _harness.Know(RunB);
         _runALogLink = _harness.KnowLogOf(RunA);

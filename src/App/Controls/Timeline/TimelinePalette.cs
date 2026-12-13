@@ -54,6 +54,12 @@ internal static class TimelinePalette
     public static readonly IBrush CastTick = Brush("#7fa7b3");
     public static readonly IBrush Interrupt = Brush("#ef8a5a");
     public static readonly IBrush Dispel = Brush("#b39ddb");
+
+    // The cooldown categories' colours, from the lanes prototype (the board README's colour roles): raid moved off teal.
+    public static readonly IBrush Healing = Brush("#6fcf75");
+    public static readonly IBrush Personal = Brush("#f2b84b");
+    public static readonly IBrush External = Brush("#4fc3f7");
+    public static readonly IBrush Raid = Brush("#9ad1ff");
     public static readonly IBrush Debuff = Brush("#7d838d");
     public static readonly IBrush OnMark = Brush("#0e1113");
     public static readonly IBrush Mana = Brush("#5b9cf0");
@@ -78,6 +84,10 @@ internal static class TimelinePalette
     private static readonly IPen EnemyCastBorder = new Pen(EnemyCast, IconBorder);
     private static readonly IPen InterruptBorder = new Pen(Interrupt, IconBorder);
     private static readonly IPen DispelBorder = new Pen(Dispel, IconBorder);
+    private static readonly IPen HealingBorder = new Pen(Healing, IconBorder);
+    private static readonly IPen PersonalBorder = new Pen(Personal, IconBorder);
+    private static readonly IPen ExternalBorder = new Pen(External, IconBorder);
+    private static readonly IPen RaidBorder = new Pen(Raid, IconBorder);
 
     public static readonly IPen SubRowPen = new Pen(Brush("#1d2327"), 1);
     public static readonly IPen ManaPen = new Pen(Mana, 1.5);
@@ -90,6 +100,10 @@ internal static class TimelinePalette
         MarkKind.EnemyCast or MarkKind.DangerousEnemyCast => EnemyCast,
         MarkKind.Interrupt => Interrupt,
         MarkKind.Dispel => Dispel,
+        MarkKind.Healing => Healing,
+        MarkKind.Raid => Raid,
+        MarkKind.Personal => Personal,
+        MarkKind.External => External,
         MarkKind.NearDeath => NearDeath,
         MarkKind.Death => Death,
         _ => throw new InvalidOperationException($"Unhandled mark kind {kind}"),
@@ -102,6 +116,10 @@ internal static class TimelinePalette
         MarkKind.EnemyCast or MarkKind.DangerousEnemyCast => EnemyCastBorder,
         MarkKind.Interrupt => InterruptBorder,
         MarkKind.Dispel => DispelBorder,
+        MarkKind.Healing => HealingBorder,
+        MarkKind.Raid => RaidBorder,
+        MarkKind.Personal => PersonalBorder,
+        MarkKind.External => ExternalBorder,
         _ => throw new InvalidOperationException($"No spell's mark is a {kind}"),
     };
 

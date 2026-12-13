@@ -19,6 +19,9 @@ public static class SampleGameData
     public const int Riptide = 61295;
     public const int HealingWave = 77472;
     public const int WindShear = 57994;
+    public const int SpiritLinkTotem = 98008;
+    public const int Barkskin = 22812;
+    public const int SurvivalInstincts = 61336;
 
     /// <summary>The debuff Bloodlust leaves: the one spell here that locks out Lust.</summary>
     public const int Sated = 57724;
@@ -36,6 +39,9 @@ public static class SampleGameData
         new(Riptide, "Riptide", "Restorative waters wash over a friendly target, healing them for $s1 over $d.") { DurationMs = 18000, ChargeRecoveryMs = 6000, Charges = 2 },
         new(HealingWave, "Healing Wave", "An efficient wave of healing energy that restores $s1 of a friendly target's health.") { CastMs = 2000 },
         new(WindShear, "Wind Shear", "Disrupts the target's concentration, interrupting spellcasting for $d.") { DurationMs = 4000, CooldownMs = 12000 },
+        new(SpiritLinkTotem, "Spirit Link Totem", "Summons a totem at the target location for $d, which redistributes health among all party and raid members within 10 yards.") { DurationMs = 6000, CooldownMs = 180_000 },
+        new(Barkskin, "Barkskin", "Your skin becomes as tough as bark, reducing all damage you take by 20% for $d.") { DurationMs = 8000, CooldownMs = 60_000 },
+        new(SurvivalInstincts, "Survival Instincts", "Reduces all damage you take by 50% for $d.") { DurationMs = 6000, ChargeRecoveryMs = 180_000, Charges = 2 },
         new(Sated, "Sated", "Cannot benefit from Bloodlust or other similar effects.") { DurationMs = 600_000, Label = Db2GameDataReader.LustLockoutLabel },
     ];
 

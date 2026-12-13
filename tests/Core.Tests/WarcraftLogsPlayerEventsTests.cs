@@ -4,6 +4,7 @@ using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Shouldly;
+using Buffing = Runwind.Testing.WarcraftLogsReportJson.Buffing;
 using Casting = Runwind.Testing.WarcraftLogsReportJson.PlayerCasting;
 using Debuffing = Runwind.Testing.WarcraftLogsReportJson.Debuffing;
 using Dispelling = Runwind.Testing.WarcraftLogsReportJson.Dispelling;
@@ -46,6 +47,7 @@ public class WarcraftLogsPlayerEventsTests
             File(WarcraftLogsLogParser.InterruptsFilePrefix, whole.InterruptEvents(fight)),
             File(WarcraftLogsLogParser.DispelsFilePrefix, whole.DispelEvents(fight)),
             File(WarcraftLogsLogParser.DebuffsFilePrefix, whole.DebuffEvents(fight)),
+            File(WarcraftLogsLogParser.BuffsFilePrefix, whole.BuffEvents(fight)),
         ];
 
         return new WarcraftLogsLogParser().Parse(files).ShouldBeOfType<LogParseResult.Parsed>().Events;
@@ -152,5 +154,57 @@ public class WarcraftLogsPlayerEventsTests
             new DebuffApplication(new LogTime(30_000), Tank, Poison),
             new DebuffApplication(new LogTime(40_000), Healer, Poison),
         ]);
+    }
+
+    [Fact]
+    public void A_buff_a_player_put_on_a_player_runs_from_when_it_went_on_to_when_it_came_off()
+    {
+        var events = Parse(new()
+        {
+            Buffs =
+            [
+                new Buffing(10_000, Tank, Healer, Wave, 6000),
+                new Buffing(30_000, Healer, Healer, Wave, null),
+            ],
+        });
+
+        events.Buffs.Select(buff => (buff.Start, buff.End, buff.PlayerId, buff.SourceId, buff.Ability)).ShouldBe(
+        [
+            (new LogTime(10_000), new LogTime(16_000), Tank, Healer, "Healing Wave"),
+            (new LogTime(30_000), events.End, Healer, Healer, "Healing Wave"),
+        ]);
+    }
+
+    [Fact]
+    public void A_buff_a_pet_or_totem_put_on_a_player_is_its_player_s()
+    {
+        var events = Parse(new() { Buffs = [new Buffing(10_000, Tank, Totem, Wave, 6000)] });
+
+        events.Buffs.ShouldHaveSingleItem().SourceId.ShouldBe(Healer);
+    }
+
+    [Fact]
+    public void A_buff_an_enemy_or_nobody_put_on_a_player_says_nothing_of_the_party_s_cooldowns_and_is_left_out()
+    {
+        var events = Parse(new() { Buffs = [new Buffing(10_000, Tank, Add, Wave, 6000), new Buffing(20_000, Tank, 0, Wave, 6000)] });
+
+        events.Buffs.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_buff_put_on_something_that_is_no_player_is_left_out()
+    {
+        var events = Parse(new() { Buffs = [new Buffing(10_000, Totem, Healer, Wave, 6000), new Buffing(10_000, Add, Healer, Wave, 6000)] });
+
+        events.Buffs.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_buff_that_goes_on_again_before_it_comes_off_is_one_buff()
+    {
+        var events = Parse(new() { Buffs = [new Buffing(10_000, Tank, Healer, Wave, 6000), new Buffing(12_000, Tank, Healer, Wave, 6000)] });
+
+        // Two buffs of the same ability from the same player on the same player are one while it is on.
+        events.Buffs.Select(buff => (buff.Start, buff.End)).ShouldBe([(new LogTime(10_000), new LogTime(16_000))]);
     }
 }

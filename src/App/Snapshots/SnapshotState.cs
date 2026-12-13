@@ -616,6 +616,85 @@ public sealed record SnapshotState(
             },
             scene => HoverPressAsync(scene, press => press.Ability == "Riptide", TimelineRow.Casts)),
 
+        // The board's Timeline and Main: the healer's Healing & raid CDs filled, its Defensives and Externals "None in view".
+        new("replay-cooldowns",
+            "The Replay at 9:36 with game data and OmniCD: the healer's Healing & raid CDs row filled with its Healing Stream Totems and a Spirit Link Totem, its Defensives and Externals rows empty",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(565_000));
+            }),
+
+        new("replay-defensives",
+            "The Replay at 5:50 with game data and OmniCD: the tank's compact lane with its Barkskin and Survival Instincts, each over a bar for how long it lasted",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(358_000));
+            }),
+
+        new("replay-externals",
+            "The Replay at 10:00 with game data and OmniCD, a Pain Suppression on the tank and a Rallying Cry from a DPS: given on the casters' lanes, received on the others, and on the healer's Externals row",
+            async scene =>
+            {
+                scene.LogSource.Add(SampleLogs.WithRallyingCryAndPainSuppression(SampleLogs.RunA(SnapshotScene.DesignRuns[0].Dungeon, SnapshotScene.DesignRuns[0].Level, (long)SnapshotScene.DesignRuns[0].ClearTime.TotalMilliseconds)));
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(595_000));
+            }),
+
+        new("replay-cooldowns-whole-run",
+            "The whole Run with game data and OmniCD: the healer's cooldown row and the tank's compact lane as merged bars, one colour for each category",
+            async scene =>
+            {
+                scene.LogSource.Add(SampleLogs.WithRallyingCryAndPainSuppression(SampleLogs.RunA(SnapshotScene.DesignRuns[0].Dungeon, SnapshotScene.DesignRuns[0].Level, (long)SnapshotScene.DesignRuns[0].ClearTime.TotalMilliseconds)));
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.WholeRunCommand.Execute(null);
+            }),
+
+        new("replay-cooldown-tooltip",
+            "The tooltip of the healer's Spirit Link Totem open: when it was pressed, and its cooldown",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(565_000));
+            },
+            scene => HoverPressAsync(scene, press => press.Ability == "Spirit Link Totem", TimelineRow.HealingCooldowns)),
+
+        new("replay-cooldown-row-tooltip",
+            "The tooltip of the healer's Healing & raid CDs row header open: what the row holds and that it is cooldowns of 30 s or longer",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(565_000));
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var row = replay.Layout.TopOf(TimelineRow.HealingCooldowns, 1) + (TimelineLayout.TrackedRowHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
+                    _ => new Point(40, row));
+            }),
+
         new("replay-game-data-enemy-tooltip",
             "The tooltip of an Enemy ability cast with game data: its cast time and what it does, wrapped under the facts from the Log",
             async scene =>
@@ -1241,6 +1320,22 @@ public sealed record SnapshotState(
                 scene.SaveValidClient();
                 await scene.Shell.StartAsync(CancellationToken.None);
                 scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        new("settings-timeline",
+            "Settings scrolled to Timeline: the four rows of the board, then after a hairline Near-death at and Cooldown rows from",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            scene =>
+            {
+                var timeline = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Content as string == "Timeline");
+                timeline.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SnapshotInput.Settle();
+                return Task.CompletedTask;
             }),
 
         // The board's Settings, scrolled to the end: the list of hidden spells and where the files are.

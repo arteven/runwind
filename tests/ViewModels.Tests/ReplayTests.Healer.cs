@@ -122,7 +122,7 @@ public partial class ReplayTests
         var casts = Presses(replay, TimelineRow.Casts).Select(press => press.Ability).Distinct().Order().ToList();
         var counters = Presses(replay, TimelineRow.DispelsAndInterrupts).Select(press => press.Ability).Distinct().Order().ToList();
 
-        casts.ShouldBe(["Chain Heal", "Chain Lightning", "Flame Shock", "Healing Stream Totem", "Healing Wave", "Riptide"]);
+        casts.ShouldBe(["Chain Heal", "Chain Lightning", "Flame Shock", "Healing Stream Totem", "Healing Wave", "Riptide", "Spirit Link Totem"]);
         counters.ShouldBe(["Poison Cleansing Totem", "Purify Spirit", "Wind Shear"]);
     }
 

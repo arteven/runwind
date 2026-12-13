@@ -31,6 +31,9 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
     /// <summary>How low health must fall to be a Near-death.</summary>
     public NearDeathThreshold NearDeathAt { get; private set; } = NearDeathThreshold.Default;
 
+    /// <summary>How long an ability must take to come back for its presses to be cooldown marks.</summary>
+    public CooldownThreshold CooldownFrom { get; private set; } = CooldownThreshold.Default;
+
     /// <summary>How video is drawn. Only the settings file sets it, so it takes effect at start.</summary>
     public VideoRenderMode VideoRender { get; private set; } = VideoRenderModes.Default;
 
@@ -85,6 +88,12 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
             logger.LogWarning("The saved Near-death threshold of {Percent}% is not a choice, using the default", unknown);
         }
 
+        var cooldownFrom = CooldownThreshold.FromSeconds(settings.CooldownFromSeconds);
+        if (cooldownFrom is null && settings.CooldownFromSeconds is { } unknownLength)
+        {
+            logger.LogWarning("The saved cooldown threshold of {Seconds} s is not a choice, using the default", unknownLength);
+        }
+
         VideoRender = VideoRenderModes.Resolve(settings.VideoRender);
         MouseWheel = Named(settings.MouseWheel, MouseWheelMode.Zooms, "mouse wheel choice");
         ApplyFollowMode(Named(settings.FollowMode, FollowMode.Page, "follow mode"));
@@ -92,6 +101,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         ApplyMarkLook(Named(settings.ZoomedOut, ZoomedOutLook.Merge, "zoomed-out look"), IconsUpToOf(settings.IconsUpToSeconds));
         ZoomSpan = ZoomSpanOf(settings.ZoomSpanMs);
         Apply(threshold ?? NearDeathThreshold.Default);
+        Apply(cooldownFrom ?? CooldownThreshold.Default);
         ApplyShowAllCasts(settings.ShowAllCasts ?? false);
         ApplyHiddenSpells(HiddenSpellsOf(settings.HiddenSpells));
     }
@@ -107,6 +117,19 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         logger.LogInformation("Near-death threshold set to {Percent}%", threshold.Percent);
         Apply(threshold);
         return await SaveAsync(nameof(NearDeathAt), settings => settings with { NearDeathAt = NearDeathAt.Percent }, overtaken: null, cancellationToken);
+    }
+
+    /// <summary>Changes the cooldown threshold and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
+    public async Task<bool> SetCooldownFromAsync(CooldownThreshold threshold, CancellationToken cancellationToken)
+    {
+        if (threshold == CooldownFrom)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Cooldown threshold set to {Threshold}", threshold);
+        Apply(threshold);
+        return await SaveAsync(nameof(CooldownFrom), settings => settings with { CooldownFromSeconds = (int)CooldownFrom.Length.TotalSeconds }, overtaken: null, cancellationToken);
     }
 
     /// <summary>Turns "Show all casts" on or off and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
@@ -165,6 +188,7 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         // A save of the old span still waiting its turn has nothing left to say.
         _zoomChanges++;
         Apply(NearDeathThreshold.Default);
+        Apply(CooldownThreshold.Default);
         ApplyShowAllCasts(false);
         ApplyHiddenSpells([]);
         WasReset?.Invoke(this, EventArgs.Empty);
@@ -407,6 +431,15 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         if (threshold != NearDeathAt)
         {
             NearDeathAt = threshold;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void Apply(CooldownThreshold threshold)
+    {
+        if (threshold != CooldownFrom)
+        {
+            CooldownFrom = threshold;
             Changed?.Invoke(this, EventArgs.Empty);
         }
     }

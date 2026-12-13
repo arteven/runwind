@@ -28,6 +28,18 @@ public sealed record PlayerPress(LogTime Time, string Ability)
     /// </summary>
     public int Casts { get; init; }
 
+    /// <summary>
+    /// What kind of cooldown it is, when it is one: its ability is listed by game data as a defensive, external, healing or
+    /// raid cooldown and takes at least the model's cooldown threshold to come back. Null for any other press.
+    /// </summary>
+    public AbilityCategory? Cooldown { get; init; }
+
+    /// <summary>
+    /// How long what a cooldown did lasted, from the moment of the press: the longest of the buffs it put on anyone. Zero for a
+    /// press that is no cooldown, or one with no buff in the Log.
+    /// </summary>
+    public TimeSpan Effect { get; init; }
+
     /// <summary>The casts it stopped.</summary>
     public ImmutableArray<Removal> Interrupted { get; init; } = [];
 
@@ -43,6 +55,13 @@ public sealed record PlayerPress(LogTime Time, string Ability)
     /// <summary>Whether it is an interrupt that stopped nothing.</summary>
     public bool IsMissedInterrupt => IsInterrupt && Interrupted.IsEmpty;
 }
+
+/// <summary>
+/// A cooldown of someone else that a party member received: an external, or a raid cooldown, whose buff went on them.
+/// <paramref name="Source"/> is the name of the player who cast it, and <paramref name="Ability"/> is a name, empty when the
+/// Log has none. The caster's lane has the press itself, as given.
+/// </summary>
+public sealed record ReceivedCooldown(LogTime Time, LogTime End, string Source, int AbilityId, string Ability, AbilityCategory Category);
 
 /// <summary>A debuff on a party member, with why the ability behind it is dangerous in this Run, if it is.</summary>
 public sealed record LaneDebuff(PlayerDebuff Debuff, ImmutableArray<DangerReason> Dangers)
@@ -75,12 +94,14 @@ internal static class LaneDetails
     /// totem's name. An interrupt or dispel no cast accounts for (a pet's) is a press of its own.
     /// </summary>
     /// <param name="interrupts">The names of the abilities that interrupted something in the Run.</param>
-    public static ImmutableArray<PlayerPress> Presses(CombatEvents events, IReadOnlySet<int> ids, IReadOnlySet<string> interrupts)
+    /// <param name="cooldowns">What says which presses are cooldowns; none for no game data.</param>
+    public static ImmutableArray<PlayerPress> Presses(CombatEvents events, IReadOnlySet<int> ids, IReadOnlySet<string> interrupts, CooldownRules? cooldowns = null)
     {
         var presses = events.PlayerCasts
             .Where(cast => ids.Contains(cast.PlayerId))
             .OrderBy(cast => cast.Time)
             .Select(cast => new PlayerPress(cast.Time, cast.Ability) { AbilityId = cast.AbilityId, Target = cast.Target, CastTime = cast.CastTime, Casts = 1 })
+            .Select(press => cooldowns?.Mark(press, ids) ?? press)
             .ToList();
         var named = presses.Select((press, index) => (press, index)).ToLookup(item => item.press.Ability, item => item.index);
 

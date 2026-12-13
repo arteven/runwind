@@ -159,6 +159,7 @@ public sealed class GameDataStatusTests
     public async Task With_no_copy_at_all_a_failure_says_the_data_is_missing()
     {
         Source.Offline = "offline";
+        _harness.OmniCdSource.Offline = "offline";
 
         await StartAsync();
 
@@ -247,6 +248,83 @@ public sealed class GameDataStatusTests
 
         _harness.GameDataLogger.Collector.GetSnapshot().ShouldContain(
             record => record.Level == LogLevel.Information && record.Message.Contains("Updated db2 game data to 12.1.7.71423", StringComparison.Ordinal));
+    }
+
+    // OmniCD's list, as a source of game data like the DB2 tables
+
+    private GameDataSourceViewModel OmniCd => _statusBar.GameData.Sources[1];
+
+    private InMemoryGameDataSource OmniCdSource => _harness.OmniCdSource;
+
+    [Fact]
+    public async Task OmniCD_is_a_source_of_its_own_with_its_own_line_and_version()
+    {
+        await StartAsync();
+
+        _statusBar.GameData.Sources.Select(source => source.Name).Take(2).ShouldBe(["DB2 (wago.tools)", "OmniCD"]);
+        OmniCd.State.ShouldBe(StatusState.Ok);
+        OmniCd.SettingsName.ShouldBe("OmniCD");
+        OmniCd.SettingsVersion.ShouldBe("v2.8.35.1");
+        OmniCd.Copy.ShouldBe("2.8.35.1 · checked today");
+        Store.Copies[GameDataSourceId.OmniCd].Info.Version.ShouldBe("2.8.35.1");
+        _harness.GameData.Catalog.ShouldNotBeNull().Provides.ShouldBe(GameDataKinds.DispelTypes | GameDataKinds.CooldownCategories);
+    }
+
+    [Fact]
+    public async Task The_mirror_s_daily_new_tag_of_the_same_addon_version_downloads_nothing_again()
+    {
+        await StartAsync();
+        OmniCdSource.Downloads.ShouldBe(["2.8.35.1"]);
+
+        await _statusBar.GameData.UpdateCommand.ExecuteAsync(null);
+
+        // The release is asked about again; its version, the addon's, is the one there is.
+        OmniCdSource.ReleaseRequests.ShouldBe(2);
+        OmniCdSource.Downloads.ShouldBe(["2.8.35.1"]);
+    }
+
+    [Fact]
+    public async Task OmniCD_out_of_reach_leaves_the_other_source_alone_and_says_whose_host_is_down()
+    {
+        OmniCdSource.Offline = "offline";
+
+        await StartAsync();
+
+        Db2.State.ShouldBe(StatusState.Ok);
+        OmniCd.State.ShouldBe(StatusState.Missing);
+        OmniCd.Line.ShouldBe("Not downloaded: offline");
+        OmniCd.TooltipDetail.ShouldBe("github.com couldn't be reached: offline.");
+        _harness.GameData.Catalog.ShouldNotBeNull().Provides.ShouldBe(GameDataKinds.DispelTypes);
+    }
+
+    [Fact]
+    public async Task A_list_that_fails_its_check_is_not_used_the_old_copy_stays_and_the_status_names_OmniCD_and_why()
+    {
+        await StartAsync();
+        var catalog = _harness.GameData.Catalog;
+        OmniCdSource.Version = "2.8.36";
+        OmniCdSource.Files = new Dictionary<string, string> { ["Spells_Mainline"] = "local E = {}\n" };
+
+        await _statusBar.GameData.UpdateCommand.ExecuteAsync(null);
+
+        Store.Copies[GameDataSourceId.OmniCd].Info.Version.ShouldBe("2.8.35.1");
+        _harness.GameData.Catalog.ShouldBeSameAs(catalog);
+        _harness.GameData.Catalog.ShouldNotBeNull().Ability(5394).ShouldNotBeNull();
+        OmniCd.State.ShouldBe(StatusState.Error);
+        OmniCd.TooltipTitle.ShouldBe("Update failed");
+        OmniCd.TooltipDetail.ShouldBe("The new copy failed its check: the list holds no E.spell_db table. Using the Dec 6 copy.");
+        Db2.State.ShouldBe(StatusState.Ok);
+        _harness.GameDataLogger.Collector.GetSnapshot().ShouldContain(
+            record => record.Level == LogLevel.Warning && record.Message.Contains("omnicd game data failed its sanity check: the list holds no E.spell_db table", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_OmniCD_update_is_logged_and_so_is_its_download()
+    {
+        await StartAsync();
+
+        _harness.GameDataLogger.Collector.GetSnapshot().ShouldContain(
+            record => record.Level == LogLevel.Information && record.Message.Contains("Updated omnicd game data to 2.8.35.1", StringComparison.Ordinal));
     }
 
     // The harness's clock stands at 2026-12-06 12:00 UTC.

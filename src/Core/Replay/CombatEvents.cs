@@ -7,7 +7,7 @@ namespace Runwind.Core.Replay;
 /// <summary>
 /// What a Log says happened, normalized: the same shape whichever host the Log came from, in
 /// <see cref="LogTime"/>. A Log parser makes it; <see cref="RunModel.Build"/> turns it into what
-/// the Replay shows. It holds the Pulls, the party's deaths, damage, casts, interrupts, dispels, debuffs and resources,
+/// the Replay shows. It holds the Pulls, the party's deaths, damage, casts, interrupts, dispels, buffs, debuffs and resources,
 /// and the enemies' casts so far, and grows as the timeline does.
 /// </summary>
 /// <param name="End">The end of the Log: how long the Run's clock ran, from <c>dungeonstart</c>.</param>
@@ -37,6 +37,12 @@ public sealed record CombatEvents(LogTime End, ImmutableArray<CombatPull> Pulls)
 
     /// <summary>What the players and their pets interrupted and dispelled, in any order.</summary>
     public ImmutableArray<InterruptOrDispel> InterruptsAndDispels { get; init; } = [];
+
+    /// <summary>
+    /// The buffs players and their pets put on players, in the order they went on: what a party member's own and
+    /// others' cooldowns did, and for how long.
+    /// </summary>
+    public ImmutableArray<PlayerBuff> Buffs { get; init; } = [];
 
     /// <summary>The debuffs others put on players, in the order they went on.</summary>
     public ImmutableArray<PlayerDebuff> Debuffs { get; init; } = [];
@@ -100,6 +106,12 @@ public sealed record PlayerDebuff(LogTime Start, LogTime End, int PlayerId, int 
     /// <summary>The most stacks it reached.</summary>
     public int Stacks { get; init; } = 1;
 }
+
+/// <summary>
+/// A buff on a player, from when it went on to when it came off. <paramref name="SourceId"/> is the player who put it there,
+/// or whose pet or totem did, and is the player's own id for one they put on themselves.
+/// </summary>
+public sealed record PlayerBuff(LogTime Start, LogTime End, int PlayerId, int SourceId, int AbilityId, string Ability);
 
 /// <summary>The moment a debuff went on a player.</summary>
 public sealed record DebuffApplication(LogTime Time, int PlayerId, int AbilityId);

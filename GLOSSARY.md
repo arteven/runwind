@@ -46,6 +46,22 @@ _Avoid_: Bloodlust, hero, BL
 A player from the **Run** you chose to show as a lane on the timeline.
 _Avoid_: Selected player, focus
 
+**Cooldown**:
+A press of a defensive, external, healing or raid ability that takes at least the **Cooldown threshold** to come back.
+_Avoid_: CD (on screen it may be short for it), major ability
+
+**Cooldown threshold**:
+How long an ability must take to come back for its presses to be **Cooldowns** (30 s by default). One for every player and category.
+
+**External**:
+A defensive **Cooldown** cast on someone else.
+
+**Raid cooldown**:
+A defensive **Cooldown** that covers the whole party.
+
+**Received cooldown**:
+Someone else's **External** or **Raid cooldown** as it reached a player: once per press. On the caster's side the press is the cooldown _given_.
+
 ### Sources
 
 **Footage**:

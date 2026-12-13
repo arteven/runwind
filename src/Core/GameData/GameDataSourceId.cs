@@ -9,6 +9,9 @@ public sealed record GameDataSourceId
     /// <summary>The game's own DB2 tables, as wago.tools serves them.</summary>
     public static readonly GameDataSourceId Db2 = new("db2", "DB2 (wago.tools)", "Game data", "wago.tools", "build ");
 
+    /// <summary>The OmniCD addon's spell list, as its GitHub mirror releases it.</summary>
+    public static readonly GameDataSourceId OmniCd = new("omnicd", "OmniCD", "OmniCD", "github.com", "v");
+
     private GameDataSourceId(string key, string name, string settingsName, string host, string versionPrefix)
     {
         Key = key;

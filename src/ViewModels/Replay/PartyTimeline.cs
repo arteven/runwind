@@ -85,6 +85,23 @@ public sealed class PartyTimeline
     /// <summary>All the presses a lane's <paramref name="row"/> draws.</summary>
     public IEnumerable<PlayerPress> Presses(int lane, TimelineRow row) => PressesOn(lane, row);
 
+    /// <summary>
+    /// The presses its compact lane draws while no row does: personal defensives, and externals and raid cooldowns given. A
+    /// healing cooldown is the healer's row's, and is not among them.
+    /// </summary>
+    public IEnumerable<PlayerPress> CooldownPresses(int lane) =>
+        lane < 0 || lane >= Lanes.Length
+            ? []
+            : Lanes[lane].Presses.Where(press => press.Cooldown is AbilityCategory.Personal or AbilityCategory.External or AbilityCategory.Raid
+                && TrackedRows.RowOf(press) != TimelineRow.DispelsAndInterrupts
+                && !_hidden.Contains(SpellKeys.Of(press)));
+
+    /// <summary>The externals and raid cooldowns of others a lane received, shown unless their spell is hidden.</summary>
+    public IEnumerable<ReceivedCooldown> Received(int lane) =>
+        lane < 0 || lane >= Lanes.Length
+            ? []
+            : Lanes[lane].Received.Where(received => !_hidden.Contains(SpellKeys.Of(received)));
+
     /// <summary>All the debuffs a lane's Debuffs row shows.</summary>
     public IEnumerable<LaneDebuff> Debuffs(int lane) =>
         lane < 0 || lane >= Lanes.Length
@@ -145,11 +162,36 @@ public sealed class PartyTimeline
         ];
         var spell = _spells.GetValueOrDefault(press.AbilityId);
 
+        // What a cooldown did lasted from its press on, the cast bar included.
+        var lasted = press.Effect - press.CastTime;
+        if (lasted > TimeSpan.Zero)
+        {
+            lines = lines.Append($"Lasts {Seconds(lasted)}");
+        }
+
         // The Log's own cast time is the one that happened: game data's is for a press it gives none.
         var facts = SpellWords.Facts(spell, withCastTime: press.CastTime == TimeSpan.Zero);
         return new MarkTooltip(Named(press.Ability, "Unknown ability"), string.Join('\n', lines.Concat(facts)))
         {
             Description = SpellWords.Description(spell),
+        };
+    }
+
+    /// <summary>The words for a received cooldown's tooltip: what it is, when and how long, and from whom to whom.</summary>
+    public MarkTooltip TooltipOf(ReceivedCooldown received, int lane)
+    {
+        var player = Lanes[lane].Member.Name;
+        var kind = received.Category == AbilityCategory.Raid ? "Raid cooldown" : "External";
+        IEnumerable<string> lines =
+        [
+            $"{ReplayTime.Clock(received.Time)} · {Seconds(received.End - received.Time)}",
+            received.Source.Length > 0 ? $"{received.Source} → {player}" : player,
+            $"{kind} received",
+        ];
+        var spell = _spells.GetValueOrDefault(received.AbilityId);
+        return new MarkTooltip(Named(received.Ability, "Unknown ability"), string.Join('\n', lines.Concat(SpellWords.Facts(spell, withCastTime: false))))
+        {
+            Description = SpellWords.DebuffDescription(spell),
         };
     }
 

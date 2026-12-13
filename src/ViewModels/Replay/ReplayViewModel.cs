@@ -556,7 +556,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var load = _workflow.LoadAsync(_run, _viewSettings.NearDeathAt, _gameData.Catalog, cancellationToken);
+            var load = _workflow.LoadAsync(_run, _viewSettings.NearDeathAt, _viewSettings.CooldownFrom, _gameData.Catalog, cancellationToken);
             using var ringDelay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var delay = Task.Delay(Model is null ? LoadingRingDelay : RebuildRingDelay, _timeProvider, ringDelay.Token);
             if (await Task.WhenAny(load, delay) == delay && !load.IsCompleted && !cancellationToken.IsCancellationRequested)
@@ -891,7 +891,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         {
             Help = EnemyHelp(model),
         };
-        var layout = new TimelineLayout(Party.Lanes, header, new LaneView(model.NearDeathAt, _collapsedLanes, model.GameData));
+        var layout = new TimelineLayout(Party.Lanes, header, new LaneView(model.NearDeathAt, _collapsedLanes, model.GameData) { CooldownFrom = model.CooldownFrom });
         if (!layout.Rows.SequenceEqual(Layout.Rows))
         {
             Layout = layout;
@@ -1447,7 +1447,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         TimelineRow.Debuffs => SpellsOf(Party.Debuffs(lane, time - viewport.LengthOf(PressSlack), time + viewport.LengthOf(PressSlack))
             .Select(debuff => ((SpellKey?)SpellKeys.Of(debuff), 1))),
-        TimelineRow.Enemy or TimelineRow.EnemyAbility or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts =>
+        TimelineRow.Enemy or TimelineRow.EnemyAbility or TimelineRow.Lane or TimelineRow.HealingCooldowns or TimelineRow.Defensives
+            or TimelineRow.Externals or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts =>
             SpellsOfMarksAt(Layout.Of(row, lane), viewport, time),
         _ => [],
     };
@@ -1481,7 +1482,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         TimelineRow.Lane when Party.EventAt(lane, time, viewport.LengthOf(MarkSizes.Reach)) is { } item => Party.TooltipOf(item),
         TimelineRow.Debuffs when Party.DebuffAt(lane, time, viewport.LengthOf(PressSlack)) is { } debuff => Party.TooltipOf(debuff, lane),
         TimelineRow.Mana when Party.ManaAt(lane, time) is { } mana => PartyTimeline.TooltipOf(mana, time),
-        TimelineRow.Enemy or TimelineRow.EnemyAbility or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts => TooltipAt(Layout.Of(row, lane), viewport, time),
+
+        // What a lane that isn't expanded has of cooldowns, where it has no death or Near-death.
+        TimelineRow.Lane or TimelineRow.HealingCooldowns or TimelineRow.Defensives or TimelineRow.Externals or TimelineRow.Enemy
+            or TimelineRow.EnemyAbility or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts => TooltipAt(Layout.Of(row, lane), viewport, time),
         _ => null,
     };
 
