@@ -141,4 +141,54 @@ public abstract class LibraryStoreContract
 
         (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task A_removed_Run_is_gone_with_its_snapshot_and_its_Log_and_the_others_stay()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        var other = new RaiderIoRunJson { Id = 6 };
+        var kept = NewRun(other, RunId.Parse("01J0KEYBBBBBBBBBBBBBBBBBBB"));
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(kept, other.ToBytes(), TestContext.Current.CancellationToken);
+        var withLog = run with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3), Summary = run.Summary with { HasLog = true } };
+        await store.AttachLogAsync(withLog, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Id.ShouldBe(kept.Id);
+        await Should.ThrowAsync<IOException>(() => store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<IOException>(() => store.ReadLogAsync(withLog, TestContext.Current.CancellationToken));
+        (await store.ReadSnapshotAsync(kept.Id, TestContext.Current.CancellationToken)).ShouldBe(other.ToBytes());
+    }
+
+    [Fact]
+    public async Task Removing_a_Run_the_store_does_not_have_does_nothing()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+
+        await store.RemoveAsync(RunId.Parse("01J0KEYCCCCCCCCCCCCCCCCCCC"), TestContext.Current.CancellationToken);
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Id.ShouldBe(run.Id);
+    }
+
+    [Fact]
+    public async Task A_removed_Run_cannot_be_saved_back_or_given_a_Log()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
+        var withLog = run with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };
+
+        await Should.ThrowAsync<IOException>(() => store.SaveAsync(run, TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<IOException>(() => store.AttachLogAsync(withLog, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken));
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
 }

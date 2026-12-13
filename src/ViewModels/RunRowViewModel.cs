@@ -22,6 +22,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     private const string NoFootageText = "—";
 
     private readonly Action<RunRecord> _open;
+    private readonly Action<RunRecord> _remove;
     private readonly LogActions _logActions;
     private readonly TimeProvider _timeProvider;
 
@@ -29,9 +30,11 @@ public sealed partial class RunRowViewModel : ObservableObject
     private bool _isOpening;
 
     /// <param name="open">What Open does: the Library shows the Run's Replay.</param>
-    public RunRowViewModel(RunRecord run, LogStatus logStatus, LogActions logActions, TimeProvider timeProvider, Action<RunRecord> open)
+    /// <param name="remove">What Remove from Library does: the app asks before the Run goes.</param>
+    public RunRowViewModel(RunRecord run, LogStatus logStatus, LogActions logActions, TimeProvider timeProvider, Action<RunRecord> open, Action<RunRecord> remove)
     {
         _open = open;
+        _remove = remove;
         _logActions = logActions;
         _timeProvider = timeProvider;
         LogStatus = logStatus;
@@ -72,12 +75,19 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>The Log status line under the row.</summary>
     public LogStatus LogStatus { get; }
 
-    // The row's ⋯ menu: what can be done to a Run's Log. Both items are for a Run that has one.
+    // The row's ⋯ menu: what can be done to the Run's Log, then Remove from Library.
 
-    /// <summary>True when the ⋯ menu has anything to offer: its items are hidden on a Run without a Log.</summary>
-    public bool ShowsRunMenu => HasLog;
+    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a Log.</summary>
+    public bool ShowsLogItems => HasLog;
 
-    /// <summary>True unless a Log action is running for this Run: the menu items are then disabled.</summary>
+    /// <summary>True unless a Log action is running for this Run: Remove from Library is then disabled.</summary>
+    public bool CanRemove => !LogStatus.IsUnderWay;
+
+    /// <summary>Asks to remove the Run from the Library.</summary>
+    [RelayCommand(CanExecute = nameof(CanRemove))]
+    private void Remove() => _remove(Run);
+
+    /// <summary>True unless a Log action is running for this Run: the Log items are then disabled.</summary>
     public bool CanChangeLog => HasLog && !LogStatus.IsUnderWay;
 
     /// <summary>Downloads the Run's Log again, keeping the copy it has until the new one has built.</summary>
@@ -277,7 +287,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanOpenReplay))]
     [NotifyPropertyChangedFor(nameof(ShowsOpenButton))]
     [NotifyPropertyChangedFor(nameof(ShowsOpenWithoutHover))]
-    [NotifyPropertyChangedFor(nameof(ShowsRunMenu))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogItems))]
     [NotifyPropertyChangedFor(nameof(CanChangeLog))]
     [NotifyPropertyChangedFor(nameof(ShowsLogLine))]
     [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
@@ -322,6 +332,8 @@ public sealed partial class RunRowViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowsNoLog));
             OnPropertyChanged(nameof(CanOpenReplay));
             OnPropertyChanged(nameof(CanChangeLog));
+            OnPropertyChanged(nameof(CanRemove));
+            RemoveCommand.NotifyCanExecuteChanged();
             OpenCommand.NotifyCanExecuteChanged();
             RedownloadLogCommand.NotifyCanExecuteChanged();
             ReplaceLogCommand.NotifyCanExecuteChanged();

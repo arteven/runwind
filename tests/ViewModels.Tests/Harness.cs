@@ -51,6 +51,7 @@ internal sealed class Harness
         AttachLogger = new FakeLogger<AttachLogWorkflow>();
         OpenLogger = new FakeLogger<OpenRunWorkflow>();
         ReplayLogger = new FakeLogger<ReplayViewModel>();
+        LibraryLogger = new FakeLogger<RunLibrary>();
         Library = Build();
     }
 
@@ -104,6 +105,11 @@ internal sealed class Harness
 
     public FakeLogger<ReplayViewModel> ReplayLogger { get; }
 
+    public FakeLogger<RunLibrary> LibraryLogger { get; }
+
+    /// <summary>The Library the running app goes by. A new one after a <see cref="Restart"/>.</summary>
+    public RunLibrary RunLibrary { get; private set; } = null!;
+
     /// <summary>Where the app's files are, under a home folder that needn't exist.</summary>
     public AppLocations Locations { get; } = AppLocations.Resolve(isWindows: false, _ => null, Path.Combine(Path.DirectorySeparatorChar.ToString(), "home", "nobody"));
 
@@ -125,7 +131,7 @@ internal sealed class Harness
 
     private LibraryViewModel Build()
     {
-        var library = new RunLibrary(Store, NullLogger<RunLibrary>.Instance);
+        var library = RunLibrary = new RunLibrary(Store, LibraryLogger);
         var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), library, Time, OpenLogger);
         var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], Budget, Time, NullLoggerFactory.Instance);
         var origins = new RunOriginRegistry([Origin]);

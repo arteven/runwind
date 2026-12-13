@@ -258,7 +258,7 @@
             <Button x:Name="Dock" Classes="plain dock" Focusable="False" Content="Dock" VerticalAlignment="Center" VerticalContentAlignment="Center" Command="{Binding DockCommand}" ToolTip.Tip="Dock the video back into this window" />
           </StackPanel>
         </Border>
-        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding ShowsRunMenu}">
+        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
           <!-- While a Log action runs (the ring), waits (the amber clock) or has failed (the red !, with the reason). -->
           <Border x:Name="LogIcon" Background="Transparent" VerticalAlignment="Center" IsVisible="{Binding ShowsLogIcon}"
                   ToolTip.Tip="{Binding LogStatus.Tooltip}">
@@ -269,10 +269,13 @@
             <Button.Flyout>
               <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu">
                 <StackPanel Width="160">
-                  <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False"
-                          Command="{Binding RedownloadLogCommand}" Click="OnRunMenuChosen" />
-                  <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False"
-                          Command="{Binding ReplaceLogCommand}" Click="OnRunMenuChosen" />
+                  <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
+                          Command="{Binding RedownloadLogCommand}" Click="OnRunMenuChosen" IsVisible="{Binding ShowsLogItems}" />
+                  <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
+                          Command="{Binding ReplaceLogCommand}" Click="OnRunMenuChosen" IsVisible="{Binding ShowsLogItems}" />
+                  <Border Classes="menu-separator" IsVisible="{Binding ShowsLogItems}" />
+                  <Button Classes="plain menu-item danger" Content="Remove from Library" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
+                          Command="{Binding RemoveCommand}" Click="OnRemoveChosen" />
                 </StackPanel>
               </Flyout>
             </Button.Flyout>

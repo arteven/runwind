@@ -46,13 +46,13 @@ public partial class ReplayTests
         await StartAsync();
         await OpenRunAsync(RunA);
         var row = Library.Runs.Single();
-        row.ShowsRunMenu.ShouldBeFalse();
+        row.ShowsLogItems.ShouldBeFalse();
         row.CanChangeLog.ShouldBeFalse();
 
         await OpenRunAsync(RunB, _harness.KnowLogOf(RunB));
         var withLog = Library.Runs.Single(candidate => candidate.Run.Summary.Dungeon == RunB.Dungeon);
 
-        withLog.ShowsRunMenu.ShouldBeTrue();
+        withLog.ShowsLogItems.ShouldBeTrue();
         withLog.CanChangeLog.ShouldBeTrue();
         withLog.RedownloadLogCommand.CanExecute(null).ShouldBeTrue();
         withLog.ReplaceLogCommand.CanExecute(null).ShouldBeTrue();
@@ -472,12 +472,12 @@ public partial class ReplayTests
     public async Task The_Replay_of_a_Run_without_a_Log_has_no_menu_items_and_gets_them_once_the_Log_is_in()
     {
         var replay = await ReplayWithoutLogAsync();
-        replay.ShowsRunMenu.ShouldBeFalse();
+        replay.ShowsLogItems.ShouldBeFalse();
         replay.RedownloadLogCommand.CanExecute(null).ShouldBeFalse();
 
         await AttachAsync(replay, _runALogLink);
 
-        replay.ShowsRunMenu.ShouldBeTrue();
+        replay.ShowsLogItems.ShouldBeTrue();
         replay.RedownloadLogCommand.CanExecute(null).ShouldBeTrue();
         replay.ReplaceLogCommand.CanExecute(null).ShouldBeTrue();
     }

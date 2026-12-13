@@ -24,6 +24,9 @@ public sealed class InMemoryLibraryStore : ILibraryStore
     /// <summary>Thrown by <see cref="ReadLogAsync"/> while set.</summary>
     public Exception? ReadLogFailure { get; set; }
 
+    /// <summary>Thrown by <see cref="RemoveAsync"/> while set, after nothing has been removed.</summary>
+    public Exception? RemoveFailure { get; set; }
+
     /// <summary>While set, <see cref="ReadLogAsync"/> waits for this task, so a test can look at the app while a Replay is loading.</summary>
     public Task? ReadLogGate { get; set; }
 
@@ -105,5 +108,17 @@ public sealed class InMemoryLibraryStore : ILibraryStore
         }
 
         return LogFiles.TryGetValue(run.Id, out var files) ? files : throw new DirectoryNotFoundException($"No Log for {run.Id}");
+    }
+
+    public Task RemoveAsync(RunId id, CancellationToken cancellationToken)
+    {
+        if (RemoveFailure is not null)
+        {
+            return Task.FromException(RemoveFailure);
+        }
+
+        _runs.Remove(id);
+        LogFiles.Remove(id);
+        return Task.CompletedTask;
     }
 }

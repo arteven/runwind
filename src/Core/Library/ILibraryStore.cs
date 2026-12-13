@@ -33,4 +33,10 @@ public interface ILibraryStore
     /// Throws an <see cref="IOException"/> when they can't be read.
     /// </summary>
     Task<IReadOnlyList<LogFile>> ReadLogAsync(RunRecord run, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes a Run and everything kept with it, for good. All or nothing: if this throws, the Run is as
+    /// it was. Removing a Run the store doesn't have does nothing.
+    /// </summary>
+    Task RemoveAsync(RunId id, CancellationToken cancellationToken);
 }
