@@ -92,6 +92,40 @@ public sealed class SpellIconStatusTests
     }
 
     [Fact]
+    public async Task A_stalled_download_holds_up_no_icon_the_cache_has()
+    {
+        var gate = _harness.IconSource.Gate = new TaskCompletionSource();
+        _harness.GameDataStore.Icons[Three[1]] = [0xFF, 0xD8, 0xFF];
+        var stalled = FetchAsync(Three[0]);
+
+        await FetchAsync(Three[1]).WaitAsync(TimeSpan.FromSeconds(5), Cancellation);
+
+        _harness.SpellIcons.Of(Three[1]).ShouldNotBeNull();
+        stalled.IsCompleted.ShouldBeFalse();
+        gate.SetResult();
+        await stalled;
+    }
+
+    [Fact]
+    public async Task A_stalled_download_leaves_the_free_slots_to_icons_asked_for_later()
+    {
+        var gate = _harness.IconSource.Gate = new TaskCompletionSource();
+        var first = FetchAsync(Three[0]);
+
+        var later = FetchAsync(Three[1]);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (_harness.IconSource.Requests.Count < 2)
+        {
+            await Task.Delay(1, timeout.Token);
+        }
+
+        Line.Line.ShouldBe("Downloading 0 of 2");
+        gate.SetResult();
+        await Task.WhenAll(first, later);
+    }
+
+    [Fact]
     public async Task Icons_the_cache_has_are_no_download()
     {
         foreach (var name in Three)

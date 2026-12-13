@@ -34,6 +34,9 @@ public sealed class SpellIcons(IIconSource source, IGameDataStore store, ILogger
     private readonly Dictionary<IconName, TaskCompletionSource> _asked = [];
     private readonly Queue<IconName> _unread = [];
     private readonly Queue<IconName> _missing = [];
+
+    // Ends when names are queued, so that the loop doesn't sit out a slow download before it reads them.
+    private TaskCompletionSource _queued = NewSignal();
     private bool _working;
     private string? _reason;
     private int _done;
@@ -70,8 +73,9 @@ public sealed class SpellIcons(IIconSource source, IGameDataStore store, ILogger
 
             if (!_asked.TryGetValue(name, out var asked))
             {
-                asked = _asked[name] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                asked = _asked[name] = NewSignal();
                 _unread.Enqueue(name);
+                _queued.TrySetResult();
             }
 
             waiting.Add(asked.Task);
@@ -95,6 +99,8 @@ public sealed class SpellIcons(IIconSource source, IGameDataStore store, ILogger
         {
             while (_unread.Count > 0 || _missing.Count > 0 || downloads.Count > 0)
             {
+                // Renewed before the queue is read, so that nothing queued from here on goes unnoticed.
+                _queued = NewSignal();
                 while (_unread.TryDequeue(out var name))
                 {
                     await ReadAsync(name);
@@ -105,9 +111,14 @@ public sealed class SpellIcons(IIconSource source, IGameDataStore store, ILogger
                     downloads.Add(DownloadAsync(name));
                 }
 
-                if (downloads.Count > 0)
+                if (downloads.Count == 0)
                 {
-                    var ended = await Task.WhenAny(downloads);
+                    continue;
+                }
+
+                await Task.WhenAny(downloads.Append<Task>(_queued.Task));
+                if (downloads.Find(download => download.IsCompleted) is { } ended)
+                {
                     downloads.Remove(ended);
                     var (name, download) = await ended;
                     await TakeAsync(name, download);
@@ -222,6 +233,8 @@ public sealed class SpellIcons(IIconSource source, IGameDataStore store, ILogger
             asked.TrySetResult();
         }
     }
+
+    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static bool IsJpeg(byte[] body) => body is [0xFF, 0xD8, 0xFF, ..];
 }
