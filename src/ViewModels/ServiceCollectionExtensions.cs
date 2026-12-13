@@ -20,7 +20,6 @@ public static class ServiceCollectionExtensions
         .AddSingleton<LogActions>()
         .AddSingleton<FootageStatuses>()
         .AddSingleton<GameDataViewModel>()
-        .AddSingleton<ToolsViewModel>()
         .AddSingleton<StatusBarViewModel>()
         .AddSingleton<LibraryViewModel>()
         .AddSingleton<SettingsViewModel>()

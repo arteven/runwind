@@ -17,9 +17,6 @@ public sealed class OpenFootageWorkflow(
     /// <summary>True when Runwind has a way to play <paramref name="footage"/>'s platform.</summary>
     public bool CanOpen(RunFootage footage) => resolvers.Handles(footage.Locator);
 
-    /// <summary>The tools playing <paramref name="footage"/> takes.</summary>
-    public IReadOnlyList<Tool> ToolsToPlay(RunFootage footage) => resolvers.ToolsToPlay(footage.Locator);
-
     public async Task<FootageOpenOutcome> OpenAsync(RunFootage footage, CancellationToken cancellationToken)
     {
         try

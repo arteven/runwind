@@ -41,6 +41,14 @@ public class CompositionTests
     }
 
     [Fact]
+    public void Each_ViewModel_service_is_registered_once() =>
+        new ServiceCollection().AddRunwindViewModels()
+            .GroupBy(service => service.ServiceType)
+            .Where(registrations => registrations.Count() > 1)
+            .Select(registrations => registrations.Key.Name)
+            .ShouldBeEmpty();
+
+    [Fact]
     public async Task The_app_builds_and_the_player_answers_with_a_result_when_libmpv_is_absent()
     {
         var services = new ServiceCollection()
