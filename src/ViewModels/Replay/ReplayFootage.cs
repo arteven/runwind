@@ -38,9 +38,7 @@ public sealed partial class FootageItem : ObservableObject
     public partial bool IsSelected { get; internal set; }
 
     /// <summary>Why it can't play, one line for the tooltip; null while nothing says it can't.</summary>
-    public string? Problem =>
-        // Nothing to line the video up by: said at once, not only when someone chooses it.
-        (Footage.Sync is null ? Unplayable("Raider.IO gives no start time to sync by") : null) ?? _playProblem ?? _checkProblem;
+    public string? Problem => _playProblem ?? _checkProblem;
 
     public bool IsUnavailable => Problem is not null;
 
@@ -138,12 +136,14 @@ public sealed partial class ReplayFootage : ObservableObject
     }
 
     /// <summary>
-    /// Chooses as the screen does by itself: Footage that can play before Footage that can't, and then the
-    /// healer's view first, as it is what the Replay is for.
+    /// Chooses as the screen does by itself: Footage that can play before Footage that can't, then the
+    /// healer's view first, as it is what the Replay is for, and then Footage that has a Sync before Footage
+    /// that waits for its first.
     /// </summary>
     internal void SelectDefault() => Select(Items
         .OrderBy(item => item.IsUnavailable)
         .ThenBy(item => !string.Equals(item.Pov, _healer, StringComparison.OrdinalIgnoreCase))
+        .ThenBy(item => item.Footage.Sync is null)
         .FirstOrDefault());
 
     internal void Checked(FootageItem item, string? problem)

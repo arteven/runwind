@@ -937,6 +937,8 @@ public sealed record SnapshotState(
                     scene.Resolver.Set(new FootageLocator.Twitch(video), new FootageResolution.Unavailable("the video was removed"));
                 }
 
+                scene.Resolver.Set(new FootageLocator.YouTube(SnapshotScene.YouTubeVideo), new FootageResolution.Unavailable("the video is private"));
+
                 await scene.Shell.StartAsync(CancellationToken.None);
                 var replay = await scene.OpenDesignReplayAsync();
                 replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
@@ -988,6 +990,22 @@ public sealed record SnapshotState(
         new("replay-resync",
             "A Resync with the Sync menu open: the two players, the video outlined in teal, the dashed white \"unlinked\" playhead",
             async scene => await ResyncAsync(scene),
+            scene => OpenFlyoutAsync(scene, "SyncMore")),
+
+        // The board's FirstSync.
+        new("replay-first-sync",
+            "YouTube Footage with no Sync yet: the Resync split, the Sync menu open with the two marks alone",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SelectFootageCommand.Execute(replay.Footage.Items.Single(item => item.Platform == "YouTube"));
+                await replay.FootageTask;
+                replay.Unlinked!.SeekTo(new FootageTime(41_300));
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            },
             scene => OpenFlyoutAsync(scene, "SyncMore")),
 
         // The board's SyncIcons, "Unlinked".

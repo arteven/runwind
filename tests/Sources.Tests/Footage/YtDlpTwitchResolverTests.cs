@@ -10,17 +10,17 @@ namespace Runwind.Sources.Tests.Footage;
 
 // The yt-dlp adapter over a scripted process: what it asks for, what it makes of the answer, and
 // what it lets into the log. The real program is covered by YtDlpLiveTests.
-public class YtDlpFootageResolverTests
+public class YtDlpTwitchResolverTests
 {
     private const string Stream = "https://d1m7jfoe9zdc1j.cloudfront.net/abc123_secret_path/chunked/index-dvr.m3u8?sig=SECRET-SIG&token=SECRET-TOKEN";
 
     private readonly FakeRunner _runner = new();
-    private readonly FakeLogger<YtDlpFootageResolver> _logger = new();
+    private readonly FakeLogger<YtDlpTwitchResolver> _logger = new();
     private readonly FakeTimeProvider _time = new();
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private YtDlpFootageResolver Resolver => new(new YtDlpOptions(), _runner, _time, _logger);
+    private YtDlpTwitchResolver Resolver => new(new YtDlpOptions(), _runner, _time, _logger);
 
     private Task<FootageResolution> ResolveAsync(string id = "2100000001") => Resolver.ResolveAsync(new FootageLocator.Twitch(id), Cancel);
 
@@ -29,7 +29,7 @@ public class YtDlpFootageResolverTests
     private IReadOnlyList<FakeLogRecord> Log => _logger.Collector.GetSnapshot();
 
     [Fact]
-    public void Twitch_is_the_only_platform_for_now()
+    public void It_resolves_Twitch_and_leaves_the_rest_to_other_adapters()
     {
         Resolver.Handles(new FootageLocator.Twitch("1")).ShouldBeTrue();
         Resolver.Handles(new FootageLocator.YouTube("abc")).ShouldBeFalse();
@@ -116,7 +116,7 @@ public class YtDlpFootageResolverTests
     [Fact]
     public async Task The_real_process_runner_finds_no_such_program_without_throwing()
     {
-        var resolver = new YtDlpFootageResolver(new YtDlpOptions("runwind-no-such-yt-dlp"), new SystemProcessRunner(), TimeProvider.System, _logger);
+        var resolver = new YtDlpTwitchResolver(new YtDlpOptions("runwind-no-such-yt-dlp"), new SystemProcessRunner(), TimeProvider.System, _logger);
 
         var result = await resolver.ResolveAsync(new FootageLocator.Twitch("2100000001"), Cancel);
 
@@ -207,11 +207,22 @@ public class YtDlpFootageResolverTests
         _runner.Program.ShouldBeNull();
     }
 
-    private sealed class FakeRunner : IProcessRunner
+    internal sealed class FakeRunner : IProcessRunner
     {
         public ProcessRun Answer { get; set; } = new ProcessRun.NotFound();
 
         public bool Hang { get; set; }
+
+        /// <summary>Programs that are not installed, whatever <see cref="Answer"/> says.</summary>
+        public HashSet<string> Missing { get; } = [];
+
+        /// <summary>What asking a program its version comes to.</summary>
+        public ProcessRun Version { get; set; } = new ProcessRun.Exited(0, "deno 2.9.8", string.Empty);
+
+        /// <summary>Programs that are there and can't be started.</summary>
+        public HashSet<string> Unstartable { get; } = [];
+
+        public List<string> Programs { get; } = [];
 
         public string? Program { get; private set; }
 
@@ -219,6 +230,23 @@ public class YtDlpFootageResolverTests
 
         public async Task<ProcessRun> RunAsync(string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
+            Programs.Add(program);
+            if (Missing.Contains(program))
+            {
+                return new ProcessRun.NotFound();
+            }
+
+            if (Unstartable.Contains(program))
+            {
+                throw new System.ComponentModel.Win32Exception("Permission denied");
+            }
+
+            // A tool's version, as asked before it is relied on.
+            if (arguments is ["--version"])
+            {
+                return Version;
+            }
+
             Program = program;
             Arguments = [.. arguments];
             if (Hang)

@@ -93,4 +93,28 @@ public partial class ReplayViewTests
         // The scripted video is an hour long.
         position.Milliseconds.ShouldBeInRange(1_790_000, 1_810_000);
     }
+
+    [Fact]
+    public async Task YouTube_Footage_chosen_in_the_picker_opens_split_with_only_the_two_marks()
+    {
+        var (split, restore, stillSplit) = await InReplayAsync<((bool, bool, bool), bool, bool)>(
+            async (scene, replay, _) =>
+            {
+                replay.SelectFootageCommand.Execute(replay.Footage.Items.Single(item => item.Platform == "YouTube"));
+                await replay.FootageTask;
+                SnapshotInput.Settle();
+                var window = scene.Window;
+                var split = (Named<Border>(window, "SyncMarks").IsVisible, Named<Border>(window, "UnlinkedOutline").IsVisible, Named<Border>(window, "SyncUnlinked").IsVisible);
+                Click(scene, Named<Button>(window, "SyncMore"));
+                // The divider and Restore previous Sync are one block, hidden together.
+                var restore = Named<StackPanel>(window, "RestoreSync").IsVisible;
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                return (split, restore, replay.IsResyncing);
+            },
+            footage: true);
+
+        split.ShouldBe((true, true, true));
+        restore.ShouldBeFalse();
+        stillSplit.ShouldBeTrue();
+    }
 }

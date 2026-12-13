@@ -48,7 +48,7 @@ public partial class ReplayTests
         replay.BackCommand.Execute(null);
         Library.Runs.Single().OpenCommand.Execute(null);
 
-        _harness.Resolver.Checked.ShouldBe([HealersFootage, TanksFootage]);
+        _harness.Resolver.Checked.ShouldBe([HealersFootage, new FootageLocator.YouTube("abcDEF12345"), TanksFootage]);
     }
 
     [Fact]

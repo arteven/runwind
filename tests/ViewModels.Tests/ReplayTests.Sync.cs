@@ -386,7 +386,7 @@ public partial class ReplayTests
     [Fact]
     public async Task With_no_Footage_there_is_nothing_to_sync()
     {
-        var replay = await ReplayWithAsync(TankYouTube);
+        var replay = await ReplayWithAsync();
 
         replay.SyncStatus.ShouldBeNull();
         replay.ResyncCommand.CanExecute(null).ShouldBeFalse();

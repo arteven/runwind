@@ -63,7 +63,8 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<ILogger<FolderGameDataStore>>()));
         services.TryAddSingleton(new YtDlpOptions());
         services.AddSingleton<IProcessRunner, SystemProcessRunner>();
-        services.AddSingleton<IFootageResolver, YtDlpFootageResolver>();
+        services.AddSingleton<IFootageResolver, YtDlpTwitchResolver>();
+        services.AddSingleton<IFootageResolver, YtDlpYouTubeResolver>();
         services.AddSingleton<ILibraryStore>(provider => new FolderLibraryStore(
             provider.GetRequiredService<AppLocations>().LibraryDir,
             RunFileCodec.Current,

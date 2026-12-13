@@ -7,7 +7,7 @@ using Runwind.Core.Time;
 
 namespace Runwind.ViewModels.Replay;
 
-// Setting the chosen Footage's Sync by hand.
+// Setting the chosen Footage's Sync by hand, the first one included.
 public sealed partial class ReplayViewModel
 {
     // The opening of the chosen Footage, which each clock over that video is made with.
@@ -43,8 +43,10 @@ public sealed partial class ReplayViewModel
     [NotifyPropertyChangedFor(nameof(CanRestoreSync))]
     public partial UnlinkedVideo? Unlinked { get; private set; }
 
-    /// <summary>True while video and timeline are unlinked.</summary>
-    public bool IsResyncing => Unlinked is not null;
+    /// <summary>
+    /// True while video and timeline are unlinked, side by side. Not while the Log is awaited: there is no timeline then.
+    /// </summary>
+    public bool IsResyncing => Unlinked is not null && ShowsTimeline;
 
     /// <summary>True during a Resync of Footage that had a Sync before it, which can be brought back.</summary>
     public bool CanRestoreSync => IsResyncing && _previousSync is not null;
@@ -59,7 +61,7 @@ public sealed partial class ReplayViewModel
     [RelayCommand(CanExecute = nameof(CanResync))]
     private void Resync()
     {
-        if (_clock is not IFootagePlayheadClock linked || _opening is not { } opening || Footage.Selected is not { } item || _end is not { } end)
+        if (_clock is not IFootagePlayheadClock linked || _opening is not { } opening || Footage.Selected is not { } item || _end is null)
         {
             return;
         }
@@ -67,8 +69,12 @@ public sealed partial class ReplayViewModel
         var (position, playing, frame) = (linked.Position, linked.IsPlaying, linked.VideoPosition);
         _previousSync = item.Footage.Sync;
         LetGoOfVideo();
-        Follow(new PlayheadSource.Internal(), position, playing, end);
+        Unlink(opening, frame, position, playing);
+    }
 
+    // The two apart, the video at the frame and the timeline at the position given, both playing or both still.
+    private void Unlink(Task<FootageOpenOutcome> opening, FootageTime frame, LogTime position, bool playing)
+    {
         // No end of its own to hold it to: the video goes wherever it is long enough to.
         var clock = _clocks.Create(new PlayheadSource.Footage(Sync.Unlinked, opening), Sync.Unlinked.ToLog(frame), new LogTime(long.MaxValue / 2));
         clock.Speed = _viewSettings.Speed;
@@ -76,13 +82,26 @@ public sealed partial class ReplayViewModel
             ?? throw new InvalidOperationException($"The playhead clock for Footage, {clock.GetType().Name}, can't move a video."));
         video.Failed += OnFootageFailed;
         Unlinked = video;
-        SyncStatus = SyncStatus.Unlinked;
+
+        // With no model and no Log there is no timeline to run beside it: the video is shown still.
+        if (_end is { } end)
+        {
+            FollowApart(position, playing, end);
+        }
+
         if (playing)
         {
             video.Play();
         }
 
         RefreshStepping();
+    }
+
+    // The timeline's side of the split: the playhead on the internal clock.
+    private void FollowApart(LogTime position, bool playing, LogTime end)
+    {
+        Follow(new PlayheadSource.Internal(), position, playing, end);
+        SyncStatus = SyncStatus.Unlinked;
     }
 
     /// <summary>"Sync here": the frame on screen is the moment the timeline playhead is at.</summary>

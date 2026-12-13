@@ -34,6 +34,9 @@ public sealed class SnapshotScene : IDisposable
 
     public const string RemovedVideo = "2000000012";
 
+    /// <summary>The first design Run's YouTube Footage, the tank's, which has no Sync yet.</summary>
+    public const string YouTubeVideo = "abcDEF12345";
+
     /// <summary>The Runs the design boards show in the Library, as Raider.IO would describe them.</summary>
     public static readonly IReadOnlyList<RaiderIoRunJson> DesignRuns =
     [
@@ -52,7 +55,7 @@ public sealed class SnapshotScene : IDisposable
             ],
             Videos =
             [
-                new("twitch", HealerVideo, "Healer1", 95), new("youtube", "abcDEF12345", "Tank1"),
+                new("twitch", HealerVideo, "Healer1", 95), new("youtube", YouTubeVideo, "Tank1"),
                 new("twitch", DpsVideo, "Dps1", 40), new("twitch", RemovedVideo, "Dps2", 50),
             ],
         },
@@ -120,7 +123,7 @@ public sealed class SnapshotScene : IDisposable
         HaveGameData(SampleGameData.Empty());
         Player = new ScriptedFootagePlayer();
         // Most Replay states are the boards' timeline alone: a state with video calls EnableFootage.
-        Resolver = new ScriptedFootageResolver { HandlesTwitch = false };
+        Resolver = new ScriptedFootageResolver { HandlesTwitch = false, HandlesYouTube = false };
         LogSource.Add(SampleLogs.RunA(DesignRuns[0].Dungeon, DesignRuns[0].Level, (long)DesignRuns[0].ClearTime.TotalMilliseconds));
         foreach (var run in DesignRuns)
         {
@@ -208,10 +211,12 @@ public sealed class SnapshotScene : IDisposable
         Credentials.Saved = ValidClient;
     }
 
-    /// <summary>The design Run's Twitch Footage plays, through the scripted resolver and player.</summary>
+    /// <summary>The design Run's Footage plays, through the scripted resolver and player.</summary>
     public void EnableFootage()
     {
         Resolver.HandlesTwitch = true;
+        Resolver.HandlesYouTube = true;
+        Player.AddFootage(ScriptedFootageResolver.YouTubeStreamOf(YouTubeVideo), FootageTime.FromSeconds(3600), framesPerSecond: 60);
         foreach (var video in new[] { HealerVideo, DpsVideo, RemovedVideo })
         {
             Player.AddFootage(ScriptedFootageResolver.StreamOf(video), FootageTime.FromSeconds(3600), framesPerSecond: 60);

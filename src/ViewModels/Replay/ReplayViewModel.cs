@@ -27,7 +27,8 @@ namespace Runwind.ViewModels.Replay;
 /// sought or plays out of it, and otherwise stays where it was put.
 ///
 /// A Resync unlinks the two: the video moves on its own (<see cref="Unlinked"/>) and the playhead on the
-/// internal clock, until a mark links them again through a new Sync.
+/// internal clock, until a mark links them again through a new Sync. Footage that has no Sync yet (YouTube
+/// gives no start time to estimate one from) opens that way, and the first mark is its first Sync.
 ///
 /// A Run without a Log has no timeline yet: the screen shows its Footage, still, and an attach block.
 /// Once the Log is in, however it got there, the model is built and takes the block's place.
@@ -193,6 +194,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsTimeline))]
     [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
+    [NotifyPropertyChangedFor(nameof(IsResyncing))]
+    [NotifyPropertyChangedFor(nameof(CanRestoreSync))]
     [NotifyPropertyChangedFor(nameof(DurationText))]
     [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand))]
     [NotifyCanExecuteChangedFor(nameof(ToggleTimelinePlayCommand))]
@@ -505,9 +508,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         // The video comes on now if the screen was waiting for one that can play.
-        if (_canStartFootage && Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } selected)
+        if (_canStartFootage && Footage.Selected is { IsUnavailable: false } selected)
         {
-            ShowFootage(selected, sync);
+            ShowFootage(selected);
         }
     }
 
@@ -604,9 +607,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
                 // The video that was on while the Log was awaited stays as it is.
                 onScreen.EndAt(model.End);
             }
-            else if (Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } footage)
+            else if (Unlinked is not null)
             {
-                ShowFootage(footage, sync);
+                // A video with no Sync was on while the Log was awaited: the timeline joins it, apart.
+                FollowApart(LogTime.KeyStart, playing: false, model.End);
+            }
+            else if (Footage.Selected is { IsUnavailable: false } footage)
+            {
+                ShowFootage(footage);
             }
             else
             {
@@ -631,17 +639,18 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         FindLinks = [.. findOn.Select(link => new FindLink(link.Name, link.Page.AbsoluteUri))];
         _canStartFootage = true;
-        if (_clock is null && Footage.Selected is { IsUnavailable: false, Footage.Sync: { } sync } footage)
+        if (_clock is null && Unlinked is null && Footage.Selected is { IsUnavailable: false } footage)
         {
-            ShowFootage(footage, sync);
+            ShowFootage(footage);
         }
     }
 
     // Before the model there is only what Raider.IO says: the Run ends its clear time after Key start.
     private LogTime RunEnd => _end ?? LogTime.KeyStart + _run.Summary.ClearTime;
 
-    // Opens the Footage and has the playhead follow it, from where the playhead is and as it was.
-    private void ShowFootage(FootageItem item, Sync sync)
+    // Opens the Footage and has the playhead follow it, from where the playhead is and as it was. With no Sync
+    // to follow it by, it opens in the Resync split instead: the video still at its start, the timeline beside it.
+    private void ShowFootage(FootageItem item)
     {
         // The video being left goes first, so that closing it can't close the one opened next.
         DropResync();
@@ -653,8 +662,18 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         var opening = _openFootage.OpenAsync(item.Footage, _footageLoad.Token);
         _opening = opening;
         Footage.IsResolving = true;
-        SyncStatus = StatusOf(sync);
-        Follow(new PlayheadSource.Footage(sync, opening), position, playing, RunEnd);
+        if (item.Footage.Sync is { } sync)
+        {
+            SyncStatus = StatusOf(sync);
+            Follow(new PlayheadSource.Footage(sync, opening), position, playing, RunEnd);
+        }
+        else
+        {
+            // Nothing runs until the user says so: a playhead left running would leave the frame being looked for.
+            _previousSync = null;
+            Unlink(opening, new FootageTime(0), position, playing: false);
+        }
+
         FootageTask = AwaitFootageAsync(item, opening, _footageLoad.Token);
     }
 
@@ -791,6 +810,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         if (Model is null)
         {
             // A Log that is in but can't be shown is not an awaited one.
+            DropResync();
             CancelFootage();
             Release();
             IsAwaitingLog = false;
@@ -983,9 +1003,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SelectFootage(FootageItem item)
     {
-        if (ShowsFootageArea && item is { IsSelected: false, IsUnavailable: false, Footage.Sync: { } sync })
+        if (ShowsFootageArea && item is { IsSelected: false, IsUnavailable: false })
         {
-            ShowFootage(item, sync);
+            ShowFootage(item);
         }
     }
 

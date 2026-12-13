@@ -10,7 +10,11 @@ Footage plays through [libmpv](https://github.com/mpv-player/mpv), which Runwind
 
 ## yt-dlp (run as a program, not shipped)
 
-Where a Twitch video streams from is found by running [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a separate program (`src/Sources/Footage/YtDlpFootageResolver.cs`). It is not bundled, vendored or linked: it is the user's to install, and [`mise.toml`](mise.toml) pins the version used in development. yt-dlp is released into the public domain under [the Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE), which is compatible with GPL-3.0-or-later.
+Where a Twitch or YouTube video streams from is found by running [yt-dlp](https://github.com/yt-dlp/yt-dlp) as a separate program (`src/Sources/Footage/YtDlpFootageResolver.cs`). It is not bundled, vendored or linked: it is the user's to install, and [`mise.toml`](mise.toml) pins the version used in development. yt-dlp is released into the public domain under [the Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE), which is compatible with GPL-3.0-or-later.
+
+## Deno (run as a program, not shipped)
+
+For YouTube, yt-dlp needs [Deno](https://github.com/denoland/deno) as its JavaScript runtime. Runwind runs `deno --version` to see that it is there and works (`src/Sources/Footage/YtDlpFootageResolver.cs`), and yt-dlp runs it from then on. It is not bundled, vendored or linked: it is the user's to install, and [`mise.toml`](mise.toml) pins the version used in development. Deno is licensed under [the MIT licence](https://github.com/denoland/deno/blob/main/LICENSE.md), copyright the Deno authors, which is compatible with GPL-3.0-or-later.
 
 ## Vendored agent skills
 
