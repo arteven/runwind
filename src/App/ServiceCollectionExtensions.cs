@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
+using Runwind.Core.GameData.BossMods;
 using Runwind.Core.GameData.Db2;
 using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
@@ -25,10 +26,15 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILogFinder, PastedLinkLogFinder>();
         services.AddSingleton<ILogParser, WarcraftLogsLogParser>();
         services.AddSingleton<IDangerRule, LogPromotionRule>();
+        services.AddSingleton<IDangerRule, BossModDangerRule>();
+        services.AddSingleton<IDangerRule, EncounterJournalDangerRule>();
+        services.AddSingleton<IDangerRule, BossTimelineDangerRule>();
         services.TryAddSingleton(Db2Expectations.Live);
         services.AddSingleton<IGameDataReader, Db2GameDataReader>();
         services.TryAddSingleton(OmniCdExpectations.Live);
         services.AddSingleton<IGameDataReader, OmniCdGameDataReader>();
+        services.TryAddSingleton(BossModExpectations.Live);
+        services.AddSingleton<IGameDataReader, BossModGameDataReader>();
         services.AddSingleton<IPlayheadClockFactory, InternalPlayheadClockFactory>();
         return services
             .AddSingleton<ViewSettingsSession>()

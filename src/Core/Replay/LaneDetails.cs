@@ -184,7 +184,7 @@ internal static class LaneDetails
             .. events.Debuffs
                 .Where(debuff => ids.Contains(debuff.PlayerId))
                 .OrderBy(debuff => debuff.Start)
-                .Select(debuff => new LaneDebuff(debuff, dangers.ReasonsFor(debuff.AbilityId, debuff.SourceId, debuff.Ability))
+                .Select(debuff => new LaneDebuff(debuff, dangers.ReasonsFor(debuff))
                 {
                     Dispel = spells.TryGetValue(debuff.AbilityId, out var spell) ? spell.Dispel : DispelType.None,
                     DispelledBy = dispels[debuff.AbilityId]

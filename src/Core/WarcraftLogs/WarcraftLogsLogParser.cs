@@ -92,12 +92,16 @@ public sealed class WarcraftLogsLogParser : ILogParser
                         continue;
                     }
 
+                    var encounter = Id(Number(pull, "encounterID"));
                     pulls.Add(new CombatPull(
                         Text(pull, "name") ?? string.Empty,
-                        (Number(pull, "encounterID") ?? 0) != 0,
+                        encounter != 0,
                         new LogTime(pullStart - start),
                         new LogTime(pullEnd - start),
-                        Actors(pull)));
+                        Actors(pull))
+                    {
+                        EncounterId = encounter,
+                    });
                 }
             }
 
@@ -106,6 +110,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
             var pressed = ReadPlayerCasts(files, start, names);
             var events = new CombatEvents(new LogTime(end - start), pulls.ToImmutable())
             {
+                Zone = TryGet(fight, out var zone, "gameZone") ? Id(Number(zone, "id")) : 0,
                 Icons = names.Icons,
                 Players = [.. names.Players.Select(player => taken.MaxHealth.TryGetValue(player.Id, out var health) ? player with { MaxHitPoints = health } : player)],
                 Hits = taken.Hits,

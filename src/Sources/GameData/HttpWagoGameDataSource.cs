@@ -182,6 +182,8 @@ public sealed class HttpWagoGameDataSource(
 
     private sealed class ScratchFiles(string directory, ILogger logger) : IGameDataFiles
     {
+        public IEnumerable<string> Names => Directory.EnumerateFiles(directory, "*.csv").Select(file => Path.GetFileNameWithoutExtension(file));
+
         public Stream? Open(string name)
         {
             var path = Path.Combine(directory, name + ".csv");

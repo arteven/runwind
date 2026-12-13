@@ -3,13 +3,15 @@ using Runwind.Core.GameData;
 
 namespace Runwind.Testing;
 
-/// <summary>A game-data source that serves the files it is given, as the DB2 one or the OmniCD one.</summary>
+/// <summary>A game-data source that serves the files it is given, as the DB2 one, the OmniCD one or the boss mods' one.</summary>
 public sealed class InMemoryGameDataSource(GameDataSourceId? id = null) : IGameDataSource
 {
     public GameDataSourceId Id { get; } = id ?? GameDataSourceId.Db2;
 
     /// <summary>The version that is out now.</summary>
-    public string Version { get; set; } = id == GameDataSourceId.OmniCd ? "2.8.35.1" : "12.1.7.71423";
+    public string Version { get; set; } = id == GameDataSourceId.OmniCd ? "2.8.35.1"
+        : id == GameDataSourceId.BossMods ? "v430.1 / v12.1.31"
+        : "12.1.7.71423";
 
     /// <summary>The files of that version, by name.</summary>
     public IReadOnlyDictionary<string, string> Files { get; set; } = new Dictionary<string, string>();
@@ -44,10 +46,20 @@ public sealed class InMemoryGameDataSource(GameDataSourceId? id = null) : IGameD
             : new GameDataRelease.Fetched(Encoding.UTF8.GetBytes(Release())));
     }
 
-    // As the source's own host answers: wago.tools' latest build, GitHub's latest release with its assets.
-    private string Release() => Id == GameDataSourceId.OmniCd
-        ? $"{{\"tag_name\":\"v2026.12.13.07.19\",\"assets\":[{{\"name\":\"omnicd-v{Version}.-bc.zip\"}},{{\"name\":\"omnicd-v{Version}.zip\"}}]}}"
-        : $"{{\"wow\":{{\"product\":\"wow\",\"version\":\"{Version}\"}}}}";
+    // As the source's own host answers: wago.tools' latest build, GitHub's latest release with its assets, and for the boss
+    // mods the two releases they come from.
+    private string Release()
+    {
+        if (Id == GameDataSourceId.BossMods)
+        {
+            var versions = Version.Split(" / ");
+            return $"[{{\"assets\":[{{\"name\":\"BigWigs-{versions[0]}.zip\"}}]}},{{\"assets\":[{{\"name\":\"LittleWigs-{versions[^1]}.zip\"}}]}}]";
+        }
+
+        return Id == GameDataSourceId.OmniCd
+            ? $"{{\"tag_name\":\"v2026.12.13.07.19\",\"assets\":[{{\"name\":\"omnicd-v{Version}.-bc.zip\"}},{{\"name\":\"omnicd-v{Version}.zip\"}}]}}"
+            : $"{{\"wow\":{{\"product\":\"wow\",\"version\":\"{Version}\"}}}}";
+    }
 
     public async Task<GameDataDownload> DownloadAsync(
         string version,

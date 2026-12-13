@@ -5,8 +5,9 @@ namespace Runwind.Core.GameData.Db2;
 
 /// <summary>
 /// Reads the DB2 tables wago.tools serves as CSV into what is known of each spell: its name and
-/// description, cooldown, cast time, dispel type and whether it locks out Lust. Tables are read by column name, and a row of a
-/// difficulty Mythic+ doesn't use, or a value of a kind that isn't known, is passed over.
+/// description, cooldown, cast time, dispel type and whether it locks out Lust; which spells the Encounter Journal warns of in
+/// which boss encounter; and which the boss timeline rates High. Tables are read by column name, and a row of a difficulty
+/// Mythic+ doesn't use, or a value of a kind that isn't known, is passed over.
 /// </summary>
 public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameDataReader
 {
@@ -29,6 +30,11 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
     /// </summary>
     public const int LustLockoutLabel = 933;
 
+    // EncounterEvent.Severity: Low 0, Medium 1, High 2.
+    private const int HighSeverity = 2;
+
+    private const JournalFlags Warnings = JournalFlags.Healer | JournalFlags.Deadly | JournalFlags.Important;
+
     private const string Names = "SpellName";
 
     public int Format => SpellTableCodec.Format;
@@ -49,6 +55,9 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
         new("SpellDuration", 9_000),
         new("SpellRadius", 6_000),
         new("SpellLabel", 2_500_000),
+        new("JournalEncounter", 400_000),
+        new("JournalEncounterSection", 3_200_000),
+        new("EncounterEvent", 30_000),
     ];
 
     public bool Handles(GameDataSourceId source) => source == GameDataSourceId.Db2;
@@ -75,7 +84,7 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
     {
         try
         {
-            return new GameDataRead.Copy(SpellTableCodec.Encode(Spells(files)));
+            return new GameDataRead.Copy(SpellTableCodec.Encode(Spells(files), Journal(files), Timeline(files)));
         }
         catch (GameDataRejectedException ex)
         {
@@ -167,6 +176,53 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
         }
 
         return spells;
+    }
+
+    // The spells the journal warns of, by the boss encounter as the Log numbers it. A journal encounter is tied to one.
+    private List<(int Encounter, JournalSpell Spell)> Journal(IGameDataFiles files)
+    {
+        var encounters = Lookup(files, "JournalEncounter", "DungeonEncounterID");
+        var warned = new Dictionary<(int Encounter, int Spell), JournalFlags>();
+        Table(files, "JournalEncounterSection", table =>
+        {
+            var (encounter, spell, icons) = (table.Column("JournalEncounterID"), table.Column("SpellID"), table.Column("IconFlags"));
+            while (table.Read())
+            {
+                var flags = (JournalFlags)table.Integer(icons) & Warnings;
+                var id = table.Integer(spell);
+                if (flags != JournalFlags.None && id > 0 && encounters.GetValueOrDefault(table.Integer(encounter)) is > 0 and var dungeonEncounter)
+                {
+                    // One section per difficulty: the spell has the warnings of all of them.
+                    warned[(dungeonEncounter, id)] = warned.GetValueOrDefault((dungeonEncounter, id)) | flags;
+                }
+            }
+        });
+
+        // Icons the game has renumbered would take every warning away without a word.
+        return warned.Count >= expected.MinimumJournalSpells
+            ? [.. warned.OrderBy(item => item.Key).Select(item => (item.Key.Encounter, new JournalSpell(item.Key.Spell, item.Value)))]
+            : throw new GameDataRejectedException($"the Encounter Journal warns of {warned.Count} spells, expected at least {expected.MinimumJournalSpells}");
+    }
+
+    // A row tied to no encounter names its spell by an id the Log doesn't record, so it is left out.
+    private List<int> Timeline(IGameDataFiles files)
+    {
+        var spells = new HashSet<int>();
+        Table(files, "EncounterEvent", table =>
+        {
+            var (spell, severity, encounter) = (table.Column("SpellID"), table.Column("Severity"), table.Column("DungeonEncounterID"));
+            while (table.Read())
+            {
+                if (table.Integer(severity) == HighSeverity && table.Integer(encounter) > 0 && table.Integer(spell) is > 0 and var id)
+                {
+                    spells.Add(id);
+                }
+            }
+        });
+
+        return spells.Count >= expected.MinimumTimelineSpells
+            ? [.. spells.Order()]
+            : throw new GameDataRejectedException($"EncounterEvent rates {spells.Count} spells High, expected at least {expected.MinimumTimelineSpells}");
     }
 
     // Opens a table, reads it and sees that it is as long as it should be.

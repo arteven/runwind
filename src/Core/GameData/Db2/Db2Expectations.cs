@@ -1,13 +1,19 @@
 namespace Runwind.Core.GameData.Db2;
 
 /// <summary>
-/// How many rows each table must at least have for a download to be believed. Columns and dispel
-/// type values are always checked.
+/// How many rows each table must at least have for a download to be believed, and how many spells of the kinds that
+/// are picked out by a number must be found. Columns and dispel type values are always checked.
 /// </summary>
 public sealed record Db2Expectations(IReadOnlyDictionary<string, int> MinimumRows)
 {
     /// <summary>How many spells must carry the label of the debuffs a Lust leaves.</summary>
     public int MinimumLustLockouts { get; init; }
+
+    /// <summary>How many spells the Encounter Journal must warn of.</summary>
+    public int MinimumJournalSpells { get; init; }
+
+    /// <summary>How many spells the boss timeline must rate High in an encounter.</summary>
+    public int MinimumTimelineSpells { get; init; }
 
     /// <summary>No row counts: for excerpts of the tables.</summary>
     public static Db2Expectations None { get; } = new(new Dictionary<string, int>());
@@ -27,8 +33,13 @@ public sealed record Db2Expectations(IReadOnlyDictionary<string, int> MinimumRow
         ["SpellDuration"] = 200,
         ["SpellRadius"] = 100,
         ["SpellLabel"] = 70_000,
+        ["JournalEncounter"] = 500,
+        ["JournalEncounterSection"] = 10_000,
+        ["EncounterEvent"] = 400,
     })
     {
         MinimumLustLockouts = 4,
+        MinimumJournalSpells = 1_000,
+        MinimumTimelineSpells = 100,
     };
 }

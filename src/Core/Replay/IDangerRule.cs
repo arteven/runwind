@@ -11,6 +11,21 @@ public enum DangerReason
 
     /// <summary>It caused a Near-death in this Run.</summary>
     NearDeath,
+
+    /// <summary>A BigWigs or LittleWigs module of this dungeon warns of it.</summary>
+    BossMod,
+
+    /// <summary>The Encounter Journal marks it Deadly in a boss encounter of this Run.</summary>
+    JournalDeadly,
+
+    /// <summary>The Encounter Journal marks it Important in a boss encounter of this Run.</summary>
+    JournalImportant,
+
+    /// <summary>The Encounter Journal marks it for healers in a boss encounter of this Run.</summary>
+    JournalHealer,
+
+    /// <summary>The boss timeline rates it High.</summary>
+    BossTimeline,
 }
 
 /// <summary>

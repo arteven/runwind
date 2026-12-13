@@ -14,6 +14,12 @@ namespace Runwind.Core.Replay;
 /// <param name="Pulls">The combat segments the Log marks, in any order.</param>
 public sealed record CombatEvents(LogTime End, ImmutableArray<CombatPull> Pulls)
 {
+    /// <summary>The game's id of the instance the Run was in (its map), or 0 when the Log has none.</summary>
+    public int Zone { get; init; }
+
+    /// <summary>The boss encounters the Run's Pulls are, by the game's ids.</summary>
+    public IReadOnlySet<int> Encounters() => Pulls.Select(pull => pull.EncounterId).Where(id => id != 0).ToHashSet();
+
     /// <summary>The icon of each ability the Log names one for, by its id.</summary>
     public ImmutableDictionary<int, IconName> Icons { get; init; } = ImmutableDictionary<int, IconName>.Empty;
 
@@ -200,4 +206,8 @@ public sealed record PlayerDeath(LogTime Time, int PlayerId, string Source, stri
 /// One combat segment as the Log marks it. <paramref name="Name"/> is the host's name for it, which may be empty.
 /// <paramref name="Actors"/> are the enemies the Log lists for it, a boss's among them for a boss Pull.
 /// </summary>
-public sealed record CombatPull(string Name, bool IsBoss, LogTime Start, LogTime End, ImmutableArray<EnemyActor> Actors);
+public sealed record CombatPull(string Name, bool IsBoss, LogTime Start, LogTime End, ImmutableArray<EnemyActor> Actors)
+{
+    /// <summary>The game's id of the boss encounter a boss Pull is, or 0 for trash and when the Log has none.</summary>
+    public int EncounterId { get; init; }
+}

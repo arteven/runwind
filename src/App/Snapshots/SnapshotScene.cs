@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
+using Runwind.Core.GameData.BossMods;
 using Runwind.Core.GameData.Db2;
 using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
@@ -97,6 +99,9 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>The version of OmniCD's list the design states have.</summary>
     public const string OmniCdVersion = "2.8.35.1";
 
+    /// <summary>The versions of BigWigs and LittleWigs the design states have.</summary>
+    public const string BossModsVersion = "v430.1 / v12.1.31";
+
     /// <summary>The report the design Runs' Log links name: its fight is the first design Run.</summary>
     public const string DesignReportCode = SampleLogs.RunACode;
 
@@ -122,12 +127,13 @@ public sealed class SnapshotScene : IDisposable
         Folders = new InMemoryFolderOpener();
         GameDataSource = new InMemoryGameDataSource();
         OmniCdSource = new InMemoryGameDataSource(GameDataSourceId.OmniCd) { Files = FixtureGameData.EmptyOmniCd };
+        BossModsSource = new InMemoryGameDataSource(GameDataSourceId.BossMods) { Files = SampleBossMods.Files() };
         // Every icon is in at once, unless a state says otherwise.
         IconSource = new InMemoryIconSource { Body = SampleIcons.Jpeg };
         GameDataStore = new InMemoryGameDataStore();
         // Nothing to download and nothing to say of any spell, so a state looks as with the Log alone and the status
         // icon is calm: a state about game data says which it has.
-        HaveGameData(SampleGameData.Empty());
+        HaveGameData(SampleGameData.Empty(), bossMods: SampleBossMods.Files());
         Player = new ScriptedFootagePlayer();
         // Most Replay states are the boards' timeline alone: a state with video calls EnableFootage.
         Resolver = new ScriptedFootageResolver { HandlesTwitch = false, HandlesYouTube = false };
@@ -149,10 +155,13 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
             .AddSingleton<IGameDataSource>(GameDataSource)
             .AddSingleton<IGameDataSource>(OmniCdSource)
+            .AddSingleton<IGameDataSource>(BossModsSource)
             .AddSingleton<IIconSource>(IconSource)
             .AddSingleton<IGameDataStore>(GameDataStore)
             .AddSingleton(Db2Expectations.None)
             .AddSingleton(OmniCdExpectations.None)
+            // Only the debuffs are asked for, so that a state can show a copy that fails its check for having none.
+            .AddSingleton(new BossModExpectations(0, 0, 1))
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
             .AddSingleton(DesignLocations)
@@ -192,6 +201,9 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>OmniCD's spell list: it holds no spell until a state says so, as the DB2 tables hold nothing.</summary>
     public InMemoryGameDataSource OmniCdSource { get; }
 
+    /// <summary>The BigWigs and LittleWigs modules: they warn of nothing until a state says so.</summary>
+    public InMemoryGameDataSource BossModsSource { get; }
+
     public InMemoryIconSource IconSource { get; }
 
     /// <summary>The game data the scene's app goes by.</summary>
@@ -209,11 +221,27 @@ public sealed class SnapshotScene : IDisposable
 
     /// <summary>The cache holds <paramref name="tables"/>, downloaded and checked <paramref name="daysOld"/> days ago.</summary>
     /// <param name="omniCd">The files of OmniCD's list the cache holds with them; a list with no spell in it for none.</param>
-    public void HaveGameData(IReadOnlyDictionary<string, string> tables, int daysOld = 2, IReadOnlyDictionary<string, string>? omniCd = null)
+    /// <param name="bossMods">The modules of BigWigs and LittleWigs; for none, one that warns of a debuff no Run has.</param>
+    public void HaveGameData(
+        IReadOnlyDictionary<string, string> tables,
+        int daysOld = 2,
+        IReadOnlyDictionary<string, string>? omniCd = null,
+        IReadOnlyDictionary<string, string>? bossMods = null)
     {
         var at = DesignTimeProvider.Now.AddDays(-daysOld);
         GameDataStore.Copies[GameDataSourceId.Db2] = SampleGameData.Copy(tables, GameDataVersion, at);
         GameDataStore.Copies[GameDataSourceId.OmniCd] = FixtureGameData.OmniCdCopy(omniCd, OmniCdVersion, at);
+        GameDataStore.Copies[GameDataSourceId.BossMods] = BossModsCopy(
+            bossMods ?? SampleBossMods.Files(SampleBossMods.Trash(SampleBossMods.DenOfNalorakk, 999_999)), at);
+    }
+
+    // The copy the cache would keep of these modules, whatever they hold.
+    private static GameDataCopy BossModsCopy(IReadOnlyDictionary<string, string> modules, DateTimeOffset at)
+    {
+        var reader = new BossModGameDataReader(BossModExpectations.None, NullLogger<BossModGameDataReader>.Instance);
+        var read = reader.Read(new InMemoryGameDataFiles(modules)) as GameDataRead.Copy
+            ?? throw new InvalidOperationException("The sample modules fail their own check.");
+        return new GameDataCopy(new GameDataCopyInfo(BossModsVersion, reader.Format, at, at), read.Content);
     }
 
     /// <summary>A first run: the cache is empty, and the download stops part of the way and stays there.</summary>
