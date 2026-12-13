@@ -105,6 +105,10 @@ public sealed partial class ReplayFootage : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowsRing))]
     public partial bool IsResolving { get; internal set; }
 
+    /// <summary>True while the chosen Footage, whose stream died, is being resolved and opened again.</summary>
+    [ObservableProperty]
+    public partial bool IsReconnecting { get; internal set; }
+
     /// <summary>True while any of the Footage's availability is being checked.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsRing))]

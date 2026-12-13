@@ -347,14 +347,24 @@
     <!-- The video, centred in a full-width dark band, while there is a picture to show. -->
     <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsFootageArea}">
       <Border x:Name="VideoBand" Height="252" Background="#08090a" IsVisible="{Binding Footage.ShowsVideo}">
-        <ContentControl x:Name="VideoHost" Width="448" HorizontalAlignment="Center"
-                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Content="{Binding Footage.Video}">
-          <ContentControl.ContentTemplate>
-            <DataTemplate x:DataType="vm:ReplayFootage">
-              <video:VideoSurface />
-            </DataTemplate>
-          </ContentControl.ContentTemplate>
-        </ContentControl>
+        <Panel>
+          <ContentControl x:Name="VideoHost" Width="448" HorizontalAlignment="Center"
+                          HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Content="{Binding Footage.Video}">
+            <ContentControl.ContentTemplate>
+              <DataTemplate x:DataType="vm:ReplayFootage">
+                <video:VideoSurface />
+              </DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+          <!-- While a dead stream is resolved again: the band's colour over the picture, which shows at 40%. -->
+          <Panel x:Name="Reconnecting" Width="448" HorizontalAlignment="Center" Background="#9908090a" IsHitTestVisible="False"
+                 IsVisible="{Binding Footage.IsReconnecting}">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,9,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+              <controls:StatusIcon State="Busy" VerticalAlignment="Center" />
+              <TextBlock Text="Reconnecting…" Classes="small" VerticalAlignment="Center" />
+            </StackPanel>
+          </Panel>
+        </Panel>
       </Border>
       <!-- The teal outline of a video that moves on its own. Over the band, so nothing in it moves. -->
       <Border x:Name="UnlinkedOutline" BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" IsHitTestVisible="False"

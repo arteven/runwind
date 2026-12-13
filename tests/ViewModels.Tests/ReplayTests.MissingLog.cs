@@ -1,3 +1,4 @@
+using Runwind.Core.Footage;
 using Runwind.Core.Replay;
 using Runwind.Core.Time;
 using Runwind.Testing;
@@ -367,6 +368,8 @@ public partial class ReplayTests
         _harness.Know(RunAWith(HealerTwitch));
         var replay = await ReplayWithoutLogAsync();
         await replay.FootageTask;
+
+        _harness.Resolver.Set(new FootageLocator.Twitch(HealerVideo), new FootageResolution.Unavailable("the video was removed"));
 
         Player.FailFootage("The stream dropped.");
 

@@ -59,8 +59,9 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private volatile bool _hasMedia;
     private volatile bool _stepWithoutFlags;
     private volatile PendingCommand? _pending;
-    // Whether the Footage is a stream, which can stop being served part way.
+    // Whether the Footage is a stream, which can stop being served part way, and whether this one has.
     private volatile bool _remote;
+    private volatile bool _stoppedShort;
     private int _renderContexts;
     private int _contextsLeaving;
 
@@ -196,6 +197,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         lock (_positionGate)
         {
             _hasMedia = false;
+            _stoppedShort = false;
             Interlocked.Exchange(ref _leftAtMs, -1);
             Interlocked.Exchange(ref _positionMs, 0);
             Interlocked.Exchange(ref _durationMs, -1);
@@ -775,12 +777,13 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private bool FailIfStoppedShort()
     {
         // Already failed: what mpv goes on to say about it is not listened to.
-        if (_remote && !_hasMedia && _pending is not { Kind: PendingKind.Open })
+        if (_stoppedShort)
         {
             return true;
         }
 
-        if (!_remote || !ReadFlag("eof-reached") || Duration is not { } duration)
+        // Until the file being opened is in, mpv still speaks of the one before it.
+        if (!_remote || _pending is { Kind: PendingKind.Open, SawFileLoaded: false } || !ReadFlag("eof-reached") || Duration is not { } duration)
         {
             return false;
         }
@@ -800,6 +803,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     {
         lock (_positionGate)
         {
+            _stoppedShort = true;
             _hasMedia = false;
         }
 

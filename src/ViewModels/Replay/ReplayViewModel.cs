@@ -656,6 +656,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         DropResync();
         var (position, playing) = Release();
         CancelFootage();
+        _reconnectedAt = null;
         Footage.Select(item);
         SyncSaveError = null;
         _footageLoad = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
@@ -674,10 +675,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             Unlink(opening, new FootageTime(0), position, playing: false);
         }
 
-        FootageTask = AwaitFootageAsync(item, opening, _footageLoad.Token);
+        FootageTask = AwaitFootageAsync(item, opening, reconnecting: false, _footageLoad.Token);
     }
 
-    private async Task AwaitFootageAsync(FootageItem item, Task<FootageOpenOutcome> opening, CancellationToken cancellationToken)
+    private async Task AwaitFootageAsync(FootageItem item, Task<FootageOpenOutcome> opening, bool reconnecting, CancellationToken cancellationToken)
     {
         string problem;
         try
@@ -687,15 +688,19 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             Footage.IsResolving = false;
             if (outcome is FootageOpenOutcome.Ready)
             {
+                _reconnectedAt = reconnecting ? _timeProvider.GetTimestamp() : null;
+                Footage.IsReconnecting = false;
                 IsVideoReady = true;
                 return;
             }
 
+            // A video lost part way was checked long ago: only one that never opened says it was on open.
+            string Failed(string reason) => reconnecting ? $"{item.Platform}: {reason.TrimEnd('.')}" : item.Unplayable(reason);
             problem = outcome switch
             {
                 FootageOpenOutcome.ToolMissing missing => $"{missing.Tool} not found",
-                FootageOpenOutcome.PlayerUnavailable unavailable => item.Unplayable(unavailable.Reason),
-                FootageOpenOutcome.Unavailable unavailable => item.Unplayable(unavailable.Reason),
+                FootageOpenOutcome.PlayerUnavailable unavailable => Failed(unavailable.Reason),
+                FootageOpenOutcome.Unavailable unavailable => Failed(unavailable.Reason),
                 _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
             };
         }
@@ -711,22 +716,15 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             problem = item.Unplayable("something went wrong (details are in the log)");
         }
 
-        // The Replay carries on along the timeline alone, playing if that was asked.
-        FallBack(item, problem, _clock?.IsPlaying ?? false);
-    }
-
-    private void OnFootageFailed(object? sender, FootageFailedEventArgs e)
-    {
-        if ((ReferenceEquals(sender, _clock) || ReferenceEquals(sender, Unlinked)) && Footage.Selected is { } item)
-        {
-            _logger.LogWarning("The Footage of {RunId} stopped working: {Reason}", _run.Id, e.Reason);
-            FallBack(item, $"{item.Platform}: {e.Reason.TrimEnd('.')}", playing: false);
-        }
+        // The Replay carries on along the timeline alone, playing if that was asked of a video that never opened.
+        // One that was lost part way leaves it paused where it was.
+        FallBack(item, problem, !reconnecting && (_clock?.IsPlaying ?? false));
     }
 
     private void FallBack(FootageItem item, string problem, bool playing)
     {
         IsVideoReady = false;
+        Footage.IsReconnecting = false;
         Footage.Failed(item, problem);
         DropResync();
         var (position, _) = Release();
@@ -801,6 +799,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         // A cancelled open says nothing more, so the ring it put up goes with it.
         Footage.IsResolving = false;
+        Footage.IsReconnecting = false;
         IsVideoReady = false;
     }
 

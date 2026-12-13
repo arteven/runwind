@@ -249,6 +249,8 @@ public partial class ReplayTests
         Player.SpeedFailureReason = "mpv could not set the speed";
         replay.SetSpeedCommand.Execute(SpeedOf(2));
 
+        _harness.Resolver.Set(HealersVideo, Removed);
+
         Player.FailFootage("The stream dropped.");
 
         replay.ShowsSpeedError.ShouldBeFalse();

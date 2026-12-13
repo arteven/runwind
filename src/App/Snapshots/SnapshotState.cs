@@ -891,6 +891,23 @@ public sealed record SnapshotState(
                 replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
             }),
 
+        // The board's Reconnecting: the stream died and is being resolved again, with play still asked for.
+        new("replay-reconnecting",
+            "The Replay while a dead stream is resolved again: \"Reconnecting…\" over the dimmed picture, the clock frozen and play asked for",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                await replay.FootageTask;
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+                scene.Resolver.Gate = new TaskCompletionSource().Task;
+                scene.Player.FailFootage("The video could not be played: the stream stopped before its end.");
+                SnapshotInput.Settle();
+                replay.TogglePlayCommand.Execute(null);
+            }),
+
         new("replay-footage-picker",
             "The Footage picker open: the chosen Footage ticked, and one the check found removed struck through, with its tooltip",
             async scene =>

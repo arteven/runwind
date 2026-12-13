@@ -529,9 +529,10 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
                 return;
             }
 
+            // Held where it was, and still asked to play if it was: whoever takes over goes on from both.
             _held = PositionLocked();
+            _wantsPlaying = IsPlayingLocked();
             _failed = true;
-            _wantsPlaying = false;
             UpdateTimerLocked();
         }
 

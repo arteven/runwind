@@ -75,13 +75,7 @@ public sealed partial class ReplayViewModel
     // The two apart, the video at the frame and the timeline at the position given, both playing or both still.
     private void Unlink(Task<FootageOpenOutcome> opening, FootageTime frame, LogTime position, bool playing)
     {
-        // No end of its own to hold it to: the video goes wherever it is long enough to.
-        var clock = _clocks.Create(new PlayheadSource.Footage(Sync.Unlinked, opening), Sync.Unlinked.ToLog(frame), new LogTime(long.MaxValue / 2));
-        clock.Speed = _viewSettings.Speed;
-        var video = new UnlinkedVideo(clock as IFootagePlayheadClock
-            ?? throw new InvalidOperationException($"The playhead clock for Footage, {clock.GetType().Name}, can't move a video."));
-        video.Failed += OnFootageFailed;
-        Unlinked = video;
+        var video = UnlinkVideo(opening, frame);
 
         // With no model and no Log there is no timeline to run beside it: the video is shown still.
         if (_end is { } end)
@@ -95,6 +89,19 @@ public sealed partial class ReplayViewModel
         }
 
         RefreshStepping();
+    }
+
+    // The video's side of the split, still at the frame given.
+    private UnlinkedVideo UnlinkVideo(Task<FootageOpenOutcome> opening, FootageTime frame)
+    {
+        // No end of its own to hold it to: the video goes wherever it is long enough to.
+        var clock = _clocks.Create(new PlayheadSource.Footage(Sync.Unlinked, opening), Sync.Unlinked.ToLog(frame), new LogTime(long.MaxValue / 2));
+        clock.Speed = _viewSettings.Speed;
+        var video = new UnlinkedVideo(clock as IFootagePlayheadClock
+            ?? throw new InvalidOperationException($"The playhead clock for Footage, {clock.GetType().Name}, can't move a video."));
+        video.Failed += OnFootageFailed;
+        Unlinked = video;
+        return video;
     }
 
     // The timeline's side of the split: the playhead on the internal clock.
