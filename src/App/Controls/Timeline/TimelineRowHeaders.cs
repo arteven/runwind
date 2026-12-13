@@ -28,7 +28,7 @@ public sealed class TimelineRowHeaders : Control
     private readonly Button _showAll = HeaderButton("EnemyShowAll");
     private readonly Button _expand = HeaderButton("EnemyExpand");
 
-    // One over each lane header that collapses and expands its lane, by the lane's place.
+    // One over each lane header, which tracks its player or no longer does, by the lane's place.
     private readonly Dictionary<int, Button> _lanes = [];
     private ReplayViewModel? _replay;
     private MarkTooltip? _shownTip;
@@ -45,15 +45,15 @@ public sealed class TimelineRowHeaders : Control
         UpdateButtons();
     }
 
-    // An ability's name under the Enemy row is its spell as much as its marks are.
+    // An ability's name, under the Enemy row or as a tank's cooldown row, is its spell as much as its marks are.
     private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
     {
-        if (_replay is null || !e.TryGetPosition(this, out var position) || Layout.RowAt(position.Y) is not { Row: TimelineRow.EnemyAbility } row)
+        if (_replay is null || !e.TryGetPosition(this, out var position) || Layout.RowAt(position.Y) is not { Ability.Length: > 0 } row)
         {
             return;
         }
 
-        var spells = _replay.SpellsOfAbility(row.Ability);
+        var spells = row.Row == TimelineRow.Cooldown ? _replay.SpellsOfCooldownRow(row.Lane, row.Ability) : _replay.SpellsOfAbility(row.Ability);
         if (spells.IsEmpty)
         {
             return;
@@ -150,7 +150,7 @@ public sealed class TimelineRowHeaders : Control
                 VisualChildren.Add(button);
             }
 
-            button.Command = _replay!.ToggleLaneCommand;
+            button.Command = _replay!.ToggleTrackedCommand;
             AutomationProperties.SetName(button, row.Label);
             ToolTip.SetTip(button, row.Tip is { } tip ? TimelineTip.Panel(tip) : null);
         }
@@ -342,12 +342,19 @@ public sealed class TimelineRowHeaders : Control
         }
     }
 
-    // A row under another, an ability's under the Enemy row or one of a Tracked player's: its name, indented and muted.
+    // A row under another, an ability's under the Enemy row or one of a Tracked player's: its name, indented and muted,
+    // and at the right what else it says of it, as a cooldown's length and uptime.
     private void DrawIndented(DrawingContext context, Typeface typeface, double top, TimelineRowLayout row)
     {
+        var words = new FormattedText(row.Sublabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 10, TimelinePalette.Note);
+        if (row.Sublabel.Length > 0)
+        {
+            context.DrawText(words, new Point(Bounds.Width - 8 - words.Width, top + ((row.Height - words.Height) / 2)));
+        }
+
         var name = new FormattedText(row.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted)
         {
-            MaxTextWidth = Bounds.Width - 20 - 10,
+            MaxTextWidth = Bounds.Width - 20 - 10 - (row.Sublabel.Length > 0 ? words.Width + 4 : 0),
             MaxLineCount = 1,
             Trimming = TextTrimming.CharacterEllipsis,
         };

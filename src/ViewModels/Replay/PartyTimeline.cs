@@ -12,7 +12,7 @@ namespace Runwind.ViewModels.Replay;
 /// The party lanes' queries over a model: the lanes in the order they are shown, what is in a window
 /// or under a time, what a mark's tooltip says, and where a step goes. Pure, in <see cref="LogTime"/>.
 /// </summary>
-public sealed class PartyTimeline
+public sealed partial class PartyTimeline
 {
     private readonly NearDeathThreshold _threshold;
     private readonly ImmutableArray<PartyEvent> _inTimeOrder;
@@ -34,6 +34,9 @@ public sealed class PartyTimeline
     }
 
     public static PartyTimeline Empty { get; } = new([], NearDeathThreshold.Default);
+
+    /// <summary>How long the Run is from Key start: what a cooldown's uptime is a share of.</summary>
+    public TimeSpan RunLength { get; init; }
 
     /// <summary>One for each party member, top to bottom.</summary>
     public ImmutableArray<PartyLane> Lanes { get; }
@@ -93,7 +96,7 @@ public sealed class PartyTimeline
         lane < 0 || lane >= Lanes.Length
             ? []
             : Lanes[lane].Presses.Where(press => press.Cooldown is AbilityCategory.Personal or AbilityCategory.External or AbilityCategory.Raid
-                && TrackedRows.RowOf(press) != TimelineRow.DispelsAndInterrupts
+                && !press.IsInterrupt && press.Dispelled.IsEmpty
                 && !_hidden.Contains(SpellKeys.Of(press)));
 
     /// <summary>The externals and raid cooldowns of others a lane received, shown unless their spell is hidden.</summary>
@@ -223,7 +226,7 @@ public sealed class PartyTimeline
     private IEnumerable<PlayerPress> PressesOn(int lane, TimelineRow row) =>
         lane < 0 || lane >= Lanes.Length
             ? []
-            : Lanes[lane].Presses.Where(press => TrackedRows.RowOf(press) == row && !_hidden.Contains(SpellKeys.Of(press)));
+            : Lanes[lane].Presses.Where(press => TrackedRows.RowOf(press, Lanes[lane].Member.Role) == row && !_hidden.Contains(SpellKeys.Of(press)));
 
     private static string Named(string name, string otherwise) => name.Length > 0 ? name : otherwise;
 

@@ -242,6 +242,10 @@ public partial class ReplayViewTests
         under.Milliseconds.ShouldBeInRange(144_000, 146_000);
     }
 
+    private static Button LaneButton(SnapshotScene scene, int lane) =>
+        scene.Window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single().GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Name == "LaneToggle" && Equals(button.CommandParameter, lane));
+
     private static Button HeaderButton(SnapshotScene scene, string name) =>
         scene.Window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single().GetVisualDescendants().OfType<Button>().Single(button => button.Name == name);
 
@@ -267,9 +271,9 @@ public partial class ReplayViewTests
         var (collapsed, expanded, playing, buttons) = await InReplayAsync((scene, replay, _) =>
         {
             var height = replay.Layout.Height;
-            Click(scene, HeaderButton(scene, "LaneToggle"));
+            Click(scene, LaneButton(scene, lane: 1));
             var after = replay.Layout.Height < height;
-            Click(scene, HeaderButton(scene, "LaneToggle"));
+            Click(scene, LaneButton(scene, lane: 1));
             scene.Window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
             var headers = scene.Window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single();
             return Task.FromResult((after, replay.Layout.Height == height, replay.IsPlaying, headers.GetVisualDescendants().OfType<Button>().Count(button => button.Name == "LaneToggle")));
@@ -278,7 +282,7 @@ public partial class ReplayViewTests
         collapsed.ShouldBeTrue();
         expanded.ShouldBeTrue();
         playing.ShouldBeTrue();
-        buttons.ShouldBe(1, "only the healer's lane expands");
+        buttons.ShouldBe(5, "every lane can be tracked");
     }
 
     [Fact]
@@ -289,7 +293,7 @@ public partial class ReplayViewTests
             {
                 // The sample's Pulls have few abilities: a shorter window than the usual makes four rows too many.
                 // The healer's rows are put away, so that only the Enemy row's make the difference.
-                replay.ToggleLaneCommand.Execute(1);
+                replay.ToggleTrackedCommand.Execute(1);
                 scene.Window.Height = 600;
                 SnapshotInput.Settle();
                 var scroll = scene.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(viewer => viewer.Name == "TimelineScroll");

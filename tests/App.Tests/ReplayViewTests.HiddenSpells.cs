@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using Runwind.App.Controls.Timeline;
 using Runwind.App.Snapshots;
+using Runwind.Testing;
 using Runwind.ViewModels.Replay;
 using Shouldly;
 
@@ -79,6 +80,31 @@ public partial class ReplayViewTests
             var y = replay.Layout.TopOf(TimelineRow.EnemyAbility, 0) + (row.Height / 2.0);
             RightClick(scene, headers.TranslatePoint(new Point(30, y), scene.Window)!.Value);
             return Task.FromResult((SpellMenuLines(scene).Select(line => line.Content as string).ToArray(), row.Label));
+        });
+
+        offered.ShouldBe([$"Hide {label}"]);
+    }
+
+    [Fact]
+    public async Task A_right_click_on_a_tank_s_cooldown_row_name_offers_to_hide_it()
+    {
+        var (offered, label) = await TestApp.OnUiThread(async () =>
+        {
+            using var scene = SnapshotScene.Create();
+            scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+            scene.SaveValidClient();
+            await scene.Shell.StartAsync(CancellationToken.None);
+            var replay = await scene.OpenDesignReplayAsync();
+            scene.Window.Width = SnapshotRenderer.Width;
+            scene.Window.Height = SnapshotRenderer.Height;
+            scene.Window.Show();
+            replay.ToggleTrackedCommand.Execute(0);
+            SnapshotInput.Settle();
+            var row = replay.Layout.Rows.First(row => row.Row == TimelineRow.Cooldown);
+            var headers = scene.Window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single();
+            var y = replay.Layout.TopOf(TimelineRow.Cooldown, 0, row.Ability) + (row.Height / 2.0);
+            RightClick(scene, headers.TranslatePoint(new Point(30, y), scene.Window)!.Value);
+            return (SpellMenuLines(scene).Select(line => line.Content as string).ToArray(), row.Label);
         });
 
         offered.ShouldBe([$"Hide {label}"]);

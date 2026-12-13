@@ -56,7 +56,7 @@ internal sealed class CooldownRules
             .Select(buff => buff.End - press.Time)
             .DefaultIfEmpty(TimeSpan.Zero)
             .Max();
-        return press with { Cooldown = ability.Category, Effect = effect };
+        return press with { Cooldown = ability.Category, CooldownLength = _catalog.CooldownOf(ability), Effect = effect };
     }
 
     /// <summary>

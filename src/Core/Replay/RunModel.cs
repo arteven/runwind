@@ -191,7 +191,7 @@ public sealed record RunModel(
     private static TimeSpan Outside(Pull pull, LogTime time) =>
         time < pull.Start ? pull.Start - time : time > pull.End ? time - pull.End : TimeSpan.Zero;
 
-    // What each lane holds beside deaths and Near-deaths: what was pressed, the debuffs and the mana.
+    // What each lane holds beside deaths and Near-deaths: what was pressed, the debuffs, the damage taken and the mana.
     private static ImmutableArray<PartyLane> WithDetails(ImmutableArray<PartyLane> party, CombatEvents events, DangerousAbilities dangers, ImmutableDictionary<int, GameSpell> spells, CooldownRules? cooldowns)
     {
         var interrupts = events.InterruptsAndDispels
@@ -210,6 +210,7 @@ public sealed record RunModel(
                     Presses = LaneDetails.Presses(events, ids, interrupts, cooldowns),
                     Received = cooldowns?.Received(events, ids, players) ?? [],
                     Debuffs = LaneDetails.Debuffs(events, ids, dangers, players, spells),
+                    Damage = [.. events.Damage.Where(damage => ids.Contains(damage.PlayerId)).OrderBy(damage => damage.Time)],
                     Mana = LaneDetails.Mana(events, ids),
                 };
             }),

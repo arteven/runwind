@@ -367,6 +367,10 @@ public sealed class TimelineLayer : Control
                 {
                     DrawMana(context, viewport, row, top);
                 }
+                else if (row.Row == TimelineRow.DamageTaken)
+                {
+                    DrawDamage(context, typeface, viewport, row, top);
+                }
                 else
                 {
                     var marks = _replay!.MarksOn(row, viewport);
@@ -405,6 +409,26 @@ public sealed class TimelineLayer : Control
         var text = new FormattedText(note, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Note);
         context.FillRectangle(TimelinePalette.TrackedGround, new Rect(2, top + 1, text.Width + 8, height - 2));
         context.DrawText(text, new Point(6, top + ((height - text.Height) / 2)));
+    }
+
+    // Columns standing on the row's foot, the Run's tallest to its top.
+    private void DrawDamage(DrawingContext context, Typeface typeface, TimelineViewport viewport, TimelineRowLayout row, double top)
+    {
+        var foot = top + row.Height - 1;
+        var columns = _replay!.DamageColumns(row.Lane, viewport);
+        foreach (var column in columns)
+        {
+            // Whole pixels, with a pixel of ground between columns where there is room for it.
+            var left = Math.Round(viewport.XOf(column.Start));
+            var width = Math.Max(Math.Round(viewport.XOf(column.End)) - left, 1);
+            var tall = Math.Max(1, Math.Round((row.Height - 2) * column.Fill));
+            context.FillRectangle(TimelinePalette.DamageTaken, new Rect(left, foot - tall, width > 2 ? width - 1 : width, tall));
+        }
+
+        if (columns.Count == 0)
+        {
+            DrawNote(context, typeface, "None in view", top, row.Height);
+        }
     }
 
     // Full mana at the top of the row, none at the bottom, with a hairline at half.

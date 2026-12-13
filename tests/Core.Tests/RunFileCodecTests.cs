@@ -85,6 +85,40 @@ public class RunFileCodecTests
     }
 
     [Fact]
+    public void The_Tracked_player_changes_and_each_member_s_realm_are_kept_in_the_file()
+    {
+        var run = Record(new RaiderIoRunJson()) with
+        {
+            TrackedChanges = [new("Healer1", "hyjal", Tracked: false), new("Dps1", "hyjal", Tracked: true)],
+        };
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Run.TrackedChanges.ShouldBe(run.TrackedChanges);
+        read.Run.Summary.Roster.Select(member => member.Realm).ShouldAllBe(realm => realm == "hyjal");
+    }
+
+    [Fact]
+    public void A_Run_with_every_player_at_their_role_s_default_has_no_Tracked_players_in_its_file()
+    {
+        var bytes = RunFileCodec.Current.Encode(Record(new RaiderIoRunJson()));
+
+        Encoding.UTF8.GetString(bytes).ShouldNotContain("trackedChanges");
+        RunFileCodec.Current.Decode(bytes).ShouldBeOfType<RunFileRead.Read>().Run.TrackedChanges.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_Run_kept_before_realms_were_reads_with_none()
+    {
+        var file = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!.AsObject();
+        file["summary"]!["roster"]![0]!.AsObject().Remove("realm");
+
+        var read = RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(file.ToJsonString())).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Run.Summary.Roster[0].Realm.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void A_Run_with_a_Log_keeps_where_it_is()
     {
         var run = Record(new RaiderIoRunJson()) with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };

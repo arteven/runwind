@@ -34,6 +34,9 @@ public sealed record PlayerPress(LogTime Time, string Ability)
     /// </summary>
     public AbilityCategory? Cooldown { get; init; }
 
+    /// <summary>How long a cooldown takes to come back, as game data has it. Zero for a press that is no cooldown.</summary>
+    public TimeSpan CooldownLength { get; init; }
+
     /// <summary>
     /// How long what a cooldown did lasted, from the moment of the press: the longest of the buffs it put on anyone. Zero for a
     /// press that is no cooldown, or one with no buff in the Log.

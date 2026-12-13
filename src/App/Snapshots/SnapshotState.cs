@@ -639,6 +639,51 @@ public sealed record SnapshotState(
                 replay.SeekTo(new LogTime(358_000));
             }),
 
+        new("replay-tank-tracked",
+            "The Replay at 5:50 with game data and OmniCD, the tank tracked: a row for each defensive cooldown with its length and uptime, then damage taken, externals, interrupts & dispels and debuffs",
+            TrackedTankAsync),
+
+        new("replay-tank-cooldown-row-tooltip",
+            "The tooltip of the tank's Barkskin row header open: its cooldown length and uptime",
+            TrackedTankAsync,
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var row = replay.Layout.TopOf(TimelineRow.Cooldown, 0, "Barkskin") + (TimelineLayout.TrackedRowHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
+                    _ => new Point(40, row));
+            }),
+
+        new("replay-damage-taken-tooltip",
+            "The tooltip of a column of the tank's damage taken open: how much, when and from what",
+            TrackedTankAsync,
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var y = replay.Layout.TopOf(TimelineRow.DamageTaken, 0) + (TimelineLayout.TrackedRowHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        var column = replay.DamageColumns(0, viewport)[0];
+                        return new Point(viewport.XOf(column.Start) + 1, y);
+                    });
+            }),
+
+        new("replay-dps-tracked",
+            "The Replay at 9:36 with game data and OmniCD, a DPS tracked in the healer's place: the category rows without healing cooldowns",
+            async scene =>
+            {
+                var replay = await ReplayWithCooldownsAsync(scene, 565_000);
+                replay.ToggleTrackedCommand.Execute(1);
+                replay.ToggleTrackedCommand.Execute(2);
+                await replay.SaveTask;
+            }),
+
         new("replay-externals",
             "The Replay at 10:00 with game data and OmniCD, a Pain Suppression on the tank and a Rallying Cry from a DPS: given on the casters' lanes, received on the others, and on the healer's Externals row",
             async scene =>
@@ -726,7 +771,7 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 var replay = await scene.OpenDesignReplayAsync();
                 replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
-                replay.ToggleLaneCommand.Execute(1);
+                replay.ToggleTrackedCommand.Execute(1);
             }),
 
         new("replay-row-header-tooltip",
@@ -875,15 +920,10 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 await scene.OpenDesignReplayAsync();
             },
-            scene =>
-            {
-                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
-                var tank = replay.Layout.TopOf(TimelineRow.Lane, 0) + (TimelineLayout.LaneHeight / 2);
-                return SnapshotInput.HoverAsync(
-                    scene.Window,
-                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
-                    _ => new Point(TimelineLayout.LabelWidth - 17, tank));
-            }),
+            scene => SnapshotInput.HoverAsync(
+                scene.Window,
+                window => LaneHeader(window, lane: 0),
+                header => new Point(header.Bounds.Width - 16, header.Bounds.Height / 2))),
 
         // The note fades after a second and a half, so the key is pressed once the window is up.
         new("replay-step-end-note",
@@ -1547,6 +1587,31 @@ public sealed record SnapshotState(
             window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
             plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(press.Time), y));
     }
+
+    // Run A with game data and OmniCD, its Replay sought to `at` ms from dungeonstart.
+    private static async Task<ReplayViewModel> ReplayWithCooldownsAsync(SnapshotScene scene, long at)
+    {
+        scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+        scene.SaveValidClient();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        var replay = await scene.OpenDesignReplayAsync();
+        replay.SeekTo(new LogTime(at));
+        return replay;
+    }
+
+    private static async Task TrackedTankAsync(SnapshotScene scene)
+    {
+        var replay = await ReplayWithCooldownsAsync(scene, 358_000);
+
+        // The healer's lane makes way, so that the tank's rows are all on screen.
+        replay.ToggleTrackedCommand.Execute(1);
+        replay.ToggleTrackedCommand.Execute(0);
+        await replay.SaveTask;
+    }
+
+    // The button over a lane's header, which tracks its player.
+    private static Button LaneHeader(Window window, int lane) =>
+        window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "LaneToggle" && Equals(button.CommandParameter, lane));
 
     public static SnapshotState? Find(string name) => All.FirstOrDefault(state => state.Name == name);
 }

@@ -43,7 +43,7 @@ The stretch of a **Run** while the party's Bloodlust (or Heroism, Time Warp and 
 _Avoid_: Bloodlust, hero, BL
 
 **Tracked player**:
-A player from the **Run** you chose to show as a lane on the timeline.
+A player of the **Run** whose lane is expanded into their role's rows. The healer is one unless you say otherwise; what you choose belongs to that **Run**. Every party member has a lane, tracked or not.
 _Avoid_: Selected player, focus
 
 **Cooldown**:

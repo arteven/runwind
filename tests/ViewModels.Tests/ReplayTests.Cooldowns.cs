@@ -175,7 +175,7 @@ public partial class ReplayTests
         SinglesOnLane(replay, HealerLane).Select(mark => mark.Kind).Distinct().ShouldBe([MarkKind.NearDeath, MarkKind.Death], ignoreOrder: true);
         Names(SinglesOn(replay, TimelineRow.HealingCooldowns, HealerLane)).ShouldBe(["Healing Stream Totem", "Spirit Link Totem"]);
 
-        replay.ToggleLaneCommand.Execute(HealerLane);
+        replay.ToggleTrackedCommand.Execute(HealerLane);
 
         // Its Spirit Link Totem is a raid cooldown given. Its Healing Stream Totems are the healer rows': there are none now.
         Names(SinglesOnLane(replay, HealerLane).Where(mark => mark.Kind is MarkKind.Healing or MarkKind.Raid or MarkKind.Personal or MarkKind.External))

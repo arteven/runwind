@@ -44,7 +44,11 @@ public enum PartyRole
 }
 
 /// <summary>One player of the party. <paramref name="ClassSlug"/> is the lower-case, hyphenated class name ("death-knight").</summary>
-public sealed record RosterMember(string Name, PartyRole Role, string Spec, string ClassName, string ClassSlug);
+public sealed record RosterMember(string Name, PartyRole Role, string Spec, string ClassName, string ClassSlug)
+{
+    /// <summary>The slug of their realm, which tells two players of one name apart; empty when the origin doesn't say.</summary>
+    public string Realm { get; init; } = string.Empty;
+}
 
 /// <summary>How a Run ended. A closed type.</summary>
 public abstract record RunResult
