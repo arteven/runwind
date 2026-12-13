@@ -20,8 +20,11 @@ public abstract record FootageResolution
 {
     private FootageResolution() { }
 
-    /// <summary>The video streams from <paramref name="Stream"/>, a signed address that is never logged in full.</summary>
-    public sealed record Resolved(Uri Stream) : FootageResolution;
+    /// <summary>
+    /// The video streams from <paramref name="Stream"/>, a signed address that is never logged in full.
+    /// Where the sound is served apart from the picture, it streams from <paramref name="Audio"/>.
+    /// </summary>
+    public sealed record Resolved(Uri Stream, Uri? Audio = null) : FootageResolution;
 
     /// <summary>The program the resolver runs is not installed.</summary>
     public sealed record ToolMissing(string Tool) : FootageResolution;

@@ -77,9 +77,8 @@ public class FootageAvailabilityTests
 
         await OpenLinkAsync();
 
-        // YouTube has nothing that can check it yet, so it has no line.
         Row.FootageLines.Select(line => (line.Name, line.IsChecking, line.Problem))
-            .ShouldBe([("Healer1 · Twitch", true, null), ("Dps1 · Twitch", true, null)]);
+            .ShouldBe([("Healer1 · Twitch", true, null), ("Tank1 · YouTube", true, null), ("Dps1 · Twitch", true, null)]);
         Row.CanOpenReplay.ShouldBeTrue();
         Row.OpenCommand.CanExecute(null).ShouldBeTrue();
     }
@@ -231,7 +230,7 @@ public class FootageAvailabilityTests
 
         var kept = _harness.Store.Runs.ShouldHaveSingleItem();
         kept.Footage[0].Check.ShouldBe(new FootageCheck(checkedAt, "the video was removed"));
-        kept.Footage[1].Check.ShouldBeNull();
+        kept.Footage[1].Check.ShouldBe(new FootageCheck(checkedAt, null));
         kept.Footage[2].Check.ShouldBe(new FootageCheck(checkedAt, null));
         Row.FootageCells[0].IsUnavailable.ShouldBeTrue();
         Row.FootageTooltip.ShouldContain("checked Dec 6");

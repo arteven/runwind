@@ -29,7 +29,7 @@ public sealed class OpenFootageWorkflow(FootageResolverRegistry resolvers, IFoot
                     return new FootageOpenOutcome.Unavailable(unavailable.Reason);
 
                 case FootageResolution.Resolved resolved:
-                    return await OpenStreamAsync(footage, resolved.Stream, cancellationToken);
+                    return await OpenStreamAsync(footage, resolved, cancellationToken);
 
                 default:
                     throw new InvalidOperationException($"Unhandled resolution {resolution.GetType().Name}");
@@ -47,9 +47,9 @@ public sealed class OpenFootageWorkflow(FootageResolverRegistry resolvers, IFoot
         }
     }
 
-    private async Task<FootageOpenOutcome> OpenStreamAsync(RunFootage footage, Uri stream, CancellationToken cancellationToken)
+    private async Task<FootageOpenOutcome> OpenStreamAsync(RunFootage footage, FootageResolution.Resolved resolved, CancellationToken cancellationToken)
     {
-        var result = await player.OpenAsync(new FootageSource.Remote(stream, footage.VideoId), cancellationToken);
+        var result = await player.OpenAsync(new FootageSource.Remote(resolved.Stream, footage.VideoId, resolved.Audio), cancellationToken);
         switch (result)
         {
             case FootagePlayerResult.Done:

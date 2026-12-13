@@ -120,7 +120,7 @@ public sealed class SnapshotScene : IDisposable
         HaveGameData(SampleGameData.Empty());
         Player = new ScriptedFootagePlayer();
         // Most Replay states are the boards' timeline alone: a state with video calls EnableFootage.
-        Resolver = new ScriptedFootageResolver { HandlesTwitch = false };
+        Resolver = new ScriptedFootageResolver { HandlesTwitch = false, HandlesYouTube = false };
         LogSource.Add(SampleLogs.RunA(DesignRuns[0].Dungeon, DesignRuns[0].Level, (long)DesignRuns[0].ClearTime.TotalMilliseconds));
         foreach (var run in DesignRuns)
         {
