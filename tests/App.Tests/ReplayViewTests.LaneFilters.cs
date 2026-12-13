@@ -108,6 +108,33 @@ public partial class ReplayViewTests
     }
 
     [Fact]
+    public async Task The_Casts_tooltip_has_no_line_for_hidden_categories_when_none_are()
+    {
+        var (byDefault, noneOff) = await InReplayAsync((scene, replay, _) =>
+        {
+            PointAtHeader(scene, replay, TimelineRow.Casts, 1);
+            var byDefault = TipLines(Headers(scene));
+
+            var menu = replay.CastMenuOf(1);
+            foreach (var choice in menu.Choices.Where(choice => !choice.IsOn).ToList())
+            {
+                choice.ToggleCommand.Execute(null);
+            }
+
+            SnapshotInput.Settle();
+            scene.Window.MouseMove(new Point(700, 600));
+            PointAtHeader(scene, replay, TimelineRow.Casts, 1);
+            return Task.FromResult((byDefault, TipLines(Headers(scene))));
+        });
+
+        byDefault.ShouldBe(["Casts not drawn in another row of this lane", "Hidden: Offensive, Uncategorised · other"]);
+        noneOff.ShouldBe(["Casts not drawn in another row of this lane"]);
+    }
+
+    private static string?[] TipLines(Control control) =>
+        [.. ((StackPanel)ToolTip.GetTip(control)!).Children.OfType<TextBlock>().Select(line => line.Text)];
+
+    [Fact]
     public async Task The_row_chooser_opens_on_its_icon_each_line_ticks_and_unticks_with_the_popover_staying_open_and_Reset_puts_them_back()
     {
         var (opened, unticked, stillOpen, rowGone, reset, rowBack) = await InReplayAsync((scene, replay, _) =>
