@@ -216,13 +216,15 @@ public static class SampleLogs
 
     /// <summary>
     /// The buffs of Run A's cooldowns: Barkskin (8 s) and Survival Instincts (6 s), on Tank1 themselves, and Spirit Link
-    /// Totem's 6 s on all five, which the totem puts there.
+    /// Totem's 6 s on all five, which the totem puts there. Dps1 steps out of it after 1 s and back in a second later.
     /// </summary>
     public static IReadOnlyList<WarcraftLogsReportJson.Buffing> RunABuffs { get; } =
     [
         new(355_010, Tank, Tank, Barkskin, 8000),
         new(470_010, Tank, Tank, SurvivalInstincts, 6000),
-        .. Enumerable.Range(1, 5).Select(player => new WarcraftLogsReportJson.Buffing(570_080, player, LinkTotem, SpiritLinkAura, 6000)),
+        .. Enumerable.Range(1, 5).Where(player => player != Dps1).Select(player => new WarcraftLogsReportJson.Buffing(570_080, player, LinkTotem, SpiritLinkAura, 6000)),
+        new(570_080, Dps1, LinkTotem, SpiritLinkAura, 1000),
+        new(572_080, Dps1, LinkTotem, SpiritLinkAura, 4000),
     ];
 
     /// <summary>

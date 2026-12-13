@@ -258,6 +258,43 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task A_raid_cooldown_that_drops_off_a_player_and_comes_back_is_received_once_for_as_long_as_it_was_on_and_off()
+    {
+        // Dps1 steps out of the Spirit Link and back in.
+        var replay = WholeRun(await ReplayWithOmniCdAsync());
+
+        SinglesOnLane(replay, Dps1Lane).Count(mark => mark.Name == "Spirit Link Totem").ShouldBe(1);
+        MarksOn(replay, TimelineRow.Lane, Dps1Lane).Bars.Where(bar => bar.Name == "Spirit Link Totem").Select(bar => (bar.Start, bar.End))
+            .ShouldBe([(Seconds(570.08), Seconds(576.08))]);
+    }
+
+    [Fact]
+    public async Task Each_press_is_received_on_its_own_though_the_one_before_could_not_have_come_back_yet()
+    {
+        // Two charges of Pain Suppression on the tank, 20 s apart.
+        var replay = WholeRun(await ReplayOfRunAWithAsync(run => SampleLogs.WithRallyingCryAndPainSuppression(run) is var with
+            ? with with
+            {
+                PlayerCasts = [.. with.PlayerCasts, new(620_000, 3, 33206) { TargetId = 1, Resource = 3 }],
+                Buffs = [.. with.Buffs, new(620_020, 1, 3, 33206, 8000)],
+            }
+            : run));
+        await DownloadOmniCdAsync(replay);
+
+        replay.Party.Lanes[TankLane].Received.Where(cooldown => cooldown.Ability == "Pain Suppression").Select(cooldown => cooldown.Time)
+            .ShouldBe([Seconds(600.02), Seconds(620.02)]);
+    }
+
+    [Fact]
+    public async Task With_no_cast_in_the_Log_a_buff_that_comes_back_before_its_cooldown_could_have_is_still_one()
+    {
+        var replay = await ReplayOfRunAWithAsync(run => run with { PlayerCasts = [.. run.PlayerCasts.Where(cast => cast.AbilityId != 98008)] });
+        await DownloadOmniCdAsync(replay);
+
+        replay.Party.Lanes[Dps1Lane].Received.ShouldHaveSingleItem().End.ShouldBe(Seconds(576.08));
+    }
+
+    [Fact]
     public async Task An_external_is_given_on_the_caster_s_lane_and_received_on_the_target_s_and_nobody_else_s()
     {
         var replay = WholeRun(await ReplayWithRallyingCryAndPainSuppressionAsync());
