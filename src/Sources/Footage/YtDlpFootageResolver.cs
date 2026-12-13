@@ -3,13 +3,10 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Diagnostics;
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
 using Runwind.Sources.Processes;
 
 namespace Runwind.Sources.Footage;
-
-/// <summary>How yt-dlp is run.</summary>
-/// <param name="Program">Its name, looked up on <c>PATH</c>, or a full path to it.</param>
-public sealed record YtDlpOptions(string Program = "yt-dlp");
 
 /// <summary>
 /// Resolves Footage with yt-dlp: <c>yt-dlp -J</c> says where the video streams from, and the player
@@ -21,7 +18,7 @@ public sealed record YtDlpOptions(string Program = "yt-dlp");
 /// with the Footage id.
 /// </remarks>
 public abstract partial class YtDlpFootageResolver(
-    YtDlpOptions options,
+    IToolPrograms tools,
     IProcessRunner processes,
     TimeProvider timeProvider,
     ILogger logger) : IFootageResolver
@@ -29,10 +26,7 @@ public abstract partial class YtDlpFootageResolver(
     /// <summary>How long a run may take before it is stopped.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
-    private const string Tool = "yt-dlp";
-
-    // The JavaScript runtime yt-dlp runs a site's scripts with, looked up on PATH as yt-dlp looks it up.
-    private const string DenoProgram = "deno";
+    private const string ProgramName = "yt-dlp";
 
     /// <summary>The site's name, for the log and for the screen.</summary>
     protected abstract string Platform { get; }
@@ -42,11 +36,13 @@ public abstract partial class YtDlpFootageResolver(
 
     /// <summary>
     /// True when yt-dlp needs Deno for this site. It answers without it too, with fewer formats and no
-    /// word of what is missing, so Deno is asked after before the run.
+    /// word of what is missing, so the registry asks after Deno before the run (<see cref="ToolsFor"/>).
     /// </summary>
     protected virtual bool NeedsDeno => false;
 
     public abstract bool Handles(FootageLocator locator);
+
+    public IReadOnlyList<Tool> ToolsFor(FootageLocator locator) => NeedsDeno ? [Tool.YtDlp, Tool.Deno] : [Tool.YtDlp];
 
     /// <summary>The video's id and the page yt-dlp is pointed at, which is null when the id can't be one of the site's.</summary>
     protected abstract (string Id, string? Page) VideoOf(FootageLocator locator);
@@ -67,7 +63,7 @@ public abstract partial class YtDlpFootageResolver(
         return resolution switch
         {
             FootageResolution.Resolved => new FootageAvailability.Available(),
-            FootageResolution.ToolMissing missing => new FootageAvailability.ToolMissing(missing.Tool),
+            FootageResolution.ToolMissing missing => new FootageAvailability.ToolMissing(missing.Problem),
             FootageResolution.Unavailable unavailable when aboutTheVideo => new FootageAvailability.Gone(unavailable.Reason),
             FootageResolution.Unavailable unavailable => new FootageAvailability.Unknown(unavailable.Reason),
             _ => throw new InvalidOperationException($"Unhandled resolution {resolution.GetType().Name}"),
@@ -85,7 +81,7 @@ public abstract partial class YtDlpFootageResolver(
         }
 
         // The user's own yt-dlp configuration could change what comes out.
-        string[] arguments = ["--ignore-config", "--no-playlist", "--no-warnings", "-f", Format, "-J", "--", page];
+        string[] arguments = ["--ignore-config", "--no-playlist", "--no-warnings", .. DenoArguments(), "-f", Format, "-J", "--", page];
 
         using var timeout = new CancellationTokenSource(Timeout, timeProvider);
         using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -93,12 +89,7 @@ public abstract partial class YtDlpFootageResolver(
         ProcessRun run;
         try
         {
-            if (NeedsDeno && !await DenoWorksAsync(id, either.Token))
-            {
-                return (new FootageResolution.ToolMissing("Deno"), false);
-            }
-
-            run = await processes.RunAsync(options.Program, arguments, either.Token);
+            run = await processes.RunAsync(tools.LocationOf(Tool.YtDlp) ?? ProgramName, arguments, either.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -114,47 +105,20 @@ public abstract partial class YtDlpFootageResolver(
         if (run is not ProcessRun.Exited exited)
         {
             logger.LogWarning("yt-dlp was not found, so {Platform} Footage {VideoId} can't be resolved", Platform, id);
-            return (new FootageResolution.ToolMissing(Tool), false);
+            return (new FootageResolution.ToolMissing(new ToolProblem(Tool.YtDlp)), false);
         }
 
         logger.LogInformation("yt-dlp for {Platform} Footage {VideoId} exited with {ExitCode} in {ElapsedMs} ms", Platform, id, exited.ExitCode, ElapsedMs(started));
         return exited.ExitCode == 0 ? (ReadStreams(id, exited.Output), false) : Failure(id, exited.Error);
     }
 
+    // A Deno the user pointed at may be off PATH, where yt-dlp would not find it.
+    private string[] DenoArguments() =>
+        NeedsDeno && tools.UserPathOf(Tool.Deno) is { } deno ? ["--js-runtimes", $"deno:{deno}"] : [];
+
     // What starting a program or reading its output can throw.
     private static bool IsFailureToRun(Exception ex) =>
         ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException;
-
-    // yt-dlp goes on without a Deno whose version it can't get, just as without none.
-    private async Task<bool> DenoWorksAsync(string id, CancellationToken cancellationToken)
-    {
-        ProcessRun run;
-        try
-        {
-            run = await processes.RunAsync(DenoProgram, ["--version"], cancellationToken);
-        }
-        catch (Exception ex) when (IsFailureToRun(ex))
-        {
-            logger.LogError(ex, "Deno could not be run, so {Platform} Footage {VideoId} can't be resolved", Platform, id);
-            return false;
-        }
-
-        if (run is ProcessRun.Exited { ExitCode: 0 })
-        {
-            return true;
-        }
-
-        if (run is ProcessRun.Exited failed)
-        {
-            logger.LogWarning("Deno exited with {ExitCode}, so {Platform} Footage {VideoId} can't be resolved", failed.ExitCode, Platform, id);
-        }
-        else
-        {
-            logger.LogWarning("Deno was not found, so {Platform} Footage {VideoId} can't be resolved", Platform, id);
-        }
-
-        return false;
-    }
 
     private FootageResolution ReadStreams(string id, string output)
     {

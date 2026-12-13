@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Testing;
 using Runwind.App.Controls.Video;
 using Runwind.App.Snapshots;
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
 using Runwind.Playback.Mpv;
@@ -40,6 +41,7 @@ public class VideoSurfaceTests
     {
         await using var player = new MpvFootagePlayer(
             new MpvPlayerOptions(LibraryPath: "/no/such/place/libmpv.so.2", SearchUsualNames: false),
+            NoToolPrograms.Instance,
             new FakeLogger<MpvFootagePlayer>(),
             TimeProvider.System);
 
@@ -56,6 +58,7 @@ public class VideoSurfaceTests
         var logger = new FakeLogger<MpvFootagePlayer>();
         await using var player = new MpvFootagePlayer(
             new MpvPlayerOptions(LibraryPath: "/no/such/place/libmpv.so.2", SearchUsualNames: false),
+            NoToolPrograms.Instance,
             logger,
             TimeProvider.System);
 
@@ -73,7 +76,7 @@ public class VideoSurfaceTests
     [Native]
     public Task The_software_surface_draws_the_paused_frame_opaque_and_redraws_it_after_a_resize() => TestApp.OnUiThread(async () =>
     {
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), NoToolPrograms.Instance, new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
         var surface = new VideoSurface { Player = player, RenderMode = VideoRenderMode.Software };
         var window = Show(surface);
         try
@@ -112,7 +115,7 @@ public class VideoSurfaceTests
     [Native]
     public Task A_new_surface_shows_the_Footage_that_was_open_on_the_one_before() => TestApp.OnUiThread(async () =>
     {
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), NoToolPrograms.Instance, new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
         var window = Show(new VideoSurface { Player = player, RenderMode = VideoRenderMode.Software });
         try
         {
@@ -144,7 +147,7 @@ public class VideoSurfaceTests
     [Native]
     public Task The_video_moves_to_a_surface_in_another_window_and_back_while_it_plays() => TestApp.OnUiThread(async () =>
     {
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), NoToolPrograms.Instance, new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
         var main = Show(new VideoSurface { Player = player, RenderMode = VideoRenderMode.Software });
         var other = Show(new Border());
         try
@@ -183,7 +186,7 @@ public class VideoSurfaceTests
     [Native]
     public Task Where_OpenGL_cannot_be_shown_the_surface_draws_in_software() => TestApp.OnUiThread(async () =>
     {
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(), NoToolPrograms.Instance, new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
         var window = Show(new VideoSurface { Player = player, RenderMode = VideoRenderMode.OpenGl });
         try
         {

@@ -2,6 +2,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
+using Runwind.Testing;
 using Runwind.Sources.Footage;
 using Runwind.Sources.Processes;
 using Shouldly;
@@ -16,12 +18,13 @@ public class YtDlpYouTubeResolverTests
     private const string Audio = "https://rr1.googlevideo.com/videoplayback?itag=251&sig=SECRET-AUDIO";
 
     private readonly YtDlpTwitchResolverTests.FakeRunner _runner = new();
+    private readonly InMemoryToolPrograms _tools = new();
     private readonly FakeLogger<YtDlpYouTubeResolver> _logger = new();
     private readonly FakeTimeProvider _time = new();
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private YtDlpYouTubeResolver Resolver => new(new YtDlpOptions(), _runner, _time, _logger);
+    private YtDlpYouTubeResolver Resolver => new(_tools, _runner, _time, _logger);
 
     private static readonly FootageLocator Locator = new FootageLocator.YouTube("abc-DEF_123");
 
@@ -94,43 +97,34 @@ public class YtDlpYouTubeResolverTests
         (await Resolver.ResolveAsync(Locator, Cancel)).ShouldBe(new FootageResolution.Unavailable("yt-dlp gave no stream to play"));
     }
 
-    // Without Deno yt-dlp still answers, with fewer formats and no word of it: it is asked after first.
+    // Without Deno yt-dlp still answers, with fewer formats and no word of it: the registry asks after Deno first.
     [Fact]
-    public async Task A_missing_Deno_is_named_and_yt_dlp_is_not_run()
+    public void YouTube_needs_Deno_as_well_as_yt_dlp()
     {
-        _runner.Missing.Add("deno");
-        Answer(Pair());
-
-        (await Resolver.ResolveAsync(Locator, Cancel)).ShouldBe(new FootageResolution.ToolMissing("Deno"));
-        (await Resolver.CheckAsync(Locator, Cancel)).ShouldBe(new FootageAvailability.ToolMissing("Deno"));
-
-        _runner.Programs.ShouldNotContain("yt-dlp");
-        Log.ShouldContain(record => record.Level == LogLevel.Warning && record.Message.Contains("Deno was not found"));
+        Resolver.ToolsFor(Locator).ShouldBe([Tool.YtDlp, Tool.Deno]);
     }
 
-    // A version manager's shim with no version set, say: yt-dlp goes on without it just the same.
+    // yt-dlp looks for Deno on PATH; one the user pointed at may be elsewhere.
     [Fact]
-    public async Task A_Deno_that_fails_counts_as_missing()
+    public async Task A_Deno_the_user_set_is_handed_to_yt_dlp()
     {
-        _runner.Version = new ProcessRun.Exited(1, string.Empty, "No version is set for shim: deno");
+        _tools.User[Tool.Deno] = "/opt/deno/bin/deno";
         Answer(Pair());
 
-        (await Resolver.ResolveAsync(Locator, Cancel)).ShouldBe(new FootageResolution.ToolMissing("Deno"));
+        await Resolver.ResolveAsync(Locator, Cancel);
 
-        _runner.Programs.ShouldNotContain("yt-dlp");
-        Log.ShouldContain(record => record.Level == LogLevel.Warning && record.Message.Contains("Deno exited with 1"));
+        var arguments = _runner.Arguments.ToList();
+        arguments[arguments.IndexOf("--js-runtimes") + 1].ShouldBe("deno:/opt/deno/bin/deno");
     }
 
     [Fact]
-    public async Task A_Deno_that_cannot_be_started_is_the_one_named()
+    public async Task Without_a_Deno_path_yt_dlp_is_left_to_find_it()
     {
-        _runner.Unstartable.Add("deno");
         Answer(Pair());
 
-        (await Resolver.ResolveAsync(Locator, Cancel)).ShouldBe(new FootageResolution.ToolMissing("Deno"));
+        await Resolver.ResolveAsync(Locator, Cancel);
 
-        _runner.Programs.ShouldNotContain("yt-dlp");
-        Log.ShouldContain(record => record.Level == LogLevel.Error && record.Message.Contains("Deno could not be run") && record.Exception != null);
+        _runner.Arguments.ShouldNotContain("--js-runtimes");
     }
 
     [Fact]
@@ -138,7 +132,7 @@ public class YtDlpYouTubeResolverTests
     {
         _runner.Missing.Add("yt-dlp");
 
-        (await Resolver.ResolveAsync(Locator, Cancel)).ShouldBe(new FootageResolution.ToolMissing("yt-dlp"));
+        (await Resolver.ResolveAsync(Locator, Cancel)).ShouldBe(new FootageResolution.ToolMissing(new ToolProblem(Tool.YtDlp)));
     }
 
     [Theory]

@@ -4,6 +4,7 @@ using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Runs;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Playback;
 using Runwind.Playback.Mpv;
@@ -45,6 +46,7 @@ public class CompositionTests
         var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton(TimeProvider.System)
+            .AddSingleton<IToolPrograms>(NoToolPrograms.Instance)
             .AddSingleton(new MpvPlayerOptions(LibraryPath: "/no/such/place/libmpv.so.2", SearchUsualNames: false))
             .AddRunwindPlayback();
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
 using Runwind.Sources.Processes;
 
 namespace Runwind.Sources.Footage;
@@ -9,10 +10,10 @@ namespace Runwind.Sources.Footage;
 /// original sound beside it, as two streams.
 /// </summary>
 public sealed class YtDlpYouTubeResolver(
-    YtDlpOptions options,
+    IToolPrograms tools,
     IProcessRunner processes,
     TimeProvider timeProvider,
-    ILogger<YtDlpYouTubeResolver> logger) : YtDlpFootageResolver(options, processes, timeProvider, logger)
+    ILogger<YtDlpYouTubeResolver> logger) : YtDlpFootageResolver(tools, processes, timeProvider, logger)
 {
     // What YouTube says, what it comes to, and whether that is about the video. The first that matches counts:
     // YouTube turning requests away, or asking for a captcha, can say "Video unavailable" too.

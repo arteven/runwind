@@ -2,6 +2,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
+using Runwind.Testing;
 using Runwind.Sources.Footage;
 using Runwind.Sources.Processes;
 using Shouldly;
@@ -15,12 +17,13 @@ public class YtDlpTwitchResolverTests
     private const string Stream = "https://d1m7jfoe9zdc1j.cloudfront.net/abc123_secret_path/chunked/index-dvr.m3u8?sig=SECRET-SIG&token=SECRET-TOKEN";
 
     private readonly FakeRunner _runner = new();
+    private readonly InMemoryToolPrograms _tools = new();
     private readonly FakeLogger<YtDlpTwitchResolver> _logger = new();
     private readonly FakeTimeProvider _time = new();
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private YtDlpTwitchResolver Resolver => new(new YtDlpOptions(), _runner, _time, _logger);
+    private YtDlpTwitchResolver Resolver => new(_tools, _runner, _time, _logger);
 
     private Task<FootageResolution> ResolveAsync(string id = "2100000001") => Resolver.ResolveAsync(new FootageLocator.Twitch(id), Cancel);
 
@@ -110,17 +113,52 @@ public class YtDlpTwitchResolverTests
     {
         _runner.Answer = new ProcessRun.NotFound();
 
-        (await ResolveAsync()).ShouldBe(new FootageResolution.ToolMissing("yt-dlp"));
+        (await ResolveAsync()).ShouldBe(new FootageResolution.ToolMissing(new ToolProblem(Tool.YtDlp)));
+    }
+
+    [Fact]
+    public async Task It_runs_the_yt_dlp_the_user_set_and_otherwise_the_one_found_and_otherwise_the_name()
+    {
+        _runner.Answer = new ProcessRun.Exited(0, $$"""{"url":"{{Stream}}"}""", string.Empty);
+
+        await ResolveAsync();
+        _runner.Program.ShouldBe("yt-dlp");
+
+        _tools.Found[Tool.YtDlp] = "/usr/local/bin/yt-dlp";
+        await ResolveAsync();
+        _runner.Program.ShouldBe("/usr/local/bin/yt-dlp");
+
+        _tools.User[Tool.YtDlp] = "/opt/yt-dlp/yt-dlp";
+        await ResolveAsync();
+        _runner.Program.ShouldBe("/opt/yt-dlp/yt-dlp");
+    }
+
+    [Fact]
+    public void Twitch_needs_yt_dlp_and_not_Deno()
+    {
+        Resolver.ToolsFor(new FootageLocator.Twitch("1")).ShouldBe([Tool.YtDlp]);
+    }
+
+    [Fact]
+    public async Task A_Deno_path_is_not_handed_to_yt_dlp_for_Twitch()
+    {
+        _tools.User[Tool.Deno] = "/opt/deno";
+        _runner.Answer = new ProcessRun.Exited(0, $$"""{"url":"{{Stream}}"}""", string.Empty);
+
+        await ResolveAsync();
+
+        _runner.Arguments.ShouldNotContain("--js-runtimes");
     }
 
     [Fact]
     public async Task The_real_process_runner_finds_no_such_program_without_throwing()
     {
-        var resolver = new YtDlpTwitchResolver(new YtDlpOptions("runwind-no-such-yt-dlp"), new SystemProcessRunner(), TimeProvider.System, _logger);
+        _tools.User[Tool.YtDlp] = "runwind-no-such-yt-dlp";
+        var resolver = new YtDlpTwitchResolver(_tools, new SystemProcessRunner(), TimeProvider.System, _logger);
 
         var result = await resolver.ResolveAsync(new FootageLocator.Twitch("2100000001"), Cancel);
 
-        result.ShouldBe(new FootageResolution.ToolMissing("yt-dlp"));
+        result.ShouldBe(new FootageResolution.ToolMissing(new ToolProblem(Tool.YtDlp)));
     }
 
     [Fact]
@@ -196,7 +234,7 @@ public class YtDlpTwitchResolverTests
     {
         _runner.Answer = new ProcessRun.NotFound();
 
-        (await CheckAsync()).ShouldBe(new FootageAvailability.ToolMissing("yt-dlp"));
+        (await CheckAsync()).ShouldBe(new FootageAvailability.ToolMissing(new ToolProblem(Tool.YtDlp)));
     }
 
     [Fact]
@@ -216,11 +254,11 @@ public class YtDlpTwitchResolverTests
         /// <summary>Programs that are not installed, whatever <see cref="Answer"/> says.</summary>
         public HashSet<string> Missing { get; } = [];
 
-        /// <summary>What asking a program its version comes to.</summary>
-        public ProcessRun Version { get; set; } = new ProcessRun.Exited(0, "deno 2.9.8", string.Empty);
-
         /// <summary>Programs that are there and can't be started.</summary>
         public HashSet<string> Unstartable { get; } = [];
+
+        /// <summary>What asking a program its version comes to, by program; one not here is a failure to answer.</summary>
+        public Dictionary<string, ProcessRun> Versions { get; } = [];
 
         public List<string> Programs { get; } = [];
 
@@ -241,18 +279,19 @@ public class YtDlpTwitchResolverTests
                 throw new System.ComponentModel.Win32Exception("Permission denied");
             }
 
-            // A tool's version, as asked before it is relied on.
-            if (arguments is ["--version"])
-            {
-                return Version;
-            }
-
-            Program = program;
-            Arguments = [.. arguments];
             if (Hang)
             {
                 await Task.Delay(System.Threading.Timeout.Infinite, cancellationToken);
             }
+
+            // A tool's version, as the tool probes ask it.
+            if (arguments is ["--version"])
+            {
+                return Versions.GetValueOrDefault(program) ?? new ProcessRun.NotFound();
+            }
+
+            Program = program;
+            Arguments = [.. arguments];
 
             return Answer;
         }

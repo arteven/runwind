@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
 using Runwind.Core.Time;
 using Runwind.Playback.Mpv;
 using Shouldly;
@@ -22,7 +23,7 @@ public class MpvFootagePlayerContractTests : FootagePlayerContract
     protected override FootageSource Missing { get; } = new FootageSource.LocalFile(Path.Combine(AppContext.BaseDirectory, "no-such-clip.mp4"));
 
     protected override IFootagePlayer CreatePlayer() =>
-        new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), NoToolPrograms.Instance, new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
 }
 
 public class MpvFootagePlayerTests
@@ -33,7 +34,7 @@ public class MpvFootagePlayerTests
 
     // The player pinned to a libmpv that is not there, as on a machine without it.
     private static MpvFootagePlayer PlayerWithoutLibmpv(FakeLogger<MpvFootagePlayer> logger) =>
-        new(new MpvPlayerOptions(LibraryPath: "/no/such/place/libmpv.so.2", SearchUsualNames: false), logger, TimeProvider.System);
+        new(new MpvPlayerOptions(LibraryPath: "/no/such/place/libmpv.so.2", SearchUsualNames: false), NoToolPrograms.Instance, logger, TimeProvider.System);
 
     [Fact]
     public async Task Without_libmpv_every_command_reports_it_as_a_result_and_nothing_throws()
@@ -85,7 +86,7 @@ public class MpvFootagePlayerTests
     public async Task Mpv_warnings_and_errors_reach_the_log_without_the_signed_part_of_a_stream_address()
     {
         var logger = new FakeLogger<MpvFootagePlayer>();
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), logger, TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), NoToolPrograms.Instance, logger, TimeProvider.System);
 
         // Nothing listens on port 9, so mpv fails to open it and says so in the log.
         var result = await player.OpenAsync(new FootageSource.Remote(new Uri("http://127.0.0.1:9/video.m3u8?sig=SECRET-TOKEN"), "2100000001"), Cancel);
@@ -111,7 +112,7 @@ public class MpvFootagePlayerTests
     public async Task Sound_served_apart_plays_with_the_picture_and_stays_off_the_next_Footage()
     {
         using var sound = SilentSound.Create();
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), NoToolPrograms.Instance, new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
 
         var opened = await player.OpenAsync(PictureWith(sound.Address), Cancel);
 
@@ -129,7 +130,7 @@ public class MpvFootagePlayerTests
     public async Task Sound_that_cannot_be_loaded_fails_the_open_rather_than_playing_without_it()
     {
         var logger = new FakeLogger<MpvFootagePlayer>();
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), logger, TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), NoToolPrograms.Instance, logger, TimeProvider.System);
 
         // Nothing listens on port 9.
         var result = await player.OpenAsync(PictureWith(new Uri("http://127.0.0.1:9/sound.webm?sig=SECRET-TOKEN")), Cancel);
@@ -174,7 +175,7 @@ public class MpvFootagePlayerTests
     [Native]
     public async Task A_speed_set_is_mpv_s_speed_and_holds_for_the_next_Footage()
     {
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), NoToolPrograms.Instance, new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
         await player.OpenAsync(Sample, Cancel);
 
         await player.SetSpeedAsync(PlaybackSpeed.FromRate(2).ShouldNotBeNull(), Cancel);
@@ -187,7 +188,7 @@ public class MpvFootagePlayerTests
     [Native]
     public async Task A_second_Footage_replaces_the_first()
     {
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), NoToolPrograms.Instance, new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
 
         await player.OpenAsync(Sample, Cancel);
         await player.SeekAsync(new FootageTime(1000), Cancel);
@@ -201,7 +202,7 @@ public class MpvFootagePlayerTests
     public async Task A_subscriber_that_throws_is_logged_and_does_not_stop_the_player()
     {
         var logger = new FakeLogger<MpvFootagePlayer>();
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), logger, TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), NoToolPrograms.Instance, logger, TimeProvider.System);
         player.StateChanged += (_, _) => throw new InvalidOperationException("subscriber bug");
 
         // mpv reports the duration on its own thread, which raises StateChanged there.
@@ -219,7 +220,7 @@ public class MpvFootagePlayerTests
     {
         for (var attempt = 0; attempt < 20; attempt++)
         {
-            var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
+            var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), NoToolPrograms.Instance, new FakeLogger<MpvFootagePlayer>(), TimeProvider.System);
             await player.OpenAsync(Sample, Cancel);
 
             var commands = new[]
@@ -245,7 +246,7 @@ public class MpvFootagePlayerTests
     public async Task A_player_disposed_before_its_video_surface_stays_up_and_says_so()
     {
         var logger = new FakeLogger<MpvFootagePlayer>();
-        var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.Surface), logger, TimeProvider.System);
+        var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.Surface), NoToolPrograms.Instance, logger, TimeProvider.System);
         var context = player.CreateSoftwareRenderContext().ShouldBeOfType<RenderContextResult.Created>().Context;
 
         await player.DisposeAsync();
@@ -259,7 +260,7 @@ public class MpvFootagePlayerTests
     public async Task A_player_disposed_after_its_video_surface_shuts_down_cleanly()
     {
         var logger = new FakeLogger<MpvFootagePlayer>();
-        var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.Surface), logger, TimeProvider.System);
+        var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.Surface), NoToolPrograms.Instance, logger, TimeProvider.System);
         var context = player.CreateSoftwareRenderContext().ShouldBeOfType<RenderContextResult.Created>().Context;
 
         context.Dispose();
@@ -273,7 +274,7 @@ public class MpvFootagePlayerTests
     public async Task A_Footage_that_cannot_be_opened_is_logged_as_a_failed_action()
     {
         var logger = new FakeLogger<MpvFootagePlayer>();
-        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), logger, TimeProvider.System);
+        await using var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), NoToolPrograms.Instance, logger, TimeProvider.System);
 
         await player.OpenAsync(new FootageSource.LocalFile(Path.Combine(AppContext.BaseDirectory, "no-such-clip.mp4")), Cancel);
 
