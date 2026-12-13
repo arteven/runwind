@@ -145,6 +145,15 @@
               </ToolTip.Tip>
             </controls:StatusIcon>
           </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Cooldown rows from" Classes="muted" Width="116" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <ComboBox x:Name="CooldownFrom" ItemsSource="{Binding CooldownChoices}" SelectedItem="{Binding CooldownFrom, Mode=TwoWay}" MinWidth="96" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsCooldownSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding CooldownSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
         </StackPanel>
 
         <!-- Hidden spells: hidden by a right-click on the timeline, shown again from here. -->

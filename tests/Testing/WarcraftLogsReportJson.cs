@@ -50,6 +50,9 @@ public sealed record WarcraftLogsReportJson
     /// <summary>The debuffs put on players, timed from the fight's start.</summary>
     public IReadOnlyList<Debuffing> Debuffs { get; init; } = [];
 
+    /// <summary>The buffs put on players, timed from the fight's start.</summary>
+    public IReadOnlyList<Buffing> Buffs { get; init; } = [];
+
     public JsonObject FightsAnswer() => Report(new JsonObject
     {
         ["fights"] = new JsonArray([.. Fights.Select(fight => (JsonNode)fight.ToNode())]),
@@ -252,6 +255,31 @@ public sealed record WarcraftLogsReportJson
         .OrderBy(item => item.At)
         .Select(item => (JsonNode)item.Event);
 
+    /// <summary>The buff events of a fight (<c>applybuff</c>, <c>removebuff</c>), with report-relative timestamps.</summary>
+    public IEnumerable<JsonNode> BuffEvents(Fight fight) => Buffs
+        .SelectMany(buff =>
+        {
+            var events = new List<(long At, JsonObject Event)>();
+            void Add(long at, string type) => events.Add((at, new JsonObject
+            {
+                ["timestamp"] = fight.Start + at,
+                ["type"] = type,
+                ["sourceID"] = buff.SourceId,
+                ["targetID"] = buff.PlayerId,
+                ["abilityGameID"] = buff.AbilityId,
+            }));
+
+            Add(buff.AtMs, "applybuff");
+            if (buff.DurationMs is { } duration)
+            {
+                Add(buff.AtMs + duration, "removebuff");
+            }
+
+            return events;
+        })
+        .OrderBy(item => item.At)
+        .Select(item => (JsonNode)item.Event);
+
     /// <summary>The interrupt events of a fight, one for each enemy cast that was interrupted, with report-relative timestamps.</summary>
     public IEnumerable<JsonNode> InterruptEvents(Fight fight) => EnemyCasts
         .Where(casting => casting.InterruptedAfterMs is not null)
@@ -385,6 +413,12 @@ public sealed record WarcraftLogsReportJson
     {
         public int Stacks { get; init; } = 1;
     }
+
+    /// <summary>
+    /// A buff going on a player, <paramref name="AtMs"/> from the fight's start, and coming off <paramref name="DurationMs"/>
+    /// later; with none it stays on.
+    /// </summary>
+    public sealed record Buffing(long AtMs, int PlayerId, int SourceId, int AbilityId, long? DurationMs);
 
     /// <summary>A player dying, <paramref name="AtMs"/> from the fight's start.</summary>
     public sealed record Death(long AtMs, int PlayerId, int SourceId, int AbilityId);

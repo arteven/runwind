@@ -38,6 +38,9 @@ public sealed record EnemyHeader(string Sublabel, MarkTooltip? Warning, Immutabl
 /// <param name="GameData">What the model's game data can tell.</param>
 public sealed record LaneView(NearDeathThreshold NearDeathAt, IReadOnlySet<int> Collapsed, GameDataKinds GameData)
 {
+    /// <summary>The cooldown threshold the model was built with, which the cooldown rows' headers state.</summary>
+    public CooldownThreshold CooldownFrom { get; init; } = CooldownThreshold.Default;
+
     public static LaneView Default { get; } = new(NearDeathThreshold.Default, new HashSet<int>(), GameDataKinds.None);
 }
 
@@ -144,7 +147,7 @@ public sealed class TimelineLayout
             {
                 Lane = index,
                 Note = needsGameData ? "Needs game data" : lane.Gap != LaneGap.None ? "Unknown" : "",
-                Help = TrackedRows.HelpOf(row, view.GameData),
+                Help = TrackedRows.HelpOf(row, view.GameData, view.CooldownFrom),
             };
         }
     }

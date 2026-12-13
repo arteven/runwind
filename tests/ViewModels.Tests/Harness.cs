@@ -4,6 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.Db2;
+using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
@@ -32,6 +33,7 @@ internal sealed class Harness
     {
         _hasGameData = gameData;
         GameDataSource = new InMemoryGameDataSource();
+        OmniCdSource = new InMemoryGameDataSource(GameDataSourceId.OmniCd) { Files = FixtureGameData.OmniCd() };
         GameDataStore = new InMemoryGameDataStore();
         GameDataLogger = new FakeLogger<GameDataSession>();
         IconSource = new InMemoryIconSource();
@@ -64,6 +66,9 @@ internal sealed class Harness
     public WarcraftLogsSession Session { get; }
 
     public InMemoryGameDataSource GameDataSource { get; }
+
+    /// <summary>The OmniCD spell list, which serves the committed excerpt until a test says otherwise.</summary>
+    public InMemoryGameDataSource OmniCdSource { get; }
 
     /// <summary>The game-data cache, which outlives a <see cref="Restart"/>.</summary>
     public InMemoryGameDataStore GameDataStore { get; }
@@ -149,8 +154,8 @@ internal sealed class Harness
         var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
         GameData = new GameDataSession(
-            _hasGameData ? [GameDataSource] : [],
-            new GameDataReaderRegistry([new Db2GameDataReader(Db2Expectations.None)]),
+            _hasGameData ? [GameDataSource, OmniCdSource] : [],
+            new GameDataReaderRegistry([new Db2GameDataReader(Db2Expectations.None), new OmniCdGameDataReader(OmniCdExpectations.None)]),
             GameDataStore,
             Time,
             GameDataLogger);

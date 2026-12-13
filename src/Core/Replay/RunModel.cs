@@ -52,6 +52,9 @@ public sealed record RunModel(
     /// </summary>
     public static readonly TimeSpan PullEdgeSlack = TimeSpan.FromSeconds(1.5);
 
+    /// <summary>The threshold the cooldown marks in <see cref="Party"/> were found with.</summary>
+    public CooldownThreshold CooldownFrom { get; init; } = CooldownThreshold.Default;
+
     /// <summary>Every cast of an Enemy ability in the Run, in the order they began, whether or not it shows by default.</summary>
     public ImmutableArray<EnemyAbilityCast> EnemyCasts { get; init; } = [];
 
@@ -78,15 +81,18 @@ public sealed record RunModel(
     /// </summary>
     /// <param name="catalog">Game data, when it has been downloaded; whatever of it there is.</param>
     /// <param name="nearDeathAt">How low health must fall to be a Near-death. The default when null. A model parameter, not a view filter: a new one needs a new model.</param>
+    /// <param name="cooldownFrom">How long an ability must take to come back for its presses to be cooldown marks. The default when null. A model parameter too.</param>
     /// <param name="dangerRules">What makes an Enemy ability dangerous. With none, nothing is.</param>
     public static RunModel Build(
         RunFacts facts,
         CombatEvents events,
         GameDataCatalog? catalog,
         NearDeathThreshold? nearDeathAt = null,
-        IEnumerable<IDangerRule>? dangerRules = null)
+        IEnumerable<IDangerRule>? dangerRules = null,
+        CooldownThreshold? cooldownFrom = null)
     {
         var threshold = nearDeathAt ?? NearDeathThreshold.Default;
+        var cooldownThreshold = cooldownFrom ?? CooldownThreshold.Default;
         var warnings = new List<BuildWarning>();
         var kept = new List<CombatPull>();
         var unusable = 0;
@@ -127,7 +133,8 @@ public sealed record RunModel(
 
         var dangers = new DangerousAbilities(dangerRules ?? [], new DangerContext(events, party, catalog));
         var spells = SpellsIn(events, catalog);
-        party = WithDetails(party, events, dangers, spells);
+        var cooldowns = catalog is not null && catalog.Provides.HasFlag(GameDataKinds.CooldownCategories) ? new CooldownRules(catalog, cooldownThreshold, events) : null;
+        party = WithDetails(party, events, dangers, spells, cooldowns);
         var casts = events.EnemyCasts
             .OrderBy(cast => cast.Time)
             .Select(cast => new EnemyAbilityCast(cast, PullOf(pulls, cast), dangers.ReasonsFor(cast)))
@@ -137,6 +144,7 @@ public sealed record RunModel(
         {
             EnemyCasts = casts,
             LustWindows = LustRule.Find(events, catalog),
+            CooldownFrom = cooldownThreshold,
             GameData = catalog?.Provides ?? GameDataKinds.None,
             Spells = spells,
             Icons = events.Icons,
@@ -156,6 +164,9 @@ public sealed record RunModel(
         ids.UnionWith(events.Debuffs.Select(debuff => debuff.AbilityId));
         ids.UnionWith(events.Deaths.Select(death => death.AbilityId));
         ids.UnionWith(events.Hits.Select(hit => hit.AbilityId));
+
+        // The buffs of cooldowns are the ones a lane draws, so the ones game data lists: the rest are too many to keep.
+        ids.UnionWith(events.Buffs.Select(buff => buff.AbilityId).Where(id => catalog.Ability(id) is not null));
 
         var known = ImmutableDictionary.CreateBuilder<int, GameSpell>();
         foreach (var id in ids)
@@ -181,7 +192,7 @@ public sealed record RunModel(
         time < pull.Start ? pull.Start - time : time > pull.End ? time - pull.End : TimeSpan.Zero;
 
     // What each lane holds beside deaths and Near-deaths: what was pressed, the debuffs and the mana.
-    private static ImmutableArray<PartyLane> WithDetails(ImmutableArray<PartyLane> party, CombatEvents events, DangerousAbilities dangers, ImmutableDictionary<int, GameSpell> spells)
+    private static ImmutableArray<PartyLane> WithDetails(ImmutableArray<PartyLane> party, CombatEvents events, DangerousAbilities dangers, ImmutableDictionary<int, GameSpell> spells, CooldownRules? cooldowns)
     {
         var interrupts = events.InterruptsAndDispels
             .Where(done => done.Kind == InterruptOrDispelKind.Interrupt)
@@ -196,7 +207,8 @@ public sealed record RunModel(
                 var ids = IdsOf(lane.Member, events);
                 return lane with
                 {
-                    Presses = LaneDetails.Presses(events, ids, interrupts),
+                    Presses = LaneDetails.Presses(events, ids, interrupts, cooldowns),
+                    Received = cooldowns?.Received(events, ids, players) ?? [],
                     Debuffs = LaneDetails.Debuffs(events, ids, dangers, players, spells),
                     Mana = LaneDetails.Mana(events, ids),
                 };

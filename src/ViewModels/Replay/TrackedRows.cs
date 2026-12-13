@@ -28,10 +28,36 @@ public static class TrackedRows
 
     /// <summary>
     /// The one row a press is drawn on. The cooldown rows take none until game data says which abilities are
-    /// cooldowns, so those are among the casts.
+    /// cooldowns, so those are among the casts. A cooldown cast by a Tracked player is on its category's row: a raid cooldown
+    /// among the healing ones, an external among the externals as given.
     /// </summary>
-    public static TimelineRow RowOf(PlayerPress press) =>
-        press.IsInterrupt || !press.Dispelled.IsEmpty ? TimelineRow.DispelsAndInterrupts : TimelineRow.Casts;
+    public static TimelineRow RowOf(PlayerPress press) => press switch
+    {
+        _ when press.IsInterrupt || !press.Dispelled.IsEmpty => TimelineRow.DispelsAndInterrupts,
+        { Cooldown: AbilityCategory.Healing or AbilityCategory.Raid } => TimelineRow.HealingCooldowns,
+        { Cooldown: AbilityCategory.Personal } => TimelineRow.Defensives,
+        { Cooldown: AbilityCategory.External } => TimelineRow.Externals,
+        _ => TimelineRow.Casts,
+    };
+
+    /// <summary>The kind of mark a press is: its cooldown's category, an interrupt, a dispel, or a plain cast.</summary>
+    public static MarkKind KindOf(PlayerPress press) => press switch
+    {
+        _ when !press.Dispelled.IsEmpty => MarkKind.Dispel,
+        _ when press.IsInterrupt => MarkKind.Interrupt,
+        { Cooldown: { } category } => KindOf(category),
+        _ => MarkKind.Cast,
+    };
+
+    /// <summary>The kind of mark a cooldown of this category is.</summary>
+    public static MarkKind KindOf(AbilityCategory category) => category switch
+    {
+        AbilityCategory.Healing => MarkKind.Healing,
+        AbilityCategory.Raid => MarkKind.Raid,
+        AbilityCategory.Personal => MarkKind.Personal,
+        AbilityCategory.External => MarkKind.External,
+        _ => throw new InvalidOperationException($"Unhandled ability category {category}"),
+    };
 
     public static string LabelOf(TimelineRow row) => row switch
     {
@@ -50,14 +76,15 @@ public static class TrackedRows
         row is TimelineRow.HealingCooldowns or TimelineRow.Defensives or TimelineRow.Externals;
 
     /// <summary>What the row's header explains: what the row holds, then which filters apply to it.</summary>
-    public static MarkTooltip HelpOf(TimelineRow row, GameDataKinds gameData)
+    /// <param name="cooldownFrom">The cooldown threshold the model was built with: the cooldown rows say it.</param>
+    public static MarkTooltip HelpOf(TimelineRow row, GameDataKinds gameData, CooldownThreshold cooldownFrom)
     {
         var dispellable = gameData.HasFlag(GameDataKinds.DispelTypes);
         var (holds, filters) = row switch
         {
             TimelineRow.HealingCooldowns => ("Healing and raid cooldowns this player pressed", "Until then those presses are on Casts"),
             TimelineRow.Defensives => ("Personal defensive cooldowns this player pressed", "Until then those presses are on Casts"),
-            TimelineRow.Externals => ("Externals and raid cooldowns received ↙ and given ↗", "Until then those given are on Casts"),
+            TimelineRow.Externals => ("Externals and raid cooldowns of others received ↙, and externals given ↗", "Until then those given are on Casts"),
             TimelineRow.DispelsAndInterrupts => ("Interrupts and dispels", $"Every interrupt, and each dispel that removed something\n{Once}"),
             TimelineRow.Debuffs => (
                 dispellable ? "Dispellable debuffs, and debuffs from Dangerous abilities" : "Debuffs on this player from Dangerous abilities",
@@ -67,6 +94,11 @@ public static class TrackedRows
             _ => throw new InvalidOperationException($"{row} is no row of a Tracked player"),
         };
         var waiting = NeedsGameData(row) && !gameData.HasFlag(GameDataKinds.CooldownCategories);
+        if (NeedsGameData(row) && !waiting)
+        {
+            filters = $"Cooldowns of {cooldownFrom} or longer";
+        }
+
         return new MarkTooltip(holds, waiting ? $"Needs game data\n{filters}" : filters);
     }
 }

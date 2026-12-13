@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.Db2;
+using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
@@ -93,6 +94,9 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>The build of the design game data.</summary>
     public const string GameDataVersion = "12.1.7.71423";
 
+    /// <summary>The version of OmniCD's list the design states have.</summary>
+    public const string OmniCdVersion = "2.8.35.1";
+
     /// <summary>The report the design Runs' Log links name: its fight is the first design Run.</summary>
     public const string DesignReportCode = SampleLogs.RunACode;
 
@@ -117,6 +121,7 @@ public sealed class SnapshotScene : IDisposable
         ViewSettingsStore = new InMemoryViewSettingsStore();
         Folders = new InMemoryFolderOpener();
         GameDataSource = new InMemoryGameDataSource();
+        OmniCdSource = new InMemoryGameDataSource(GameDataSourceId.OmniCd) { Files = FixtureGameData.EmptyOmniCd };
         // Every icon is in at once, unless a state says otherwise.
         IconSource = new InMemoryIconSource { Body = SampleIcons.Jpeg };
         GameDataStore = new InMemoryGameDataStore();
@@ -143,9 +148,11 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<ILogSource>(LogSource)
             .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
             .AddSingleton<IGameDataSource>(GameDataSource)
+            .AddSingleton<IGameDataSource>(OmniCdSource)
             .AddSingleton<IIconSource>(IconSource)
             .AddSingleton<IGameDataStore>(GameDataStore)
             .AddSingleton(Db2Expectations.None)
+            .AddSingleton(OmniCdExpectations.None)
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
             .AddSingleton(DesignLocations)
@@ -182,6 +189,9 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryGameDataSource GameDataSource { get; }
 
+    /// <summary>OmniCD's spell list: it holds no spell until a state says so, as the DB2 tables hold nothing.</summary>
+    public InMemoryGameDataSource OmniCdSource { get; }
+
     public InMemoryIconSource IconSource { get; }
 
     /// <summary>The game data the scene's app goes by.</summary>
@@ -198,8 +208,13 @@ public sealed class SnapshotScene : IDisposable
     public MainWindow Window { get; }
 
     /// <summary>The cache holds <paramref name="tables"/>, downloaded and checked <paramref name="daysOld"/> days ago.</summary>
-    public void HaveGameData(IReadOnlyDictionary<string, string> tables, int daysOld = 2) =>
-        GameDataStore.Copies[GameDataSourceId.Db2] = SampleGameData.Copy(tables, GameDataVersion, DesignTimeProvider.Now.AddDays(-daysOld));
+    /// <param name="omniCd">The files of OmniCD's list the cache holds with them; a list with no spell in it for none.</param>
+    public void HaveGameData(IReadOnlyDictionary<string, string> tables, int daysOld = 2, IReadOnlyDictionary<string, string>? omniCd = null)
+    {
+        var at = DesignTimeProvider.Now.AddDays(-daysOld);
+        GameDataStore.Copies[GameDataSourceId.Db2] = SampleGameData.Copy(tables, GameDataVersion, at);
+        GameDataStore.Copies[GameDataSourceId.OmniCd] = FixtureGameData.OmniCdCopy(omniCd, OmniCdVersion, at);
+    }
 
     /// <summary>A first run: the cache is empty, and the download stops part of the way and stays there.</summary>
     public void HoldFirstDownload()

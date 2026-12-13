@@ -19,6 +19,18 @@ public enum MarkKind
 
     Dispel,
 
+    /// <summary>A press of a healing cooldown, or a mark standing for one.</summary>
+    Healing,
+
+    /// <summary>A press of a raid cooldown, as given, or one received.</summary>
+    Raid,
+
+    /// <summary>A press of a personal defensive cooldown.</summary>
+    Personal,
+
+    /// <summary>A press of an external cooldown, as given, or one received.</summary>
+    External,
+
     /// <summary>A cast of a Dangerous ability.</summary>
     DangerousEnemyCast,
 

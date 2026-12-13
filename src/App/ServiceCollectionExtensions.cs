@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.Db2;
+using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
@@ -26,6 +27,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IDangerRule, LogPromotionRule>();
         services.TryAddSingleton(Db2Expectations.Live);
         services.AddSingleton<IGameDataReader, Db2GameDataReader>();
+        services.TryAddSingleton(OmniCdExpectations.Live);
+        services.AddSingleton<IGameDataReader, OmniCdGameDataReader>();
         services.AddSingleton<IPlayheadClockFactory, InternalPlayheadClockFactory>();
         return services
             .AddSingleton<ViewSettingsSession>()

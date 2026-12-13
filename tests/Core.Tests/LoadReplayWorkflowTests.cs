@@ -49,7 +49,7 @@ public class LoadReplayWorkflowTests
     [Fact]
     public async Task A_Run_with_a_Log_loads_into_a_model()
     {
-        var outcome = await Workflow().LoadAsync(SeedRun(), NearDeathThreshold.Default, catalog: null, CancellationToken.None);
+        var outcome = await Workflow().LoadAsync(SeedRun(), NearDeathThreshold.Default, CooldownThreshold.Default, catalog: null, CancellationToken.None);
 
         var model = outcome.ShouldBeOfType<ReplayLoadOutcome.Loaded>().Model;
         model.Dungeon.ShouldBe("Den of Nalorakk");
@@ -60,7 +60,7 @@ public class LoadReplayWorkflowTests
     [Fact]
     public async Task A_Run_without_a_Log_has_nothing_to_replay()
     {
-        var outcome = await Workflow().LoadAsync(SeedRun(withLog: false), NearDeathThreshold.Default, catalog: null, CancellationToken.None);
+        var outcome = await Workflow().LoadAsync(SeedRun(withLog: false), NearDeathThreshold.Default, CooldownThreshold.Default, catalog: null, CancellationToken.None);
 
         outcome.ShouldBeOfType<ReplayLoadOutcome.NoLog>().FindOn.Select(link => link.Name).ShouldBe(["Tank1", "Healer1", "Dps1", "Dps2", "Dps3"]);
     }
@@ -71,7 +71,7 @@ public class LoadReplayWorkflowTests
         var run = SeedRun(withLog: false);
         _store.Seed(run, "not json"u8.ToArray());
 
-        var outcome = await Workflow().LoadAsync(run, NearDeathThreshold.Default, catalog: null, CancellationToken.None);
+        var outcome = await Workflow().LoadAsync(run, NearDeathThreshold.Default, CooldownThreshold.Default, catalog: null, CancellationToken.None);
 
         outcome.ShouldBeOfType<ReplayLoadOutcome.NoLog>().FindOn.ShouldBeEmpty();
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Warning);
@@ -83,7 +83,7 @@ public class LoadReplayWorkflowTests
         var run = SeedRun();
         _store.ReadLogFailure = new IOException("disk gone");
 
-        var outcome = await Workflow().LoadAsync(run, NearDeathThreshold.Default, catalog: null, CancellationToken.None);
+        var outcome = await Workflow().LoadAsync(run, NearDeathThreshold.Default, CooldownThreshold.Default, catalog: null, CancellationToken.None);
 
         outcome.ShouldBeOfType<ReplayLoadOutcome.Unreadable>();
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Error && record.Exception is IOException);
@@ -95,7 +95,7 @@ public class LoadReplayWorkflowTests
         var run = SeedRun();
         _store.LogFiles[run.Id] = [new LogFile(WarcraftLogsLogParser.FightFileName, "nope"u8.ToArray())];
 
-        var outcome = await Workflow().LoadAsync(run, NearDeathThreshold.Default, catalog: null, CancellationToken.None);
+        var outcome = await Workflow().LoadAsync(run, NearDeathThreshold.Default, CooldownThreshold.Default, catalog: null, CancellationToken.None);
 
         outcome.ShouldBeOfType<ReplayLoadOutcome.Unreadable>();
     }
@@ -103,7 +103,7 @@ public class LoadReplayWorkflowTests
     [Fact]
     public async Task Something_unexpected_ends_as_a_message_and_is_logged()
     {
-        var outcome = await Workflow(new ThrowingParser()).LoadAsync(SeedRun(), NearDeathThreshold.Default, catalog: null, CancellationToken.None);
+        var outcome = await Workflow(new ThrowingParser()).LoadAsync(SeedRun(), NearDeathThreshold.Default, CooldownThreshold.Default, catalog: null, CancellationToken.None);
 
         outcome.ShouldBeOfType<ReplayLoadOutcome.NotLoaded>();
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Error && record.Exception is InvalidOperationException);
@@ -116,7 +116,7 @@ public class LoadReplayWorkflowTests
         var body = """{"data":{"reportData":{"report":{"fights":[{"id":7,"startTime":0,"endTime":9000,"dungeonPulls":[{"name":"x","encounterID":0,"startTime":5000,"endTime":4000}]}]}}}}""";
         _store.LogFiles[run.Id] = [new LogFile(WarcraftLogsLogParser.FightFileName, System.Text.Encoding.UTF8.GetBytes(body))];
 
-        await Workflow().LoadAsync(run, NearDeathThreshold.Default, catalog: null, CancellationToken.None);
+        await Workflow().LoadAsync(run, NearDeathThreshold.Default, CooldownThreshold.Default, catalog: null, CancellationToken.None);
 
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Warning && record.Message.Contains("(1)"));
     }
@@ -133,7 +133,7 @@ public class LoadReplayWorkflowTests
         var thread = new Thread(() =>
         {
             caller = Environment.CurrentManagedThreadId;
-            outcome = Workflow(parser).LoadAsync(run, NearDeathThreshold.Default, catalog: null, CancellationToken.None).GetAwaiter().GetResult();
+            outcome = Workflow(parser).LoadAsync(run, NearDeathThreshold.Default, CooldownThreshold.Default, catalog: null, CancellationToken.None).GetAwaiter().GetResult();
         });
         thread.Start();
         thread.Join();

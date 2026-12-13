@@ -159,6 +159,7 @@ public sealed class GameDataStatusTests
     public async Task With_no_copy_at_all_a_failure_says_the_data_is_missing()
     {
         Source.Offline = "offline";
+        _harness.OmniCdSource.Offline = "offline";
 
         await StartAsync();
 

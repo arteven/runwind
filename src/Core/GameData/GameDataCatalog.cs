@@ -60,6 +60,9 @@ public abstract class GameDataPart
 
     /// <summary>What this source says about a spell, or null when it says nothing.</summary>
     public abstract GameSpell? Spell(int id);
+
+    /// <summary>What this source says of a player ability, by the id of its cast or of its aura; null when it says nothing.</summary>
+    public virtual PlayerAbility? Ability(int id) => null;
 }
 
 /// <summary>
@@ -74,4 +77,14 @@ public sealed class GameDataCatalog(IEnumerable<GameDataPart> parts)
 
     /// <summary>The spell, as the first source that knows it says.</summary>
     public GameSpell? Spell(int id) => _parts.Select(part => part.Spell(id)).FirstOrDefault(spell => spell is not null);
+
+    /// <summary>The player ability with this cast or aura id, as the first source that knows it says; null for none.</summary>
+    public PlayerAbility? Ability(int id) => _parts.Select(part => part.Ability(id)).FirstOrDefault(ability => ability is not null);
+
+    /// <summary>
+    /// How long <paramref name="ability"/> takes to come back: what the game's own tables say, which is the base cooldown or a
+    /// charge's recovery, and only when they say none, what the source that listed it does.
+    /// </summary>
+    public TimeSpan CooldownOf(PlayerAbility ability) =>
+        Spell(ability.SpellId)?.Cooldown is { } cooldown && cooldown > TimeSpan.Zero ? cooldown : ability.Cooldown;
 }

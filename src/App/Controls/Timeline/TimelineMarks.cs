@@ -33,6 +33,12 @@ internal static class TimelineMarks
     /// <summary>The height of an Enemy ability's cast bar, on its own line under the marks.</summary>
     public const double CastBarHeight = 3;
 
+    /// <summary>Where a cooldown's icon starts in a compact lane, from its top: above the middle, which deaths and Near-deaths are centred on.</summary>
+    public const double LaneCooldownTop = 4;
+
+    /// <summary>Where a cooldown's effect bar is in a compact lane, from its top: under the icons.</summary>
+    public const double LaneCooldownBar = 16;
+
     /// <summary>The space above and below a mark in a Tracked player's row.</summary>
     public const double RowMarkInset = 3;
 

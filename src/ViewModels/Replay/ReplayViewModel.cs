@@ -556,7 +556,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var load = _workflow.LoadAsync(_run, _viewSettings.NearDeathAt, _gameData.Catalog, cancellationToken);
+            var load = _workflow.LoadAsync(_run, _viewSettings.NearDeathAt, _viewSettings.CooldownFrom, _gameData.Catalog, cancellationToken);
             using var ringDelay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var delay = Task.Delay(Model is null ? LoadingRingDelay : RebuildRingDelay, _timeProvider, ringDelay.Token);
             if (await Task.WhenAny(load, delay) == delay && !load.IsCompleted && !cancellationToken.IsCancellationRequested)
@@ -891,7 +891,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         {
             Help = EnemyHelp(model),
         };
-        var layout = new TimelineLayout(Party.Lanes, header, new LaneView(model.NearDeathAt, _collapsedLanes, model.GameData));
+        var layout = new TimelineLayout(Party.Lanes, header, new LaneView(model.NearDeathAt, _collapsedLanes, model.GameData) { CooldownFrom = model.CooldownFrom });
         if (!layout.Rows.SequenceEqual(Layout.Rows))
         {
             Layout = layout;

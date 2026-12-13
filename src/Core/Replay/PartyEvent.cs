@@ -27,6 +27,12 @@ public sealed record PartyLane(RosterMember Member, LaneGap Gap, IReadOnlyList<P
     /// <summary>What they pressed, with presses of one ability close together made one. Each is here once.</summary>
     public ImmutableArray<PlayerPress> Presses { get; init; } = [];
 
+    /// <summary>
+    /// The externals and raid cooldowns of others that went on them, which game data lists and which take at least the cooldown
+    /// threshold to come back: the caster's own lane has the presses, as given.
+    /// </summary>
+    public ImmutableArray<ReceivedCooldown> Received { get; init; } = [];
+
     /// <summary>Every debuff others put on them, whether or not it shows.</summary>
     public ImmutableArray<LaneDebuff> Debuffs { get; init; } = [];
 

@@ -3,13 +3,13 @@ using Runwind.Core.GameData;
 
 namespace Runwind.Testing;
 
-/// <summary>A game-data source that serves the files it is given, as the DB2 one.</summary>
-public sealed class InMemoryGameDataSource : IGameDataSource
+/// <summary>A game-data source that serves the files it is given, as the DB2 one or the OmniCD one.</summary>
+public sealed class InMemoryGameDataSource(GameDataSourceId? id = null) : IGameDataSource
 {
-    public GameDataSourceId Id => GameDataSourceId.Db2;
+    public GameDataSourceId Id { get; } = id ?? GameDataSourceId.Db2;
 
     /// <summary>The version that is out now.</summary>
-    public string Version { get; set; } = "12.1.7.71423";
+    public string Version { get; set; } = id == GameDataSourceId.OmniCd ? "2.8.35.1" : "12.1.7.71423";
 
     /// <summary>The files of that version, by name.</summary>
     public IReadOnlyDictionary<string, string> Files { get; set; } = new Dictionary<string, string>();
@@ -41,8 +41,13 @@ public sealed class InMemoryGameDataSource : IGameDataSource
 
         return Task.FromResult<GameDataRelease>(Offline is { } reason
             ? new GameDataRelease.Unavailable(reason)
-            : new GameDataRelease.Fetched(Encoding.UTF8.GetBytes($"{{\"wow\":{{\"product\":\"wow\",\"version\":\"{Version}\"}}}}")));
+            : new GameDataRelease.Fetched(Encoding.UTF8.GetBytes(Release())));
     }
+
+    // As the source's own host answers: wago.tools' latest build, GitHub's latest release with its assets.
+    private string Release() => Id == GameDataSourceId.OmniCd
+        ? $"{{\"tag_name\":\"v2026.12.13.07.19\",\"assets\":[{{\"name\":\"omnicd-v{Version}.-bc.zip\"}},{{\"name\":\"omnicd-v{Version}.zip\"}}]}}"
+        : $"{{\"wow\":{{\"product\":\"wow\",\"version\":\"{Version}\"}}}}";
 
     public async Task<GameDataDownload> DownloadAsync(
         string version,

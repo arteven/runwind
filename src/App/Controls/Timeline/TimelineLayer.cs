@@ -61,7 +61,7 @@ public sealed class TimelineLayer : Control
         DrawLustWindows(context, typeface, viewport);
         DrawDeathLines(context, viewport);
         DrawEnemies(context, typeface, viewport);
-        DrawLanes(context, viewport);
+        DrawLanes(context, typeface, viewport);
         DrawTrackedRows(context, typeface, viewport);
     }
 
@@ -251,7 +251,7 @@ public sealed class TimelineLayer : Control
             var line = new Rect(left, top, width, height);
             switch (item)
             {
-                case RowItem.Single { Mark: { Subject: PlayerPress } mark }:
+                case RowItem.Single { Mark: { Subject: PlayerPress or ReceivedCooldown } mark }:
                     // A press is centred on the pixel of its moment, so that a narrow mark stays on whole pixels.
                     var centred = line.WithX(Math.Round(viewport.XOf(mark.Time)) - Math.Floor(width / 2));
                     if (marks.AsIcons)
@@ -294,11 +294,12 @@ public sealed class TimelineLayer : Control
         context.DrawText(text, new Point(ground.X + 4, top + ((height - text.Height) / 2)));
     }
 
-    private void DrawLanes(DrawingContext context, TimelineViewport viewport)
+    private void DrawLanes(DrawingContext context, Typeface typeface, TimelineViewport viewport)
     {
         var top = 0.0;
         foreach (var row in Layout.Rows)
         {
+            var laneTop = top;
             var middle = top + Math.Floor(row.Height / 2);
             top += row.Height;
             if (row.Row != TimelineRow.Lane)
@@ -306,13 +307,28 @@ public sealed class TimelineLayer : Control
                 continue;
             }
 
-            // Deaths and Near-deaths are each drawn whatever the look, centred on their moment.
-            foreach (var item in _replay!.MarksOn(row, viewport).Items)
+            // The cooldowns of a lane that isn't expanded, under the deaths and Near-deaths: icons over their effect bars.
+            var marks = _replay!.MarksOn(row, viewport);
+            foreach (var bar in marks.Bars)
             {
-                if (item is not RowItem.Single { Mark: { Subject: PartyEvent happened } mark })
-                {
-                    throw new InvalidOperationException($"A lane draws only its party events, not a {item.GetType().Name}");
-                }
+                var left = Math.Max(Math.Round(viewport.XOf(bar.Start)), 0);
+                var right = Math.Min(Math.Round(viewport.XOf(bar.End)), Bounds.Width);
+                TimelineMarks.DrawPressBar(context, left, right, laneTop + TimelineMarks.LaneCooldownBar, bar.Kind, bar.IsFaint);
+            }
+
+            DrawItems(
+                context,
+                typeface,
+                viewport,
+                marks with { Items = [.. marks.Items.Where(item => !IsPartyEvent(item))] },
+                laneTop + TimelineMarks.LaneCooldownTop,
+                MarkSizes.RowIcon);
+
+            // Deaths and Near-deaths are each drawn whatever the look, centred on their moment.
+            foreach (var item in marks.Items.Where(IsPartyEvent))
+            {
+                var mark = ((RowItem.Single)item).Mark;
+                var happened = (PartyEvent)mark.Subject;
 
                 var centre = new Point(Math.Round(viewport.XOf(mark.Time)) + 0.5, middle);
                 if (mark.Kind == MarkKind.Death)
@@ -331,6 +347,9 @@ public sealed class TimelineLayer : Control
             }
         }
     }
+
+    // What a lane's own events are: its deaths and Near-deaths. Anything else on it is a cooldown.
+    private static bool IsPartyEvent(RowItem item) => item is RowItem.Single { Mark.Subject: PartyEvent };
 
     // The rows under a Tracked lane: the presses, debuffs and mana in view, or the words for why there are none.
     private void DrawTrackedRows(DrawingContext context, Typeface typeface, TimelineViewport viewport)
