@@ -23,6 +23,8 @@ public sealed class TimelineRowHeaders : Control
     private const double IconSize = 14;
     private const double ButtonSize = 20;
     private const double ButtonsRight = 6;
+    private const double RowButtonSize = 16;
+    private const double RowIconSize = 12;
     private const double TrackedDot = 6;
 
     private readonly Button _showAll = HeaderButton("EnemyShowAll");
@@ -30,16 +32,30 @@ public sealed class TimelineRowHeaders : Control
 
     // One over each lane header, which tracks its player or no longer does, by the lane's place.
     private readonly Dictionary<int, Button> _lanes = [];
+
+    // The row chooser at the right of each Tracked lane's header, and the Casts filter on each Casts row's, by the lane's place.
+    private readonly Dictionary<int, Button> _choosers = [];
+    private readonly Dictionary<int, Button> _castFilters = [];
+
+    // The ⊘ shared by the rows: it is on the one the pointer is over.
+    private readonly Button _hide = RowButton("HideRow", "Icon.Prohibited");
+
     private ReplayViewModel? _replay;
     private MarkTooltip? _shownTip;
 
+    // Where the pointer is on the header, and the row under it; null when it isn't on the header.
+    private double? _pointerY;
+    private TimelineRowLayout? _hovered;
+
     public TimelineRowHeaders()
     {
-        foreach (var button in new[] { _showAll, _expand })
+        foreach (var button in new[] { _showAll, _expand, _hide })
         {
             LogicalChildren.Add(button);
             VisualChildren.Add(button);
         }
+
+        _hide.IsVisible = false;
 
         ContextRequested += OnContextRequested;
         UpdateButtons();
@@ -73,6 +89,16 @@ public sealed class TimelineRowHeaders : Control
             button.Measure(new Size(TimelineLayout.LabelWidth, TimelineLayout.LaneHeight));
         }
 
+        foreach (var button in _choosers.Values)
+        {
+            button.Measure(new Size(ButtonSize, ButtonSize));
+        }
+
+        foreach (var button in _castFilters.Values.Append(_hide))
+        {
+            button.Measure(new Size(RowButtonSize, RowButtonSize));
+        }
+
         return new(TimelineLayout.LabelWidth, Layout.Height);
     }
 
@@ -90,8 +116,75 @@ public sealed class TimelineRowHeaders : Control
             button.Arrange(new Rect(0, Layout.TopOf(TimelineRow.Lane, lane), finalSize.Width - 1, TimelineLayout.LaneHeight - 1));
         }
 
+        foreach (var (lane, button) in _choosers)
+        {
+            var row = Layout.Of(TimelineRow.Lane, lane);
+            button.Arrange(new Rect(ChooserLeft(row, finalSize.Width), Layout.TopOf(TimelineRow.Lane, lane) + ((TimelineLayout.LaneHeight - ButtonSize) / 2), ButtonSize, ButtonSize));
+        }
+
+        // A sub-row's buttons sit at its right end, the ⊘ outermost.
+        foreach (var (lane, button) in _castFilters)
+        {
+            var row = Layout.Of(TimelineRow.Casts, lane);
+            button.Arrange(RowButtonAt(row, finalSize.Width, fromRight: Equals(row, _hovered) ? 1 : 0));
+        }
+
+        if (_hovered is { Key: not null } hovered)
+        {
+            _hide.Arrange(RowButtonAt(hovered, finalSize.Width, fromRight: 0));
+        }
+
         return finalSize;
     }
+
+    private Rect RowButtonAt(TimelineRowLayout row, double width, int fromRight) =>
+        new(width - ButtonsRight - ((fromRight + 1) * RowButtonSize), TopOf(row) + ((row.Height - RowButtonSize) / 2), RowButtonSize, RowButtonSize);
+
+    // The left edge of a lane header's row chooser: left of the warning and of the teal dot.
+    private static double ChooserLeft(TimelineRowLayout row, double width)
+    {
+        var right = width - 10 - (row.Warning is null ? 0 : IconSize + 6) - (row.IsExpanded ? TrackedDot + 6 : 0);
+        return right - ButtonSize;
+    }
+
+    // Where a row starts, counted from its own place in the layout, so that a cooldown row is told from the others.
+    private double TopOf(TimelineRowLayout row)
+    {
+        var top = 0.0;
+        foreach (var layout in Layout.Rows)
+        {
+            if (ReferenceEquals(layout, row))
+            {
+                break;
+            }
+
+            top += layout.Height;
+        }
+
+        return top;
+    }
+
+    // A small muted icon on a sub-row's header, one that fits its height.
+    private static Button RowButton(string name, string icon)
+    {
+        var button = HeaderButton(name);
+        button.Padding = new Thickness(2);
+        button.Width = button.Height = RowButtonSize;
+        button.ZIndex = 1;
+        button.Content = new PathIcon { Width = RowIconSize, Height = RowIconSize };
+        SetIcon(button, icon);
+        return button;
+    }
+
+    // Whether the ⊘ is on a row now: while the pointer is over it.
+    private bool ShowsHide(TimelineRowLayout row) => row.Key is not null && Equals(row, _hovered);
+
+    // The Casts filter stays, muted, while the categories are not the defaults.
+    private bool ShowsFilter(TimelineRowLayout row) => row.HasCastFilter && (row.IsCastsFiltered || Equals(row, _hovered));
+
+    // How much of a sub-row's right end its buttons take.
+    private double ButtonsWidth(TimelineRowLayout row) =>
+        ((ShowsHide(row) ? 1 : 0) + (ShowsFilter(row) ? 1 : 0)) * RowButtonSize;
 
     private static Button HeaderButton(string name) => new()
     {
@@ -118,6 +211,71 @@ public sealed class TimelineRowHeaders : Control
         ToolTip.SetTip(_showAll, "Show all casts");
         ToolTip.SetTip(_expand, expanded ? "One row" : "A row per ability");
         UpdateLaneButtons();
+        UpdateRowButtons();
+    }
+
+    // The row the pointer is over, found again in a layout that may have changed under it.
+    private void UpdateRowButtons()
+    {
+        _hovered = _pointerY is { } y && _replay is not null ? Layout.RowAt(y) : null;
+
+        _hide.Command = _replay?.HideRowCommand;
+        _hide.CommandParameter = _hovered;
+        _hide.IsVisible = _hovered is { Key: not null };
+        ToolTip.SetTip(_hide, _hovered?.HideHint);
+
+        UpdateKeyed(_choosers, Layout.Rows.Where(row => row.Row == TimelineRow.Lane && row.HasRowChooser), "RowChooser", "Icon.RowChooser", "RowChooserMenu", lane => _replay!.RowMenuOf(lane), row => row.ChooserHint, ButtonSize);
+        UpdateKeyed(_castFilters, Layout.Rows.Where(row => row.HasCastFilter), "CastFilter", "Icon.Filter", "CastFilterMenu", lane => _replay!.CastMenuOf(lane), row => row.FilterHint, RowButtonSize);
+        foreach (var (lane, button) in _castFilters)
+        {
+            var row = Layout.Of(TimelineRow.Casts, lane);
+            button.IsVisible = ShowsFilter(row);
+
+            // Visible only because the categories are not the defaults: dimmer than when the pointer is on the row.
+            button.Classes.Set("dim", !Equals(row, _hovered));
+        }
+    }
+
+    // A button for each of these rows, by its lane, kept from one layout to the next.
+    private void UpdateKeyed(
+        Dictionary<int, Button> buttons,
+        IEnumerable<TimelineRowLayout> rows,
+        string name,
+        string icon,
+        string menuName,
+        Func<int, LaneMenu> menuOf,
+        Func<TimelineRowLayout, string> hint,
+        double size)
+    {
+        var wanted = rows.ToDictionary(row => row.Lane);
+        foreach (var lane in buttons.Keys.Except(wanted.Keys).ToList())
+        {
+            LogicalChildren.Remove(buttons[lane]);
+            VisualChildren.Remove(buttons[lane]);
+            buttons.Remove(lane);
+        }
+
+        foreach (var (lane, row) in wanted)
+        {
+            if (!buttons.TryGetValue(lane, out var button))
+            {
+                buttons[lane] = button = size == ButtonSize ? NewChooser(name, icon) : RowButton(name, icon);
+                button.Click += (_, _) => LaneMenuPopover.Show(button, menuOf(lane), menuName);
+                LogicalChildren.Add(button);
+                VisualChildren.Add(button);
+            }
+
+            ToolTip.SetTip(button, hint(row));
+            AutomationProperties.SetName(button, hint(row));
+        }
+    }
+
+    private static Button NewChooser(string name, string icon)
+    {
+        var button = HeaderButton(name);
+        button.ZIndex = 1;
+        SetIcon(button, icon);
+        return button;
     }
 
     // Kept from one layout to the next: a button that is replaced under the pointer loses its tooltip and its press.
@@ -212,14 +370,30 @@ public sealed class TimelineRowHeaders : Control
 
         // Over a button the tooltip is the button's own.
         var position = e.GetPosition(this);
-        var onButton = new[] { _showAll, _expand }.Concat(_lanes.Values).Any(button => button.IsVisible && button.Bounds.Contains(position));
+        var onButton = new[] { _showAll, _expand, _hide }.Concat(_lanes.Values).Concat(_choosers.Values).Concat(_castFilters.Values)
+            .Any(button => button.IsVisible && button.Bounds.Contains(position));
         ShowTip(onButton ? null : Layout.RowAt(position.Y)?.Tip);
+        Hover(position.Y);
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
         ShowTip(null);
+        Hover(null);
+    }
+
+    // The ⊘ and the Casts filter are on the row under the pointer, and off every other.
+    private void Hover(double? y)
+    {
+        var before = _hovered;
+        _pointerY = y;
+        UpdateRowButtons();
+        if (!Equals(before, _hovered))
+        {
+            InvalidateArrange();
+            InvalidateVisual();
+        }
     }
 
     private void ShowTip(MarkTooltip? tip)
@@ -306,7 +480,7 @@ public sealed class TimelineRowHeaders : Control
         var role = new FormattedText(row.Sublabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted);
         var name = new FormattedText(row.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(TextElement.GetFontFamily(this), FontStyle.Normal, FontWeight.SemiBold), 12, TimelinePalette.Ink)
         {
-            MaxTextWidth = Bounds.Width - 20 - 7 - role.Width - 10 - (row.Warning is null ? 0 : IconSize + 6) - (row.IsExpanded ? TrackedDot + 6 : 0),
+            MaxTextWidth = Bounds.Width - 20 - 7 - role.Width - 10 - (row.Warning is null ? 0 : IconSize + 6) - (row.IsExpanded ? TrackedDot + 6 : 0) - (row.HasRowChooser ? ButtonSize + 4 : 0),
             MaxLineCount = 1,
             Trimming = TextTrimming.CharacterEllipsis,
         };
@@ -346,15 +520,16 @@ public sealed class TimelineRowHeaders : Control
     // and at the right what else it says of it, as a cooldown's length and uptime.
     private void DrawIndented(DrawingContext context, Typeface typeface, double top, TimelineRowLayout row)
     {
+        var buttons = ButtonsWidth(row);
         var words = new FormattedText(row.Sublabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 10, TimelinePalette.Note);
         if (row.Sublabel.Length > 0)
         {
-            context.DrawText(words, new Point(Bounds.Width - 8 - words.Width, top + ((row.Height - words.Height) / 2)));
+            context.DrawText(words, new Point(Bounds.Width - 8 - buttons - words.Width, top + ((row.Height - words.Height) / 2)));
         }
 
         var name = new FormattedText(row.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Muted)
         {
-            MaxTextWidth = Bounds.Width - 20 - 10 - (row.Sublabel.Length > 0 ? words.Width + 4 : 0),
+            MaxTextWidth = Bounds.Width - 20 - 10 - buttons - (row.Sublabel.Length > 0 ? words.Width + 4 : 0),
             MaxLineCount = 1,
             Trimming = TextTrimming.CharacterEllipsis,
         };

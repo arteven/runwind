@@ -52,6 +52,12 @@ internal static class TimelinePalette
     public static readonly IBrush TrackedGround = Brush("#161c1f");
     public static readonly IBrush Note = Brush("#5f6b72");
     public static readonly IBrush CastTick = Brush("#7fa7b3");
+
+    // The Casts row's other categories, as the lanes prototype coloured them: a cast on the party, and crowd control, movement
+    // and the like, and an offensive ability.
+    public static readonly IBrush CastOnParty = Brush("#8fb8a0");
+    public static readonly IBrush Utility = Brush("#9aa3ad");
+    public static readonly IBrush Offensive = Brush("#c9828f");
     public static readonly IBrush Interrupt = Brush("#ef8a5a");
     public static readonly IBrush Dispel = Brush("#b39ddb");
 
@@ -84,6 +90,9 @@ internal static class TimelinePalette
     // The border of a spell's icon, in its category's colour.
     private const double IconBorder = 1.5;
     private static readonly IPen CastBorder = new Pen(CastTick, IconBorder);
+    private static readonly IPen CastOnPartyBorder = new Pen(CastOnParty, IconBorder);
+    private static readonly IPen UtilityBorder = new Pen(Utility, IconBorder);
+    private static readonly IPen OffensiveBorder = new Pen(Offensive, IconBorder);
     private static readonly IPen EnemyCastBorder = new Pen(EnemyCast, IconBorder);
     private static readonly IPen InterruptBorder = new Pen(Interrupt, IconBorder);
     private static readonly IPen DispelBorder = new Pen(Dispel, IconBorder);
@@ -100,6 +109,9 @@ internal static class TimelinePalette
     public static IBrush Of(MarkKind kind) => kind switch
     {
         MarkKind.Cast => CastTick,
+        MarkKind.CastOnParty => CastOnParty,
+        MarkKind.Utility => Utility,
+        MarkKind.Offensive => Offensive,
         MarkKind.EnemyCast or MarkKind.DangerousEnemyCast => EnemyCast,
         MarkKind.Interrupt => Interrupt,
         MarkKind.Dispel => Dispel,
@@ -116,6 +128,9 @@ internal static class TimelinePalette
     public static IPen BorderOf(MarkKind kind) => kind switch
     {
         MarkKind.Cast => CastBorder,
+        MarkKind.CastOnParty => CastOnPartyBorder,
+        MarkKind.Utility => UtilityBorder,
+        MarkKind.Offensive => OffensiveBorder,
         MarkKind.EnemyCast or MarkKind.DangerousEnemyCast => EnemyCastBorder,
         MarkKind.Interrupt => InterruptBorder,
         MarkKind.Dispel => DispelBorder,
