@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Runwind.Core.Library;
@@ -34,7 +35,7 @@ public sealed partial class FootageItem : ObservableObject
     public string Platform => Footage.Platform.ToString();
 
     /// <summary>The class of the POV character, for the bar beside the name; null when it isn't in the roster.</summary>
-    public string? ClassSlug { get; }
+    public string? ClassSlug { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsCheck))]
@@ -59,6 +60,20 @@ public sealed partial class FootageItem : ObservableObject
 
     /// <summary>True when a missing or too old tool is what stands in the way: "Set path" is offered, and the tool coming back brings the Footage back.</summary>
     public bool NeedsTool => Problem is not null && (_playProblem is not null ? _playNeedsTool : _checkNeedsTool);
+
+    /// <summary>Takes what a refresh says of the Footage.</summary>
+    internal void Update(RunFootage footage, string? classSlug)
+    {
+        var (pov, slug) = (Pov, ClassSlug);
+        Footage = footage;
+        ClassSlug = classSlug;
+        if (pov != Pov || slug != ClassSlug)
+        {
+            OnPropertyChanged(nameof(Pov));
+            OnPropertyChanged(nameof(PovCaption));
+            OnPropertyChanged(nameof(ClassSlug));
+        }
+    }
 
     /// <summary>What a check just found: null when the video is there. A tool problem is not the video's, and a tool back clears it.</summary>
     internal void Checked(string? problem, bool needsTool)
@@ -101,25 +116,23 @@ public sealed partial class FootageItem : ObservableObject
 /// <summary>The Footage bar: the Run's Footage that Runwind can play, and the one that is chosen.</summary>
 public sealed partial class ReplayFootage : ObservableObject
 {
+    private readonly ObservableCollection<FootageItem> _items = [];
+    private readonly Func<RunFootage, ImmutableArray<RosterMember>, FootageItem> _newItem;
     private readonly string? _healer;
 
     internal ReplayFootage(IEnumerable<RunFootage> footage, ImmutableArray<RosterMember> roster, ICommand selectCommand, ICommand setPathCommand, Func<RunFootage, string?> keptProblem)
     {
-        Items =
-        [
-            .. footage.Select(item => new FootageItem(
-                item,
-                roster.FirstOrDefault(member => string.Equals(member.Name, item.Pov, StringComparison.OrdinalIgnoreCase))?.ClassSlug,
-                selectCommand,
-                setPathCommand,
-                keptProblem(item))),
-        ];
+        _newItem = (item, members) => new FootageItem(item, ClassOf(item, members), selectCommand, setPathCommand, keptProblem(item));
+        foreach (var item in footage)
+        {
+            _items.Add(_newItem(item, roster));
+        }
 
         _healer = roster.FirstOrDefault(member => member.Role == PartyRole.Healer)?.Name;
         SelectDefault();
     }
 
-    public IReadOnlyList<FootageItem> Items { get; }
+    public IReadOnlyList<FootageItem> Items => _items;
 
     public bool HasFootage => Items.Count > 0;
 
@@ -174,6 +187,31 @@ public sealed partial class ReplayFootage : ObservableObject
             OnPropertyChanged(nameof(DockedVideo));
         }
     }
+
+    /// <summary>
+    /// Takes the Run's Footage as it is after a refresh: what is already here takes its new record, and the new pieces
+    /// join the end of the picker. The choice is left as it was.
+    /// </summary>
+    internal void Update(IEnumerable<RunFootage> footage, ImmutableArray<RosterMember> roster)
+    {
+        foreach (var now in footage)
+        {
+            if (_items.FirstOrDefault(item => item.Footage.IsSameVideo(now)) is { } known)
+            {
+                known.Update(now, ClassOf(now, roster));
+            }
+            else
+            {
+                _items.Add(_newItem(now, roster));
+            }
+        }
+
+        OnPropertyChanged(nameof(HasFootage));
+        OnPropertyChanged(nameof(SelectedDetail));
+    }
+
+    private static string? ClassOf(RunFootage footage, ImmutableArray<RosterMember> roster) =>
+        roster.FirstOrDefault(member => string.Equals(member.Name, footage.Pov, StringComparison.OrdinalIgnoreCase))?.ClassSlug;
 
     internal void Select(FootageItem? item)
     {

@@ -18,6 +18,12 @@ public interface ILibraryStore
     /// </summary>
     Task SaveAsync(RunRecord run, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Keeps a Run's new Raider.IO snapshot in place of the one it has, and the Run itself as <paramref name="run"/>.
+    /// All or nothing: if this throws, the Run and its snapshot are as they were.
+    /// </summary>
+    Task ReplaceSnapshotAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken);
+
     /// <summary>The Raider.IO snapshot kept with a Run.</summary>
     Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken);
 

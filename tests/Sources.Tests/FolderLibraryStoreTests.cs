@@ -116,6 +116,25 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
     }
 
     [Fact]
+    public async Task A_snapshot_whose_Run_file_cannot_be_rewritten_leaves_the_old_snapshot()
+    {
+        var store = CreateStore();
+        var before = new RaiderIoRunJson();
+        var run = NewRun(before, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, before.ToBytes(), TestContext.Current.CancellationToken);
+        var runFile = Path.Combine(FolderOf(run.Id), "run.json");
+        File.Delete(runFile);
+        Directory.CreateDirectory(runFile);
+        await File.WriteAllTextAsync(Path.Combine(runFile, "blocker"), "x", TestContext.Current.CancellationToken);
+        var now = new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] };
+
+        // Moving a file onto a folder is an IOException on Linux and an UnauthorizedAccessException on Windows.
+        await Should.ThrowAsync<Exception>(() => store.ReplaceSnapshotAsync(run, now.ToBytes(), TestContext.Current.CancellationToken));
+
+        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(before.ToBytes());
+    }
+
+    [Fact]
     public async Task Removing_a_Run_deletes_its_folder()
     {
         var store = CreateStore();

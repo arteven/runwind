@@ -144,11 +144,14 @@ public sealed partial class FootageStatuses : IDisposable
     /// The Run is being opened: checks each of its Footage in the background, joining a check already
     /// under way. Returns at once.
     /// </summary>
-    public void Check(RunRecord run)
+    public void Check(RunRecord run) => Check(run.Id, run.Footage);
+
+    /// <summary>The same for some of a Run's Footage, as what a refresh has just added.</summary>
+    public void Check(RunId run, IEnumerable<RunFootage> footage)
     {
-        foreach (var footage in run.Footage.Where(_workflow.CanCheck))
+        foreach (var item in footage.Where(_workflow.CanCheck))
         {
-            Check(run.Id, footage, Of(run.Id, footage));
+            Check(run, item, Of(run, item));
         }
     }
 

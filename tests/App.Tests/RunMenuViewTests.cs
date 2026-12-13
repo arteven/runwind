@@ -77,8 +77,8 @@ public class RunMenuViewTests
         });
 
         items.Count.ShouldBe(2);
-        items[0].ShouldBe(["Re-download Log", "Replace Log…", "Remove from Library"]);
-        items[1].ShouldBe(["Remove from Library"]);
+        items[0].ShouldBe(["Refresh from Raider.IO", "Re-download Log", "Replace Log…", "Remove from Library"]);
+        items[1].ShouldBe(["Refresh from Raider.IO", "Remove from Library"]);
     }
 
     private static List<string?> ShownItems(SnapshotScene scene) =>
@@ -103,6 +103,29 @@ public class RunMenuViewTests
         closed.ShouldBeTrue();
         status.ShouldBeFalse();
         filesAfter.ShouldNotBeSameAs(filesBefore);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Choosing_Refresh_from_Raider_IO_runs_it_and_closes_the_menu(bool inReplay)
+    {
+        static async Task<(bool Closed, int Requests)> RefreshFromAsync(SnapshotScene scene, Button menu, Func<Task?> execution)
+        {
+            var asked = scene.RunOrigin.Requests.Count;
+            Click(scene, menu);
+            Click(scene, Item(scene, "Refresh from Raider.IO"));
+            await execution().ShouldNotBeNull();
+            SnapshotInput.Settle();
+            return (!menu.Flyout!.IsOpen, scene.RunOrigin.Requests.Count - asked);
+        }
+
+        var (closed, requests) = inReplay
+            ? await InReplayAsync((scene, replay) => RefreshFromAsync(scene, (Button)Named(scene, "RunMenu"), () => replay.RefreshCommand.ExecutionTask))
+            : await InLibraryAsync(scene => RefreshFromAsync(scene, TopRowMenu(scene), () => scene.Shell.Library.Runs[0].RefreshCommand.ExecutionTask));
+
+        closed.ShouldBeTrue();
+        requests.ShouldBe(1);
     }
 
     [Fact]

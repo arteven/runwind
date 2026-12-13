@@ -191,4 +191,30 @@ public abstract class LibraryStoreContract
 
         (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task A_replaced_snapshot_is_read_back_with_its_Run()
+    {
+        var store = CreateStore();
+        var before = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(before, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, before.ToBytes(), TestContext.Current.CancellationToken);
+        var now = new RaiderIoRunJson { Id = 5, Videos = [new("twitch", "2100000001", "Healer1", 95)] };
+
+        await store.ReplaceSnapshotAsync(NewRun(now, run.Id), now.ToBytes(), TestContext.Current.CancellationToken);
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Footage.ShouldBe(NewRun(now, run.Id).Footage);
+        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(now.ToBytes());
+    }
+
+    [Fact]
+    public async Task A_snapshot_for_a_Run_that_was_never_added_is_an_error_and_adds_no_Run()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+
+        await Should.ThrowAsync<IOException>(() => store.ReplaceSnapshotAsync(NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")), json.ToBytes(), TestContext.Current.CancellationToken));
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
 }

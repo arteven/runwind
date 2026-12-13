@@ -26,6 +26,12 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     /// </summary>
     public event EventHandler<RunId>? LogReplaced;
 
+    /// <summary>
+    /// Raised, after <see cref="Changed"/>, with the Run's id when a Run has been given a new Raider.IO snapshot:
+    /// whatever was built from the old one is out of date.
+    /// </summary>
+    public event EventHandler<RunId>? Refreshed;
+
     /// <summary>Every Run, newest first.</summary>
     public IReadOnlyList<RunRecord> Runs => _runs;
 
@@ -123,6 +129,48 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
             }
 
             return withLog;
+        }
+        finally
+        {
+            _writes.Release();
+        }
+    }
+
+    /// <summary>
+    /// Keeps a Run's new Raider.IO snapshot, and the Run as <see cref="RunRecord.Refreshed"/> makes it of the facts in it.
+    /// </summary>
+    /// <param name="checkedAgainst">The Log the Run had when the facts were checked against it; null for none.</param>
+    /// <returns>
+    /// Nothing is kept unless it is <see cref="SnapshotReplacement.Replaced"/>: the Run may have been removed, or
+    /// have been given another Log than the one the facts were checked against.
+    /// </returns>
+    public async Task<SnapshotReplacement> ReplaceSnapshotAsync(RunId id, RunFacts facts, byte[] snapshot, LogLocator? checkedAgainst, CancellationToken cancellationToken)
+    {
+        await _writes.WaitAsync(cancellationToken);
+        try
+        {
+            if (Kept(id) is not { } before)
+            {
+                return new SnapshotReplacement.Removed();
+            }
+
+            if (before.Log != checkedAgainst)
+            {
+                return new SnapshotReplacement.LogChanged(before);
+            }
+
+            var refreshed = before.Refreshed(facts);
+            await store.ReplaceSnapshotAsync(refreshed, snapshot, cancellationToken);
+            var index = IndexOf(id);
+            if (index >= 0)
+            {
+                // A change made while the snapshot was being written stays.
+                refreshed = _runs[index] = _runs[index].Refreshed(facts);
+            }
+
+            Changed?.Invoke(this, EventArgs.Empty);
+            Refreshed?.Invoke(this, id);
+            return new SnapshotReplacement.Replaced(refreshed, [.. refreshed.Footage.Where(footage => !before.Footage.Any(footage.IsSameVideo))]);
         }
         finally
         {
@@ -235,4 +283,18 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     private RunRecord? Kept(RunId id) => _runs.FirstOrDefault(run => run.Id == id);
 
     private int IndexOf(RunId id) => _runs.FindIndex(run => run.Id == id);
+}
+
+/// <summary>What keeping a Run's new Raider.IO snapshot came to. A closed type.</summary>
+public abstract record SnapshotReplacement
+{
+    private SnapshotReplacement() { }
+
+    /// <summary>The snapshot is kept. <paramref name="Run"/> is the Run as it is now, <paramref name="Added"/> its new Footage.</summary>
+    public sealed record Replaced(RunRecord Run, IReadOnlyList<RunFootage> Added) : SnapshotReplacement;
+
+    /// <summary>The Run has another Log than the one checked against: <paramref name="Run"/> is the Run to check again.</summary>
+    public sealed record LogChanged(RunRecord Run) : SnapshotReplacement;
+
+    public sealed record Removed : SnapshotReplacement;
 }

@@ -8,6 +8,7 @@ using Runwind.App.Controls;
 using Runwind.App.Controls.Timeline;
 using Runwind.Core.Footage;
 using Runwind.Core.Replay;
+using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
 using Runwind.Core.Tools;
@@ -302,9 +303,8 @@ public sealed record SnapshotState(
                 return Task.CompletedTask;
             }),
 
-        // The row's ⋯ menu, as far as it is filled: Refresh from Raider.IO joins it later.
         new("library-row-menu",
-            "The Library with the pointer on a Run whose Log is in and its ⋯ menu open: Re-download Log, Replace Log… and, after a hairline, Remove from Library",
+            "The Library with the pointer on a Run whose Log is in and its ⋯ menu open: Refresh from Raider.IO, Re-download Log, Replace Log… and, after a hairline, Remove from Library",
             LibraryWithLogAsync,
             async scene =>
             {
@@ -314,7 +314,7 @@ public sealed record SnapshotState(
 
         // Board LibraryRowMenu: a Run without a Log has nothing to do to one.
         new("library-row-menu-no-log",
-            "The Library with the pointer on a Run without a Log and its ⋯ menu open: Remove from Library alone",
+            "The Library with the pointer on a Run without a Log and its ⋯ menu open: Refresh from Raider.IO and, after a hairline, Remove from Library",
             LibraryWithLogAsync,
             async scene =>
             {
@@ -361,6 +361,26 @@ public sealed record SnapshotState(
             },
             scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
 
+        new("library-refreshing",
+            "A Run being refreshed from Raider.IO: a ring after its Footage, its tooltip \"Refreshing from Raider.IO\"",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                HoldRefresh(scene);
+                _ = scene.Shell.Library.Runs[0].RefreshCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "RefreshIcon"))),
+
+        new("library-refresh-failed",
+            "A Run Raider.IO now describes as another key than its Log: a red ! after its Footage with what differs in its tooltip, the old snapshot kept",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                ListAsHigherKey(scene);
+                await scene.Shell.Library.Runs[0].RefreshCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "RefreshIcon"))),
+
         new("library-replace-log",
             "Replace Log… chosen on a Run's row: the field for the new link next to the row",
             async scene =>
@@ -383,7 +403,7 @@ public sealed record SnapshotState(
 
         // The run header's ⋯ menu, the same as the row's.
         new("replay-run-menu",
-            "The Replay with the Run's ⋯ menu open at the right end of the run header: Re-download Log, Replace Log… and, after a hairline, Remove from Library",
+            "The Replay with the Run's ⋯ menu open at the right end of the run header: Refresh from Raider.IO, Re-download Log, Replace Log… and, after a hairline, Remove from Library",
             async scene =>
             {
                 scene.SaveValidClient();
@@ -415,6 +435,36 @@ public sealed record SnapshotState(
                 await replay.RedownloadLogCommand.ExecuteAsync(null);
             },
             scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("replay-refreshing",
+            "A Run being refreshed from Raider.IO with its Replay open: a ring at the right end of the Footage bar, its tooltip \"Refreshing from Raider.IO\"",
+            async scene =>
+            {
+                var replay = await ReplayWithFootageAsync(scene);
+                HoldRefresh(scene);
+                _ = replay.RefreshCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "RefreshIcon"))),
+
+        new("replay-refresh-rate-limited",
+            "Raider.IO limiting requests during a refresh: the amber clock at the right end of the Footage bar, with when it resumes",
+            async scene =>
+            {
+                var replay = await ReplayWithFootageAsync(scene);
+                scene.RunOrigin.Forced = new RunOriginResponse.RateLimited(TimeSpan.FromMinutes(2));
+                _ = replay.RefreshCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "RefreshIcon"))),
+
+        new("replay-refresh-failed",
+            "A refresh that couldn't reach Raider.IO, with the Replay open: a red ! at the right end of the Footage bar with the reason in its tooltip, the Run as it was",
+            async scene =>
+            {
+                var replay = await ReplayWithFootageAsync(scene);
+                scene.RunOrigin.Forced = new RunOriginResponse.Unavailable("Can't reach Raider.IO");
+                await replay.RefreshCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "RefreshIcon"))),
 
         new("replay-replace-log",
             "Replace Log… chosen in the Replay: the field for the new link above the timeline, which stays",
@@ -1697,6 +1747,18 @@ public sealed record SnapshotState(
     {
         scene.LogSource.RequestsBeforeGate = scene.LogSource.Requests.Count + 2;
         scene.LogSource.Gate = new TaskCompletionSource().Task;
+    }
+
+    // The next Raider.IO request never answers, so that the refresh's ring stays.
+    private static void HoldRefresh(SnapshotScene scene) => scene.RunOrigin.Gate = new TaskCompletionSource().Task;
+
+    // Raider.IO now says the first design Run is one key level higher than its Log.
+    private static void ListAsHigherKey(SnapshotScene scene)
+    {
+        var run = SnapshotScene.DesignRuns[0];
+        var body = run.ToNode();
+        body["mythic_level"] = run.Level + 1;
+        scene.RunOrigin.Add(run.Origin, System.Text.Encoding.UTF8.GetBytes(body.ToJsonString()));
     }
 
     // A report of another key level, for a Log that doesn't match.

@@ -58,6 +58,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<CheckFootageWorkflow>()
             .AddSingleton<AttachLogWorkflow>()
             .AddSingleton<RedownloadLogWorkflow>()
+            .AddSingleton<RefreshRunWorkflow>()
             .AddSingleton<RunOriginRegistry>()
             .AddSingleton<RunLibrary>()
             .AddSingleton<OpenRunWorkflow>()

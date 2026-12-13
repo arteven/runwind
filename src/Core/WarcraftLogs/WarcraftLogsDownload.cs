@@ -33,6 +33,17 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
     /// <summary>Report fights, fight header, abilities and one request per stream, as the progress counts them.</summary>
     private static readonly int Steps = 3 + Streams.Length;
 
+    // The kept file of the report's fights, which says what each one is.
+    private const string ReportFileName = "report";
+
+    /// <summary>How the kept fight differs from <paramref name="run"/>; null when the kept files can't say.</summary>
+    public static IReadOnlyList<LogDifference>? Differences(LogLocator.WarcraftLogs locator, IReadOnlyList<LogFile> files, LogRunKey run) =>
+        files.FirstOrDefault(file => file.Name == ReportFileName) is { } report
+        && WarcraftLogsReportParser.ReadFights(report.Body) is ReportRead.Fights fights
+        && fights.Items.FirstOrDefault(fight => fight.Id == locator.Fight) is { } kept
+            ? LogMatch.Differences(run, kept)
+            : null;
+
     public async Task<LogDownloadResult> RunAsync(
         LogLocator.WarcraftLogs locator,
         LogRunKey run,
@@ -79,7 +90,7 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
         }
 
         logger.LogInformation("Fight {Fight} of report {ReportCode} is this Run (linked fight {LinkedFight})", fight.Id, code, locator.Fight);
-        files.Add(new LogFile("report", fights.Body));
+        files.Add(new LogFile(ReportFileName, fights.Body));
         Step();
 
         var header = await FetchAsync(new LogRequest.FightHeader(code, fight.Id), cancellationToken);

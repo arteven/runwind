@@ -99,6 +99,41 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         logger.LogDebug("Saved Run {RunId}", run.Id);
     }
 
+    public async Task ReplaceSnapshotAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
+    {
+        var folder = FolderOf(run.Id);
+        if (!Directory.Exists(folder))
+        {
+            throw new DirectoryNotFoundException($"The Library has no folder for {run.Id}.");
+        }
+
+        var snapshot = Path.Combine(folder, SnapshotFileName);
+        var old = await File.ReadAllBytesAsync(snapshot, cancellationToken);
+
+        // The new snapshot takes the old one's place in one rename, then the Run is rewritten. A crash between the two
+        // leaves a whole Run that lists less Footage than its snapshot does, which the next refresh adds.
+        await WriteAtomicallyAsync(snapshot, Gzip(raiderIoSnapshot), cancellationToken);
+        try
+        {
+            await WriteAtomicallyAsync(Path.Combine(folder, RunFileName), codec.Encode(run), cancellationToken);
+        }
+        catch
+        {
+            try
+            {
+                await WriteAtomicallyAsync(snapshot, old, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogError(ex, "Could not put back the Raider.IO snapshot of Run {RunId} after a refresh failed", run.Id);
+            }
+
+            throw;
+        }
+
+        logger.LogInformation("Kept a new Raider.IO snapshot of Run {RunId}", run.Id);
+    }
+
     public async Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken)
     {
         return await ReadGzipAsync(Path.Combine(FolderOf(id), SnapshotFileName), cancellationToken);
