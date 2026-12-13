@@ -58,6 +58,17 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task Casting_NPCs_past_the_fourth_are_only_counted()
+    {
+        var replay = await ReplayOfCataloguedCastsAsync();
+
+        await DownloadMdtAsync(replay, Den(
+            [.. new[] { "Ash", "Birch", "Cedar", "Date", "Elm", "Fir" }.Select((name, index) => new Enemy(index + 1, name, new Spell(HealingBreeze)))]));
+
+        (await DetailOfTheOnlyCastAsync(replay)).ShouldContain("MDT casters: Ash, Birch, Cedar, Date +2 more");
+    }
+
+    [Fact]
     public async Task An_ability_flagged_only_by_MDT_does_not_show_on_trash()
     {
         var replay = await ReplayOfCataloguedCastsAsync();

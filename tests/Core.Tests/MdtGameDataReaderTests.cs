@@ -70,6 +70,17 @@ public sealed class MdtGameDataReaderTests
         Reader(new MdtExpectations([Den], 3)).Read(new InMemoryGameDataFiles(SampleMdt.Files(Dungeon(Den, 101, 102))))
             .ShouldBe(new GameDataRead.Rejected("only 2 enemy spells, expected at least 3"));
 
+    [Fact]
+    public void A_damaged_copy_is_refused()
+    {
+        var copy = Reader().Read(new InMemoryGameDataFiles(SampleMdt.Files(Dungeon(Den, 101))))
+            .ShouldBeOfType<GameDataRead.Copy>().Content;
+
+        Should.Throw<InvalidDataException>(() => Reader().Load(copy[..^2]));
+        Should.Throw<InvalidDataException>(() => Reader().Load([1, 2, 3, 4, 5]));
+        Should.Throw<InvalidDataException>(() => Reader().Load([]));
+    }
+
     [Theory]
     [InlineData("""{"tag_name":"6.3.35","assets":[{"name":"MythicDungeonTools-6.3.35.zip"},{"name":"release.json"}]}""", "6.3.35")]
     [InlineData("""{"tag_name":"6.3.35","assets":[{"name":"release.json"}]}""", null)]
