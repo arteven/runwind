@@ -44,7 +44,7 @@ public partial class ReplayTests
         RowsOf(replay, HealerLane).Select(row => row.Label).ShouldBe(
             ["Healing & raid CDs", "Defensives", "Externals ↙ ↗", "Dispels & interrupts", "Debuffs", "Casts", "Mana"]);
         replay.Layout.Rows.Where(row => row.Row == TimelineRow.Lane).Select(row => (row.CanExpand, row.IsExpanded))
-            .ShouldBe([(false, false), (true, true), (false, false), (false, false), (false, false)]);
+            .ShouldBe([(true, false), (true, true), (true, false), (true, false), (true, false)]);
     }
 
     [Fact]
@@ -67,34 +67,23 @@ public partial class ReplayTests
         var replay = await ReplayOfRunAAsync();
         var expanded = replay.Layout.Height;
 
-        replay.ToggleLaneCommand.Execute(HealerLane);
+        replay.ToggleTrackedCommand.Execute(HealerLane);
 
         RowsOf(replay, HealerLane).ShouldBeEmpty();
         replay.Layout.Of(TimelineRow.Lane, HealerLane).IsExpanded.ShouldBeFalse();
         replay.Layout.Height.ShouldBeLessThan(expanded);
 
-        replay.ToggleLaneCommand.Execute(HealerLane);
+        replay.ToggleTrackedCommand.Execute(HealerLane);
 
         RowsOf(replay, HealerLane).Length.ShouldBe(HealerRows.Length);
         replay.Layout.Height.ShouldBe(expanded);
     }
 
     [Fact]
-    public async Task A_lane_with_no_rows_to_show_does_not_expand()
-    {
-        var replay = await ReplayOfRunAAsync();
-
-        replay.ToggleLaneCommand.Execute(TankLane);
-
-        RowsOf(replay, TankLane).ShouldBeEmpty();
-        RowsOf(replay, HealerLane).Length.ShouldBe(HealerRows.Length);
-    }
-
-    [Fact]
     public async Task A_collapsed_lane_stays_collapsed_when_the_Run_is_built_again()
     {
         var replay = await ReplayOfRunAAsync();
-        replay.ToggleLaneCommand.Execute(HealerLane);
+        replay.ToggleTrackedCommand.Execute(HealerLane);
 
         await ChooseNearDeathAtAsync(replay, 5);
 

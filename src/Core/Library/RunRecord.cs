@@ -14,6 +14,12 @@ namespace Runwind.Core.Library;
 /// <param name="Log">The Log kept with the Run, naming its fight; null until one is attached.</param>
 public sealed record RunRecord(RunId Id, RunOrigin Origin, RunSummary Summary, ImmutableArray<RunFootage> Footage, LogLocator? Log = null)
 {
+    /// <summary>
+    /// The players the user tracked or untracked in this Run against their role's default, one entry each: see
+    /// <see cref="TrackedPlayers"/>.
+    /// </summary>
+    public ImmutableArray<TrackedChange> TrackedChanges { get; init; } = [];
+
     public static RunRecord From(RunId id, RunFacts facts) => new(id, facts.Origin, RunSummary.From(facts), [.. facts.Footage.Select(RunFootage.From)]);
 }
 

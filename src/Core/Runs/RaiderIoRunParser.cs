@@ -88,7 +88,10 @@ public static class RaiderIoRunParser
                 role,
                 Text(character, "spec", "name") ?? string.Empty,
                 className,
-                Text(character, "class", "slug") ?? className.ToLowerInvariant().Replace(' ', '-')));
+                Text(character, "class", "slug") ?? className.ToLowerInvariant().Replace(' ', '-'))
+            {
+                Realm = Text(character, "realm", "slug") ?? string.Empty,
+            });
         }
 
         return members.ToImmutable();

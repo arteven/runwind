@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Runwind.Core.GameData;
+using Runwind.Core.Library;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
@@ -20,6 +21,10 @@ public enum TimelineRow
     HealingCooldowns,
     Defensives,
     Externals,
+
+    /// <summary>One defensive cooldown of a tank, its ability in <see cref="TimelineRowLayout.Ability"/>.</summary>
+    Cooldown,
+    DamageTaken,
     DispelsAndInterrupts,
     Debuffs,
     Casts,
@@ -34,14 +39,23 @@ public sealed record EnemyHeader(string Sublabel, MarkTooltip? Warning, Immutabl
 }
 
 /// <summary>How the party lanes are shown beside what the model holds.</summary>
-/// <param name="Collapsed">The lanes, by their place from 0, that the user has collapsed.</param>
+/// <param name="Tracked">
+/// The lanes, by their place from 0, of the Tracked players: they are expanded into their rows. Null for those their
+/// role tracks.
+/// </param>
 /// <param name="GameData">What the model's game data can tell.</param>
-public sealed record LaneView(NearDeathThreshold NearDeathAt, IReadOnlySet<int> Collapsed, GameDataKinds GameData)
+public sealed record LaneView(NearDeathThreshold NearDeathAt, IReadOnlySet<int>? Tracked, GameDataKinds GameData)
 {
     /// <summary>The cooldown threshold the model was built with, which the cooldown rows' headers state.</summary>
     public CooldownThreshold CooldownFrom { get; init; } = CooldownThreshold.Default;
 
-    public static LaneView Default { get; } = new(NearDeathThreshold.Default, new HashSet<int>(), GameDataKinds.None);
+    /// <summary>The cooldown rows of each tank's lane, by its place: one for each cooldown it has.</summary>
+    public IReadOnlyDictionary<int, ImmutableArray<CooldownRow>> Cooldowns { get; init; } = ImmutableDictionary<int, ImmutableArray<CooldownRow>>.Empty;
+
+    /// <summary>The lane, by its place, whose tracking could not be saved, if one's couldn't.</summary>
+    public int? Unsaved { get; init; }
+
+    public static LaneView Default { get; } = new(NearDeathThreshold.Default, null, GameDataKinds.None);
 }
 
 /// <summary>
@@ -68,7 +82,7 @@ public sealed class TimelineLayout
     private const string Unknown = "Deaths and Near-deaths are unknown";
 
     /// <param name="enemies">The Enemy row; none before there is a model.</param>
-    /// <param name="view">How the lanes are shown; every Tracked one expanded when null.</param>
+    /// <param name="view">How the lanes are shown; those their role tracks expanded when null.</param>
     public TimelineLayout(ImmutableArray<PartyLane> lanes, EnemyHeader? enemies = null, LaneView? view = null)
     {
         Rows =
@@ -88,10 +102,16 @@ public sealed class TimelineLayout
     /// <summary>How tall all the rows are together.</summary>
     public double Height => Rows.Sum(row => row.Height);
 
-    /// <summary>The distance from the top of the timeline to the top of <paramref name="row"/>; <paramref name="lane"/> says which lane.</summary>
-    public double TopOf(TimelineRow row, int lane = 0) => Rows.TakeWhile(layout => layout.Row != row || layout.Lane != lane).Sum(layout => layout.Height);
+    /// <summary>
+    /// The distance from the top of the timeline to the top of <paramref name="row"/>; <paramref name="lane"/> says which
+    /// lane, and <paramref name="ability"/> which of its cooldown rows.
+    /// </summary>
+    public double TopOf(TimelineRow row, int lane = 0, string ability = "") => Rows.TakeWhile(layout => !Is(layout, row, lane, ability)).Sum(layout => layout.Height);
 
-    public TimelineRowLayout Of(TimelineRow row, int lane = 0) => Rows.First(layout => layout.Row == row && layout.Lane == lane);
+    public TimelineRowLayout Of(TimelineRow row, int lane = 0, string ability = "") => Rows.First(layout => Is(layout, row, lane, ability));
+
+    private static bool Is(TimelineRowLayout layout, TimelineRow row, int lane, string ability) =>
+        layout.Row == row && layout.Lane == lane && (ability.Length == 0 || layout.Ability == ability);
 
     /// <summary>The row at <paramref name="y"/> from the top of the timeline, or null below the last row.</summary>
     public TimelineRowLayout? RowAt(double y)
@@ -123,33 +143,58 @@ public sealed class TimelineLayout
             }),
         ];
 
-    // A lane's header, and under it the rows of a Tracked one that is expanded.
+    // A lane's header, and under it the rows of a Tracked one.
     private static IEnumerable<TimelineRowLayout> LaneRows(PartyLane lane, int index, LaneView view)
     {
         var rows = TrackedRows.For(lane);
-        var expanded = !rows.IsEmpty && !view.Collapsed.Contains(index);
+        var tracked = view.Tracked?.Contains(index) ?? TrackedPlayers.TrackedByDefault(lane.Member.Role);
+        var expanded = !rows.IsEmpty && tracked;
         var help = $"Near-death: health at or under {view.NearDeathAt.Percent}% without dying";
         yield return new TimelineRowLayout(TimelineRow.Lane, lane.Member.Name, LaneHeight)
         {
             Lane = index,
             Sublabel = RoleName(lane.Member.Role),
             ClassSlug = lane.Member.ClassSlug,
-            Warning = WarningOf(lane.Gap),
+            Warning = view.Unsaved == index ? new MarkTooltip("Couldn't save this", "It lasts until Runwind closes.") : WarningOf(lane.Gap),
             CanExpand = !rows.IsEmpty,
             IsExpanded = expanded,
-            Help = new MarkTooltip("Deaths and Near-deaths", rows.IsEmpty ? help : $"{help}\nClick to {(expanded ? "collapse" : "expand")}"),
+            Help = new MarkTooltip("Deaths and Near-deaths", rows.IsEmpty ? help : $"{help}\nClick to {(expanded ? "stop tracking" : "track")}"),
         };
 
         foreach (var row in expanded ? rows : [])
         {
+            if (row == TimelineRow.Defensives && view.Cooldowns.TryGetValue(index, out var cooldowns) && !cooldowns.IsEmpty)
+            {
+                foreach (var cooldown in cooldowns)
+                {
+                    yield return CooldownLayout(cooldown, index, view.CooldownFrom);
+                }
+
+                continue;
+            }
+
             var needsGameData = TrackedRows.NeedsGameData(row) && !view.GameData.HasFlag(GameDataKinds.CooldownCategories);
             yield return new TimelineRowLayout(row, TrackedRows.LabelOf(row), TrackedRowHeight)
             {
                 Lane = index,
                 Note = needsGameData ? "Needs game data" : lane.Gap != LaneGap.None ? "Unknown" : "",
-                Help = TrackedRows.HelpOf(row, view.GameData, view.CooldownFrom),
+                Help = TrackedRows.HelpOf(row, lane.Member.Role, view.GameData, view.CooldownFrom),
             };
         }
+    }
+
+    // A tank's cooldown: its name, then how long it takes to come back and how much of the Run it was on.
+    private static TimelineRowLayout CooldownLayout(CooldownRow cooldown, int lane, CooldownThreshold from)
+    {
+        var length = SpellWords.Length(cooldown.Length);
+        var uptime = cooldown.Uptime;
+        return new TimelineRowLayout(TimelineRow.Cooldown, cooldown.Name, TrackedRowHeight)
+        {
+            Lane = lane,
+            Ability = cooldown.Ability,
+            Sublabel = uptime.Length > 0 ? $"{length} · {uptime}" : length,
+            Help = new MarkTooltip(cooldown.Name, $"Cooldown {length}\n{cooldown.UpWords}\nCooldowns of {from} or longer"),
+        };
     }
 
     private static MarkTooltip? WarningOf(LaneGap gap) => gap switch

@@ -93,8 +93,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     // has the view, and follow waits for its end.
     private LogTime? _edgeHeldFrom;
 
-    // The Tracked lanes the user has collapsed, by their place. Kept for this screen only.
-    private readonly HashSet<int> _collapsedLanes = [];
+    // The member whose tracking could not be saved, and how many such saves this screen has begun, so that only the last
+    // says whether the Run is kept.
+    private RosterMember? _trackedUnsaved;
+    private int _trackedSaves;
 
     public ReplayViewModel(
         RunRecord run,
@@ -855,7 +857,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
-    private PartyTimeline PartyOf(RunModel model) => new(model.Party, model.NearDeathAt, model.Spells, _viewSettings.HiddenSpells);
+    private PartyTimeline PartyOf(RunModel model) =>
+        new(model.Party, model.NearDeathAt, model.Spells, _viewSettings.HiddenSpells) { RunLength = model.Duration };
 
     private EnemyRow EnemiesOf(RunModel model, Pull? expandedOn) =>
         new(model.EnemyCasts, ShowAllCasts, expandedOn, model.Spells, _viewSettings.HiddenSpells);
@@ -891,11 +894,38 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         {
             Help = EnemyHelp(model),
         };
-        var layout = new TimelineLayout(Party.Lanes, header, new LaneView(model.NearDeathAt, _collapsedLanes, model.GameData) { CooldownFrom = model.CooldownFrom });
+        var layout = new TimelineLayout(Party.Lanes, header, LaneViewOf(model));
         if (!layout.Rows.SequenceEqual(Layout.Rows))
         {
             Layout = layout;
         }
+    }
+
+    // Which lanes are the Tracked players' and what else the lanes' rows go by.
+    private LaneView LaneViewOf(RunModel model)
+    {
+        var tracked = new HashSet<int>();
+        var cooldowns = new Dictionary<int, ImmutableArray<CooldownRow>>();
+        int? unsaved = null;
+        for (var lane = 0; lane < Party.Lanes.Length; lane++)
+        {
+            var member = Party.Lanes[lane].Member;
+            if (TrackedPlayers.IsTracked(_run, member))
+            {
+                tracked.Add(lane);
+                if (member.Role == PartyRole.Tank)
+                {
+                    cooldowns[lane] = Party.CooldownRows(lane);
+                }
+            }
+
+            if (member == _trackedUnsaved)
+            {
+                unsaved = lane;
+            }
+        }
+
+        return new LaneView(model.NearDeathAt, tracked, model.GameData) { CooldownFrom = model.CooldownFrom, Cooldowns = cooldowns, Unsaved = unsaved };
     }
 
     // What the Enemy row holds, and the filters on it now.
@@ -945,16 +975,45 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>A click on a lane's header: a Tracked player's lane collapses, or expands into its rows.</summary>
+    /// <summary>
+    /// A click on a lane's header: its player is tracked, and the lane expands into their role's rows, or no longer is.
+    /// The choice is this Run's, kept with it.
+    /// </summary>
     [RelayCommand]
-    private void ToggleLane(int lane)
+    private void ToggleTracked(int lane)
     {
-        if (!_collapsedLanes.Remove(lane))
+        var member = Party.Lanes[lane].Member;
+        var tracked = !TrackedPlayers.IsTracked(_run, member);
+        _run = TrackedPlayers.With(_run, member, tracked);
+        RefreshLayout();
+        SaveTask = SaveTrackedAsync(member, tracked);
+    }
+
+    // The save outlives the screen: leaving it must not lose the choice.
+    private async Task SaveTrackedAsync(RosterMember member, bool tracked)
+    {
+        var number = ++_trackedSaves;
+        bool saved;
+        try
         {
-            _collapsedLanes.Add(lane);
+            saved = await _library.SetTrackedAsync(_run.Id, member, tracked, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            // The edge of the screen: whatever went wrong ends as an icon, not a crash.
+            _logger.LogError(ex, "Saving the Tracked players of {RunId} failed", _run.Id);
+            saved = false;
         }
 
-        RefreshLayout();
+        // A save writes the whole Run, so the last one's answer is the Run's.
+        if (number == _trackedSaves)
+        {
+            _trackedUnsaved = saved ? null : member;
+            if (!_disposed)
+            {
+                RefreshLayout();
+            }
+        }
     }
 
     [RelayCommand]
@@ -1443,15 +1502,19 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// The spells of the marks at <paramref name="time"/> on <paramref name="row"/>, which a right-click offers to hide:
     /// one, or each of a merged bar's, the most cast first. None where there is no spell's mark.
     /// </summary>
-    public ImmutableArray<SpellKey> SpellsAt(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0) => row switch
+    public ImmutableArray<SpellKey> SpellsAt(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0, string ability = "") => row switch
     {
         TimelineRow.Debuffs => SpellsOf(Party.Debuffs(lane, time - viewport.LengthOf(PressSlack), time + viewport.LengthOf(PressSlack))
             .Select(debuff => ((SpellKey?)SpellKeys.Of(debuff), 1))),
         TimelineRow.Enemy or TimelineRow.EnemyAbility or TimelineRow.Lane or TimelineRow.HealingCooldowns or TimelineRow.Defensives
-            or TimelineRow.Externals or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts =>
-            SpellsOfMarksAt(Layout.Of(row, lane), viewport, time),
+            or TimelineRow.Externals or TimelineRow.Cooldown or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts =>
+            SpellsOfMarksAt(Layout.Of(row, lane, ability), viewport, time),
         _ => [],
     };
+
+    /// <summary>The spell a right-click on the name of a tank's cooldown row offers to hide.</summary>
+    public ImmutableArray<SpellKey> SpellsOfCooldownRow(int lane, string ability) =>
+        SpellsOf(Party.Presses(lane, TimelineRow.Cooldown, ability).Select(press => ((SpellKey?)SpellKeys.Of(press), press.Casts)));
 
     /// <summary>The spells a right-click on the name of an Enemy ability's row offers to hide.</summary>
     public ImmutableArray<SpellKey> SpellsOfAbility(string ability) =>
@@ -1460,9 +1523,9 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>
     /// What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.
     /// <paramref name="viewport"/> is the plot at its width, which says how much time a mark takes, and
-    /// <paramref name="lane"/> which lane or ability row.
+    /// <paramref name="lane"/> which lane or ability row, and <paramref name="ability"/> which of a lane's cooldown rows.
     /// </summary>
-    public MarkTooltip? HitTest(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0)
+    public MarkTooltip? HitTest(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0, string ability = "")
     {
         // A Lust window's tag is on the Pull strip and over it.
         if (row == TimelineRow.Pulls && Lust.TagAt(time, viewport) is { } tagged)
@@ -1471,21 +1534,23 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         // Its hatching is under the axis, and speaks only where nothing drawn on it does.
-        return MarkTooltipAt(row, viewport, time, lane)
+        return MarkTooltipAt(row, viewport, time, lane, ability)
             ?? (row != TimelineRow.Axis && Lust.WindowAt(time) is { } window ? LustTimeline.TooltipOf(window) : null);
     }
 
-    private MarkTooltip? MarkTooltipAt(TimelineRow row, TimelineViewport viewport, LogTime time, int lane) => row switch
+    private MarkTooltip? MarkTooltipAt(TimelineRow row, TimelineViewport viewport, LogTime time, int lane, string ability) => row switch
     {
         TimelineRow.Axis when Spikes.SpikeAt(time, viewport.LengthOf(MarkSizes.Chip)) is { } spike => SpikeTimeline.TooltipOf(spike),
         TimelineRow.Pulls when Pulls.PullAt(time, viewport.LengthOf(PressSlack)) is { } pull => PullStrip.TooltipOf(pull),
         TimelineRow.Lane when Party.EventAt(lane, time, viewport.LengthOf(MarkSizes.Reach)) is { } item => Party.TooltipOf(item),
         TimelineRow.Debuffs when Party.DebuffAt(lane, time, viewport.LengthOf(PressSlack)) is { } debuff => Party.TooltipOf(debuff, lane),
+        TimelineRow.DamageTaken => Party.DamageTooltipAt(lane, time, viewport),
         TimelineRow.Mana when Party.ManaAt(lane, time) is { } mana => PartyTimeline.TooltipOf(mana, time),
 
         // What a lane that isn't expanded has of cooldowns, where it has no death or Near-death.
         TimelineRow.Lane or TimelineRow.HealingCooldowns or TimelineRow.Defensives or TimelineRow.Externals or TimelineRow.Enemy
-            or TimelineRow.EnemyAbility or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts => TooltipAt(Layout.Of(row, lane), viewport, time),
+            or TimelineRow.EnemyAbility or TimelineRow.Cooldown or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts =>
+            TooltipAt(Layout.Of(row, lane, ability), viewport, time),
         _ => null,
     };
 

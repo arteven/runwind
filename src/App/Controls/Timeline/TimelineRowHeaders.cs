@@ -28,7 +28,7 @@ public sealed class TimelineRowHeaders : Control
     private readonly Button _showAll = HeaderButton("EnemyShowAll");
     private readonly Button _expand = HeaderButton("EnemyExpand");
 
-    // One over each lane header that collapses and expands its lane, by the lane's place.
+    // One over each lane header, which tracks its player or no longer does, by the lane's place.
     private readonly Dictionary<int, Button> _lanes = [];
     private ReplayViewModel? _replay;
     private MarkTooltip? _shownTip;
@@ -150,7 +150,7 @@ public sealed class TimelineRowHeaders : Control
                 VisualChildren.Add(button);
             }
 
-            button.Command = _replay!.ToggleLaneCommand;
+            button.Command = _replay!.ToggleTrackedCommand;
             AutomationProperties.SetName(button, row.Label);
             ToolTip.SetTip(button, row.Tip is { } tip ? TimelineTip.Panel(tip) : null);
         }

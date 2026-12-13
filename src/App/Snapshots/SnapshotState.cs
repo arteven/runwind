@@ -726,7 +726,7 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 var replay = await scene.OpenDesignReplayAsync();
                 replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
-                replay.ToggleLaneCommand.Execute(1);
+                replay.ToggleTrackedCommand.Execute(1);
             }),
 
         new("replay-row-header-tooltip",
@@ -875,15 +875,10 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 await scene.OpenDesignReplayAsync();
             },
-            scene =>
-            {
-                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
-                var tank = replay.Layout.TopOf(TimelineRow.Lane, 0) + (TimelineLayout.LaneHeight / 2);
-                return SnapshotInput.HoverAsync(
-                    scene.Window,
-                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
-                    _ => new Point(TimelineLayout.LabelWidth - 17, tank));
-            }),
+            scene => SnapshotInput.HoverAsync(
+                scene.Window,
+                window => LaneHeader(window, lane: 0),
+                header => new Point(header.Bounds.Width - 16, header.Bounds.Height / 2))),
 
         // The note fades after a second and a half, so the key is pressed once the window is up.
         new("replay-step-end-note",
@@ -1547,6 +1542,10 @@ public sealed record SnapshotState(
             window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
             plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(press.Time), y));
     }
+
+    // The button over a lane's header, which tracks its player.
+    private static Button LaneHeader(Window window, int lane) =>
+        window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "LaneToggle" && Equals(button.CommandParameter, lane));
 
     public static SnapshotState? Find(string name) => All.FirstOrDefault(state => state.Name == name);
 }

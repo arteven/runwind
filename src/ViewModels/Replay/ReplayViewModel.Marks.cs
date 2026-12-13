@@ -49,6 +49,9 @@ public sealed partial class ReplayViewModel
             laid.Points.Hidden.Count(viewport.Contains));
     }
 
+    /// <summary>The columns of a lane's damage taken row in <paramref name="viewport"/>: the plot at its width.</summary>
+    public IReadOnlyList<DamageColumn> DamageColumns(int lane, TimelineViewport viewport) => Party.DamageColumns(lane, viewport);
+
     private LaidRow LaidOut(TimelineRowLayout row, TimelineViewport viewport)
     {
         var asIcons = viewport.Span <= _viewSettings.IconsUpTo.Window;
@@ -95,8 +98,12 @@ public sealed partial class ReplayViewModel
         // A lane that is expanded has its cooldowns in its rows: each is drawn once per lane.
         TimelineRow.Lane => [.. Party.Lanes[row.Lane].Events.Select(MarkOf).Concat(row.IsExpanded ? [] : CooldownMarksOf(row.Lane)).OrderBy(mark => mark.Time)],
         TimelineRow.Externals => [.. Party.Presses(row.Lane, row.Row).Select(MarkOf).Concat(Party.Received(row.Lane).Select(MarkOf)).OrderBy(mark => mark.Time)],
-        _ => [.. Party.Presses(row.Lane, row.Row).Select(MarkOf)],
+        _ => [.. PressesOn(row).Select(MarkOf)],
     };
+
+    // The presses a row under a lane draws: a cooldown row's are its own ability's only.
+    private IEnumerable<PlayerPress> PressesOn(TimelineRowLayout row) =>
+        row.Row == TimelineRow.Cooldown ? Party.Presses(row.Lane, row.Row, row.Ability) : Party.Presses(row.Lane, row.Row);
 
     // What a compact lane draws of a player's cooldowns: the presses, and the externals and raid cooldowns received.
     private IEnumerable<PointMark> CooldownMarksOf(int lane) =>
@@ -114,7 +121,7 @@ public sealed partial class ReplayViewModel
 
         TimelineRow.Lane => row.IsExpanded ? [] : CooldownMarksOf(row.Lane).Select(BarOf).OfType<DurationBar>(),
         TimelineRow.Externals => Party.Presses(row.Lane, row.Row).Select(MarkOf).Concat(Party.Received(row.Lane).Select(MarkOf)).Select(BarOf).OfType<DurationBar>(),
-        _ => Party.Presses(row.Lane, row.Row).Select(MarkOf).Select(BarOf).OfType<DurationBar>(),
+        _ => PressesOn(row).Select(MarkOf).Select(BarOf).OfType<DurationBar>(),
     };
 
     // The bar under a press: its cast bar, and for a cooldown how long what it did lasted; under a received cooldown, its buff.
