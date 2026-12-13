@@ -43,7 +43,7 @@ The current extension points:
 - `IGameDataSource` (a source's raw files) with `IGameDataReader` (their check, and the copy the cache keeps);
 - Library store;
 - Run attachments;
-- Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`), view-settings store (`IViewSettingsStore`), spell-icon host (`IIconSource`), game-data cache (`IGameDataStore`) and folder opener (`IFolderOpener`), file dialog (`IFilePicker`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
+- Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`), view-settings store (`IViewSettingsStore`), spell-icon host (`IIconSource`), game-data cache (`IGameDataStore`), folder opener (`IFolderOpener`) and file dialog (`IFilePicker`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
 
 Rules:
 - Adding a source or consumer means adding a new case to the closed type plus a new adapter. Callers don't change.

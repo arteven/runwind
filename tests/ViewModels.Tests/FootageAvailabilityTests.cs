@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Footage;
-using Runwind.Core.Tools;
 using Runwind.Core.Library;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;

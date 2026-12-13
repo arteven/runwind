@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Runwind.App.Platform;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.BossMods;
@@ -7,7 +8,6 @@ using Runwind.Core.GameData.Db2;
 using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
-using Runwind.App.Platform;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;

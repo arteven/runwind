@@ -6,9 +6,9 @@ using Microsoft.Extensions.Logging.Testing;
 using Runwind.App.Controls.Video;
 using Runwind.App.Snapshots;
 using Runwind.Core.Footage;
-using Runwind.Core.Tools;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Playback.Mpv;
 using Shouldly;
 

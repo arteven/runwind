@@ -3,9 +3,9 @@ using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Footage;
 using Runwind.Core.Tools;
-using Runwind.Testing;
 using Runwind.Sources.Footage;
 using Runwind.Sources.Processes;
+using Runwind.Testing;
 using Shouldly;
 
 namespace Runwind.Sources.Tests.Footage;
