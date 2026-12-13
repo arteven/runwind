@@ -6,7 +6,7 @@ namespace Runwind.Core.GameData.OmniCd;
 internal static class OmniCdCodec
 {
     /// <summary>Changes with the layout, or with what goes into it: an older copy is then downloaded again.</summary>
-    public const int Format = 2;
+    public const int Format = 3;
 
     private const int Magic = 0x31434f52; // "ROC1"
 
@@ -16,16 +16,20 @@ internal static class OmniCdCodec
 
     public static byte[] Encode(IReadOnlyList<PlayerAbility> abilities)
     {
-        // A cast's id comes before any aura's, and the first of a list's spells that has it wins.
+        // What can be a cooldown claims its ids before anything else, so a spell the list has twice stays one. Within
+        // each, a cast's id comes before any aura's, and the first of a list's spells that has it wins.
         var byId = new Dictionary<int, PlayerAbility>();
-        foreach (var ability in abilities)
+        foreach (var group in abilities.ToLookup(ability => ability.Category.CanBeCooldown()).OrderByDescending(group => group.Key))
         {
-            byId.TryAdd(ability.SpellId, ability);
-        }
+            foreach (var ability in group)
+            {
+                byId.TryAdd(ability.SpellId, ability);
+            }
 
-        foreach (var ability in abilities.Where(ability => ability.BuffId != 0))
-        {
-            byId.TryAdd(ability.BuffId, ability);
+            foreach (var ability in group.Where(ability => ability.BuffId != 0))
+            {
+                byId.TryAdd(ability.BuffId, ability);
+            }
         }
 
         foreach (var (cast, aura) in UnlistedAuras)
@@ -93,7 +97,7 @@ internal static class OmniCdCodec
     }
 }
 
-/// <summary>What the OmniCD list says: which abilities are cooldowns of which category. It knows nothing of spells beyond that.</summary>
+/// <summary>What the OmniCD list says: what each ability is for, and how long it takes to come back. It knows nothing of spells beyond that.</summary>
 internal sealed class OmniCdPart(Dictionary<int, PlayerAbility> abilities) : GameDataPart
 {
     // A list with nothing in it says nothing of which abilities are cooldowns.

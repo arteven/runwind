@@ -29,6 +29,15 @@ public sealed record PlayerPress(LogTime Time, string Ability)
     public int Casts { get; init; }
 
     /// <summary>
+    /// What it is for: an interrupt or a dispel when it was one, and otherwise what game data lists its ability as,
+    /// however soon that comes back. Null for what game data doesn't list, and for every press without it.
+    /// </summary>
+    public AbilityCategory? Category { get; init; }
+
+    /// <summary>Whether any cast of its spell in this Run, by anyone, was on a party member.</summary>
+    public bool OnParty { get; init; }
+
+    /// <summary>
     /// What kind of cooldown it is, when it is one: its ability is listed by game data as a defensive, external, healing or
     /// raid cooldown and takes at least the model's cooldown threshold to come back. Null for any other press.
     /// </summary>
@@ -97,8 +106,14 @@ internal static class LaneDetails
     /// totem's name. An interrupt or dispel no cast accounts for (a pet's) is a press of its own.
     /// </summary>
     /// <param name="interrupts">The names of the abilities that interrupted something in the Run.</param>
-    /// <param name="cooldowns">What says which presses are cooldowns; none for no game data.</param>
-    public static ImmutableArray<PlayerPress> Presses(CombatEvents events, IReadOnlySet<int> ids, IReadOnlySet<string> interrupts, CooldownRules? cooldowns = null)
+    /// <param name="onParty">The spells cast on a party member somewhere in the Run (see <see cref="SpellsOnParty"/>).</param>
+    /// <param name="cooldowns">What says which presses are cooldowns and what each ability is for; none for no game data.</param>
+    public static ImmutableArray<PlayerPress> Presses(
+        CombatEvents events,
+        IReadOnlySet<int> ids,
+        IReadOnlySet<string> interrupts,
+        IReadOnlySet<(string Ability, int Id)> onParty,
+        CooldownRules? cooldowns = null)
     {
         var presses = events.PlayerCasts
             .Where(cast => ids.Contains(cast.PlayerId))
@@ -132,8 +147,33 @@ internal static class LaneDetails
             }
         }
 
-        return Collapse(presses, interrupts);
+        return
+        [
+            .. Collapse(presses, interrupts).Select(press => press with
+            {
+                OnParty = onParty.Contains(SpellOf(press.Ability, press.AbilityId)),
+
+                // What it did says more than what it is listed as. Without game data no press is told apart.
+                Category = cooldowns is null ? null
+                    : !press.Dispelled.IsEmpty ? AbilityCategory.Dispel
+                    : press.IsInterrupt ? AbilityCategory.Interrupt
+                    : press.Category,
+            }),
+        ];
     }
+
+    /// <summary>The spells some cast of which in this Run was on one of the party, by name.</summary>
+    public static IReadOnlySet<(string Ability, int Id)> SpellsOnParty(CombatEvents events, IEnumerable<string> party)
+    {
+        var members = party.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return events.PlayerCasts
+            .Where(cast => members.Contains(cast.Target))
+            .Select(cast => SpellOf(cast.Ability, cast.AbilityId))
+            .ToHashSet();
+    }
+
+    // Which spell: its name, and an ability with no name is told apart by its id.
+    private static (string Ability, int Id) SpellOf(string ability, int abilityId) => (ability, ability.Length > 0 ? 0 : abilityId);
 
     private static PlayerPress With(PlayerPress press, InterruptOrDispelKind kind, Removal removal) => kind switch
     {
@@ -150,8 +190,7 @@ internal static class LaneDetails
         var latest = new Dictionary<(string Ability, int Id), int>();
         foreach (var press in presses.OrderBy(press => press.Time))
         {
-            // An ability with no name is told apart by its id.
-            var key = (press.Ability, press.Ability.Length > 0 ? 0 : press.AbilityId);
+            var key = SpellOf(press.Ability, press.AbilityId);
             if (latest.TryGetValue(key, out var index) && press.Time - marks[index].Time <= SamePress)
             {
                 var mark = marks[index];

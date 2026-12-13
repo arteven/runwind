@@ -52,8 +52,11 @@ public sealed record LaneView(NearDeathThreshold NearDeathAt, IReadOnlySet<int>?
     /// <summary>The cooldown rows of each tank's lane, by its place: one for each cooldown it has.</summary>
     public IReadOnlyDictionary<int, ImmutableArray<CooldownRow>> Cooldowns { get; init; } = ImmutableDictionary<int, ImmutableArray<CooldownRow>>.Empty;
 
-    /// <summary>The lane, by its place, whose tracking could not be saved, if one's couldn't.</summary>
-    public int? Unsaved { get; init; }
+    /// <summary>The lanes, by their place, with a choice that could not be saved.</summary>
+    public IReadOnlySet<int> Unsaved { get; init; } = ImmutableHashSet<int>.Empty;
+
+    /// <summary>What each role leaves off its rows; a role it doesn't name has the default.</summary>
+    public IReadOnlyDictionary<PartyRole, LaneFilters> Filters { get; init; } = ImmutableDictionary<PartyRole, LaneFilters>.Empty;
 
     public static LaneView Default { get; } = new(NearDeathThreshold.Default, null, GameDataKinds.None);
 }
@@ -147,29 +150,43 @@ public sealed class TimelineLayout
     private static IEnumerable<TimelineRowLayout> LaneRows(PartyLane lane, int index, LaneView view)
     {
         var rows = TrackedRows.For(lane);
+        var role = lane.Member.Role;
+        var filters = view.Filters.GetValueOrDefault(role, LaneFilters.Default);
         var tracked = view.Tracked?.Contains(index) ?? TrackedPlayers.TrackedByDefault(lane.Member.Role);
         var expanded = !rows.IsEmpty && tracked;
         var help = $"Near-death: health at or under {view.NearDeathAt.Percent}% without dying";
         yield return new TimelineRowLayout(TimelineRow.Lane, lane.Member.Name, LaneHeight)
         {
             Lane = index,
-            Sublabel = RoleName(lane.Member.Role),
+            Sublabel = TrackedRows.RoleName(role),
             ClassSlug = lane.Member.ClassSlug,
-            Warning = view.Unsaved == index ? new MarkTooltip("Couldn't save this", "It lasts until Runwind closes.") : WarningOf(lane.Gap),
+            Warning = view.Unsaved.Contains(index) ? new MarkTooltip("Couldn't save this", "It lasts until Runwind closes.") : WarningOf(lane.Gap),
+            HasRowChooser = expanded,
+            ChooserHint = $"Choose rows (applies to every {TrackedRows.PlayerOf(role)})",
             CanExpand = !rows.IsEmpty,
             IsExpanded = expanded,
             Help = new MarkTooltip("Deaths and Near-deaths", rows.IsEmpty ? help : $"{help}\nClick to {(expanded ? "stop tracking" : "track")}"),
         };
 
+        var hideHint = $"Hide this row for {TrackedRows.PlayersOf(role)}";
         foreach (var row in expanded ? rows : [])
         {
             if (row == TimelineRow.Defensives && view.Cooldowns.TryGetValue(index, out var cooldowns) && !cooldowns.IsEmpty)
             {
                 foreach (var cooldown in cooldowns)
                 {
-                    yield return CooldownLayout(cooldown, index, view.CooldownFrom);
+                    var key = TrackedRows.KeyOf(TimelineRow.Cooldown, cooldown.Ability);
+                    if (filters.Shows(key))
+                    {
+                        yield return CooldownLayout(cooldown, index, view.CooldownFrom) with { Key = key, HideHint = hideHint };
+                    }
                 }
 
+                continue;
+            }
+
+            if (!filters.Shows(TrackedRows.KeyOf(row)))
+            {
                 continue;
             }
 
@@ -178,7 +195,12 @@ public sealed class TimelineLayout
             {
                 Lane = index,
                 Note = needsGameData ? "Needs game data" : lane.Gap != LaneGap.None ? "Unknown" : "",
-                Help = TrackedRows.HelpOf(row, lane.Member.Role, view.GameData, view.CooldownFrom),
+                Help = TrackedRows.HelpOf(row, role, view.GameData, view.CooldownFrom, filters),
+                Key = TrackedRows.KeyOf(row),
+                HideHint = hideHint,
+                HasCastFilter = row == TimelineRow.Casts,
+                IsCastsFiltered = row == TimelineRow.Casts && !filters.HasDefaultCategories,
+                FilterHint = row == TimelineRow.Casts ? $"Filter casts (applies to every {TrackedRows.PlayerOf(role)})" : "",
             };
         }
     }
@@ -205,12 +227,6 @@ public sealed class TimelineLayout
         _ => throw new InvalidOperationException($"Unhandled lane gap {gap}"),
     };
 
-    private static string RoleName(PartyRole role) => role switch
-    {
-        PartyRole.Tank => "Tank",
-        PartyRole.Healer => "Healer",
-        _ => "DPS",
-    };
 }
 
 /// <summary>One row's label (empty for none) and height in pixels.</summary>
@@ -251,4 +267,23 @@ public sealed record TimelineRowLayout(TimelineRow Row, string Label, double Hei
     public bool CanExpand { get; init; }
 
     public bool IsExpanded { get; init; }
+
+    /// <summary>The row as the row chooser keeps it, on a row of a Tracked player: what its ⊘ hides. Null for any other.</summary>
+    public LaneRow? Key { get; init; }
+
+    /// <summary>What the ⊘ on the row says.</summary>
+    public string HideHint { get; init; } = "";
+
+    /// <summary>Whether the lane's header has the row chooser: its player is tracked.</summary>
+    public bool HasRowChooser { get; init; }
+
+    public string ChooserHint { get; init; } = "";
+
+    /// <summary>Whether the header has the Casts row's category filter.</summary>
+    public bool HasCastFilter { get; init; }
+
+    public string FilterHint { get; init; } = "";
+
+    /// <summary>Whether the role's categories differ from the defaults: the filter's icon then stays.</summary>
+    public bool IsCastsFiltered { get; init; }
 }

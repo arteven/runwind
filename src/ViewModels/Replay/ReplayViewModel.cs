@@ -858,7 +858,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     private PartyTimeline PartyOf(RunModel model) =>
-        new(model.Party, model.NearDeathAt, model.Spells, _viewSettings.HiddenSpells) { RunLength = model.Duration };
+        new(model.Party, model.NearDeathAt, model.Spells, _viewSettings.HiddenSpells, LaneFilters()) { RunLength = model.Duration };
 
     private EnemyRow EnemiesOf(RunModel model, Pull? expandedOn) =>
         new(model.EnemyCasts, ShowAllCasts, expandedOn, model.Spells, _viewSettings.HiddenSpells);
@@ -899,6 +899,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         {
             Layout = layout;
         }
+
+        _laneMenu?.Refresh();
     }
 
     // Which lanes are the Tracked players' and what else the lanes' rows go by.
@@ -906,7 +908,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         var tracked = new HashSet<int>();
         var cooldowns = new Dictionary<int, ImmutableArray<CooldownRow>>();
-        int? unsaved = null;
+        var unsaved = new HashSet<int>();
         for (var lane = 0; lane < Party.Lanes.Length; lane++)
         {
             var member = Party.Lanes[lane].Member;
@@ -919,13 +921,19 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
                 }
             }
 
-            if (member == _trackedUnsaved)
+            if (member == _trackedUnsaved || (_laneFiltersUnsaved.Contains(member.Role) && tracked.Contains(lane)))
             {
-                unsaved = lane;
+                unsaved.Add(lane);
             }
         }
 
-        return new LaneView(model.NearDeathAt, tracked, model.GameData) { CooldownFrom = model.CooldownFrom, Cooldowns = cooldowns, Unsaved = unsaved };
+        return new LaneView(model.NearDeathAt, tracked, model.GameData)
+        {
+            CooldownFrom = model.CooldownFrom,
+            Cooldowns = cooldowns,
+            Unsaved = unsaved,
+            Filters = LaneFilters(),
+        };
     }
 
     // What the Enemy row holds, and the filters on it now.

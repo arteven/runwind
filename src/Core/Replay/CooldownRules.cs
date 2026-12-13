@@ -38,12 +38,13 @@ internal sealed class CooldownRules
     }
 
     /// <summary>
-    /// The press made a cooldown mark if it is one: with its category, and how long what it did lasted, by the buffs the
-    /// players it was cast by put on anyone. Any other press as it is.
+    /// The press with what game data lists its ability as, however soon it comes back, and made a cooldown mark if it is
+    /// one: with that category, and how long what it did lasted, by the buffs the players it was cast by put on anyone.
     /// </summary>
     /// <param name="casters">The Log's ids of the player the press is of.</param>
     public PlayerPress Mark(PlayerPress press, IReadOnlySet<int> casters)
     {
+        press = press with { Category = press.AbilityId > 0 ? _catalog.Ability(press.AbilityId)?.Category : null };
         if (!Counts(press.AbilityId, out var ability))
         {
             return press;
@@ -104,7 +105,7 @@ internal sealed class CooldownRules
     public bool Counts(int abilityId, out PlayerAbility ability)
     {
         ability = null!;
-        if (abilityId <= 0 || _catalog.Ability(abilityId) is not { } found || !_threshold.Reaches(_catalog.CooldownOf(found)))
+        if (abilityId <= 0 || _catalog.Ability(abilityId) is not { } found || !found.Category.CanBeCooldown() || !_threshold.Reaches(_catalog.CooldownOf(found)))
         {
             return false;
         }

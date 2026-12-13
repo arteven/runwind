@@ -165,8 +165,8 @@ public sealed record RunModel(
         ids.UnionWith(events.Deaths.Select(death => death.AbilityId));
         ids.UnionWith(events.Hits.Select(hit => hit.AbilityId));
 
-        // The buffs of cooldowns are the ones a lane draws, so the ones game data lists: the rest are too many to keep.
-        ids.UnionWith(events.Buffs.Select(buff => buff.AbilityId).Where(id => catalog.Ability(id) is not null));
+        // The buffs of cooldowns are the ones a lane draws, so the ones game data lists as such: the rest are too many to keep.
+        ids.UnionWith(events.Buffs.Select(buff => buff.AbilityId).Where(id => catalog.Ability(id)?.Category.CanBeCooldown() == true));
 
         var known = ImmutableDictionary.CreateBuilder<int, GameSpell>();
         foreach (var id in ids)
@@ -200,6 +200,7 @@ public sealed record RunModel(
             .Where(ability => ability.Length > 0)
             .ToHashSet(StringComparer.Ordinal);
         var players = events.Players.DistinctBy(player => player.Id).ToDictionary(player => player.Id, player => player.Name);
+        var onParty = LaneDetails.SpellsOnParty(events, party.Select(lane => lane.Member.Name));
         return
         [
             .. party.Select(lane =>
@@ -207,7 +208,7 @@ public sealed record RunModel(
                 var ids = IdsOf(lane.Member, events);
                 return lane with
                 {
-                    Presses = LaneDetails.Presses(events, ids, interrupts, cooldowns),
+                    Presses = LaneDetails.Presses(events, ids, interrupts, onParty, cooldowns),
                     Received = cooldowns?.Received(events, ids, players) ?? [],
                     Debuffs = LaneDetails.Debuffs(events, ids, dangers, players, spells),
                     Damage = [.. events.Damage.Where(damage => ids.Contains(damage.PlayerId)).OrderBy(damage => damage.Time)],

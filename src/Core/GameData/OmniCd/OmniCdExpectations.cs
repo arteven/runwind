@@ -2,7 +2,7 @@ namespace Runwind.Core.GameData.OmniCd;
 
 /// <summary>How much the OmniCD spell list must at least hold for a download to be believed.</summary>
 /// <param name="MinimumRecords">How many spells it lists in all.</param>
-/// <param name="MinimumOfEachType">How many spells each of the types Runwind reads (personal, tank and external defensives, heals, raid defensives) it lists.</param>
+/// <param name="MinimumOfEachType">How many spells each of the types Runwind tells apart (personal, tank and external defensives, heals, raid defensives, dispels, interrupts, offensive ones) it lists.</param>
 public sealed record OmniCdExpectations(int MinimumRecords, int MinimumOfEachType)
 {
     /// <summary>No counts: for excerpts of the list.</summary>

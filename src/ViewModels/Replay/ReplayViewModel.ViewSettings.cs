@@ -147,6 +147,7 @@ public sealed partial class ReplayViewModel
     private void OnViewSettingsReset(object? sender, EventArgs e)
     {
         _showAllCastsUnsaved = false;
+        _laneFiltersUnsaved.Clear();
         ShowsViewSettingUnsaved = false;
         _viewSaves++;
         // A Run still being built takes the span as it is by the time the model is in.
