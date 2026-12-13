@@ -58,7 +58,11 @@ public static class RaiderIoRunParser
                 result,
                 ReadLoggers(root),
                 ReadFootage(root),
-                ReadCharacters(root)));
+                ReadCharacters(root))
+            {
+                // The dungeon is an object here: its name was read from it.
+                MapId = (int)(Number(root.GetProperty("dungeon"), "map_challenge_mode_id") ?? 0),
+            });
         }
         catch (JsonException ex)
         {

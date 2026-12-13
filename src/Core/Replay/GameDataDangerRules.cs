@@ -40,3 +40,13 @@ public sealed class BossTimelineDangerRule : IDangerRule
     public IEnumerable<DangerFlag> Flag(DangerContext context) =>
         context.Catalog?.BossTimelineSpells.Select(id => new DangerFlag(id, DangerReason.BossTimeline)) ?? [];
 }
+
+/// <summary>
+/// Mythic Dungeon Tools' catalogue: every spell it lists for the enemies of the Run's dungeon. It lists nearly everything,
+/// so its flag counts only beside another rule's (<see cref="DangerousAbilities"/>).
+/// </summary>
+public sealed class MdtDangerRule : IDangerRule
+{
+    public IEnumerable<DangerFlag> Flag(DangerContext context) =>
+        context.Catalog?.EnemySpells(context.MapId).Select(id => new DangerFlag(id, DangerReason.Mdt)) ?? [];
+}

@@ -131,13 +131,13 @@ public sealed record RunModel(
             warnings.Add(new BuildWarning("Party members the Log does not name have no deaths or Near-deaths", unnamed));
         }
 
-        var dangers = new DangerousAbilities(dangerRules ?? [], new DangerContext(events, party, catalog));
+        var dangers = new DangerousAbilities(dangerRules ?? [], new DangerContext(events, party, catalog) { MapId = facts.MapId });
         var spells = SpellsIn(events, catalog);
         var cooldowns = catalog is not null && catalog.Provides.HasFlag(GameDataKinds.CooldownCategories) ? new CooldownRules(catalog, cooldownThreshold, events) : null;
         party = WithDetails(party, events, dangers, spells, cooldowns);
         var casts = events.EnemyCasts
             .OrderBy(cast => cast.Time)
-            .Select(cast => new EnemyAbilityCast(cast, PullOf(pulls, cast), dangers.ReasonsFor(cast)))
+            .Select(cast => new EnemyAbilityCast(cast, PullOf(pulls, cast), dangers.ReasonsFor(cast)) { Details = DetailsOf(catalog, dangers.IdsOf(cast), facts.MapId) })
             .ToImmutableArray();
 
         return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, SpikeRule.Find(events), threshold, [.. warnings])
@@ -178,6 +178,24 @@ public sealed record RunModel(
         }
 
         return known.ToImmutable();
+    }
+
+    // What the catalog's enemies say of a cast's spell, under every id it goes by: catalogues list some spells by the id of
+    // their cast and others by the id of their damage or debuff.
+    private static EnemyAbilityDetails? DetailsOf(GameDataCatalog? catalog, IEnumerable<int> ids, int mapId)
+    {
+        if (catalog is null)
+        {
+            return null;
+        }
+
+        EnemyAbilityDetails[] found = [.. ids.Select(id => catalog.EnemyAbility(id, mapId)).OfType<EnemyAbilityDetails>()];
+        return found.Length == 0
+            ? null
+            : new EnemyAbilityDetails(
+                found.Any(details => details.IsInterruptible),
+                [.. found.SelectMany(details => details.Flags).Distinct().Order()],
+                [.. found.SelectMany(details => details.Casters).Distinct().OrderBy(npc => npc.Name, StringComparer.Ordinal).ThenBy(npc => npc.Id)]);
     }
 
     // The Pull a cast belongs to, of those it falls in with their edges widened: one it is inside before any it is

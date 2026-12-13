@@ -18,6 +18,9 @@ public sealed record RunFacts(
     ImmutableArray<FootageOffer> Footage,
     ImmutableArray<RunCharacter> Characters)
 {
+    /// <summary>The game's map id of the dungeon (its challenge-mode map), or 0 when the origin doesn't say.</summary>
+    public int MapId { get; init; }
+
     /// <summary>
     /// The characters whose pages may list this Run's Log: those who logged the Run, else everyone in it.
     /// A logger the roster doesn't hold has no realm to be found on, so it is left out.

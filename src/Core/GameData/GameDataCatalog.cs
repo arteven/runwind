@@ -46,6 +46,14 @@ public enum JournalFlags
 /// <summary>A spell the Encounter Journal warns of, and how.</summary>
 public sealed record JournalSpell(int SpellId, JournalFlags Flags);
 
+/// <summary>An enemy that casts an ability: the game's id for what it is, and its name, empty when the source has none.</summary>
+public sealed record CastingNpc(int Id, string Name);
+
+/// <summary>What a catalogue of the dungeons' enemies says of one of their abilities.</summary>
+/// <param name="Flags">How what it leaves can be removed, each once, in the game's order.</param>
+/// <param name="Casters">The enemies listed as casting it, each once, by name.</param>
+public sealed record EnemyAbilityDetails(bool IsInterruptible, ImmutableArray<DispelType> Flags, ImmutableArray<CastingNpc> Casters);
+
 /// <summary>What game data says about one spell.</summary>
 /// <param name="Name">Empty when it has none.</param>
 /// <param name="Description">What it does, its values filled in; empty when it has none.</param>
@@ -91,6 +99,15 @@ public abstract class GameDataPart
     /// the modules of any of the boss encounters <paramref name="encounters"/>. A zone of 0 is one that isn't known.
     /// </summary>
     public virtual IEnumerable<int> BossModSpells(int zone, IReadOnlySet<int> encounters) => [];
+
+    /// <summary>
+    /// What this source's catalogue of enemies says of a spell in the dungeon with the map id <paramref name="mapId"/>, or
+    /// in every dungeon when it has none with that id; null when it lists no enemy that casts it.
+    /// </summary>
+    public virtual EnemyAbilityDetails? EnemyAbility(int spellId, int mapId) => null;
+
+    /// <summary>The spells this source's catalogue lists for the enemies of that dungeon, chosen as <see cref="EnemyAbility"/> does.</summary>
+    public virtual IEnumerable<int> EnemySpells(int mapId) => [];
 }
 
 /// <summary>
@@ -117,6 +134,13 @@ public sealed class GameDataCatalog(IEnumerable<GameDataPart> parts)
 
     /// <inheritdoc cref="GameDataPart.BossModSpells"/>
     public IEnumerable<int> BossModSpells(int zone, IReadOnlySet<int> encounters) => _parts.SelectMany(part => part.BossModSpells(zone, encounters));
+
+    /// <inheritdoc cref="GameDataPart.EnemyAbility"/>
+    public EnemyAbilityDetails? EnemyAbility(int spellId, int mapId) =>
+        _parts.Select(part => part.EnemyAbility(spellId, mapId)).FirstOrDefault(details => details is not null);
+
+    /// <inheritdoc cref="GameDataPart.EnemySpells"/>
+    public IEnumerable<int> EnemySpells(int mapId) => _parts.SelectMany(part => part.EnemySpells(mapId));
 
     /// <summary>
     /// How long <paramref name="ability"/> takes to come back: what the game's own tables say, which is the base cooldown or a

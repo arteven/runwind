@@ -72,6 +72,12 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             UserAgent(),
             provider.GetRequiredService<ILogger<HttpBossModGameDataSource>>()));
+        services.AddSingleton<IGameDataSource>(provider => new HttpMdtGameDataSource(
+            // The addon's zip is some 15 MB, mostly map textures.
+            new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            provider.GetRequiredService<ILogger<HttpMdtGameDataSource>>()));
         services.AddSingleton<IIconSource>(provider => new HttpWowheadIconSource(
             // An icon is a few kilobytes; anything far past that is no icon.
             new HttpClient { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 1 << 20 },

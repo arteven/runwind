@@ -18,6 +18,58 @@ internal sealed class LuaTable
     public LuaTable? Table(string field) => Fields.GetValueOrDefault(field) as LuaTable;
 }
 
+/// <summary>What the addon readers need of Lua source beside its tables.</summary>
+internal static class LuaText
+{
+    /// <summary>The file with its comments blanked, so that none of them reads as a call or breaks a list off. Line breaks stay.</summary>
+    public static string WithoutComments(string lua)
+    {
+        var text = new StringBuilder(lua.Length);
+        for (var at = 0; at < lua.Length; at++)
+        {
+            var c = lua[at];
+            if (c is '"' or '\'')
+            {
+                var close = EndOfString(lua, at);
+                text.Append(lua, at, Math.Min(close + 1, lua.Length) - at);
+                at = close;
+            }
+            else if (c == '-' && at + 1 < lua.Length && lua[at + 1] == '-')
+            {
+                var block = string.CompareOrdinal(lua, at + 2, "[[", 0, 2) == 0;
+                var close = block ? lua.IndexOf("]]", at + 4, StringComparison.Ordinal) : lua.IndexOf('\n', at);
+                var end = close < 0 ? lua.Length : block ? close + 2 : close;
+                text.Append('\n', lua.AsSpan(at, end - at).Count('\n'));
+                at = end - 1;
+            }
+            else
+            {
+                text.Append(c);
+            }
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>Where the string that opens at <paramref name="quote"/> closes, or the last character of a text it never does in.</summary>
+    public static int EndOfString(string text, int quote)
+    {
+        for (var at = quote + 1; at < text.Length; at++)
+        {
+            if (text[at] == '\\')
+            {
+                at++;
+            }
+            else if (text[at] == text[quote] || text[at] == '\n')
+            {
+                return at;
+            }
+        }
+
+        return text.Length - 1;
+    }
+}
+
 /// <summary>
 /// Reads a table literal of an addon file, assigned to a name as <c>E.spell_db = { … }</c> or passed to a call. It reads data, not code: an expression it
 /// doesn't know (a name, a call) is a value it passes over and reads as none, so a file that grows one still reads. A
