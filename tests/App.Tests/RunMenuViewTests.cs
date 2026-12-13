@@ -94,7 +94,7 @@ public class RunMenuViewTests
             Click(scene, menu);
             var opened = menu.Flyout!.IsOpen;
             Click(scene, Item(scene, "Re-download Log"));
-            await Task.Delay(50);
+            await scene.Shell.Library.Runs[0].RedownloadLogCommand.ExecutionTask.ShouldNotBeNull();
             SnapshotInput.Settle();
             return (opened, !menu.Flyout.IsOpen, scene.Shell.Library.Runs[0].LogStatus.IsShown, filesBefore, scene.LibraryStore.LogFiles.Values.Single());
         });
@@ -159,7 +159,7 @@ public class RunMenuViewTests
             var menu = Named(scene, "RunMenu");
             Click(scene, menu);
             Click(scene, Item(scene, "Re-download Log"));
-            await Task.Delay(50);
+            await replay.RedownloadLogCommand.ExecutionTask.ShouldNotBeNull();
             await replay.LoadTask;
             SnapshotInput.Settle();
             var redownloaded = !ReferenceEquals(scene.LibraryStore.LogFiles.Values.Single(), filesBefore);
