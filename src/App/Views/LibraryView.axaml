@@ -199,17 +199,20 @@
                 <Button Grid.Column="9" Classes="openRow" Content="Open" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Classes.pinned="{Binding ShowsOpenWithoutHover}"
                         Command="{Binding OpenCommand}" IsVisible="{Binding ShowsOpenButton}" ToolTip.Tip="Open the Replay" />
-                <!-- The Run's menu, on the hovered row like Open. Hidden for a Run without a Log, which has nothing in it yet. -->
+                <!-- The Run's menu, on the hovered row like Open. Its Log items are for a Run that has a Log. -->
                 <Button x:Name="RunMenu" Grid.Column="10" Classes="plain openRow" Padding="4" MinHeight="22" Focusable="False"
-                        HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding ShowsRunMenu}" ToolTip.Tip="More">
+                        HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="More">
                   <PathIcon Width="16" Height="16" Data="{StaticResource Icon.More}" Foreground="{DynamicResource MutedBrush}" />
                   <Button.Flyout>
                     <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu" Opened="OnMenuOpened">
                       <StackPanel Width="160">
-                        <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False"
-                                Command="{Binding RedownloadLogCommand}" Click="OnMenuChosen" />
-                        <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False"
-                                Command="{Binding ReplaceLogCommand}" Click="OnMenuChosen" />
+                        <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
+                                Command="{Binding RedownloadLogCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsLogItems}" />
+                        <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
+                                Command="{Binding ReplaceLogCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsLogItems}" />
+                        <Border Classes="menu-separator" IsVisible="{Binding ShowsLogItems}" />
+                        <Button Classes="plain menu-item danger" Content="Remove from Library" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
+                                Command="{Binding RemoveCommand}" Click="OnRemoveChosen" />
                       </StackPanel>
                     </Flyout>
                   </Button.Flyout>

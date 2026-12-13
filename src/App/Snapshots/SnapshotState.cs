@@ -273,14 +273,43 @@ public sealed record SnapshotState(
                 return Task.CompletedTask;
             }),
 
-        // The row's ⋯ menu (board LibraryRowMenu), as far as this change fills it: Remove from Library and Refresh from Raider.IO join it later.
+        // The row's ⋯ menu, as far as it is filled: Refresh from Raider.IO joins it later.
         new("library-row-menu",
-            "The Library with the pointer on a Run whose Log is in and its ⋯ menu open: Re-download Log and Replace Log…",
+            "The Library with the pointer on a Run whose Log is in and its ⋯ menu open: Re-download Log, Replace Log… and, after a hairline, Remove from Library",
             LibraryWithLogAsync,
             async scene =>
             {
                 HoverTopRow(scene);
-                await OpenFlyoutAsync(scene, VisibleNamed<Button>(scene, "RunMenu"));
+                await OpenFlyoutAsync(scene, RowMenu(scene, 0));
+            }),
+
+        // Board LibraryRowMenu: a Run without a Log has nothing to do to one.
+        new("library-row-menu-no-log",
+            "The Library with the pointer on a Run without a Log and its ⋯ menu open: Remove from Library alone",
+            LibraryWithLogAsync,
+            async scene =>
+            {
+                await OpenFlyoutAsync(scene, RowMenu(scene, 1));
+                SnapshotInput.MoveMouseOver(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Blinding Vale +18"));
+            }),
+
+        // Board LibraryRemove.
+        new("library-remove",
+            "Remove from Library asked of a Run: the question over the dimmed Library, with Cancel and Remove",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                scene.Shell.Library.Runs[1].RemoveCommand.Execute(null);
+            }),
+
+        new("library-remove-failed",
+            "A Run whose folder couldn't be deleted: the question stays up with a red line saying so",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                scene.LibraryStore.RemoveFailure = new IOException("The folder is in use.");
+                scene.Shell.Library.Runs[1].RemoveCommand.Execute(null);
+                await scene.Shell.RemoveConfirmation!.RemoveCommand.ExecuteAsync(null);
             }),
 
         new("library-log-redownloading",
@@ -325,7 +354,7 @@ public sealed record SnapshotState(
 
         // The run header's ⋯ menu, the same as the row's.
         new("replay-run-menu",
-            "The Replay with the Run's ⋯ menu open at the right end of the run header: Re-download Log and Replace Log…",
+            "The Replay with the Run's ⋯ menu open at the right end of the run header: Re-download Log, Replace Log… and, after a hairline, Remove from Library",
             async scene =>
             {
                 scene.SaveValidClient();
@@ -1286,6 +1315,10 @@ public sealed record SnapshotState(
 
     private static void HoverTopRow(SnapshotScene scene) =>
         SnapshotInput.MoveMouseOver(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Den of Nalorakk +24"));
+
+    // The ⋯ of one row of the Library: every row has one.
+    private static Button RowMenu(SnapshotScene scene, int row) => scene.Window.GetVisualDescendants().OfType<Button>()
+        .Single(button => button.Name == "RunMenu" && button.DataContext == scene.Shell.Library.Runs[row]);
 
     // The control of that name that is on screen: every row has one, and most are hidden.
     private static T VisibleNamed<T>(SnapshotScene scene, string name)

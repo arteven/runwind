@@ -19,8 +19,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        // Wherever the focus is in this window, while it shows a Replay.
-        ReplayKeys.Attach(this, () => (DataContext as ShellViewModel)?.CurrentScreen as ReplayViewModel);
+        // Wherever the focus is in this window, while it shows a Replay. Not while a question is asked: the keys are its own.
+        ReplayKeys.Attach(this, () => DataContext is ShellViewModel { RemoveConfirmation: null, CurrentScreen: ReplayViewModel replay } ? replay : null);
     }
 
     /// <summary>The window whose video surfaces draw <paramref name="player"/>'s video.</summary>

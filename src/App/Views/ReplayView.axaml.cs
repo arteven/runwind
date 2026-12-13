@@ -90,6 +90,9 @@ public partial class ReplayView : UserControl
     // However the View settings menu closed, the keys go on working.
     private void OnViewMenuClosed(object? sender, EventArgs e) => Focus();
 
+    // Remove from Library closes the menu and leaves the focus to the question it asks.
+    private void OnRemoveChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() => RunMenu.Flyout?.Hide());
+
     // Choosing from the Run's menu closes it, and the keys go on working, unless the choice put up a field to type in.
     private void OnRunMenuChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
     {
