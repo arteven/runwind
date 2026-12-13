@@ -815,6 +815,33 @@ public sealed record SnapshotState(
                     });
             }),
 
+        new("replay-danger-sources-tooltip",
+            "The Replay with the boss mods, the Encounter Journal and the boss timeline flagging abilities: Healing Breeze now on the Enemy row, and the tooltip of a Crushing Smash listing every reason it is dangerous",
+            async scene =>
+            {
+                const int Smash = SampleGameData.Smash;
+                const int HealingBreeze = 9102;
+                scene.HaveGameData(
+                    SampleGameData.Db2(journal: [(2001, Smash, 16 | 32)], timeline: [(Smash, 2, 2001)]),
+                    bossMods: SampleBossMods.Files(SampleBossMods.Trash(SampleBossMods.DenOfNalorakk, Smash, HealingBreeze)));
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var cast = replay.Enemies.Casts.First(cast => cast.Ability == "Crushing Smash");
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        return new Point(viewport.XOf(cast.Time) + (MarkSizes.Icon / 2), replay.Layout.TopOf(TimelineRow.Enemy) + (TimelineLayout.EnemyHeight / 2));
+                    });
+            }),
+
         new("replay-enemies-expanded",
             "The Replay on Nalorakk with the Enemy row expanded: a row for each ability shown in that Pull",
             async scene =>
@@ -1280,7 +1307,7 @@ public sealed record SnapshotState(
 
         // The board's StatusPopover: a source whose update failed, the old copy still in use.
         new("status-popover-game-data-failed",
-            "The status popover after an update that failed its check: a red ! on the source, \"using the Nov 30 copy\", and the overall icon amber",
+            "The status popover after an update: BigWigs and LittleWigs failed their check, with a red ! and \"using the Nov 30 copy\", and OmniCD outdated",
             async scene =>
             {
                 scene.SaveValidClient();
@@ -1311,7 +1338,7 @@ public sealed record SnapshotState(
             },
             scene => SnapshotInput.HoverAsync(
                 scene.Window,
-                window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is GameDataSourceViewModel))),
+                window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is GameDataSourceViewModel { IsError: true }))),
 
         new("settings",
             "Settings with its categories and its Warcraft Logs, Game data and Timeline sections",
@@ -1408,15 +1435,15 @@ public sealed record SnapshotState(
     }
 
     // A copy from Nov 30 in use, and "Update game data" finding a newer build whose table has lost a column.
+    // As the board's status popover: OmniCD can't be checked, and the new BigWigs and LittleWigs fail their check.
     private static async Task FailUpdateAsync(SnapshotScene scene)
     {
         scene.HaveGameData(SampleGameData.Empty(), daysOld: 6);
         await scene.Shell.StartAsync(CancellationToken.None);
-        scene.GameDataSource.Version = "12.1.7.71500";
-        scene.GameDataSource.Files = new Dictionary<string, string>(SampleGameData.Empty())
-        {
-            ["SpellCooldowns"] = "SpellID,DifficultyID,CategoryRecoveryTime\n",
-        };
+        scene.OmniCdSource.Offline = "offline";
+        scene.GameDataSource.Files = SampleGameData.Empty();
+        scene.BossModsSource.Version = "v431 / v12.1.32";
+        scene.BossModsSource.Files = new Dictionary<string, string> { ["LittleWigs/LittleWigs/Core.lua"] = "local nothing = true" };
         await scene.Shell.StatusBar.GameData.UpdateCommand.ExecuteAsync(null);
     }
 

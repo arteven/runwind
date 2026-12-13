@@ -13,7 +13,7 @@ public sealed record GameDataSourceId
     public static readonly GameDataSourceId OmniCd = new("omnicd", "OmniCD", "OmniCD", "github.com", "v");
 
     /// <summary>The boss modules of the BigWigs and LittleWigs addons, from their GitHub releases.</summary>
-    public static readonly GameDataSourceId BossMods = new("bossmods", "BigWigs + LittleWigs", "BigWigs + LittleWigs", "github.com", "v");
+    public static readonly GameDataSourceId BossMods = new("bossmods", "BigWigs + LittleWigs", "BigWigs + LittleWigs", "github.com", "");
 
     private GameDataSourceId(string key, string name, string settingsName, string host, string versionPrefix)
     {

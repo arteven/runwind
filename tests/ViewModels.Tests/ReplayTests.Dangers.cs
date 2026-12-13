@@ -218,7 +218,7 @@ public partial class ReplayTests
         var replay = await ReplayOfRazorDiveAsync();
         await DownloadDangersAsync(replay, DiveWarning());
 
-        _harness.BossModsSource.Version = "431 / v12.1.32";
+        _harness.BossModsSource.Version = "v431 / v12.1.32";
         await DownloadDangersAsync(
             replay,
             new Dictionary<string, string> { ["LittleWigs/LittleWigs/Core.lua"] = "local nothing = true" },

@@ -38,6 +38,17 @@ public sealed class FolderGameDataStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_version_that_is_no_file_name_is_saved_and_read_back_as_it_is()
+    {
+        await Store.SaveAsync(GameDataSourceId.BossMods, Copy("v430.1 / v12.1.31", [1]), Cancel);
+
+        var copy = (await Store.LoadAsync(GameDataSourceId.BossMods, Cancel)).ShouldNotBeNull();
+
+        copy.Info.Version.ShouldBe("v430.1 / v12.1.31");
+        copy.Content.ShouldBe([1]);
+    }
+
+    [Fact]
     public async Task An_icon_is_kept_flat_under_its_name_and_read_back()
     {
         var name = IconName.Of("Spell_Holy_FlashHeal.jpg")!;

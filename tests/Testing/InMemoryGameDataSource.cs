@@ -10,7 +10,7 @@ public sealed class InMemoryGameDataSource(GameDataSourceId? id = null) : IGameD
 
     /// <summary>The version that is out now.</summary>
     public string Version { get; set; } = id == GameDataSourceId.OmniCd ? "2.8.35.1"
-        : id == GameDataSourceId.BossMods ? "430.1 / v12.1.31"
+        : id == GameDataSourceId.BossMods ? "v430.1 / v12.1.31"
         : "12.1.7.71423";
 
     /// <summary>The files of that version, by name.</summary>
@@ -52,8 +52,8 @@ public sealed class InMemoryGameDataSource(GameDataSourceId? id = null) : IGameD
     {
         if (Id == GameDataSourceId.BossMods)
         {
-            var versions = Version.Split(" / v");
-            return $"[{{\"assets\":[{{\"name\":\"BigWigs-v{versions[0]}.zip\"}}]}},{{\"assets\":[{{\"name\":\"LittleWigs-v{versions[^1]}.zip\"}}]}}]";
+            var versions = Version.Split(" / ");
+            return $"[{{\"assets\":[{{\"name\":\"BigWigs-{versions[0]}.zip\"}}]}},{{\"assets\":[{{\"name\":\"LittleWigs-{versions[^1]}.zip\"}}]}}]";
         }
 
         return Id == GameDataSourceId.OmniCd

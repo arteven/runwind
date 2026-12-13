@@ -22,8 +22,8 @@ public sealed partial class BossModGameDataReader(BossModExpectations expected, 
     public const string BigWigs = "BigWigs";
     public const string LittleWigs = "LittleWigs";
 
-    // How a version of both is written: "430.1 / v12.1.31", which stands as "v430.1 / v12.1.31".
-    private const string Between = " / v";
+    // How a version of both is written: "v430.1 / v12.1.31".
+    private const string Between = " / ";
 
     public int Format => BossModCodec.Format;
 
@@ -34,7 +34,7 @@ public sealed partial class BossModGameDataReader(BossModExpectations expected, 
 
     /// <summary>The zips of a version <see cref="VersionOf"/> named.</summary>
     public static IReadOnlyList<BossModAsset> AssetsOf(string version) =>
-        version.Split(Between) is [var bigWigs, var littleWigs]
+        version.Split(Between) is [['v', .. var bigWigs], ['v', .. var littleWigs]]
             ? [new(BigWigs, bigWigs), new(LittleWigs, littleWigs)]
             : throw new ArgumentException($"\"{version}\" is not a version of both addons.", nameof(version));
 
@@ -49,7 +49,7 @@ public sealed partial class BossModGameDataReader(BossModExpectations expected, 
                 && root.GetArrayLength() == 2
                 && VersionIn(root[0], BigWigs) is { } bigWigs
                 && VersionIn(root[1], LittleWigs) is { } littleWigs
-                    ? bigWigs + Between + littleWigs
+                    ? $"v{bigWigs}{Between}v{littleWigs}"
                     : null;
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
