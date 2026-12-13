@@ -14,7 +14,11 @@ public sealed class MpvToolProbe(MpvPlayerOptions options, ILogger<MpvToolProbe>
 
     public Tool Tool => Tool.Libmpv;
 
-    public Task<ToolState> ProbeAsync(string? userPath, CancellationToken cancellationToken)
+    // Loading a library reads it from disk and runs its initializers, and the caller is the UI's thread.
+    public Task<ToolState> ProbeAsync(string? userPath, CancellationToken cancellationToken) =>
+        Task.Run(() => Probe(userPath), cancellationToken);
+
+    private ToolState Probe(string? userPath)
     {
         var path = userPath ?? options.LibraryPath;
         // A path the user set is the only one tried: another copy would hide that theirs is wrong.
@@ -47,6 +51,6 @@ public sealed class MpvToolProbe(MpvPlayerOptions options, ILogger<MpvToolProbe>
                 throw new InvalidOperationException($"Unhandled inspection {inspection.GetType().Name}");
         }
 
-        return Task.FromResult(state);
+        return state;
     }
 }

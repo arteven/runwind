@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Runwind.Core.Tools;
 using Runwind.Playback.Mpv;
@@ -54,6 +55,45 @@ public class MpvToolProbeTests
         var found = state.ShouldBeOfType<ToolState.Found>();
         found.Version.ShouldStartWith("2.");
         found.AfterRestart.ShouldBeFalse();
+    }
+
+    // Loading a library takes long enough to be felt, and the probe is asked from the UI thread.
+    [Fact]
+    public async Task The_library_is_looked_at_off_the_callers_thread()
+    {
+        var logger = new ThreadOfLastLog();
+        var probe = new MpvToolProbe(new MpvPlayerOptions(LibraryPath: "/no/such/place/libmpv.so.2", SearchUsualNames: false), logger);
+        Task<ToolState>? probing = null;
+        var caller = new Thread(() => probing = probe.ProbeAsync(null, Cancel));
+
+        caller.Start();
+        caller.Join();
+        await probing!;
+
+        logger.Thread.ShouldNotBeNull().ShouldNotBe(caller.ManagedThreadId);
+    }
+
+    [Fact]
+    public async Task A_cancelled_look_loads_nothing()
+    {
+        var logger = new FakeLogger<MpvToolProbe>();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => Probe(logger: logger).ProbeAsync(null, new CancellationToken(canceled: true)));
+
+        logger.Collector.GetSnapshot().ShouldBeEmpty();
+    }
+
+    private sealed class ThreadOfLastLog : ILogger<MpvToolProbe>
+    {
+        public int? Thread { get; private set; }
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Thread = Environment.CurrentManagedThreadId;
     }
 
     private sealed class TempFolder : IDisposable

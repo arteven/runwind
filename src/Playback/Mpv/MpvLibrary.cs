@@ -4,8 +4,9 @@ using System.Runtime.InteropServices;
 namespace Runwind.Playback.Mpv;
 
 /// <summary>
-/// Finds and loads libmpv, once, on first use. The app never loads it at start-up, so a machine
-/// without libmpv still runs everything else.
+/// Finds and loads libmpv: for the player once, on first use, so a machine without libmpv still runs
+/// everything else; and for the tool check only for a moment, to ask its version (<see cref="Inspect"/>),
+/// which the app does at start-up and again as the tools are looked at.
 /// </summary>
 internal static class MpvLibrary
 {
