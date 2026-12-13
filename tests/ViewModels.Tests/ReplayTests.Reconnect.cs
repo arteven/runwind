@@ -229,7 +229,9 @@ public partial class ReplayTests
         await replay.FootageTask;
 
         (await Player.PlayAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
-        _harness.FootageLogger.Collector.GetSnapshot().ShouldNotContain(record => record.Level >= LogLevel.Warning);
+        var records = _harness.FootageLogger.Collector.GetSnapshot();
+        records.ShouldContain(record => record.Message == $"Reconnecting Twitch Footage {HealerVideo} was dropped");
+        records.ShouldNotContain(record => record.Level >= LogLevel.Warning);
     }
 
     [Fact]

@@ -21,7 +21,17 @@ public sealed class OpenFootageWorkflow(FootageResolverRegistry resolvers, IFoot
     public async Task<FootageOpenOutcome> ReconnectAsync(RunFootage footage, string reason, CancellationToken cancellationToken)
     {
         logger.LogInformation("Reconnecting {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.VideoId, StreamAddresses.Redact(reason));
-        var outcome = await OpenAsync(footage, cancellationToken);
+        FootageOpenOutcome outcome;
+        try
+        {
+            outcome = await OpenAsync(footage, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogInformation("Reconnecting {Platform} Footage {VideoId} was dropped", footage.Platform, footage.VideoId);
+            throw;
+        }
+
         var failure = outcome switch
         {
             FootageOpenOutcome.Ready => null,
