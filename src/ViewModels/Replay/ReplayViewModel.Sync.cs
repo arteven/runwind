@@ -61,7 +61,7 @@ public sealed partial class ReplayViewModel
     [RelayCommand(CanExecute = nameof(CanResync))]
     private void Resync()
     {
-        if (_clock is not IFootagePlayheadClock linked || _opening is not { } opening || Footage.Selected is not { } item || _end is not { } end)
+        if (_clock is not IFootagePlayheadClock linked || _opening is not { } opening || Footage.Selected is not { } item || _end is null)
         {
             return;
         }

@@ -6,9 +6,9 @@ using Runwind.Core.Time;
 namespace Runwind.ViewModels.Replay;
 
 /// <summary>
-/// The video's side of a Resync: the Footage moving on its own, over its whole length, while the
-/// timeline runs apart from it. It goes by a clock made over <see cref="Sync.Unlinked"/>, so that the
-/// clock's playhead is the video's own time.
+/// The video's side of a Resync, or of Footage that waits for its first Sync: the Footage moving on its
+/// own, over its whole length, while the timeline runs apart from it. It goes by a clock made over
+/// <see cref="Sync.Unlinked"/>, so that the clock's playhead is the video's own time.
 /// </summary>
 public sealed partial class UnlinkedVideo : ObservableObject, IDisposable
 {
