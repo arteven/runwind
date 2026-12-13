@@ -104,7 +104,7 @@ internal static class LaneDetails
             }
             else
             {
-                presses.Add(With(new PlayerPress(done.Time, done.Ability), done.Kind, removal));
+                presses.Add(With(new PlayerPress(done.Time, done.Ability) { AbilityId = done.AbilityId }, done.Kind, removal));
             }
         }
 

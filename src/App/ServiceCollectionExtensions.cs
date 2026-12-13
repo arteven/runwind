@@ -35,6 +35,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<LogParserRegistry>()
             .AddSingleton<GameDataReaderRegistry>()
             .AddSingleton<GameDataSession>()
+            .AddSingleton<SpellIcons>()
             .AddSingleton<PlayheadClockRegistry>()
             .AddSingleton<LoadReplayWorkflow>()
             .AddSingleton<FootageResolverRegistry>()

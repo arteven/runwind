@@ -19,6 +19,20 @@ public sealed partial class ReplayViewModel
     // row's marks, the look and the zoom.
     private readonly Dictionary<(TimelineRow Row, int Lane, string Ability), LaidRow> _laidRows = [];
 
+    /// <summary>
+    /// The icon of the ability a mark stands for, a JPEG, or null while it isn't in: then the mark draws the generic
+    /// glyph.
+    /// </summary>
+    public byte[]? IconOf(PointMark mark) =>
+        AbilityIdOf(mark) is { } id && Model?.Icons.GetValueOrDefault(id) is { } name ? _icons.Of(name) : null;
+
+    private static int? AbilityIdOf(PointMark mark) => mark.Subject switch
+    {
+        EnemyAbilityCast cast => cast.AbilityId,
+        PlayerPress press => press.AbilityId,
+        _ => null,
+    };
+
     /// <summary>What <paramref name="row"/> draws in <paramref name="viewport"/>: the plot at its width.</summary>
     public RowMarks MarksOn(TimelineRowLayout row, TimelineViewport viewport)
     {
@@ -30,7 +44,7 @@ public sealed partial class ReplayViewModel
         return new RowMarks(
             [.. laid.Points.Items.Where(item => item.Start <= to && item.End >= from)],
             [.. laid.Bars.Where(bar => bar.Start <= viewport.End && bar.End >= viewport.Start)],
-            laid.Key.AsIcons,
+            laid.Key.AsIcons && row.Row != TimelineRow.Casts,
             laid.Points.Hidden.Count(viewport.Contains));
     }
 
@@ -57,8 +71,8 @@ public sealed partial class ReplayViewModel
         var icon = row switch
         {
             TimelineRow.Enemy or TimelineRow.EnemyAbility => MarkSizes.Icon,
-            TimelineRow.DispelsAndInterrupts => MarkSizes.Counter,
-            _ => MarkSizes.Press,
+            TimelineRow.Casts => MarkSizes.Press,
+            _ => MarkSizes.RowIcon,
         };
         var width = viewport.LengthOf(asIcons ? icon : MarkSizes.Tick);
         var slot = viewport.LengthOf(asIcons ? icon : MarkSizes.TickSlot);
@@ -83,9 +97,18 @@ public sealed partial class ReplayViewModel
     private IEnumerable<DurationBar> BarsOf(TimelineRowLayout row) => row.Row switch
     {
         TimelineRow.Debuffs => Party.Debuffs(row.Lane).Select(debuff => new DurationBar(debuff.Debuff.Start, debuff.Debuff.End, debuff.Debuff.Ability)),
-        _ => CastsOn(row)
+        TimelineRow.Enemy or TimelineRow.EnemyAbility => CastsOn(row)
             .Where(cast => cast.End is not null)
-            .Select(cast => new DurationBar(cast.Time, cast.End!.Value, cast.Ability) { IsFaint = cast.IsInterrupted }),
+            .Select(cast => new DurationBar(cast.Time, cast.End!.Value, cast.Ability) { IsFaint = cast.IsInterrupted, Kind = MarkKind.EnemyCast }),
+
+        // Its ticks are too close together for bars under them, and the board draws none.
+        TimelineRow.Casts => [],
+
+        // A press with a cast time has its cast bar too.
+        _ => Party.Presses(row.Lane, row.Row)
+            .Where(press => press.CastTime > TimeSpan.Zero)
+            .Select(MarkOf)
+            .Select(mark => new DurationBar(mark.Time, mark.Time + ((PlayerPress)mark.Subject).CastTime, mark.Name) { IsFaint = mark.IsFaint, Kind = mark.Kind }),
     };
 
     private static PointMark MarkOf(EnemyAbilityCast cast) =>
@@ -131,7 +154,6 @@ public sealed partial class ReplayViewModel
     private static TimeSpan SlackOn(TimelineRow row, TimelineViewport viewport) => viewport.LengthOf(row switch
     {
         TimelineRow.Enemy or TimelineRow.EnemyAbility => EnemySlack,
-        TimelineRow.DispelsAndInterrupts => MarkSizes.Counter,
         _ => PressSlack,
     });
 

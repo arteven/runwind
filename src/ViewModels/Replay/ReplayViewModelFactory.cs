@@ -21,9 +21,10 @@ public sealed class ReplayViewModelFactory(
     PlayheadClockRegistry clocks,
     ViewSettingsSession viewSettings,
     GameDataSession gameData,
+    SpellIcons icons,
     TimeProvider timeProvider,
     ILogger<ReplayViewModel> logger)
 {
     public ReplayViewModel Create(RunRecord run) =>
-        new(run, workflow, footage, footageStatuses, logActions, library, logStatuses.Of(run.Id), session, clocks, viewSettings, gameData, timeProvider, logger);
+        new(run, workflow, footage, footageStatuses, logActions, library, logStatuses.Of(run.Id), session, clocks, viewSettings, gameData, icons, timeProvider, logger);
 }

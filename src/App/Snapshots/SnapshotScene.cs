@@ -117,6 +117,8 @@ public sealed class SnapshotScene : IDisposable
         ViewSettingsStore = new InMemoryViewSettingsStore();
         Folders = new InMemoryFolderOpener();
         GameDataSource = new InMemoryGameDataSource();
+        // Every icon is in at once, unless a state says otherwise.
+        IconSource = new InMemoryIconSource { Body = SampleIcons.Jpeg };
         GameDataStore = new InMemoryGameDataStore();
         // Nothing to download and nothing to say of any spell, so a state looks as with the Log alone and the status
         // icon is calm: a state about game data says which it has.
@@ -141,6 +143,7 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<ILogSource>(LogSource)
             .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
             .AddSingleton<IGameDataSource>(GameDataSource)
+            .AddSingleton<IIconSource>(IconSource)
             .AddSingleton<IGameDataStore>(GameDataStore)
             .AddSingleton(Db2Expectations.None)
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
@@ -178,6 +181,8 @@ public sealed class SnapshotScene : IDisposable
     public InMemoryFolderOpener Folders { get; }
 
     public InMemoryGameDataSource GameDataSource { get; }
+
+    public InMemoryIconSource IconSource { get; }
 
     /// <summary>The game data the scene's app goes by.</summary>
     public GameDataSession GameData => _services.GetRequiredService<GameDataSession>();
@@ -260,6 +265,12 @@ public sealed class SnapshotScene : IDisposable
         if (logGate is null)
         {
             await replay.LoadTask;
+
+            // A state that holds the icons is left with the glyphs.
+            if (IconSource.Gate is null)
+            {
+                await replay.IconsTask;
+            }
         }
 
         return replay;

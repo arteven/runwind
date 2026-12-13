@@ -41,7 +41,7 @@ public sealed class HttpWagoGameDataSource(
             Log(endpoint, response.StatusCode, started);
             return new GameDataRelease.Fetched(body);
         }
-        catch (Exception ex) when (Unreached(ex, cancellationToken) is { } reason)
+        catch (Exception ex) when (NetworkFailure.ReasonOf(ex, cancellationToken) is { } reason)
         {
             Fail(ex, endpoint, started);
             return new GameDataRelease.Unavailable(reason);
@@ -140,7 +140,7 @@ public sealed class HttpWagoGameDataSource(
             Log(endpoint, response.StatusCode, started);
             return null;
         }
-        catch (Exception ex) when (Unreached(ex, cancellationToken) is { } reason)
+        catch (Exception ex) when (NetworkFailure.ReasonOf(ex, cancellationToken) is { } reason)
         {
             Fail(ex, endpoint, started);
             return reason;
@@ -160,20 +160,6 @@ public sealed class HttpWagoGameDataSource(
         stall.CancelAfter(Stall);
         return stall;
     }
-
-    // The words for a request that didn't get through, or null for anything else, which is not ours to catch.
-    private static string? Unreached(Exception exception, CancellationToken caller) => exception switch
-    {
-        OperationCanceledException when !caller.IsCancellationRequested => "timed out",
-        HttpIOException => "the download broke off",
-        HttpRequestException
-        {
-            HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError
-                or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError,
-        } => "offline",
-        HttpRequestException => "the download broke off",
-        _ => null,
-    };
 
     private static string Answered(HttpStatusCode status) => $"HTTP {(int)status}";
 

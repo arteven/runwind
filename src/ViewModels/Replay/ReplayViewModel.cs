@@ -62,6 +62,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private readonly PlayheadClockRegistry _clocks;
     private readonly ViewSettingsSession _viewSettings;
     private readonly GameDataSession _gameData;
+    private readonly SpellIcons _icons;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ReplayViewModel> _logger;
     private readonly CancellationTokenSource _lifetime = new();
@@ -107,6 +108,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         PlayheadClockRegistry clocks,
         ViewSettingsSession viewSettings,
         GameDataSession gameData,
+        SpellIcons icons,
         TimeProvider timeProvider,
         ILogger<ReplayViewModel> logger)
     {
@@ -122,11 +124,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _clocks = clocks;
         _viewSettings = viewSettings;
         _gameData = gameData;
+        _icons = icons;
         _timeProvider = timeProvider;
         _logger = logger;
         Note = new FadingNote(timeProvider);
         viewSettings.Changed += OnViewSettingsChanged;
         gameData.CatalogChanged += OnCatalogChanged;
+        icons.Arrived += OnIconArrived;
         viewSettings.FiltersChanged += OnViewFiltersChanged;
         viewSettings.WasReset += OnViewSettingsReset;
         viewSettings.FollowModeChanged += OnFollowModeChanged;
@@ -454,6 +458,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool ShowsViewSettingUnsaved { get; private set; }
 
+    /// <summary>Goes up with each spell icon that arrives, so that the marks are drawn again.</summary>
+    [ObservableProperty]
+    public partial int IconsArrived { get; private set; }
+
+    /// <summary>The wait for the Run's spell icons: done when each is in or has failed.</summary>
+    public Task IconsTask { get; private set; } = Task.CompletedTask;
+
     /// <summary>
     /// Starts building the model, dropping a build still running. Returns at once;
     /// <see cref="LoadTask"/> is the work.
@@ -588,6 +599,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         {
             case ReplayLoadOutcome.Loaded loaded:
                 Swap(loaded.Model);
+                IconsTask = FetchIconsAsync(loaded.Model);
                 break;
             case ReplayLoadOutcome.NoLog noLog:
                 AwaitLog(noLog.FindOn);
@@ -964,6 +976,21 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private void OnViewSettingsChanged(object? sender, EventArgs e) => Rebuild();
 
     private void OnCatalogChanged(object? sender, EventArgs e) => Rebuild();
+
+    private void OnIconArrived(object? sender, EventArgs e) => IconsArrived++;
+
+    // The Run's icons are asked for once it has its model: the Log names them. The timeline is whole without them.
+    private async Task FetchIconsAsync(RunModel model)
+    {
+        try
+        {
+            await _icons.FetchAsync(model.Icons.Values, _lifetime.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Left the screen: the icons still come into the cache.
+        }
+    }
 
     // A setting or new game data shapes the model, so the open Run is built again at once. With no Log there is none.
     private void Rebuild()
@@ -1450,6 +1477,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _disposed = true;
         _viewSettings.Changed -= OnViewSettingsChanged;
         _gameData.CatalogChanged -= OnCatalogChanged;
+        _icons.Arrived -= OnIconArrived;
         _viewSettings.FiltersChanged -= OnViewFiltersChanged;
         _viewSettings.WasReset -= OnViewSettingsReset;
         _viewSettings.FollowModeChanged -= OnFollowModeChanged;

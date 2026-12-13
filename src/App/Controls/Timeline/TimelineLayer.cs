@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Runwind.Core.Replay;
 using Runwind.ViewModels.Replay;
 
@@ -17,6 +18,9 @@ namespace Runwind.App.Controls.Timeline;
 public sealed class TimelineLayer : Control
 {
     private ReplayViewModel? _replay;
+
+    // The icons are 56 px, drawn at a fraction of that.
+    public TimelineLayer() => RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.HighQuality);
 
     public ReplayViewModel? Replay
     {
@@ -209,6 +213,8 @@ public sealed class TimelineLayer : Control
         }
     }
 
+    private Bitmap? ArtOf(PointMark mark) => IconBitmaps.Of(_replay!.IconOf(mark));
+
     // A row's point marks as the look has them, in a line `height` tall from `top`.
     private void DrawItems(DrawingContext context, Typeface typeface, TimelineViewport viewport, RowMarks marks, double top, double height)
     {
@@ -222,10 +228,18 @@ public sealed class TimelineLayer : Control
                 case RowItem.Single { Mark: { Subject: PlayerPress } mark }:
                     // A press is centred on the pixel of its moment, so that a narrow mark stays on whole pixels.
                     var centred = line.WithX(Math.Round(viewport.XOf(mark.Time)) - Math.Floor(width / 2));
-                    TimelineMarks.DrawPress(context, TimelinePalette.Of(mark.Kind), centred, mark.IsFaint);
+                    if (marks.AsIcons)
+                    {
+                        TimelineMarks.DrawPressIcon(context, centred, ArtOf(mark), mark.Kind, mark.IsFaint);
+                    }
+                    else
+                    {
+                        TimelineMarks.DrawPress(context, TimelinePalette.Of(mark.Kind), centred, mark.IsFaint);
+                    }
+
                     break;
                 case RowItem.Single { Mark: var mark }:
-                    TimelineMarks.DrawCast(context, line, marks.AsIcons, mark.IsFaint);
+                    TimelineMarks.DrawCast(context, line, marks.AsIcons, marks.AsIcons ? ArtOf(mark) : null, mark.IsFaint);
                     break;
                 case RowItem.Group group:
                     TimelineMarks.DrawGroup(context, typeface, TimelinePalette.Of(group.Kind), line, group.Casts);
@@ -315,7 +329,15 @@ public sealed class TimelineLayer : Control
                     {
                         var left = Math.Max(Math.Round(viewport.XOf(bar.Start)), 0);
                         var right = Math.Min(Math.Round(viewport.XOf(bar.End)), Bounds.Width);
-                        TimelineMarks.DrawDebuff(context, typeface, bar.Name, left, right, top, row.Height);
+                        if (row.Row == TimelineRow.Debuffs)
+                        {
+                            TimelineMarks.DrawDebuff(context, typeface, bar.Name, left, right, top, row.Height);
+                        }
+                        else
+                        {
+                            // Under the marks, at the row's foot.
+                            TimelineMarks.DrawPressBar(context, left, right, top + row.Height - TimelineMarks.RowMarkInset, bar.Kind, bar.IsFaint);
+                        }
                     }
 
                     DrawItems(context, typeface, viewport, marks, top + TimelineMarks.RowMarkInset, row.Height - (2 * TimelineMarks.RowMarkInset));

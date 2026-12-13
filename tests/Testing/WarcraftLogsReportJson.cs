@@ -66,13 +66,16 @@ public sealed record WarcraftLogsReportJson
         })]),
     });
 
+    /// <summary>The icon file the report names for an ability: each has its own, after its name.</summary>
+    public static string IconOf(string ability) => ability.ToLowerInvariant().Replace(' ', '_').Replace("'", "", StringComparison.Ordinal) + ".jpg";
+
     public JsonObject AbilitiesAnswer() => Report(new JsonObject
     {
         ["masterData"] = new JsonObject
         {
             ["abilities"] = new JsonArray([
                 new JsonObject { ["gameID"] = 1, ["name"] = "Melee", ["icon"] = "ability_meleedamage.jpg", ["type"] = "1" },
-                .. Abilities.Select(ability => (JsonNode)new JsonObject { ["gameID"] = ability.Id, ["name"] = ability.Name, ["icon"] = "inv_misc_questionmark.jpg", ["type"] = "1" }),
+                .. Abilities.Select(ability => (JsonNode)new JsonObject { ["gameID"] = ability.Id, ["name"] = ability.Name, ["icon"] = IconOf(ability.Name), ["type"] = "1" }),
             ]),
             ["actors"] = new JsonArray([
                 .. Players.Select(player => (JsonNode)new JsonObject { ["id"] = player.Id, ["name"] = player.Name, ["type"] = "Player", ["subType"] = "Priest" }),

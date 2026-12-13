@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using Runwind.Core.GameData;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Time;
@@ -102,6 +103,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
             var pressed = ReadPlayerCasts(files, start, names);
             var events = new CombatEvents(new LogTime(end - start), pulls.ToImmutable())
             {
+                Icons = names.Icons,
                 Players = [.. names.Players.Select(player => taken.MaxHealth.TryGetValue(player.Id, out var health) ? player with { MaxHitPoints = health } : player)],
                 Hits = taken.Hits,
                 Damage = taken.Damage,
@@ -134,6 +136,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
             return new Names(players.ToImmutable(), actors, abilities, enemies, bosses, owners);
         }
 
+        var icons = ImmutableDictionary.CreateBuilder<int, IconName>();
         using var document = JsonDocument.Parse(file.Body);
         if (TryGet(document.RootElement, out var list, "data", "reportData", "report", "masterData", "actors") && list.ValueKind == JsonValueKind.Array)
         {
@@ -171,14 +174,24 @@ public sealed class WarcraftLogsLogParser : ILogParser
         {
             foreach (var ability in known.EnumerateArray())
             {
-                if (Number(ability, "gameID") is { } id && Text(ability, "name") is { } name)
+                if (Number(ability, "gameID") is not { } id)
+                {
+                    continue;
+                }
+
+                if (Text(ability, "name") is { } name)
                 {
                     abilities[(int)id] = name;
+                }
+
+                if (IconName.Of(Text(ability, "icon")) is { } icon)
+                {
+                    icons[(int)id] = icon;
                 }
             }
         }
 
-        return new Names(players.ToImmutable(), actors, abilities, enemies, bosses, owners);
+        return new Names(players.ToImmutable(), actors, abilities, enemies, bosses, owners) { Icons = icons.ToImmutable() };
     }
 
     // The damage players took, read two ways. Every event that says how much health the target had left is a hit, for
@@ -434,10 +447,12 @@ public sealed class WarcraftLogsLogParser : ILogParser
                 return;
             }
 
+            var ability = Number(item, "abilityGameID");
             var removed = Number(item, "extraAbilityGameID");
             var from = Number(item, "targetID");
-            done.Add(new InterruptOrDispel(new LogTime(at - fightStart), player, kind, names.Ability(Number(item, "abilityGameID")), names.Ability(removed), names.Actor(from))
+            done.Add(new InterruptOrDispel(new LogTime(at - fightStart), player, kind, names.Ability(ability), names.Ability(removed), names.Actor(from))
             {
+                AbilityId = Id(ability),
                 FromId = Id(from),
                 RemovedId = Id(removed),
                 Pet = names.IsPlayer((int)source) ? string.Empty : names.Actor(source),
@@ -538,6 +553,8 @@ public sealed class WarcraftLogsLogParser : ILogParser
     private sealed record Names(ImmutableArray<LogPlayer> Players, Dictionary<int, string> Actors, Dictionary<int, string> Abilities, HashSet<int> Enemies, HashSet<int> Bosses, Dictionary<int, int> Owners)
     {
         private readonly HashSet<int> _playerIds = [.. Players.Select(player => player.Id)];
+
+        public ImmutableDictionary<int, IconName> Icons { get; init; } = ImmutableDictionary<int, IconName>.Empty;
 
         public bool IsPlayer(int id) => _playerIds.Contains(id);
 

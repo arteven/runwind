@@ -25,7 +25,6 @@ internal static class TimelinePalette
     // An Enemy ability's mark: its icon square and, fainter, its cast bar.
     public static readonly IBrush EnemyCast = Brush("#ff8a3d");
     public static readonly IBrush EnemyCastBar = Brush("#8cff8a3d");
-    public static readonly IBrush EnemyCastEdge = Brush("#59000000");
 
     public static readonly IBrush Death = Brush("#ff4d4d");
     public static readonly IBrush NearDeath = Brush("#ff9f43");
@@ -63,8 +62,14 @@ internal static class TimelinePalette
     public static readonly IPen DeathLinePen = new Pen(Brush("#8cff4d4d"), 1, new DashStyle([3, 3], 0));
     public static readonly IPen SelectionPen = new Pen(Accent, 1.5);
     public static readonly IPen ToothPen = new Pen(Death, 0.8);
-    public static readonly IPen EnemyCastEdgePen = new Pen(EnemyCastEdge, 1);
     public static readonly IPen StrikePen = new Pen(Brush("#e4e9ec"), 1.5);
+
+    // The border of a spell's icon, in its category's colour.
+    private const double IconBorder = 1.5;
+    private static readonly IPen CastBorder = new Pen(CastTick, IconBorder);
+    private static readonly IPen EnemyCastBorder = new Pen(EnemyCast, IconBorder);
+    private static readonly IPen InterruptBorder = new Pen(Interrupt, IconBorder);
+    private static readonly IPen DispelBorder = new Pen(Dispel, IconBorder);
 
     public static readonly IPen SubRowPen = new Pen(Brush("#1d2327"), 1);
     public static readonly IPen ManaPen = new Pen(Mana, 1.5);
@@ -80,6 +85,16 @@ internal static class TimelinePalette
         MarkKind.NearDeath => NearDeath,
         MarkKind.Death => Death,
         _ => throw new InvalidOperationException($"Unhandled mark kind {kind}"),
+    };
+
+    /// <summary>The border of the icon on a mark of this kind.</summary>
+    public static IPen BorderOf(MarkKind kind) => kind switch
+    {
+        MarkKind.Cast => CastBorder,
+        MarkKind.EnemyCast or MarkKind.DangerousEnemyCast => EnemyCastBorder,
+        MarkKind.Interrupt => InterruptBorder,
+        MarkKind.Dispel => DispelBorder,
+        _ => throw new InvalidOperationException($"No spell's mark is a {kind}"),
     };
 
     private static SolidColorBrush Brush(string hex) => SolidColorBrush.Parse(hex);
