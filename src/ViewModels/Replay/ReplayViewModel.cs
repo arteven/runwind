@@ -127,6 +127,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         viewSettings.Changed += OnViewSettingsChanged;
         gameData.CatalogChanged += OnCatalogChanged;
         viewSettings.FiltersChanged += OnViewFiltersChanged;
+        viewSettings.WasReset += OnViewSettingsReset;
         viewSettings.FollowModeChanged += OnFollowModeChanged;
         viewSettings.SpeedChanged += OnSpeedChanged;
         viewSettings.MarkLookChanged += OnMarkLookChanged;
@@ -588,7 +589,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         var first = Model is null;
         _end = model.End;
         Pulls = new PullStrip(model.Pulls);
-        Party = new PartyTimeline(model.Party, model.NearDeathAt, model.Spells);
+        Party = PartyOf(model);
         Spikes = new SpikeTimeline(model.Spikes);
         if (Selected is { } selected && !Party.Contains(selected))
         {
@@ -801,12 +802,17 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
+    private PartyTimeline PartyOf(RunModel model) => new(model.Party, model.NearDeathAt, model.Spells, _viewSettings.HiddenSpells);
+
+    private EnemyRow EnemiesOf(RunModel model, Pull? expandedOn) =>
+        new(model.EnemyCasts, ShowAllCasts, expandedOn, model.Spells, _viewSettings.HiddenSpells);
+
     // The casts the view filter leaves, and the rows for them.
     private void RefreshEnemies()
     {
         if (Model is { } model)
         {
-            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts, PullToExpand(), model.Spells);
+            Enemies = EnemiesOf(model, PullToExpand());
             RefreshLayout();
         }
     }
@@ -822,7 +828,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         // Another Pull in view moves casts between the row and its ability rows, even when the rows stay the same.
         if (PullToExpand() is var expandOn && expandOn != Enemies.ExpandedOn)
         {
-            Enemies = new EnemyRow(model.EnemyCasts, ShowAllCasts, expandOn, model.Spells);
+            Enemies = EnemiesOf(model, expandOn);
         }
 
         var header = new EnemyHeader(
@@ -879,7 +885,11 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private void OnViewFiltersChanged(object? sender, EventArgs e)
     {
         OnPropertyChanged(nameof(ShowAllCasts));
-        RefreshEnemies();
+        if (Model is { } model)
+        {
+            Party = PartyOf(model);
+            RefreshEnemies();
+        }
     }
 
     /// <summary>A click on a lane's header: a Tracked player's lane collapses, or expands into its rows.</summary>
@@ -910,6 +920,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             RefreshLayout();
         }
     }
+
+    /// <summary>Hides a spell everywhere, as a right-click on one of its marks offers. A view setting, saved globally.</summary>
+    [RelayCommand]
+    private void HideSpell(SpellKey spell) => SaveViewSetting(_viewSettings.HideSpellAsync(spell, CancellationToken.None));
 
     private void OnViewSettingsChanged(object? sender, EventArgs e) => Rebuild();
 
@@ -1356,6 +1370,23 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// The spells of the marks at <paramref name="time"/> on <paramref name="row"/>, which a right-click offers to hide:
+    /// one, or each of a merged bar's, the most cast first. None where there is no spell's mark.
+    /// </summary>
+    public ImmutableArray<SpellKey> SpellsAt(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0) => row switch
+    {
+        TimelineRow.Debuffs => SpellsOf(Party.Debuffs(lane, time - viewport.LengthOf(PressSlack), time + viewport.LengthOf(PressSlack))
+            .Select(debuff => ((SpellKey?)SpellKeys.Of(debuff), 1))),
+        TimelineRow.Enemy or TimelineRow.EnemyAbility or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts =>
+            SpellsOfMarksAt(Layout.Of(row, lane), viewport, time),
+        _ => [],
+    };
+
+    /// <summary>The spells a right-click on the name of an Enemy ability's row offers to hide.</summary>
+    public ImmutableArray<SpellKey> SpellsOfAbility(string ability) =>
+        SpellsOf(Enemies.OnAbilityRow(ability).Select(cast => ((SpellKey?)SpellKeys.Of(cast), 1)));
+
+    /// <summary>
     /// What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.
     /// <paramref name="viewport"/> is the plot at its width, which says how much time a mark takes, and
     /// <paramref name="lane"/> which lane or ability row.
@@ -1382,6 +1413,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _viewSettings.Changed -= OnViewSettingsChanged;
         _gameData.CatalogChanged -= OnCatalogChanged;
         _viewSettings.FiltersChanged -= OnViewFiltersChanged;
+        _viewSettings.WasReset -= OnViewSettingsReset;
         _viewSettings.FollowModeChanged -= OnFollowModeChanged;
         _viewSettings.SpeedChanged -= OnSpeedChanged;
         _viewSettings.MarkLookChanged -= OnMarkLookChanged;

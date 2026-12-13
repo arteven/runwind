@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Runwind.Core.Locations;
 using Runwind.Core.Replay;
 using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
@@ -18,9 +19,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly WarcraftLogsSession _session;
     private readonly ViewSettingsSession _viewSettings;
 
-    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings, GameDataViewModel gameData)
+    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings, GameDataViewModel gameData, AppLocations locations, IFolderOpener folders)
     {
         _session = session;
+        StorageFolders =
+        [
+            new StorageFolder("Library", locations.LibraryDir, locations.Shorten(locations.LibraryDir), folders),
+            new StorageFolder("Settings", locations.ConfigDir, locations.Shorten(locations.ConfigDir), folders),
+            new StorageFolder("Game data cache", locations.GameDataDir, locations.Shorten(locations.GameDataDir), folders),
+        ];
         _viewSettings = viewSettings;
         GameData = gameData;
         viewSettings.Changed += (_, _) => OnPropertyChanged(nameof(NearDeathAt));
@@ -30,6 +37,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             OnPropertyChanged(nameof(ZoomedOut));
             OnPropertyChanged(nameof(IconsUpTo));
         };
+        viewSettings.FiltersChanged += (_, _) => RefreshHiddenSpells();
+        viewSettings.WasReset += (_, _) => OnViewSettingsReset();
+        RefreshHiddenSpells();
         WarcraftLogsForm = new ClientFormViewModel(session, changesSavedClient: true);
         WarcraftLogsStatus = new StatusComponentViewModel("Warcraft Logs");
         session.StatusChanged += (_, _) => Refresh();
@@ -161,6 +171,30 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Settings → Hidden spells: the spells hidden everywhere, in the order they were hidden.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasHiddenSpells))]
+    public partial IReadOnlyList<HiddenSpellRow> HiddenSpells { get; private set; } = [];
+
+    public bool HasHiddenSpells => HiddenSpells.Count > 0;
+
+    /// <summary>Why the last "Show" could not be saved, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsHiddenSpellsSaveError))]
+    public partial string? HiddenSpellsSaveError { get; private set; }
+
+    public bool ShowsHiddenSpellsSaveError => HiddenSpellsSaveError is not null;
+
+    /// <summary>Settings → Storage: where the files are.</summary>
+    public IReadOnlyList<StorageFolder> StorageFolders { get; }
+
+    /// <summary>Why the last reset could not be saved, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsResetSaveError))]
+    public partial string? ResetSaveError { get; private set; }
+
+    public bool ShowsResetSaveError => ResetSaveError is not null;
+
     /// <summary>The save of the last choice.</summary>
     public Task SaveTask { get; private set; } = Task.CompletedTask;
 
@@ -186,11 +220,47 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task SaveAsync(MouseWheelChoice choice) =>
         MouseWheelSaveError = await _viewSettings.SetMouseWheelAsync(choice.Mode, CancellationToken.None) ? null : CouldNotSave;
 
+    [RelayCommand]
+    private void ShowSpell(SpellKey spell) => SaveTask = ShowSpellAsync(spell);
+
+    private async Task ShowSpellAsync(SpellKey spell) =>
+        HiddenSpellsSaveError = await _viewSettings.ShowSpellAsync(spell, CancellationToken.None) ? null : CouldNotSave;
+
+    [RelayCommand]
+    private void ResetViewSettings() => SaveTask = ResetAsync();
+
+    private async Task ResetAsync()
+    {
+        var saved = await _viewSettings.ResetAsync(CancellationToken.None);
+        ResetSaveError = saved ? null : CouldNotSave;
+    }
+
+    private void RefreshHiddenSpells() =>
+        HiddenSpells = [.. _viewSettings.HiddenSpells.Select(spell => new HiddenSpellRow(spell, ShowSpellCommand))];
+
+    // What the page said could not be saved is of choices that are gone now.
+    private void OnViewSettingsReset()
+    {
+        SaveError = null;
+        FollowSaveError = null;
+        ZoomedOutSaveError = null;
+        IconsUpToSaveError = null;
+        MouseWheelSaveError = null;
+        HiddenSpellsSaveError = null;
+        OnPropertyChanged(nameof(MouseWheel));
+    }
+
     /// <summary>Called as the page opens, so it shows the client as saved rather than what was half-typed last time.</summary>
     public void Opened()
     {
         WarcraftLogsForm.Reset();
         GameData.Refresh();
+        ResetSaveError = null;
+        foreach (var folder in StorageFolders)
+        {
+            folder.ClearError();
+        }
+
         OnPropertyChanged(nameof(FollowPlayhead));
         OnPropertyChanged(nameof(ZoomedOut));
         OnPropertyChanged(nameof(MouseWheel));

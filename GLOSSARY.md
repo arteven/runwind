@@ -26,6 +26,10 @@ _Avoid_: Boss spell, mechanic
 An **Enemy ability** worth watching: one that boss-mod addons or the game itself flag as dangerous, or one that caused a death or **Near-death** in the **Run**. On trash, only these show by default.
 _Avoid_: Key ability, important ability, mechanic
 
+**Hidden spell**:
+A spell, the party's or an enemy's, you chose never to see on the timeline, in any **Run**. It is told apart by its name and by whose it is. A death it caused still shows.
+_Avoid_: Ignored spell, filtered spell, blacklist
+
 **Near-death**:
 A moment in a **Run** when a player's health fell to a sliver (10% by default) and they didn't die. It marks a death that almost happened.
 _Avoid_: Close call, low health

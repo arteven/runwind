@@ -78,4 +78,24 @@ public class AppLocationsTests
 
         locations.LogDir.ShouldStartWith(locations.StateDir);
     }
+
+    [Fact]
+    public void A_Linux_path_under_home_is_written_from_the_tilde_and_any_other_whole()
+    {
+        var root = Path.DirectorySeparatorChar.ToString();
+        var home = Path.Combine(root, "home", "ada");
+        var locations = AppLocations.Resolve(isWindows: false, Env(), home);
+
+        locations.Shorten(locations.ConfigDir).ShouldBe(Path.Combine("~", ".config", "runwind"));
+        locations.Shorten(Path.Combine(root, "home", "adam", "runwind")).ShouldBe(Path.Combine(root, "home", "adam", "runwind"));
+        locations.Shorten(Path.Combine(root, "srv", "runwind")).ShouldBe(Path.Combine(root, "srv", "runwind"));
+    }
+
+    [Fact]
+    public void A_Windows_path_is_written_whole()
+    {
+        var locations = AppLocations.Resolve(isWindows: true, Env(), "C:\\Users\\ada");
+
+        locations.Shorten(locations.LibraryDir).ShouldBe(locations.LibraryDir);
+    }
 }

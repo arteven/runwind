@@ -142,6 +142,19 @@ public sealed partial class ReplayViewModel
         }
     }
 
+    // "Reset view settings": each setting's own change has been seen to. What is left is what this screen keeps of
+    // them: the zoom, and what it said could not be saved.
+    private void OnViewSettingsReset(object? sender, EventArgs e)
+    {
+        _showAllCastsUnsaved = false;
+        ShowsViewSettingUnsaved = false;
+        _viewSaves++;
+        // A Run still being built takes the span as it is by the time the model is in.
+        var view = View with { Span = DefaultSpan };
+        View = Model is { } model ? _follow.Pinned(TimelineZoom.Clamp(view, model.End), Position, model.End) : view;
+        RefreshLayout();
+    }
+
     // Both clocks of a Resync go at the one speed.
     private void OnSpeedChanged(object? sender, EventArgs e)
     {

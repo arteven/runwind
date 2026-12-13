@@ -11,7 +11,7 @@ namespace Runwind.App.Controls.Timeline;
 /// <summary>
 /// The plot of the timeline: the static <see cref="TimelineLayer"/> with the <see cref="PlayheadVisual"/>
 /// over it, and the pointer. A click (under 4 px of movement) seeks, selecting the mark under it, a drag pans and the wheel
-/// zooms or pans; the one tooltip follows the mark under the pointer. What a pixel means and what a mark says come from the
+/// zooms or pans; the one tooltip follows the mark under the pointer, and a right-click on it offers to hide its spell. What a pixel means and what a mark says come from the
 /// ViewModels' pure queries; this class only turns pointer events into calls on them.
 /// </summary>
 public sealed class TimelinePlot : Panel
@@ -34,6 +34,7 @@ public sealed class TimelinePlot : Panel
         _playhead.RenderTransform = _playheadTransform;
         Children.Add(_layer);
         Children.Add(_playhead);
+        ContextRequested += OnContextRequested;
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -209,6 +210,26 @@ public sealed class TimelinePlot : Panel
         base.OnPointerExited(e);
         ShowTip(null);
         Cursor = null;
+    }
+
+    // A right-click on a spell offers to hide it. The keyboard's menu key names no place, so it opens nothing.
+    private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (_replay is null || _gesture.IsDragging || !e.TryGetPosition(this, out var position) || _replay.Layout.RowAt(position.Y) is not { } row)
+        {
+            return;
+        }
+
+        var viewport = _layer.Viewport;
+        var spells = _replay.SpellsAt(row.Row, viewport, viewport.TimeAt(position.X), row.Lane);
+        if (spells.IsEmpty)
+        {
+            return;
+        }
+
+        ShowTip(null);
+        SpellMenu.Show(this, _replay, spells);
+        e.Handled = true;
     }
 
     // Only the top of the axis row is Spike chips. Under it the axis is an ordinary place to seek.

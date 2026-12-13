@@ -3,6 +3,7 @@ using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.Db2;
 using Runwind.Core.Library;
+using Runwind.Core.Locations;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
@@ -98,6 +99,9 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>The link to <see cref="DesignReportCode"/>.</summary>
     public static readonly string DesignLogLink = $"https://www.warcraftlogs.com/reports/{DesignReportCode}#fight=7";
 
+    // A made-up user's folders, so Settings → Storage reads the same on every machine.
+    private static readonly AppLocations DesignLocations = AppLocations.Resolve(isWindows: false, _ => null, "/home/you");
+
     private readonly ServiceProvider _services;
 
     private SnapshotScene()
@@ -108,6 +112,7 @@ public sealed class SnapshotScene : IDisposable
         LibraryStore = new InMemoryLibraryStore();
         LogSource = new InMemoryLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
+        Folders = new InMemoryFolderOpener();
         GameDataSource = new InMemoryGameDataSource();
         GameDataStore = new InMemoryGameDataStore();
         // Nothing to download and nothing to say of any spell, so a state looks as with the Log alone and the status
@@ -137,6 +142,8 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton(Db2Expectations.None)
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
+            .AddSingleton(DesignLocations)
+            .AddSingleton<IFolderOpener>(Folders)
             // The player and resolver stand in for the mpv and yt-dlp ones: the later registration wins.
             .AddRunwindPlayback()
             .AddSingleton<IFootagePlayer>(Player)
@@ -164,6 +171,8 @@ public sealed class SnapshotScene : IDisposable
     public InMemoryLogSource LogSource { get; }
 
     public InMemoryViewSettingsStore ViewSettingsStore { get; }
+
+    public InMemoryFolderOpener Folders { get; }
 
     public InMemoryGameDataSource GameDataSource { get; }
 

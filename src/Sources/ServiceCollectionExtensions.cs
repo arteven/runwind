@@ -39,6 +39,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IViewSettingsStore>(provider => new FileViewSettingsStore(
             provider.GetRequiredService<AppLocations>().ViewSettingsFile,
             provider.GetRequiredService<ILogger<FileViewSettingsStore>>()));
+        services.AddSingleton<IFolderOpener>(provider => new SystemFolderOpener(provider.GetRequiredService<ILogger<SystemFolderOpener>>()));
         services.AddSingleton<IRunOriginSource>(provider => new HttpRaiderIoRunOriginSource(
             new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
             provider.GetRequiredService<TimeProvider>(),

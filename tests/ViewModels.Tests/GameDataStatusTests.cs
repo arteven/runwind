@@ -228,7 +228,7 @@ public sealed class GameDataStatusTests
     {
         await StartAsync();
         var session = new WarcraftLogsSession(new InMemoryWarcraftLogsAuthSource(TimeProvider.System), new InMemoryCredentialsStore(), TimeProvider.System, NullLogger<WarcraftLogsSession>.Instance);
-        var settings = new SettingsViewModel(session, _harness.ViewSettings, _harness.GameDataView);
+        var settings = _harness.NewSettings(session);
         _harness.Time.Advance(TimeSpan.FromDays(2));
 
         settings.Opened();

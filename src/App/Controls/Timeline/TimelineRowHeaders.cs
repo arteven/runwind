@@ -41,7 +41,27 @@ public sealed class TimelineRowHeaders : Control
             VisualChildren.Add(button);
         }
 
+        ContextRequested += OnContextRequested;
         UpdateButtons();
+    }
+
+    // An ability's name under the Enemy row is its spell as much as its marks are.
+    private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (_replay is null || !e.TryGetPosition(this, out var position) || Layout.RowAt(position.Y) is not { Row: TimelineRow.EnemyAbility } row)
+        {
+            return;
+        }
+
+        var spells = _replay.SpellsOfAbility(row.Ability);
+        if (spells.IsEmpty)
+        {
+            return;
+        }
+
+        ShowTip(null);
+        SpellMenu.Show(this, _replay, spells);
+        e.Handled = true;
     }
 
     protected override Size MeasureOverride(Size availableSize)

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Runwind.Core.GameData;
 using Runwind.Core.Replay;
+using Runwind.Core.Settings;
 using Runwind.Core.Time;
 
 namespace Runwind.ViewModels.Replay;
@@ -20,10 +21,12 @@ public sealed class EnemyRow
     /// <param name="showAll">"Show all casts": the danger rule is ignored.</param>
     /// <param name="expandedOn">The Pull the row is expanded on, null when it has no ability rows.</param>
     /// <param name="spells">What game data says of the abilities, none without it.</param>
-    public EnemyRow(ImmutableArray<EnemyAbilityCast> casts, bool showAll, Pull? expandedOn = null, ImmutableDictionary<int, GameSpell>? spells = null)
+    /// <param name="hidden">The spells hidden everywhere: their casts are left out, also with <paramref name="showAll"/>.</param>
+    public EnemyRow(ImmutableArray<EnemyAbilityCast> casts, bool showAll, Pull? expandedOn = null, ImmutableDictionary<int, GameSpell>? spells = null, IReadOnlyCollection<SpellKey>? hidden = null)
     {
         _spells = spells ?? ImmutableDictionary<int, GameSpell>.Empty;
-        Casts = showAll ? casts : [.. casts.Where(cast => cast.ShowsByDefault)];
+        var hiddenSpells = hidden?.ToHashSet() ?? [];
+        Casts = [.. casts.Where(cast => (showAll || cast.ShowsByDefault) && !hiddenSpells.Contains(SpellKeys.Of(cast)))];
         ExpandedOn = expandedOn;
         _onAbilityRows = expandedOn is null ? [] : [.. Casts.Where(cast => cast.Pull?.Number == expandedOn.Number)];
         _onRow = expandedOn is null ? Casts : [.. Casts.Where(cast => cast.Pull?.Number != expandedOn.Number)];

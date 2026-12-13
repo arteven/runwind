@@ -5,6 +5,7 @@ using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.Db2;
 using Runwind.Core.Library;
+using Runwind.Core.Locations;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
@@ -99,6 +100,15 @@ internal sealed class Harness
     public ViewSettingsSession ViewSettings { get; private set; } = null!;
 
     public FakeLogger<OpenRunWorkflow> OpenLogger { get; }
+
+    /// <summary>Where the app's files are, under a home folder that needn't exist.</summary>
+    public AppLocations Locations { get; } = AppLocations.Resolve(isWindows: false, _ => null, Path.Combine(Path.DirectorySeparatorChar.ToString(), "home", "nobody"));
+
+    /// <summary>The desktop's file manager, which opens nothing.</summary>
+    public InMemoryFolderOpener Folders { get; } = new();
+
+    /// <summary>The Settings page over the settings the running app goes by.</summary>
+    public SettingsViewModel NewSettings(WarcraftLogsSession session) => new(session, ViewSettings, GameDataView, Locations, Folders);
 
     public FakeLogger<AttachLogWorkflow> AttachLogger { get; }
 
