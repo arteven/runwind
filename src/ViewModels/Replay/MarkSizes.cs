@@ -41,4 +41,7 @@ public static class MarkSizes
 
     /// <summary>Half the width of the widest mark with its ring: how far past the view a mark can still show.</summary>
     public const double Reach = 12;
+
+    /// <summary>How much of the Pull strip a Lust window's tag takes: room for "Lust 59:59".</summary>
+    public const double LustTag = 62;
 }

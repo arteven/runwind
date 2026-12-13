@@ -9,7 +9,7 @@ namespace Runwind.Core.GameData.Db2;
 internal static class SpellTableCodec
 {
     /// <summary>Changes with the layout, or with what goes into it: an older copy is then downloaded again.</summary>
-    public const int Format = 2;
+    public const int Format = 3;
 
     private const int Magic = 0x31505352; // "RSP1"
 
@@ -31,6 +31,7 @@ internal static class SpellTableCodec
             writer.Write(spell.Charges);
             writer.Write((int)spell.CastTime.TotalMilliseconds);
             writer.Write((int)spell.Dispel);
+            writer.Write(spell.LocksOutLust);
             var end = output.Position;
             output.Position = length;
             writer.Write((int)(end - length - sizeof(int)));
@@ -101,7 +102,10 @@ internal static class SpellTableCodec
                 TimeSpan.FromMilliseconds(reader.ReadInt32()),
                 reader.ReadInt32(),
                 TimeSpan.FromMilliseconds(reader.ReadInt32()),
-                (DispelType)reader.ReadInt32());
+                (DispelType)reader.ReadInt32())
+            {
+                LocksOutLust = reader.ReadBoolean(),
+            };
         }
     }
 }

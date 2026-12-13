@@ -83,6 +83,31 @@ public sealed class Db2GameDataReaderTests
         part.Spell(57994)!.Name.ShouldBe("Wind Shear");
     }
 
+    // Sated, Exhaustion, Temporal Displacement, Insanity and both Fatigued: the family shares one SpellLabel.
+    [Theory]
+    [InlineData(57723)]
+    [InlineData(57724)]
+    [InlineData(80354)]
+    [InlineData(95809)]
+    [InlineData(160455)]
+    [InlineData(264689)]
+    [InlineData(390435)]
+    public void The_debuffs_a_Lust_leaves_are_known_by_their_label(int spell) => Spell(spell).LocksOutLust.ShouldBeTrue();
+
+    [Theory]
+    [InlineData(2825)] // Bloodlust itself has labels too, others.
+    [InlineData(57994)]
+    public void No_other_spell_locks_out_Lust(int spell) => Spell(spell).LocksOutLust.ShouldBeFalse();
+
+    [Fact]
+    public void A_download_where_too_few_spells_carry_that_label_is_refused()
+    {
+        var reader = new Db2GameDataReader(Db2Expectations.None with { MinimumLustLockouts = 8 });
+
+        reader.Read(FixtureGameData.Db2()).ShouldBeOfType<GameDataRead.Rejected>()
+            .Reason.ShouldBe("SpellLabel gives label 933 to 7 spells, expected at least 8");
+    }
+
     // The start of a copy, then a count of spells that cannot be.
     [Theory]
     [InlineData(-1)]

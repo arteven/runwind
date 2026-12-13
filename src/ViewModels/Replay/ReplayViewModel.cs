@@ -240,6 +240,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial SpikeTimeline Spikes { get; private set; } = SpikeTimeline.Empty;
 
+    /// <summary>The Lust windows' queries over <see cref="Model"/>.</summary>
+    [ObservableProperty]
+    public partial LustTimeline Lust { get; private set; } = LustTimeline.Empty;
+
     /// <summary>The Enemy row: the casts of <see cref="Model"/> that the view filter leaves.</summary>
     [ObservableProperty]
     public partial EnemyRow Enemies { get; private set; } = EnemyRow.Empty;
@@ -622,6 +626,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         Pulls = new PullStrip(model.Pulls);
         Party = PartyOf(model);
         Spikes = new SpikeTimeline(model.Spikes);
+        Lust = new LustTimeline(model.LustWindows);
         if (Selected is { } selected && !Party.Contains(selected))
         {
             Selected = null;
@@ -1456,7 +1461,20 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <paramref name="viewport"/> is the plot at its width, which says how much time a mark takes, and
     /// <paramref name="lane"/> which lane or ability row.
     /// </summary>
-    public MarkTooltip? HitTest(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0) => row switch
+    public MarkTooltip? HitTest(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0)
+    {
+        // A Lust window's tag is on the Pull strip and over it.
+        if (row == TimelineRow.Pulls && Lust.TagAt(time, viewport) is { } tagged)
+        {
+            return LustTimeline.TooltipOf(tagged);
+        }
+
+        // Its hatching is under the axis, and speaks only where nothing drawn on it does.
+        return MarkTooltipAt(row, viewport, time, lane)
+            ?? (row != TimelineRow.Axis && Lust.WindowAt(time) is { } window ? LustTimeline.TooltipOf(window) : null);
+    }
+
+    private MarkTooltip? MarkTooltipAt(TimelineRow row, TimelineViewport viewport, LogTime time, int lane) => row switch
     {
         TimelineRow.Axis when Spikes.SpikeAt(time, viewport.LengthOf(MarkSizes.Chip)) is { } spike => SpikeTimeline.TooltipOf(spike),
         TimelineRow.Pulls when Pulls.PullAt(time, viewport.LengthOf(PressSlack)) is { } pull => PullStrip.TooltipOf(pull),

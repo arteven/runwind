@@ -93,3 +93,7 @@ The Hoardmonger lets out a mighty roar, inflicting $s1 Physical damage to all pl
 ",
 5420,Passive,,
 343725,,,
+2825,,"Increases haste by $s1% for all party and raid members for $d.
+
+Allies receiving this effect will become Sated and unable to benefit from Bloodlust or Time Warp again for $57724d.","Haste increased by $w1%."
+57724,,"Cannot benefit from Bloodlust or other similar effects.","Cannot benefit from Bloodlust or other similar effects."
