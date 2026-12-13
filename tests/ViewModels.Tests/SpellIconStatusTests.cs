@@ -81,6 +81,18 @@ public sealed class SpellIconStatusTests
     }
 
     [Fact]
+    public async Task A_download_that_breaks_is_degraded_but_working_not_an_error()
+    {
+        _harness.IconSource.Body = _ => throw new InvalidOperationException("broke");
+
+        await FetchAsync(Three[0]);
+
+        Line.State.ShouldBe(StatusState.Warning);
+        _harness.IconLogger.Collector.GetSnapshot().ShouldContain(record => record.Exception is InvalidOperationException);
+        _harness.IconLogger.Collector.GetSnapshot().ShouldAllBe(record => record.Level < LogLevel.Error);
+    }
+
+    [Fact]
     public async Task With_no_network_every_icon_fails_and_the_line_counts_them()
     {
         _harness.IconSource.Offline = "offline";

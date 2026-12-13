@@ -127,7 +127,7 @@ public sealed class SpellIcons(IIconSource source, IGameDataStore store, ILogger
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Fetching icons failed");
+            logger.LogWarning(ex, "Fetching icons failed");
             _unread.Clear();
             _missing.Clear();
             _done = _wanted = 0;
@@ -165,7 +165,7 @@ public sealed class SpellIcons(IIconSource source, IGameDataStore store, ILogger
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Downloading the icon {Icon} failed", name.Value);
+            logger.LogWarning(ex, "Downloading the icon {Icon} failed", name.Value);
             return (name, new IconDownload.Unavailable("something went wrong"));
         }
     }
