@@ -310,6 +310,7 @@
                   <StackPanel Spacing="2">
                     <TextBlock Text="Footage unavailable" />
                     <TextBlock Text="{Binding Problem}" Classes="muted small" MaxWidth="360" TextWrapping="Wrap" />
+                    <TextBlock Text="Set its path in Settings → Tools" Classes="muted small" IsVisible="{Binding NeedsTool}" />
                   </StackPanel>
                 </ToolTip.Tip>
               </PathIcon>

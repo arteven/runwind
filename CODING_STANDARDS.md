@@ -35,14 +35,15 @@ The current extension points:
 - Log parser into the normalized combat event model;
 - `ILogFinder` (a search, such as a pasted link, to a Log locator);
 - `ILogSource` (a Log locator's raw responses; `LogRegistry` also knows how each kind of Log is downloaded);
-- `IFootageResolver`;
+- `IFootageResolver`, which names the tools it needs (`ToolsFor`);
+- `IToolProbe` (looking for one tool and asking its version: yt-dlp and Deno through a process, libmpv by loading it), with `ToolsSession` holding what was found and the paths the user set;
 - playhead clock;
 - timeline providers;
 - danger rules;
 - `IGameDataSource` (a source's raw files) with `IGameDataReader` (their check, and the copy the cache keeps);
 - Library store;
 - Run attachments;
-- Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`), view-settings store (`IViewSettingsStore`), spell-icon host (`IIconSource`), game-data cache (`IGameDataStore`) and folder opener (`IFolderOpener`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
+- Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`), view-settings store (`IViewSettingsStore`), spell-icon host (`IIconSource`), game-data cache (`IGameDataStore`) and folder opener (`IFolderOpener`), file dialog (`IFilePicker`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
 
 Rules:
 - Adding a source or consumer means adding a new case to the closed type plus a new adapter. Callers don't change.

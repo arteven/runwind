@@ -252,6 +252,12 @@
                           <controls:StatusIcon State="Busy" VerticalAlignment="Center" />
                           <TextBlock Text="Checking…" VerticalAlignment="Center" />
                         </StackPanel>
+                        <!-- A missing or too old tool: a red cross, what is missing, and the way to Settings → Tools. -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowsToolProblem}">
+                          <controls:StatusIcon State="Missing" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Problem}" Classes="error" VerticalAlignment="Center" />
+                          <Button Classes="link" Content="Set path" Command="{Binding SetPathCommand}" VerticalAlignment="Center" />
+                        </StackPanel>
                         <!-- The panel carries the tooltip, so the icon need not be hit exactly. -->
                         <Border Grid.Column="1" Classes="footageProblem" Background="Transparent" HorizontalAlignment="Left"
                                 IsVisible="{Binding ShowsProblem}">
