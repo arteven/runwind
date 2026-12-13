@@ -251,8 +251,10 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
 
         Directory.Move(folder, removed);
-        TryDelete(removed);
-        logger.LogInformation("Removed Run {RunId} from the Library", id);
+        if (TryDelete(removed))
+        {
+            logger.LogInformation("Deleted the folder of Run {RunId}", id);
+        }
     }
 
     private string FolderOf(RunId id) => Path.Combine(libraryDirectory, id.Value);
@@ -331,15 +333,17 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         return output.ToArray();
     }
 
-    private void TryDelete(string folder)
+    private bool TryDelete(string folder)
     {
         try
         {
             Directory.Delete(folder, recursive: true);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "Could not clean up the folder {Folder}", Path.GetFileName(folder));
+            return false;
         }
     }
 }
