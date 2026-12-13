@@ -35,7 +35,14 @@ public enum DangerReason
 /// An ability a danger rule flags. <paramref name="AbilityId"/> may be a cast's id or the id its damage or debuff
 /// carries: for the latter, <see cref="DangerousAbilities"/> finds the casts.
 /// </summary>
-public sealed record DangerFlag(int AbilityId, DangerReason Reason);
+public sealed record DangerFlag(int AbilityId, DangerReason Reason)
+{
+    /// <summary>
+    /// Whether it is too weak to make an ability dangerous: it is listed among the reasons only beside a flag that isn't.
+    /// For a rule whose source lists nearly everything.
+    /// </summary>
+    public bool OnlyCorroborates { get; init; }
+}
 
 /// <summary>What a danger rule may look at: the Log, the party's deaths and Near-deaths found in it, and game data when there is any.</summary>
 public sealed record DangerContext(CombatEvents Events, ImmutableArray<PartyLane> Party, GameDataCatalog? Catalog)
@@ -46,7 +53,7 @@ public sealed record DangerContext(CombatEvents Events, ImmutableArray<PartyLane
 
 /// <summary>
 /// One way an Enemy ability comes to be a Dangerous ability. Every registered rule is asked once per build, and an
-/// ability is dangerous when any flags it, unless MDT alone does: it lists nearly everything. Like
+/// ability is dangerous when any flags it, unless every flag it has only corroborates. Like
 /// <see cref="RunModel.Build"/>, a rule is pure.
 /// </summary>
 public interface IDangerRule

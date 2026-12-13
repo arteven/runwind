@@ -94,6 +94,17 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task Any_rule_s_flag_that_only_corroborates_is_not_enough_on_its_own()
+    {
+        _harness.DangerRule.Flags.Add(new DangerFlag(HealingBreeze, DangerReason.BossTimeline) { OnlyCorroborates = true });
+
+        var replay = await ReplayOfCataloguedCastsAsync();
+
+        replay.Enemies.Casts.ShouldBeEmpty();
+        (await DetailOfTheOnlyCastAsync(replay)).ShouldNotContain("Dangerous:");
+    }
+
+    [Fact]
     public async Task Details_MDT_gives_a_damage_id_show_on_the_casts_of_the_same_name()
     {
         var replay = await ReplayOfRunAWithAsync(report => report with

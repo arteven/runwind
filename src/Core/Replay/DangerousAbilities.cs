@@ -6,7 +6,7 @@ namespace Runwind.Core.Replay;
 /// What the danger rules' flags come to for a Run's casts and debuffs. A flagged id is every cast of that id; and where it
 /// is the id of damage or of a debuff, as a hit's is when the cast that caused it has another, it is also every cast of the
 /// same spell name from an enemy that dealt it. The match uses the Log alone, and may find casts of several ids, or none.
-/// What only MDT flags is not dangerous.
+/// What has only flags that corroborate (<see cref="DangerFlag.OnlyCorroborates"/>) is not dangerous.
 /// </summary>
 internal sealed class DangerousAbilities
 {
@@ -15,6 +15,9 @@ internal sealed class DangerousAbilities
 
     // Why the casts of each name from each caster are dangerous: what a debuff they leave is dangerous for too.
     private readonly Dictionary<(int Caster, string Ability), HashSet<DangerReason>> _byCast = [];
+
+    // The reasons some rule gave as too weak on their own.
+    private readonly HashSet<DangerReason> _corroborating = [];
 
     // The ids each enemy dealt damage or left a debuff with, under each spell name.
     private readonly ILookup<(int Caster, string Ability), int> _dealtAs;
@@ -27,6 +30,11 @@ internal sealed class DangerousAbilities
             .ToLookup(dealt => dealt.Dealer, dealt => dealt.Id);
         foreach (var flag in rules.SelectMany(rule => rule.Flag(context)))
         {
+            if (flag.OnlyCorroborates)
+            {
+                _corroborating.Add(flag.Reason);
+            }
+
             Add(_byId, flag.AbilityId, flag.Reason);
             foreach (var dealer in dealers[flag.AbilityId])
             {
@@ -64,11 +72,11 @@ internal sealed class DangerousAbilities
     private IEnumerable<DangerReason> Flagged(int abilityId, int source, string ability) =>
         _byId.GetValueOrDefault(abilityId, []).Union(_byName.GetValueOrDefault((source, ability), []));
 
-    // MDT lists nearly everything, so its flag alone is none.
-    private static ImmutableArray<DangerReason> Counted(IEnumerable<DangerReason> flagged)
+    // Flags that only corroborate are no reasons without one that doesn't.
+    private ImmutableArray<DangerReason> Counted(IEnumerable<DangerReason> flagged)
     {
         ImmutableArray<DangerReason> reasons = [.. flagged.Order()];
-        return reasons.All(reason => reason == DangerReason.Mdt) ? [] : reasons;
+        return reasons.All(_corroborating.Contains) ? [] : reasons;
     }
 
     // Who did damage or left a debuff with each ability id, and what the Log calls it.
