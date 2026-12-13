@@ -17,7 +17,7 @@ public sealed class OmniCdGameDataReaderTests
 
     private static GameDataPart Part(string list) => Reader.Load(Read(list).ShouldBeOfType<GameDataRead.Copy>().Content);
 
-    private static GameDataPart Excerpt() => Part(File.ReadAllText(FixtureGameData.OmniCdFile));
+    private static GameDataPart Excerpt() => Part(FixtureGameData.OmniCdList);
 
     private static PlayerAbility Ability(int id) => Excerpt().Ability(id).ShouldNotBeNull();
 
@@ -156,7 +156,7 @@ public sealed class OmniCdGameDataReaderTests
     [Fact]
     public void The_copy_the_cache_keeps_reads_back_as_it_was_made()
     {
-        var read = Read(File.ReadAllText(FixtureGameData.OmniCdFile)).ShouldBeOfType<GameDataRead.Copy>();
+        var read = Read(FixtureGameData.OmniCdList).ShouldBeOfType<GameDataRead.Copy>();
 
         var again = Reader.Load(read.Content);
 
@@ -170,7 +170,7 @@ public sealed class OmniCdGameDataReaderTests
         Should.Throw<InvalidDataException>(() => Reader.Load([]));
 
         // The real header and a count more records than the bytes hold.
-        var copy = Read(File.ReadAllText(FixtureGameData.OmniCdFile)).ShouldBeOfType<GameDataRead.Copy>().Content;
+        var copy = Read(FixtureGameData.OmniCdList).ShouldBeOfType<GameDataRead.Copy>().Content;
         Should.Throw<InvalidDataException>(() => Reader.Load(copy[..20]));
     }
 

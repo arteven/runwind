@@ -4,4 +4,9 @@
     <ProjectReference Include="../../src/Core/Core.csproj" />
   </ItemGroup>
 
+  <!-- OmniCD's committed excerpt, carried in the assembly so that design-data states (App) can serve it without a fixtures folder. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../fixtures/gamedata/omnicd/Spells_Mainline.lua" LogicalName="omnicd/Spells_Mainline.lua" />
+  </ItemGroup>
+
 </Project>

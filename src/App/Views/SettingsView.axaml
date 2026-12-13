@@ -78,7 +78,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="status:GameDataSourceViewModel">
                 <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,12">
-                  <TextBlock Text="{Binding SettingsName}" Classes="muted" Width="116" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding SettingsName}" Classes="muted" Width="140" VerticalAlignment="Center" />
                   <TextBlock Text="{Binding SettingsVersion}" MinWidth="168" VerticalAlignment="Center" />
                   <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center">
                     <ToolTip.Tip>
@@ -93,14 +93,14 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <Button Content="Update now" Command="{Binding GameData.UpdateCommand}" Margin="128,-12,0,0" HorizontalAlignment="Left" />
+          <Button Content="Update now" Command="{Binding GameData.UpdateCommand}" Margin="152,-12,0,0" HorizontalAlignment="Left" />
         </StackPanel>
 
         <!-- Timeline settings: one line each, a dropdown with no helper text. -->
         <StackPanel x:Name="TimelineSection" Spacing="12">
           <TextBlock Text="Timeline" Classes="title" />
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="Follow playhead" Classes="muted" Width="116" VerticalAlignment="Center" />
+            <TextBlock Text="Follow playhead" Classes="muted" Width="140" VerticalAlignment="Center" />
             <ComboBox x:Name="FollowPlayhead" ItemsSource="{Binding FollowChoices}" SelectedItem="{Binding FollowPlayhead, Mode=TwoWay}" MinWidth="168" />
             <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsFollowSaveError}">
               <ToolTip.Tip>
@@ -109,7 +109,7 @@
             </controls:StatusIcon>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="Zoomed out" Classes="muted" Width="116" VerticalAlignment="Center" />
+            <TextBlock Text="Zoomed out" Classes="muted" Width="140" VerticalAlignment="Center" />
             <ComboBox x:Name="ZoomedOut" ItemsSource="{Binding ZoomedOutChoices}" SelectedItem="{Binding ZoomedOut, Mode=TwoWay}" MinWidth="168" />
             <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsZoomedOutSaveError}">
               <ToolTip.Tip>
@@ -118,7 +118,7 @@
             </controls:StatusIcon>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="Mouse wheel" Classes="muted" Width="116" VerticalAlignment="Center" />
+            <TextBlock Text="Mouse wheel" Classes="muted" Width="140" VerticalAlignment="Center" />
             <ComboBox x:Name="MouseWheel" ItemsSource="{Binding MouseWheelChoices}" SelectedItem="{Binding MouseWheel, Mode=TwoWay}" MinWidth="168" />
             <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsMouseWheelSaveError}">
               <ToolTip.Tip>
@@ -127,7 +127,7 @@
             </controls:StatusIcon>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="Icons up to" Classes="muted" Width="116" VerticalAlignment="Center" />
+            <TextBlock Text="Icons up to" Classes="muted" Width="140" VerticalAlignment="Center" />
             <ComboBox x:Name="IconsUpTo" ItemsSource="{Binding IconsUpToChoices}" SelectedItem="{Binding IconsUpTo, Mode=TwoWay}" MinWidth="168" />
             <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsIconsUpToSaveError}">
               <ToolTip.Tip>
@@ -137,7 +137,7 @@
           </StackPanel>
           <Border BorderThickness="0,1,0,0" Classes="hairline" />
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="Near-death at" Classes="muted" Width="116" VerticalAlignment="Center" />
+            <TextBlock Text="Near-death at" Classes="muted" Width="140" VerticalAlignment="Center" />
             <ComboBox ItemsSource="{Binding NearDeathChoices}" SelectedItem="{Binding NearDeathAt, Mode=TwoWay}" MinWidth="96" />
             <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsSaveError}">
               <ToolTip.Tip>
@@ -146,7 +146,7 @@
             </controls:StatusIcon>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock Text="Cooldown rows from" Classes="muted" Width="116" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="Cooldown rows from" Classes="muted" Width="140" VerticalAlignment="Center" />
             <ComboBox x:Name="CooldownFrom" ItemsSource="{Binding CooldownChoices}" SelectedItem="{Binding CooldownFrom, Mode=TwoWay}" MinWidth="96" />
             <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsCooldownSaveError}">
               <ToolTip.Tip>
@@ -166,14 +166,14 @@
               </ToolTip.Tip>
             </controls:StatusIcon>
           </StackPanel>
-          <TextBlock Text="Nothing hidden" Classes="muted" Margin="128,0,0,0" IsVisible="{Binding !HasHiddenSpells}" />
-          <ItemsControl x:Name="HiddenSpells" ItemsSource="{Binding HiddenSpells}" Margin="128,0,0,0" Width="440"
+          <TextBlock Text="Nothing hidden" Classes="muted" Margin="152,0,0,0" IsVisible="{Binding !HasHiddenSpells}" />
+          <ItemsControl x:Name="HiddenSpells" ItemsSource="{Binding HiddenSpells}" Margin="152,0,0,0" Width="440"
                         HorizontalAlignment="Left" IsVisible="{Binding HasHiddenSpells}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:HiddenSpellRow">
                 <Border Classes="hairline spell-row" BorderThickness="0,0,0,1" Height="28" Background="Transparent">
                   <Grid ColumnDefinitions="*,80,50" ColumnSpacing="8">
-                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding Side}" Classes="muted" VerticalAlignment="Center" />
                     <Button Grid.Column="2" Classes="plain" Content="Show" FontSize="12" MinHeight="0" Padding="6,2"
                             HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -192,7 +192,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:StorageFolder">
                 <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,12">
-                  <TextBlock Text="{Binding Label}" Classes="muted" Width="116" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Label}" Classes="muted" Width="140" VerticalAlignment="Center" />
                   <TextBlock Text="{Binding ShownPath}" Classes="muted small" MaxWidth="560" TextTrimming="CharacterEllipsis"
                              ToolTip.Tip="{Binding Path}" VerticalAlignment="Center" />
                   <Button Classes="link" Content="Open folder" Command="{Binding OpenCommand}" VerticalAlignment="Center" />
@@ -205,7 +205,7 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <StackPanel Orientation="Horizontal" Spacing="12" Margin="128,0,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="12" Margin="152,0,0,0">
             <Button x:Name="ResetViewSettings" Content="Reset view settings…">
               <ToolTip.Tip>
                 <StackPanel Spacing="2">

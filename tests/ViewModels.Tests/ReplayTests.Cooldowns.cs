@@ -5,8 +5,6 @@ using Runwind.Core.Time;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
 using Shouldly;
-using Buffing = Runwind.Testing.WarcraftLogsReportJson.Buffing;
-using Casting = Runwind.Testing.WarcraftLogsReportJson.PlayerCasting;
 
 namespace Runwind.ViewModels.Tests;
 
@@ -18,15 +16,7 @@ public partial class ReplayTests
     private const int Dps2Lane = 3;
     private const int Dps3Lane = 4;
 
-    // The Log's ids of the party, as SampleLogs numbers them, and of the abilities these tests add.
-    private const int TankId = 1;
-    private const int HealerId = 2;
-    private const int Dps1Id = 3;
-    private const int Dps2Id = 4;
-    private const int PainSuppression = 33206;
-    private const int RallyingCry = 97462;
-    private const int RallyingCryBuff = 97463;
-
+    
     private static readonly TimeSpan Reach = TimeSpan.FromSeconds(2);
 
     // "Update game data" finds OmniCD in reach, and the open Replay is built again with what came.
@@ -53,22 +43,7 @@ public partial class ReplayTests
         return replay;
     }
 
-    private Task<ReplayViewModel> ReplayOfRunAAWithCooldownsAsync() => ReplayOfRunAWithAsync(report => report with
-    {
-        Abilities = [.. report.Abilities, (RallyingCry, "Rallying Cry"), (RallyingCryBuff, "Rallying Cry"), (PainSuppression, "Pain Suppression")],
-        PlayerCasts =
-        [
-            .. report.PlayerCasts,
-            new Casting(715_000, Dps2Id, RallyingCry) { Resource = 1 },
-            new Casting(600_000, Dps1Id, PainSuppression) { TargetId = TankId, Resource = 3 },
-        ],
-        Buffs =
-        [
-            .. report.Buffs,
-            .. Enumerable.Range(1, 5).Select(player => new Buffing(715_000 + ((player - 1) * 3), player, Dps2Id, RallyingCryBuff, 10_000)),
-            new Buffing(600_020, TankId, Dps1Id, PainSuppression, 8000),
-        ],
-    });
+    private Task<ReplayViewModel> ReplayOfRunAAWithCooldownsAsync() => ReplayOfRunAWithAsync(SampleLogs.WithRallyingCryAndPainSuppression);
 
     // Every mark a row draws in view, in whatever look: alone, in a bar or in a column.
     private static IEnumerable<PointMark> MarksIn(RowMarks marks) => marks.Items.SelectMany(item => item switch
@@ -393,6 +368,35 @@ public partial class ReplayTests
 
         _shell.Settings.CooldownChoices.Select(choice => choice.ToString()).ShouldBe(["15 s", "30 s", "1 min", "1.5 min", "2 min", "3 min"]);
         _shell.Settings.CooldownFrom.ShouldBe(CooldownThreshold.Default);
+    }
+
+    [Fact]
+    public async Task A_cooldown_s_tooltip_says_how_long_it_takes_to_come_back_and_what_it_does_from_the_game_s_tables()
+    {
+        var replay = await ReplayOfRunAAsync();
+        await DownloadGameDataAsync(replay);
+        await DownloadOmniCdAsync(replay);
+        replay.SeekTo(Seconds(570));
+
+        var link = replay.HitTest(TimelineRow.HealingCooldowns, Plot(replay), Seconds(570), HealerLane).ShouldNotBeNull();
+
+        link.Title.ShouldBe("Spirit Link Totem");
+        link.Detail.ShouldBe($"{ReplayTime.Clock(Seconds(570))}\nCooldown 3 min");
+        link.Description.ShouldBe("Summons a totem at the target location for 6 sec, which redistributes health among all party and raid members within 10 yards.");
+    }
+
+    [Fact]
+    public async Task A_spell_that_comes_back_a_charge_at_a_time_is_held_to_the_threshold_by_that_time()
+    {
+        // Survival Instincts: two charges of 3 minutes each in the tables, and 3 minutes in the list.
+        var replay = WholeRun(await ReplayOfRunAAsync());
+        await DownloadGameDataAsync(replay);
+        await DownloadOmniCdAsync(replay);
+        await ChooseCooldownFromAsync(replay, 180);
+
+        SinglesOnLane(replay, TankLane).Select(mark => mark.Name).ShouldContain("Survival Instincts");
+        SinglesOnLane(replay, TankLane).Select(mark => mark.Name).ShouldNotContain("Barkskin");
+        replay.Model.ShouldNotBeNull().Spells[61336].Charges.ShouldBe(2);
     }
 
     // Spells hidden, and the cooldowns of the game's tables

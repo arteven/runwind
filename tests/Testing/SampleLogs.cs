@@ -77,6 +77,9 @@ public static class SampleLogs
     private const int SpiritLinkTotem = 98008;
     private const int Barkskin = 22812;
     private const int SurvivalInstincts = 61336;
+    private const int PainSuppression = 33206;
+    private const int RallyingCry = 97462;
+    private const int RallyingCryBuff = 97463;
 
     // The healer's totem, which dispels for them.
     private const int Totem = 30;
@@ -215,6 +218,27 @@ public static class SampleLogs
         new(355_010, Tank, Tank, Barkskin, 8000),
         new(470_010, Tank, Tank, SurvivalInstincts, 6000),
     ];
+
+    /// <summary>
+    /// Run A with two cooldowns of others added: a Rallying Cry from Dps2 at 11:55 that all five players get for 10 s, and a
+    /// Pain Suppression from Dps1 on Tank1 at 10:00 for 8 s. The buffs come a few milliseconds after the casts.
+    /// </summary>
+    public static WarcraftLogsReportJson WithRallyingCryAndPainSuppression(WarcraftLogsReportJson run) => run with
+    {
+        Abilities = [.. run.Abilities, (RallyingCry, "Rallying Cry"), (RallyingCryBuff, "Rallying Cry"), (PainSuppression, "Pain Suppression")],
+        PlayerCasts =
+        [
+            .. run.PlayerCasts,
+            new(715_000, Dps2, RallyingCry) { Resource = 1 },
+            new(600_000, Dps1, PainSuppression) { TargetId = Tank, Resource = 3 },
+        ],
+        Buffs =
+        [
+            .. run.Buffs,
+            .. Enumerable.Range(1, 5).Select(player => new WarcraftLogsReportJson.Buffing(715_000 + ((player - 1) * 3), player, Dps2, RallyingCryBuff, 10_000)),
+            new(600_020, Tank, Dps1, PainSuppression, 8000),
+        ],
+    };
 
     // Healer1's rotation through one Pull.
     private static IEnumerable<WarcraftLogsReportJson.PlayerCasting> HealerCasts(WarcraftLogsReportJson.DungeonPull pull)
