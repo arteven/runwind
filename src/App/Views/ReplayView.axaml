@@ -10,33 +10,6 @@
              x:Class="Runwind.App.Views.ReplayView"
              x:DataType="vm:ReplayViewModel"
              Focusable="True">
-  <UserControl.KeyBindings>
-    <!-- The Replay's keys. The buttons below are not focusable, so a key is never taken by one. -->
-    <KeyBinding Gesture="Space" Command="{Binding TogglePlayCommand}" />
-    <KeyBinding Gesture="Left" Command="{Binding SeekBackCommand}" />
-    <KeyBinding Gesture="Right" Command="{Binding SeekForwardCommand}" />
-    <KeyBinding Gesture="OemComma" Command="{Binding StepFrameBackCommand}" />
-    <KeyBinding Gesture="OemPeriod" Command="{Binding StepFrameForwardCommand}" />
-    <KeyBinding Gesture="PageUp" Command="{Binding PreviousSpikeCommand}" />
-    <KeyBinding Gesture="PageDown" Command="{Binding NextSpikeCommand}" />
-    <KeyBinding Gesture="Shift+PageUp" Command="{Binding PreviousEventCommand}" />
-    <KeyBinding Gesture="Shift+PageDown" Command="{Binding NextEventCommand}" />
-    <KeyBinding Gesture="Escape" Command="{Binding RestorePreviousSyncCommand}" />
-    <!-- + with and without Shift, as one key has both on many layouts. The number pad's + and − count as these. -->
-    <KeyBinding Gesture="OemPlus" Command="{Binding ZoomInCommand}" />
-    <KeyBinding Gesture="Shift+OemPlus" Command="{Binding ZoomInCommand}" />
-    <KeyBinding Gesture="OemMinus" Command="{Binding ZoomOutCommand}" />
-    <KeyBinding Gesture="D0" Command="{Binding WholeRunCommand}" />
-    <KeyBinding Gesture="NumPad0" Command="{Binding WholeRunCommand}" />
-    <KeyBinding Gesture="F" Command="{Binding JumpToPlayheadCommand}" />
-    <KeyBinding Gesture="Shift+F" Command="{Binding NextFollowModeCommand}" />
-    <KeyBinding Gesture="M" Command="{Binding NextZoomedOutLookCommand}" />
-    <!-- mpv's speed keys. -->
-    <KeyBinding Gesture="OemOpenBrackets" Command="{Binding SlowDownCommand}" />
-    <KeyBinding Gesture="OemCloseBrackets" Command="{Binding SpeedUpCommand}" />
-    <KeyBinding Gesture="Back" Command="{Binding ResetSpeedCommand}" />
-  </UserControl.KeyBindings>
-
   <UserControl.Styles>
     <Style Selector="Border.chip">
       <Setter Property="CornerRadius" Value="9" />
@@ -73,6 +46,23 @@
     <Style Selector="Button.play:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <!-- The run header's chip while the video is in its own window. -->
+    <Style Selector="Border.detached">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="10,0,4,0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="#2a3237" />
+      <Setter Property="Background" Value="#1a1f23" />
+    </Style>
+    <Style Selector="Button.dock">
+      <Setter Property="Height" Value="22" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="#2a3237" />
     </Style>
     <!-- The Footage bar and its picker. -->
     <Style Selector="Button.picker">
@@ -259,7 +249,16 @@
           <TextBlock x:Name="NoLog" Text="No Log" Classes="small" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center"
                      IsVisible="{Binding IsAwaitingLog}" />
         </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding ShowsRunMenu}">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <!-- The video is in its own window: whose, and the way back. -->
+        <Border x:Name="DetachedChip" Classes="detached" VerticalAlignment="Center" IsVisible="{Binding IsDetached}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Desktop}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding DetachedCaption}" FontSize="12" VerticalAlignment="Center" />
+            <Button x:Name="Dock" Classes="plain dock" Focusable="False" Content="Dock" VerticalAlignment="Center" VerticalContentAlignment="Center" Command="{Binding DockCommand}" ToolTip.Tip="Dock the video back into this window" />
+          </StackPanel>
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding ShowsRunMenu}">
           <!-- While a Log action runs (the ring), waits (the amber clock) or has failed (the red !, with the reason). -->
           <Border x:Name="LogIcon" Background="Transparent" VerticalAlignment="Center" IsVisible="{Binding ShowsLogIcon}"
                   ToolTip.Tip="{Binding LogStatus.Tooltip}">
@@ -279,14 +278,21 @@
             </Button.Flyout>
           </Button>
         </StackPanel>
+        </StackPanel>
       </Grid>
     </Border>
 
     <!-- The Footage bar: whose video is on, and the others. It stays when the video can't play, so that
          the reason is one hover away. -->
-    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsFootageArea}">
+    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsDockedFootageArea}">
       <Border x:Name="FootageBar" Height="32" BorderThickness="0,0,0,1" Classes="hairline" Background="#121619"
               IsVisible="{Binding Footage.HasFootage}">
+        <DockPanel>
+        <!-- Detach: the video goes to a window of its own, and the timeline takes its height. -->
+        <Button x:Name="Detach" DockPanel.Dock="Right" Classes="plain" Focusable="False" Margin="0,0,8,0" VerticalAlignment="Center"
+                Command="{Binding DetachCommand}" IsVisible="{Binding Footage.ShowsVideo}" ToolTip.Tip="Detach video">
+          <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Open}" Foreground="{DynamicResource MutedBrush}" />
+        </Button>
         <Button x:Name="FootagePicker" Classes="plain picker" Focusable="False" Margin="4,0" HorizontalAlignment="Left" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <StackPanel x:Name="ChosenFootage" Orientation="Horizontal" Spacing="8"
@@ -310,45 +316,19 @@
           </StackPanel>
           <Button.Flyout>
             <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="menu">
-              <ItemsControl Width="232" ItemsSource="{Binding Footage.Items}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:FootageItem">
-                    <!-- The panel carries the tooltip: a disabled button shows none. -->
-                    <Panel Background="Transparent" ToolTip.ServiceEnabled="{Binding IsUnavailable}">
-                      <ToolTip.Tip>
-                        <StackPanel Spacing="2">
-                          <TextBlock Text="Footage unavailable" />
-                          <TextBlock Text="{Binding Problem}" Classes="muted small" MaxWidth="360" TextWrapping="Wrap" />
-                        </StackPanel>
-                      </ToolTip.Tip>
-                      <Button Classes="plain menu-item" Focusable="False" IsEnabled="{Binding !IsUnavailable}"
-                              Command="{Binding SelectCommand}" CommandParameter="{Binding}" Click="OnFootageChosen">
-                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
-                          <Border Width="3" Height="12" CornerRadius="2" VerticalAlignment="Center"
-                                  Background="{Binding ClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
-                          <TextBlock Grid.Column="1" Text="{Binding Pov}" Classes="small" Classes.struck="{Binding IsUnavailable}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="2" Text="{Binding Platform}" Classes="small muted" Classes.struck="{Binding IsUnavailable}" VerticalAlignment="Center" />
-                          <PathIcon Grid.Column="3" Width="12" Height="12" Data="{StaticResource Icon.Checkmark}" Foreground="{DynamicResource AccentBrush}"
-                                    IsVisible="{Binding ShowsCheck}" />
-                          <PathIcon Grid.Column="3" Width="14" Height="14" Data="{StaticResource Icon.ErrorCircle}" Foreground="{DynamicResource ErrorBrush}"
-                                    IsVisible="{Binding IsUnavailable}" />
-                        </Grid>
-                      </Button>
-                    </Panel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+              <views:FootageMenu Chosen="OnFootageChosen" />
             </Flyout>
           </Button.Flyout>
         </Button>
+        </DockPanel>
       </Border>
     </Panel>
 
     <!-- The video, centred in a full-width dark band, while there is a picture to show. -->
-    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsFootageArea}">
+    <Panel DockPanel.Dock="Top" IsVisible="{Binding ShowsDockedFootageArea}">
       <Border x:Name="VideoBand" Height="252" Background="#08090a" IsVisible="{Binding Footage.ShowsVideo}">
         <ContentControl x:Name="VideoHost" Width="448" HorizontalAlignment="Center"
-                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Content="{Binding Footage.Video}">
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Content="{Binding Footage.DockedVideo}">
           <ContentControl.ContentTemplate>
             <DataTemplate x:DataType="vm:ReplayFootage">
               <video:VideoSurface />

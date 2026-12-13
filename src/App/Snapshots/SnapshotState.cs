@@ -20,13 +20,15 @@ namespace Runwind.App.Snapshots;
 /// <summary>
 /// A named design-data state: how to bring a <see cref="SnapshotScene"/> to the screen a design
 /// board draws. <see cref="Arrange"/> runs before the window is shown. <see cref="Interact"/> runs
-/// once it is on screen, for what needs a laid-out window: an open popover, a hover.
+/// once it is on screen, for what needs a laid-out window: an open popover, a hover. A state is the
+/// main window unless <see cref="Capture"/> names another, such as the video window.
 /// </summary>
 public sealed record SnapshotState(
     string Name,
     string Description,
     Func<SnapshotScene, Task> Arrange,
-    Func<SnapshotScene, Task>? Interact = null)
+    Func<SnapshotScene, Task>? Interact = null,
+    Func<SnapshotScene, Avalonia.Controls.Window>? Capture = null)
 {
     /// <summary>
     /// Every state, in the order they are listed. A new state is one entry here, plus its golden
@@ -986,6 +988,26 @@ public sealed record SnapshotState(
             },
             scene => OpenFlyoutAsync(scene, "SyncIcon")),
 
+        // The board's MainDetached: the video is in its own window, so the timeline has the height and the chip is in the header.
+        new("replay-detached",
+            "The video detached: the chip in the run header, the timeline taking the freed height, the Sync status menu open",
+            async scene =>
+            {
+                var replay = await ReplayWithFootageAsync(scene);
+                replay.DetachCommand.Execute(null);
+            },
+            scene => OpenFlyoutAsync(scene, "SyncIcon")),
+
+        // The board's VideoWindow, captured by itself: the picker, the run, the clock and Dock above the picture.
+        new("video-window",
+            "The detached video's own window: the Footage picker, the clock, Dock to main window and the picture",
+            async scene =>
+            {
+                var replay = await ReplayWithFootageAsync(scene);
+                replay.DetachCommand.Execute(null);
+            },
+            Capture: scene => scene.Window.VideoWindow ?? throw new InvalidOperationException("The video is not detached.")),
+
         // The board's MainResync.
         new("replay-resync",
             "A Resync with the Sync menu open: the two players, the video outlined in teal, the dashed white \"unlinked\" playhead",
@@ -1228,6 +1250,17 @@ public sealed record SnapshotState(
     }
 
     // The design Replay with its video on, unlinked at 10:02.4 on the timeline.
+    // The board's Replay with its Footage playing, the playhead at 10:02.4.
+    private static async Task<ReplayViewModel> ReplayWithFootageAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        scene.EnableFootage();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        var replay = await scene.OpenDesignReplayAsync();
+        replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+        return replay;
+    }
+
     private static async Task ResyncAsync(SnapshotScene scene)
     {
         scene.SaveValidClient();
