@@ -12,7 +12,8 @@ namespace Runwind.ViewModels.Tests;
 // The tools as the status list and Settings show them: the real ToolsSession over in-memory probes.
 public sealed class ToolsTests
 {
-    private const string Own = "/home/nobody/bin/yt-dlp";
+    // Under the harness's home folder, with this system's separators: the line shortens it to "~".
+    private static readonly string Own = Path.Combine(Path.DirectorySeparatorChar.ToString(), "home", "nobody", "bin", "yt-dlp");
 
     private readonly Harness _harness;
     private readonly WarcraftLogsSession _session;
@@ -86,7 +87,7 @@ public sealed class ToolsTests
         await Listed(Tool.YtDlp).ChangeCommand.ExecuteAsync(null);
 
         var line = Listed(Tool.YtDlp);
-        (line.State, line.Path, line.Version, line.Line, line.HasUserPath).ShouldBe((StatusState.Ok, "~/bin/yt-dlp", "2026.11.30", null, true));
+        (line.State, line.Path, line.Version, line.Line, line.HasUserPath).ShouldBe((StatusState.Ok, Path.Combine("~", "bin", "yt-dlp"), "2026.11.30", null, true));
         _statusBar.Overall.ShouldBe(StatusState.Ok);
 
         _harness.Restart();

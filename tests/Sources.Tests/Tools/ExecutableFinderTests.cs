@@ -5,13 +5,16 @@ namespace Runwind.Sources.Tests.Tools;
 
 public class ExecutableFinderTests
 {
+    // Rooted on either system; what is found is joined the way this one does it.
+    private static string Folder(string name) => Path.DirectorySeparatorChar + name;
+
     [Fact]
     public void The_first_folder_with_the_file_wins_and_folders_are_trimmed()
     {
-        var files = new HashSet<string> { "/b/tool", "/c/tool" };
-        var path = string.Join(Path.PathSeparator, "/a", " /b ", "/c");
+        var files = new HashSet<string> { Path.Combine(Folder("b"), "tool"), Path.Combine(Folder("c"), "tool") };
+        var path = string.Join(Path.PathSeparator, Folder("a"), $" {Folder("b")} ", Folder("c"));
 
-        ExecutableFinder.Find("tool", path, windowsExtensions: null, files.Contains).ShouldBe("/b/tool");
+        ExecutableFinder.Find("tool", path, windowsExtensions: null, files.Contains).ShouldBe(Path.Combine(Folder("b"), "tool"));
     }
 
     [Fact]
@@ -25,9 +28,18 @@ public class ExecutableFinderTests
     [Fact]
     public void On_Windows_the_extensions_of_PATHEXT_are_tried()
     {
-        var files = new HashSet<string> { "/w/tool.exe" };
+        var files = new HashSet<string> { Path.Combine(Folder("w"), "tool.exe") };
 
-        ExecutableFinder.Find("tool", "/w", ".COM;.EXE", files.Contains).ShouldBe("/w/tool.exe");
+        ExecutableFinder.Find("tool", Folder("w"), ".COM;.EXE", files.Contains).ShouldBe(Path.Combine(Folder("w"), "tool.exe"));
+    }
+
+    // npm puts a shell script called "deno" beside its "deno.cmd", and Windows can't run the script.
+    [Fact]
+    public void On_Windows_a_file_without_an_extension_is_not_the_program()
+    {
+        var files = new HashSet<string> { Path.Combine(Folder("w"), "tool"), Path.Combine(Folder("w"), "tool.cmd") };
+
+        ExecutableFinder.Find("tool", Folder("w"), ".EXE;.CMD", files.Contains).ShouldBe(Path.Combine(Folder("w"), "tool.cmd"));
     }
 
     [Fact]

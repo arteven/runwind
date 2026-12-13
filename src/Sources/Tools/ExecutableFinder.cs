@@ -15,9 +15,10 @@ public static class ExecutableFinder
             return null;
         }
 
+        // Windows runs a file by its extension: a bare name there is some other system's script.
         var names = windowsExtensions is null
             ? [name]
-            : windowsExtensions.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(extension => name + extension.ToLowerInvariant()).Prepend(name).ToArray();
+            : windowsExtensions.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(extension => name + extension.ToLowerInvariant()).ToArray();
         foreach (var folder in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             // A relative folder in PATH is the working folder's, which is not where a tool is installed.
