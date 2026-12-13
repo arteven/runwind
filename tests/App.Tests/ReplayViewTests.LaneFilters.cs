@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Runwind.App.Controls.Timeline;
 using Runwind.App.Snapshots;
@@ -69,6 +70,41 @@ public partial class ReplayViewTests
         });
 
         (idle, hovered, filteredIdle, dim).ShouldBe((0, 1, 1, true));
+    }
+
+    [Fact]
+    public async Task An_open_Casts_filter_keeps_its_row_hovered_and_the_row_tooltip_closed_wherever_the_pointer_goes()
+    {
+        var (before, inPopover, hides, tipOpen, after) = await InReplayAsync((scene, replay, _) =>
+        {
+            PointAtHeader(scene, replay, TimelineRow.Casts, 1);
+            var filter = Buttons(scene, "CastFilter").Single();
+            var before = filter.Bounds;
+
+            // Raised without moving the pointer onto the button: the row's tooltip is still open as the popover opens.
+            filter.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SnapshotInput.Settle();
+            var tipOpen = ToolTip.GetIsOpen(Headers(scene));
+            var line = MenuLines(scene, "CastFilterMenu")[0];
+            scene.Window.MouseMove(line.TranslatePoint(new Point(line.Bounds.Width / 2, line.Bounds.Height / 2), scene.Window)!.Value);
+            SnapshotInput.Settle();
+            var inPopover = Buttons(scene, "CastFilter").Select(button => button.Bounds).ToArray();
+            var hides = Buttons(scene, "HideRow").Length;
+
+            // A click outside closes the popover: the row is no longer held.
+            var outside = new Point(700, 600);
+            scene.Window.MouseMove(outside);
+            scene.Window.MouseDown(outside, MouseButton.Left);
+            scene.Window.MouseUp(outside, MouseButton.Left);
+            SnapshotInput.Settle();
+            var after = (MenuLines(scene, "CastFilterMenu").Length, Buttons(scene, "CastFilter").Length, Buttons(scene, "HideRow").Length);
+            return Task.FromResult((before, inPopover, hides, tipOpen, after));
+        });
+
+        inPopover.ShouldBe([before]);
+        hides.ShouldBe(1);
+        tipOpen.ShouldBeFalse();
+        after.ShouldBe((0, 0, 0));
     }
 
     [Fact]

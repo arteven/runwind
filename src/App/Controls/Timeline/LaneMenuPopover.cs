@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
@@ -16,7 +17,7 @@ internal static class LaneMenuPopover
 {
     private static readonly IBrush Unticked = SolidColorBrush.Parse("#4a565d");
 
-    public static void Show(Control over, LaneMenu menu, string name)
+    public static FlyoutBase Show(Control over, LaneMenu menu, string name)
     {
         var lines = new StackPanel { Name = name, MinWidth = 208 };
         lines.Children.Add(new TextBlock
@@ -46,6 +47,7 @@ internal static class LaneMenuPopover
         var flyout = new Flyout { Content = lines, Placement = PlacementMode.BottomEdgeAlignedLeft };
         flyout.FlyoutPresenterClasses.Add("menu");
         flyout.ShowAt(over);
+        return flyout;
     }
 
     private static Button LineOf(LaneMenuChoice choice)

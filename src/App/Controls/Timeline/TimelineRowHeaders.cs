@@ -47,6 +47,9 @@ public sealed class TimelineRowHeaders : Control
     private double? _pointerY;
     private TimelineRowLayout? _hovered;
 
+    // The row whose popover is open: it stays the hovered one, and no row explains itself, until the popover closes.
+    private (TimelineRow Row, int Lane)? _held;
+
     public TimelineRowHeaders()
     {
         foreach (var button in new[] { _showAll, _expand, _hide })
@@ -214,10 +217,13 @@ public sealed class TimelineRowHeaders : Control
         UpdateRowButtons();
     }
 
-    // The row the pointer is over, found again in a layout that may have changed under it.
+    // The row the pointer is over, or the one an open popover holds, found again in a layout that may have changed under it.
     private void UpdateRowButtons()
     {
-        _hovered = _pointerY is { } y && _replay is not null ? Layout.RowAt(y) : null;
+        _hovered = _replay is null ? null
+            : _held is { } held ? Layout.Rows.FirstOrDefault(row => row.Row == held.Row && row.Lane == held.Lane)
+            : _pointerY is { } y ? Layout.RowAt(y)
+            : null;
 
         _hide.Command = _replay?.HideRowCommand;
         _hide.CommandParameter = _hovered;
@@ -260,7 +266,8 @@ public sealed class TimelineRowHeaders : Control
             if (!buttons.TryGetValue(lane, out var button))
             {
                 buttons[lane] = button = size == ButtonSize ? NewChooser(name, icon) : RowButton(name, icon);
-                button.Click += (_, _) => LaneMenuPopover.Show(button, menuOf(lane), menuName);
+                var kind = row.Row;
+                button.Click += (_, _) => OpenMenu(button, (kind, lane), menuOf(lane), menuName);
                 LogicalChildren.Add(button);
                 VisualChildren.Add(button);
             }
@@ -268,6 +275,19 @@ public sealed class TimelineRowHeaders : Control
             ToolTip.SetTip(button, hint(row));
             AutomationProperties.SetName(button, hint(row));
         }
+    }
+
+    // The popover covers or sits beside its button, which must not move or vanish as the pointer goes into it.
+    private void OpenMenu(Button button, (TimelineRow Row, int Lane) row, LaneMenu menu, string name)
+    {
+        _held = row;
+        ShowTip(null);
+        Hover(_pointerY);
+        LaneMenuPopover.Show(button, menu, name).Closed += (_, _) =>
+        {
+            _held = null;
+            Hover(_pointerY);
+        };
     }
 
     private static Button NewChooser(string name, string icon)
@@ -372,7 +392,7 @@ public sealed class TimelineRowHeaders : Control
         var position = e.GetPosition(this);
         var onButton = new[] { _showAll, _expand, _hide }.Concat(_lanes.Values).Concat(_choosers.Values).Concat(_castFilters.Values)
             .Any(button => button.IsVisible && button.Bounds.Contains(position));
-        ShowTip(onButton ? null : Layout.RowAt(position.Y)?.Tip);
+        ShowTip(onButton || _held is not null ? null : Layout.RowAt(position.Y)?.Tip);
         Hover(position.Y);
     }
 
