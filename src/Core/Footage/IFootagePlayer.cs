@@ -31,8 +31,8 @@ public interface IFootagePlayer : IAsyncDisposable
     event EventHandler? StateChanged;
 
     /// <summary>
-    /// Raised when the open Footage fails while it is open: the file is unreadable, or a stream drops.
-    /// An open that fails also returns <see cref="FootagePlayerResult.Failed"/>.
+    /// Raised when the open Footage fails while it is open: the file is unreadable, or a stream drops or stops
+    /// before its end. The position stays where it got to. An open that fails also returns <see cref="FootagePlayerResult.Failed"/>.
     /// </summary>
     event EventHandler<FootageFailedEventArgs>? FootageFailed;
 
