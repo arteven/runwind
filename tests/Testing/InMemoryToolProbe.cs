@@ -15,7 +15,7 @@ public sealed class InMemoryToolProbe(Tool tool) : IToolProbe
     {
         Tool.YtDlp => new ToolState.Found("/usr/bin/yt-dlp", "2026.12.06"),
         Tool.Deno => new ToolState.Found("/usr/bin/deno", "2.9.8"),
-        _ => new ToolState.Found("libmpv.so.2", "0.40.0"),
+        _ => new ToolState.Found("libmpv.so.2", "2.5"),
     };
 
     /// <summary>What is at each path the user might set. A path not here has nothing.</summary>

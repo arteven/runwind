@@ -43,7 +43,7 @@ public sealed class ToolsTests
         [
             ("yt-dlp", StatusState.Ok, "2026.12.06", null),
             ("Deno", StatusState.Ok, "2.9.8", null),
-            ("libmpv", StatusState.Ok, "0.40.0", null),
+            ("libmpv", StatusState.Ok, "2.5", null),
         ]);
         _statusBar.Overall.ShouldBe(StatusState.Ok);
     }
