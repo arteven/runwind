@@ -90,6 +90,9 @@ public sealed class TimelinePlot : Panel
             case nameof(ReplayViewModel.ZoomedOut):
             case nameof(ReplayViewModel.IconsUpTo):
             case nameof(ReplayViewModel.Selected):
+
+            // An icon took a glyph's place: the marks are drawn again, nothing is laid out or built.
+            case nameof(ReplayViewModel.IconsArrived):
                 _layer.InvalidateVisual();
                 break;
             case nameof(ReplayViewModel.Position):

@@ -8,11 +8,11 @@ namespace Runwind.ViewModels.Status;
 /// One source of game data: its icon, its version, a second line when something is up, and the whole
 /// of it for a tooltip.
 /// </summary>
-public sealed partial class GameDataSourceViewModel(GameDataSourceId source) : ObservableObject
+public sealed partial class GameDataSourceViewModel(string name, string settingsName) : ObservableObject
 {
-    public string Name { get; } = source.Name;
+    public string Name { get; } = name;
 
-    public string SettingsName { get; } = source.SettingsName;
+    public string SettingsName { get; } = settingsName;
 
     [ObservableProperty]
     public partial StatusState State { get; private set; }
@@ -58,8 +58,34 @@ public sealed partial class GameDataSourceViewModel(GameDataSourceId source) : O
         var other => other,
     };
 
+    /// <summary>The spell icons' line: amber when downloads failed this session, and at no other time.</summary>
+    internal void Show(SpellIconStatus status, string host)
+    {
+        SettingsVersion = "Wowhead";
+        if (status.IsDownloading)
+        {
+            var doing = string.Create(CultureInfo.InvariantCulture, $"Downloading {status.Done} of {status.Wanted}");
+            Show(StatusState.Busy, doing, "Downloading", detail: null);
+        }
+        else if (status.Failed > 0)
+        {
+            var (icons, show, they) = status.Failed == 1 ? ("icon", "shows", "It is") : ("icons", "show", "They are");
+            var count = string.Create(CultureInfo.InvariantCulture, $"{status.Failed} {icons}");
+            Show(
+                StatusState.Warning,
+                $"{count} failed: {status.Reason}",
+                "Downloads failed",
+                $"{count} from {host} {show} a generic glyph. {they} asked for again at the next start.");
+        }
+        else
+        {
+            Show(StatusState.Ok, line: null, "Up to date", "Downloaded as Runs open");
+        }
+    }
+
     internal void Show(GameDataStatus status, TimeProvider timeProvider)
     {
+        var source = status.Source;
         var copy = status.Copy;
         SettingsVersion = copy is null ? "not downloaded" : source.VersionPrefix + copy.Version;
         Copy = copy?.Version ?? string.Empty;
@@ -81,12 +107,12 @@ public sealed partial class GameDataSourceViewModel(GameDataSourceId source) : O
                 StatusState.Missing,
                 problem is null || problem.Reason.Length == 0 ? "Not downloaded" : $"Not downloaded: {problem.Reason}",
                 "Missing",
-                problem is null ? null : What(problem));
+                problem is null ? null : What(source, problem));
         }
         else if (status.Problem is { } problem)
         {
             var kept = $"the {TimeZoneInfo.ConvertTime(copy.DownloadedAt, timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture)} copy";
-            var detail = $"{What(problem)} Using {kept}.";
+            var detail = $"{What(source, problem)} Using {kept}.";
 
             // Out of reach, the copy is only old; anything else is an update that failed.
             if (problem.Kind == GameDataProblemKind.Unreachable)
@@ -117,7 +143,7 @@ public sealed partial class GameDataSourceViewModel(GameDataSourceId source) : O
         TooltipDetail = detail;
     }
 
-    private string What(GameDataProblem problem) => problem.Kind switch
+    private static string What(GameDataSourceId source, GameDataProblem problem) => problem.Kind switch
     {
         GameDataProblemKind.Unreachable => $"{source.Host} couldn't be reached: {problem.Reason}.",
         GameDataProblemKind.FailedCheck => $"The new copy failed its check: {problem.Reason}.",

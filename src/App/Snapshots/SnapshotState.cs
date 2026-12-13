@@ -534,6 +534,17 @@ public sealed record SnapshotState(
                 await replay.SaveTask;
             }),
 
+        new("replay-icons-loading",
+            "The Replay at 10:43 with its icons still on their way: every mark a generic glyph in its category's colour, the timeline otherwise whole",
+            async scene =>
+            {
+                scene.IconSource.Gate = new TaskCompletionSource();
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(652_000));
+            }),
+
         // The board's NoGameData.
         new("replay-no-game-data",
             "The Replay at 10:02.4 with no game data yet, still downloading: the healer's lane expanded, its category rows reading Needs game data, and the dispels, debuffs, casts and mana from the Log",
@@ -1120,6 +1131,17 @@ public sealed record SnapshotState(
                 return Task.CompletedTask;
             }),
 
+        new("status-popover-icons-failed",
+            "The status popover after icons failed to download: \"Spell icons\" amber with how many and why, the overall icon amber, the marks left with their glyphs",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.IconSource.Offline = "offline";
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            OpenStatus),
+
         // The board's FirstRun, its status list open.
         new("status-popover-first-run",
             "The status popover on a first run: the game data downloading, with how far it is, and \"Update game data\" off meanwhile",
@@ -1174,7 +1196,7 @@ public sealed record SnapshotState(
             },
             scene => SnapshotInput.HoverAsync(
                 scene.Window,
-                window => window.GetVisualDescendants().OfType<StatusIcon>().Single(icon => icon.DataContext is GameDataSourceViewModel))),
+                window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is GameDataSourceViewModel))),
 
         new("settings",
             "Settings with its categories and its Warcraft Logs, Game data and Timeline sections",

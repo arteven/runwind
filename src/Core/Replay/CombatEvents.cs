@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Runwind.Core.GameData;
 using Runwind.Core.Time;
 
 namespace Runwind.Core.Replay;
@@ -13,6 +14,9 @@ namespace Runwind.Core.Replay;
 /// <param name="Pulls">The combat segments the Log marks, in any order.</param>
 public sealed record CombatEvents(LogTime End, ImmutableArray<CombatPull> Pulls)
 {
+    /// <summary>The icon of each ability the Log names one for, by its id.</summary>
+    public ImmutableDictionary<int, IconName> Icons { get; init; } = ImmutableDictionary<int, IconName>.Empty;
+
     /// <summary>The players the Log names, each with the Log's own id for them. Empty when the Log lists none.</summary>
     public ImmutableArray<LogPlayer> Players { get; init; } = [];
 
@@ -71,6 +75,9 @@ public enum InterruptOrDispelKind
 /// </summary>
 public sealed record InterruptOrDispel(LogTime Time, int PlayerId, InterruptOrDispelKind Kind, string Ability, string Removed, string From)
 {
+    /// <summary>The Log's id of the ability that did it, or 0 when the Log has none.</summary>
+    public int AbilityId { get; init; }
+
     /// <summary>The Log's id of the actor it was taken off, or 0 when the Log has none.</summary>
     public int FromId { get; init; }
 

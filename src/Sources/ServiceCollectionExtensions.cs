@@ -58,6 +58,12 @@ public static class ServiceCollectionExtensions
             UserAgent(),
             Path.Combine(provider.GetRequiredService<AppLocations>().GameDataDir, GameDataSourceId.Db2.Key, "download"),
             provider.GetRequiredService<ILogger<HttpWagoGameDataSource>>()));
+        services.AddSingleton<IIconSource>(provider => new HttpWowheadIconSource(
+            // An icon is a few kilobytes; anything far past that is no icon.
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 1 << 20 },
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            provider.GetRequiredService<ILogger<HttpWowheadIconSource>>()));
         services.AddSingleton<IGameDataStore>(provider => new FolderGameDataStore(
             provider.GetRequiredService<AppLocations>().GameDataDir,
             provider.GetRequiredService<ILogger<FolderGameDataStore>>()));

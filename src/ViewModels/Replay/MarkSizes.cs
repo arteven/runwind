@@ -9,10 +9,10 @@ public static class MarkSizes
     /// <summary>An Enemy ability's icon.</summary>
     public const double Icon = 12;
 
-    /// <summary>An interrupt's or dispel's mark, drawn as an icon.</summary>
-    public const double Counter = 5;
+    /// <summary>A press's icon on a Tracked player's row, smaller than an Enemy ability's: the rows are.</summary>
+    public const double RowIcon = 10;
 
-    /// <summary>A press's mark on the Casts row.</summary>
+    /// <summary>A press's mark on the Casts row, which is never an icon: presses come too close together there.</summary>
     public const double Press = 3;
 
     /// <summary>A point mark past the "Icons up to" window.</summary>

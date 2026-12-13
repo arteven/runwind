@@ -34,6 +34,8 @@ internal sealed class Harness
         GameDataSource = new InMemoryGameDataSource();
         GameDataStore = new InMemoryGameDataStore();
         GameDataLogger = new FakeLogger<GameDataSession>();
+        IconSource = new InMemoryIconSource();
+        IconLogger = new FakeLogger<SpellIcons>();
         Session = session;
         _parser = parser ?? new WarcraftLogsLogParser();
         _clocks = clocks;
@@ -67,6 +69,14 @@ internal sealed class Harness
     public InMemoryGameDataStore GameDataStore { get; }
 
     public FakeLogger<GameDataSession> GameDataLogger { get; }
+
+    /// <summary>The icon host, which has every icon until a test says otherwise.</summary>
+    public InMemoryIconSource IconSource { get; }
+
+    public FakeLogger<SpellIcons> IconLogger { get; }
+
+    /// <summary>The icons the running app goes by. A new one after a <see cref="Restart"/>.</summary>
+    public SpellIcons SpellIcons { get; private set; } = null!;
 
     /// <summary>The game data the running app goes by. A new one after a <see cref="Restart"/>.</summary>
     public GameDataSession GameData { get; private set; } = null!;
@@ -144,14 +154,15 @@ internal sealed class Harness
             GameDataStore,
             Time,
             GameDataLogger);
-        GameDataView = new GameDataViewModel(GameData, Time);
+        SpellIcons = new SpellIcons(IconSource, GameDataStore, IconLogger);
+        GameDataView = new GameDataViewModel(GameData, SpellIcons, Time);
         var resolvers = new FootageResolverRegistry([Resolver]);
         var footage = new OpenFootageWorkflow(resolvers, Player, FootageLogger);
         var footageStatuses = new FootageStatuses(new CheckFootageWorkflow(resolvers, library, Time, CheckLogger));
         var playheads = new PlayheadClockRegistry([_clocks ?? new InternalPlayheadClockFactory(Time), new FootagePlayheadClockFactory(Player, Time, NullLoggerFactory.Instance)]);
         var logStatuses = new LogStatuses(Time);
         var logActions = new LogActions(logStatuses, attach, new RedownloadLogWorkflow(attach, NullLogger<RedownloadLogWorkflow>.Instance), NullLogger<LogActions>.Instance);
-        Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, Session, playheads, ViewSettings, GameData, Time, ReplayLogger);
+        Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, Session, playheads, ViewSettings, GameData, SpellIcons, Time, ReplayLogger);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, Time);
     }
 

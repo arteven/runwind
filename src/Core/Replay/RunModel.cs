@@ -64,6 +64,9 @@ public sealed record RunModel(
     /// <summary>What game data says of the abilities this Run has in it, by the Log's ids.</summary>
     public ImmutableDictionary<int, GameSpell> Spells { get; init; } = ImmutableDictionary<int, GameSpell>.Empty;
 
+    /// <summary>The icons of the abilities the Log names, by their ids: what the Replay fetches and marks draw.</summary>
+    public ImmutableDictionary<int, IconName> Icons { get; init; } = ImmutableDictionary<int, IconName>.Empty;
+
     /// <summary>
     /// The model of a Run. Pure: the same input always gives an equal model, and it reads no file,
     /// clock or setting, so it can run on any thread. Pulls come out in the order they began, with
@@ -132,6 +135,7 @@ public sealed record RunModel(
             EnemyCasts = casts,
             GameData = catalog?.Provides ?? GameDataKinds.None,
             Spells = spells,
+            Icons = events.Icons,
         };
     }
 

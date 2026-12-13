@@ -29,7 +29,7 @@ public sealed class GameDataStatusTests
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
-    private GameDataSourceViewModel Db2 => _statusBar.GameData.Sources.ShouldHaveSingleItem();
+    private GameDataSourceViewModel Db2 => _statusBar.GameData.Sources[0];
 
     private InMemoryGameDataSource Source => _harness.GameDataSource;
 
@@ -233,7 +233,7 @@ public sealed class GameDataStatusTests
 
         settings.Opened();
 
-        var line = settings.GameData.Sources.ShouldHaveSingleItem();
+        var line = settings.GameData.Sources[0];
         line.SettingsName.ShouldBe("Game data");
         line.SettingsVersion.ShouldBe("build 12.1.7.71423");
         line.TooltipDetail.ShouldBe("Checked 2 days ago");
