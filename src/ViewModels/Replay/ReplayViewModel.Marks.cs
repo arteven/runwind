@@ -101,6 +101,9 @@ public sealed partial class ReplayViewModel
             .Where(cast => cast.End is not null)
             .Select(cast => new DurationBar(cast.Time, cast.End!.Value, cast.Ability) { IsFaint = cast.IsInterrupted, Kind = MarkKind.EnemyCast }),
 
+        // Its ticks are too close together for bars under them, and the board draws none.
+        TimelineRow.Casts => [],
+
         // A press with a cast time has its cast bar too.
         _ => Party.Presses(row.Lane, row.Row)
             .Where(press => press.CastTime > TimeSpan.Zero)

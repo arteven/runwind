@@ -1,5 +1,6 @@
 using System.Text;
 using Runwind.Core.GameData;
+using Runwind.Core.Replay;
 using Runwind.Core.Settings;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
@@ -95,6 +96,16 @@ public partial class ReplayTests
         casts.ShouldNotBeEmpty();
         done.Concat(casts).ShouldAllBe(mark => replay.IconOf(mark) != null);
         Encoding.UTF8.GetString(replay.IconOf(done.First(mark => mark.Name == "Wind Shear")).ShouldNotBeNull()[3..]).ShouldBe("wind_shear");
+    }
+
+    [Fact]
+    public async Task The_Casts_row_draws_no_cast_bars_under_its_ticks()
+    {
+        var replay = await ReplayWithIconsAsync();
+        var view = new TimelineViewport(replay.Model.ShouldNotBeNull().Pulls[0].Start, replay.Model.End - Runwind.Core.Time.LogTime.Zero, 100_000);
+        PointsOn(replay, TimelineRow.Casts, HealerLane).ShouldContain(mark => ((PlayerPress)mark.Subject).CastTime > TimeSpan.Zero);
+
+        replay.MarksOn(replay.Layout.Of(TimelineRow.Casts, HealerLane), view).Bars.ShouldBeEmpty();
     }
 
     [Fact]
