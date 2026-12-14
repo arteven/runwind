@@ -86,7 +86,13 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     /// <summary>Downloads the Run's Log again, keeping the copy it has until the new one has built.</summary>
     [RelayCommand(CanExecute = nameof(CanChangeLog))]
-    private Task RedownloadLogAsync(CancellationToken cancellationToken) => _logActions.RedownloadAsync(Run, cancellationToken);
+    private Task RedownloadLogAsync(CancellationToken cancellationToken)
+    {
+        // The replace field is for another Log: it goes, so the download's progress isn't said under it.
+        DismissRefusal();
+        CloseReplaceField();
+        return _logActions.RedownloadAsync(Run, cancellationToken);
+    }
 
     /// <summary>Puts up the field for a link to the Log that takes this one's place, next to the row.</summary>
     [RelayCommand(CanExecute = nameof(CanChangeLog))]

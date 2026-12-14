@@ -391,7 +391,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     /// <summary>Downloads the Log again. The copy the Run has stays in use until the new one has built.</summary>
     [RelayCommand(CanExecute = nameof(CanChangeLog))]
-    private Task RedownloadLogAsync(CancellationToken cancellationToken) => _logActions.RedownloadAsync(_run, cancellationToken);
+    private Task RedownloadLogAsync(CancellationToken cancellationToken)
+    {
+        // The replace field is for another Log: it goes, so the download's progress isn't said under it.
+        DismissRefusal();
+        CloseReplaceField();
+        return _logActions.RedownloadAsync(_run, cancellationToken);
+    }
 
     /// <summary>Puts up the field for the Log that takes this one's place, above the timeline.</summary>
     [RelayCommand(CanExecute = nameof(CanChangeLog))]

@@ -89,6 +89,44 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task Re_download_chosen_with_the_replace_field_up_takes_the_field_away_first()
+    {
+        var row = await RowOfRunAAsync();
+        row.ReplaceLogCommand.Execute(null);
+        row.ReplaceLink = "not a link";
+        await row.ReplaceCommand.ExecuteAsync(null);
+        var gate = HoldNextDownload();
+
+        var redownloading = row.RedownloadLogCommand.ExecuteAsync(null);
+
+        row.IsReplacing.ShouldBeFalse();
+        row.ShowsRefusal.ShouldBeFalse();
+        row.ShowsLogLine.ShouldBeFalse();
+        row.ShowsLogIcon.ShouldBeTrue();
+        gate.SetResult();
+        await redownloading;
+    }
+
+    [Fact]
+    public async Task Re_download_from_the_Replay_takes_its_replace_field_away_first()
+    {
+        var row = await RowOfRunAAsync();
+        row.OpenCommand.Execute(null);
+        var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
+        await replay.LoadTask;
+        replay.ReplaceLogCommand.Execute(null);
+        var gate = HoldNextDownload();
+
+        var redownloading = replay.RedownloadLogCommand.ExecuteAsync(null);
+
+        replay.IsReplacingLog.ShouldBeFalse();
+        replay.ShowsReplaceLine.ShouldBeFalse();
+        replay.ShowsLogIcon.ShouldBeTrue();
+        gate.SetResult();
+        await redownloading;
+    }
+
+    [Fact]
     public async Task Re_download_asks_for_the_Log_the_Run_names_without_asking_for_a_link()
     {
         var row = await RowOfRunAAsync();
