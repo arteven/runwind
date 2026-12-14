@@ -1,4 +1,5 @@
 using Runwind.Core.Footage;
+using Runwind.Core.Tools;
 
 namespace Runwind.Testing;
 
@@ -46,6 +47,9 @@ public sealed class ScriptedFootageResolver : IFootageResolver
     /// <summary>What resolving <paramref name="locator"/> gives from now on.</summary>
     public void Set(FootageLocator locator, FootageResolution resolution) => _answers[locator] = resolution;
 
+    /// <summary>Takes back what <see cref="Set"/> said of <paramref name="locator"/>: it resolves as any other again.</summary>
+    public void Reset(FootageLocator locator) => _answers.Remove(locator);
+
     /// <summary>What checking <paramref name="locator"/> finds from now on.</summary>
     public void SetCheck(FootageLocator locator, FootageAvailability availability) => _checks[locator] = availability;
 
@@ -55,6 +59,9 @@ public sealed class ScriptedFootageResolver : IFootageResolver
         FootageLocator.YouTube => HandlesYouTube,
         _ => false,
     };
+
+    public IReadOnlyList<Tool> ToolsFor(FootageLocator locator) =>
+        locator is FootageLocator.YouTube ? [Tool.YtDlp, Tool.Deno] : [Tool.YtDlp];
 
     public async Task<FootageResolution> ResolveAsync(FootageLocator locator, CancellationToken cancellationToken)
     {
@@ -93,7 +100,7 @@ public sealed class ScriptedFootageResolver : IFootageResolver
 
         return _answers.GetValueOrDefault(locator) switch
         {
-            FootageResolution.ToolMissing missing => new FootageAvailability.ToolMissing(missing.Tool),
+            FootageResolution.ToolMissing missing => new FootageAvailability.ToolMissing(missing.Problem),
             FootageResolution.Unavailable unavailable => new FootageAvailability.Gone(unavailable.Reason),
             _ => new FootageAvailability.Available(),
         };

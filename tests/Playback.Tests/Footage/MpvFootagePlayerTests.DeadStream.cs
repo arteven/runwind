@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Runwind.Core.Footage;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Playback.Mpv;
 using Shouldly;
 
@@ -25,7 +26,7 @@ public class MpvDeadStreamTests
 
     private MpvFootagePlayer Player()
     {
-        var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), _logger, TimeProvider.System);
+        var player = new MpvFootagePlayer(new MpvPlayerOptions(Output: MpvVideoOutput.None), NoToolPrograms.Instance, _logger, TimeProvider.System);
         player.FootageFailed += (_, args) => _failed.TrySetResult(args.Reason);
         return player;
     }

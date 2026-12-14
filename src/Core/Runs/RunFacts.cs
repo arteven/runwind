@@ -18,6 +18,9 @@ public sealed record RunFacts(
     ImmutableArray<FootageOffer> Footage,
     ImmutableArray<RunCharacter> Characters)
 {
+    /// <summary>The game's map id of the dungeon (its challenge-mode map), or 0 when the origin doesn't say.</summary>
+    public int MapId { get; init; }
+
     /// <summary>
     /// The characters whose pages may list this Run's Log: those who logged the Run, else everyone in it.
     /// A logger the roster doesn't hold has no realm to be found on, so it is left out.
@@ -44,7 +47,11 @@ public enum PartyRole
 }
 
 /// <summary>One player of the party. <paramref name="ClassSlug"/> is the lower-case, hyphenated class name ("death-knight").</summary>
-public sealed record RosterMember(string Name, PartyRole Role, string Spec, string ClassName, string ClassSlug);
+public sealed record RosterMember(string Name, PartyRole Role, string Spec, string ClassName, string ClassSlug)
+{
+    /// <summary>The slug of their realm, which tells two players of one name apart; empty when the origin doesn't say.</summary>
+    public string Realm { get; init; } = string.Empty;
+}
 
 /// <summary>How a Run ended. A closed type.</summary>
 public abstract record RunResult

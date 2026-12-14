@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
 using Shouldly;
@@ -113,7 +114,7 @@ public partial class ReplayTests
         _harness.Resolver.Set(HealersVideo, failing switch
         {
             "resolve" => new FootageResolution.Unavailable("the video was removed"),
-            "tool" => new FootageResolution.ToolMissing("yt-dlp"),
+            "tool" => new FootageResolution.ToolMissing(new ToolProblem(Tool.YtDlp)),
             // A stream the player is not told to know.
             _ => new FootageResolution.Resolved(new Uri("https://stream.example.net/gone?sig=SECRET-SIGNATURE")),
         });
@@ -123,6 +124,7 @@ public partial class ReplayTests
 
         var footage = replay.Footage.Selected.ShouldNotBeNull();
         footage.Problem.ShouldBe(problem);
+        footage.NeedsTool.ShouldBe(failing == "tool");
         replay.Footage.ShowsVideo.ShouldBeFalse();
         replay.Footage.IsReconnecting.ShouldBeFalse();
         replay.IsPlaying.ShouldBeFalse();

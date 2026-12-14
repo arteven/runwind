@@ -58,7 +58,11 @@ public static class RaiderIoRunParser
                 result,
                 ReadLoggers(root),
                 ReadFootage(root),
-                ReadCharacters(root)));
+                ReadCharacters(root))
+            {
+                // The dungeon is an object here: its name was read from it.
+                MapId = (int)(Number(root.GetProperty("dungeon"), "map_challenge_mode_id") ?? 0),
+            });
         }
         catch (JsonException ex)
         {
@@ -88,7 +92,10 @@ public static class RaiderIoRunParser
                 role,
                 Text(character, "spec", "name") ?? string.Empty,
                 className,
-                Text(character, "class", "slug") ?? className.ToLowerInvariant().Replace(' ', '-')));
+                Text(character, "class", "slug") ?? className.ToLowerInvariant().Replace(' ', '-'))
+            {
+                Realm = Text(character, "realm", "slug") ?? string.Empty,
+            });
         }
 
         return members.ToImmutable();

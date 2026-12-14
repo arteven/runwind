@@ -5,6 +5,7 @@ using Runwind.Core.Replay;
 using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
 using Runwind.ViewModels.Status;
+using Runwind.ViewModels.Tools;
 
 namespace Runwind.ViewModels;
 
@@ -19,7 +20,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly WarcraftLogsSession _session;
     private readonly ViewSettingsSession _viewSettings;
 
-    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings, GameDataViewModel gameData, AppLocations locations, IFolderOpener folders)
+    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings, GameDataViewModel gameData, ToolsViewModel tools, AppLocations locations, IFolderOpener folders)
     {
         _session = session;
         StorageFolders =
@@ -30,7 +31,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         ];
         _viewSettings = viewSettings;
         GameData = gameData;
-        viewSettings.Changed += (_, _) => OnPropertyChanged(nameof(NearDeathAt));
+        Tools = tools;
+        viewSettings.Changed += (_, _) =>
+        {
+            OnPropertyChanged(nameof(NearDeathAt));
+            OnPropertyChanged(nameof(CooldownFrom));
+        };
         viewSettings.FollowModeChanged += (_, _) => OnPropertyChanged(nameof(FollowPlayhead));
         viewSettings.MarkLookChanged += (_, _) =>
         {
@@ -55,11 +61,17 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>The Warcraft Logs section's status icon, with the reason behind it for the tooltip.</summary>
     public StatusComponentViewModel WarcraftLogsStatus { get; }
 
+    /// <summary>The Tools section: a line per tool with its path, version and "Change…".</summary>
+    public ToolsViewModel Tools { get; }
+
     /// <summary>The Game data section: a line per source, and "Update now".</summary>
     public GameDataViewModel GameData { get; }
 
     /// <summary>What "Near-death at" offers.</summary>
     public IReadOnlyList<NearDeathThreshold> NearDeathChoices => NearDeathThreshold.Choices;
+
+    /// <summary>What "Cooldown rows from" offers.</summary>
+    public IReadOnlyList<CooldownThreshold> CooldownChoices => CooldownThreshold.Choices;
 
     /// <summary>What "Follow playhead" offers.</summary>
     public IReadOnlyList<FollowChoice> FollowChoices => FollowChoice.All;
@@ -171,6 +183,27 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Timeline → Cooldown rows from. Choosing one applies it at once and saves it.</summary>
+    public CooldownThreshold? CooldownFrom
+    {
+        get => _viewSettings.CooldownFrom;
+        set
+        {
+            // A dropdown clears its selection as it goes away: that is no choice.
+            if (value is not null && value != _viewSettings.CooldownFrom)
+            {
+                SaveTask = SaveAsync(value);
+            }
+        }
+    }
+
+    /// <summary>Why the last cooldown choice could not be saved, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsCooldownSaveError))]
+    public partial string? CooldownSaveError { get; private set; }
+
+    public bool ShowsCooldownSaveError => CooldownSaveError is not null;
+
     /// <summary>Settings → Hidden spells: the spells hidden everywhere, in the order they were hidden.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasHiddenSpells))]
@@ -208,6 +241,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task SaveAsync(NearDeathThreshold threshold) =>
         SaveError = await _viewSettings.SetNearDeathAtAsync(threshold, CancellationToken.None) ? null : CouldNotSave;
 
+    private async Task SaveAsync(CooldownThreshold threshold) =>
+        CooldownSaveError = await _viewSettings.SetCooldownFromAsync(threshold, CancellationToken.None) ? null : CouldNotSave;
+
     private async Task SaveAsync(FollowChoice choice) =>
         FollowSaveError = await _viewSettings.SetFollowModeAsync(choice.Mode, CancellationToken.None) ? null : CouldNotSave;
 
@@ -242,6 +278,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void OnViewSettingsReset()
     {
         SaveError = null;
+        CooldownSaveError = null;
         FollowSaveError = null;
         ZoomedOutSaveError = null;
         IconsUpToSaveError = null;
@@ -250,11 +287,25 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(MouseWheel));
     }
 
+    /// <summary>The section the page was last opened at; null for wherever it was.</summary>
+    [ObservableProperty]
+    public partial SettingsSection? Section { get; private set; }
+
     /// <summary>Called as the page opens, so it shows the client as saved rather than what was half-typed last time.</summary>
-    public void Opened()
+    /// <param name="section">The section to show, or null to leave the page as it was.</param>
+    public void Opened(SettingsSection? section = null)
     {
+        // Set afresh even when it is the one of last time: the page is to go there again.
+        Section = null;
+        Section = section;
         WarcraftLogsForm.Reset();
         GameData.Refresh();
+        Tools.Recheck();
+        foreach (var tool in Tools.Items)
+        {
+            tool.ClearError();
+        }
+
         ResetSaveError = null;
         foreach (var folder in StorageFolders)
         {
@@ -265,6 +316,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(ZoomedOut));
         OnPropertyChanged(nameof(MouseWheel));
         OnPropertyChanged(nameof(IconsUpTo));
+        OnPropertyChanged(nameof(CooldownFrom));
     }
 
     [RelayCommand]

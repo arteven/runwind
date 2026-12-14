@@ -3,13 +3,14 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Runwind.Core.Replay;
 using Runwind.ViewModels.Replay;
 
 namespace Runwind.App.Controls.Timeline;
 
 /// <summary>
-/// The timeline's static render layer: the rows, the axis ticks, the Pulls, the deaths' lines, and the
+/// The timeline's static render layer: the rows, the axis ticks, the Pulls, the Lust windows, the deaths' lines, and the
 /// Enemy rows' and party lanes' marks in the visible window, and nothing else. It draws only what is in view and
 /// is redrawn only when the view, the model or the selection changes, never on a playhead tick: the
 /// playhead is a separate visual.
@@ -17,6 +18,9 @@ namespace Runwind.App.Controls.Timeline;
 public sealed class TimelineLayer : Control
 {
     private ReplayViewModel? _replay;
+
+    // The icons are 56 px, drawn at a fraction of that.
+    public TimelineLayer() => RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.HighQuality);
 
     public ReplayViewModel? Replay
     {
@@ -54,9 +58,10 @@ public sealed class TimelineLayer : Control
         DrawAxis(context, typeface, viewport);
         DrawSpikeChips(context, viewport);
         DrawPulls(context, typeface, viewport);
+        DrawLustWindows(context, typeface, viewport);
         DrawDeathLines(context, viewport);
         DrawEnemies(context, typeface, viewport);
-        DrawLanes(context, viewport);
+        DrawLanes(context, typeface, viewport);
         DrawTrackedRows(context, typeface, viewport);
     }
 
@@ -154,14 +159,39 @@ public sealed class TimelineLayer : Control
 
             if (block.Width > 24)
             {
-                var label = new FormattedText(PullStrip.DisplayName(pull), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Ink)
+                var label = new FormattedText(PullStrip.DisplayName(pull), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Ink);
+
+                // A Lust window's tag is drawn over the strip, so the name keeps clear of it.
+                var (from, to) = _replay.Lust.NameRoom(block.X + 6, block.Right - 6, label.Width, viewport);
+                if (to - from > 12)
                 {
-                    MaxTextWidth = block.Width - 12,
-                    MaxLineCount = 1,
-                    Trimming = TextTrimming.CharacterEllipsis,
-                };
-                context.DrawText(label, new Point(block.X + 6, block.Y + ((block.Height - label.Height) / 2)));
+                    label.MaxTextWidth = to - from;
+                    label.MaxLineCount = 1;
+                    label.Trimming = TextTrimming.CharacterEllipsis;
+                    context.DrawText(label, new Point(from, block.Y + ((block.Height - label.Height) / 2)));
+                }
             }
+        }
+    }
+
+    // A Lust window is the party's: hatching across the rows under the axis, over the Pull strip and behind the marks,
+    // with its tag on the strip. Where the tag goes is the ViewModel's to say, as it is what the pointer is over there.
+    private void DrawLustWindows(DrawingContext context, Typeface typeface, TimelineViewport viewport)
+    {
+        var top = Layout.TopOf(TimelineRow.Pulls);
+        var bold = new Typeface(typeface.FontFamily, FontStyle.Normal, FontWeight.SemiBold);
+        foreach (var window in _replay!.Lust.Visible(viewport.Start, viewport.End))
+        {
+            var left = Math.Round(viewport.XOf(window.Start));
+            var right = Math.Max(Math.Round(viewport.XOf(window.End)), left + 2);
+            context.FillRectangle(TimelinePalette.LustHatching, new Rect(left, top, right - left, Bounds.Height - top));
+            context.DrawLine(TimelinePalette.LustEdgePen, new Point(left + 0.5, top), new Point(left + 0.5, Bounds.Height));
+            context.DrawLine(TimelinePalette.LustEdgePen, new Point(right - 0.5, top), new Point(right - 0.5, Bounds.Height));
+
+            var label = new FormattedText(LustTimeline.TagOf(window), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, bold, 10, TimelinePalette.Lust);
+            var tag = new Rect(Math.Round(LustTimeline.TagLeft(window, viewport)), top + 3, MarkSizes.LustTag, Math.Ceiling(label.Height) + 2);
+            context.DrawRectangle(TimelinePalette.LustTagGround, null, tag, 3, 3);
+            context.DrawText(label, new Point(tag.X + ((tag.Width - label.Width) / 2), tag.Y + ((tag.Height - label.Height) / 2)));
         }
     }
 
@@ -209,6 +239,8 @@ public sealed class TimelineLayer : Control
         }
     }
 
+    private Bitmap? ArtOf(PointMark mark) => IconBitmaps.Of(_replay!.IconOf(mark));
+
     // A row's point marks as the look has them, in a line `height` tall from `top`.
     private void DrawItems(DrawingContext context, Typeface typeface, TimelineViewport viewport, RowMarks marks, double top, double height)
     {
@@ -219,13 +251,21 @@ public sealed class TimelineLayer : Control
             var line = new Rect(left, top, width, height);
             switch (item)
             {
-                case RowItem.Single { Mark: { Subject: PlayerPress } mark }:
+                case RowItem.Single { Mark: { Subject: PlayerPress or ReceivedCooldown } mark }:
                     // A press is centred on the pixel of its moment, so that a narrow mark stays on whole pixels.
                     var centred = line.WithX(Math.Round(viewport.XOf(mark.Time)) - Math.Floor(width / 2));
-                    TimelineMarks.DrawPress(context, TimelinePalette.Of(mark.Kind), centred, mark.IsFaint);
+                    if (marks.AsIcons)
+                    {
+                        TimelineMarks.DrawPressIcon(context, centred, ArtOf(mark), mark.Kind, mark.IsFaint);
+                    }
+                    else
+                    {
+                        TimelineMarks.DrawPress(context, TimelinePalette.Of(mark.Kind), centred, mark.IsFaint);
+                    }
+
                     break;
                 case RowItem.Single { Mark: var mark }:
-                    TimelineMarks.DrawCast(context, line, marks.AsIcons, mark.IsFaint);
+                    TimelineMarks.DrawCast(context, line, marks.AsIcons, marks.AsIcons ? ArtOf(mark) : null, mark.IsFaint);
                     break;
                 case RowItem.Group group:
                     TimelineMarks.DrawGroup(context, typeface, TimelinePalette.Of(group.Kind), line, group.Casts);
@@ -254,11 +294,12 @@ public sealed class TimelineLayer : Control
         context.DrawText(text, new Point(ground.X + 4, top + ((height - text.Height) / 2)));
     }
 
-    private void DrawLanes(DrawingContext context, TimelineViewport viewport)
+    private void DrawLanes(DrawingContext context, Typeface typeface, TimelineViewport viewport)
     {
         var top = 0.0;
         foreach (var row in Layout.Rows)
         {
+            var laneTop = top;
             var middle = top + Math.Floor(row.Height / 2);
             top += row.Height;
             if (row.Row != TimelineRow.Lane)
@@ -266,13 +307,28 @@ public sealed class TimelineLayer : Control
                 continue;
             }
 
-            // Deaths and Near-deaths are each drawn whatever the look, centred on their moment.
-            foreach (var item in _replay!.MarksOn(row, viewport).Items)
+            // The cooldowns of a lane that isn't expanded, under the deaths and Near-deaths: icons over their effect bars.
+            var marks = _replay!.MarksOn(row, viewport);
+            foreach (var bar in marks.Bars)
             {
-                if (item is not RowItem.Single { Mark: { Subject: PartyEvent happened } mark })
-                {
-                    throw new InvalidOperationException($"A lane draws only its party events, not a {item.GetType().Name}");
-                }
+                var left = Math.Max(Math.Round(viewport.XOf(bar.Start)), 0);
+                var right = Math.Min(Math.Round(viewport.XOf(bar.End)), Bounds.Width);
+                TimelineMarks.DrawPressBar(context, left, right, laneTop + TimelineMarks.LaneCooldownBar, bar.Kind, bar.IsFaint);
+            }
+
+            DrawItems(
+                context,
+                typeface,
+                viewport,
+                marks with { Items = [.. marks.Items.Where(item => !IsPartyEvent(item))] },
+                laneTop + TimelineMarks.LaneCooldownTop,
+                MarkSizes.RowIcon);
+
+            // Deaths and Near-deaths are each drawn whatever the look, centred on their moment.
+            foreach (var item in marks.Items.Where(IsPartyEvent))
+            {
+                var mark = ((RowItem.Single)item).Mark;
+                var happened = (PartyEvent)mark.Subject;
 
                 var centre = new Point(Math.Round(viewport.XOf(mark.Time)) + 0.5, middle);
                 if (mark.Kind == MarkKind.Death)
@@ -292,6 +348,9 @@ public sealed class TimelineLayer : Control
         }
     }
 
+    // What a lane's own events are: its deaths and Near-deaths. Anything else on it is a cooldown.
+    private static bool IsPartyEvent(RowItem item) => item is RowItem.Single { Mark.Subject: PartyEvent };
+
     // The rows under a Tracked lane: the presses, debuffs and mana in view, or the words for why there are none.
     private void DrawTrackedRows(DrawingContext context, Typeface typeface, TimelineViewport viewport)
     {
@@ -308,6 +367,10 @@ public sealed class TimelineLayer : Control
                 {
                     DrawMana(context, viewport, row, top);
                 }
+                else if (row.Row == TimelineRow.DamageTaken)
+                {
+                    DrawDamage(context, typeface, viewport, row, top);
+                }
                 else
                 {
                     var marks = _replay!.MarksOn(row, viewport);
@@ -315,7 +378,15 @@ public sealed class TimelineLayer : Control
                     {
                         var left = Math.Max(Math.Round(viewport.XOf(bar.Start)), 0);
                         var right = Math.Min(Math.Round(viewport.XOf(bar.End)), Bounds.Width);
-                        TimelineMarks.DrawDebuff(context, typeface, bar.Name, left, right, top, row.Height);
+                        if (row.Row == TimelineRow.Debuffs)
+                        {
+                            TimelineMarks.DrawDebuff(context, typeface, bar.Name, left, right, top, row.Height);
+                        }
+                        else
+                        {
+                            // Under the marks, at the row's foot.
+                            TimelineMarks.DrawPressBar(context, left, right, top + row.Height - TimelineMarks.RowMarkInset, bar.Kind, bar.IsFaint);
+                        }
                     }
 
                     DrawItems(context, typeface, viewport, marks, top + TimelineMarks.RowMarkInset, row.Height - (2 * TimelineMarks.RowMarkInset));
@@ -338,6 +409,26 @@ public sealed class TimelineLayer : Control
         var text = new FormattedText(note, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 11, TimelinePalette.Note);
         context.FillRectangle(TimelinePalette.TrackedGround, new Rect(2, top + 1, text.Width + 8, height - 2));
         context.DrawText(text, new Point(6, top + ((height - text.Height) / 2)));
+    }
+
+    // Columns standing on the row's foot, the Run's tallest to its top.
+    private void DrawDamage(DrawingContext context, Typeface typeface, TimelineViewport viewport, TimelineRowLayout row, double top)
+    {
+        var foot = top + row.Height - 1;
+        var columns = _replay!.DamageColumns(row.Lane, viewport);
+        foreach (var column in columns)
+        {
+            // Whole pixels, with a pixel of ground between columns where there is room for it.
+            var left = Math.Round(viewport.XOf(column.Start));
+            var width = Math.Max(Math.Round(viewport.XOf(column.End)) - left, 1);
+            var tall = Math.Max(1, Math.Round((row.Height - 2) * column.Fill));
+            context.FillRectangle(TimelinePalette.DamageTaken, new Rect(left, foot - tall, width > 2 ? width - 1 : width, tall));
+        }
+
+        if (columns.Count == 0)
+        {
+            DrawNote(context, typeface, "None in view", top, row.Height);
+        }
     }
 
     // Full mana at the top of the row, none at the bottom, with a hairline at half.

@@ -22,35 +22,40 @@
         "role": "tank",
         "spec": "Protection",
         "className": "Paladin",
-        "classSlug": "paladin"
+        "classSlug": "paladin",
+        "realm": "raszageth"
       },
       {
         "name": "Healer1",
         "role": "healer",
         "spec": "Mistweaver",
         "className": "Monk",
-        "classSlug": "monk"
+        "classSlug": "monk",
+        "realm": "fyrakk"
       },
       {
         "name": "Dps1",
         "role": "dps",
         "spec": "Beast Mastery",
         "className": "Hunter",
-        "classSlug": "hunter"
+        "classSlug": "hunter",
+        "realm": "fyrakk"
       },
       {
         "name": "Dps2",
         "role": "dps",
         "spec": "Balance",
         "className": "Druid",
-        "classSlug": "druid"
+        "classSlug": "druid",
+        "realm": "iridikron"
       },
       {
         "name": "Dps3",
         "role": "dps",
         "spec": "Retribution",
         "className": "Paladin",
-        "classSlug": "paladin"
+        "classSlug": "paladin",
+        "realm": "fyrakk"
       }
     ],
     "hasLog": false

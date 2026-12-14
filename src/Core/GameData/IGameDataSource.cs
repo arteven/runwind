@@ -52,6 +52,9 @@ public abstract record GameDataDownload
 /// <summary>The files of one download, gone once disposed of.</summary>
 public interface IGameDataFiles : IDisposable
 {
+    /// <summary>The name of every file the download has.</summary>
+    IEnumerable<string> Names { get; }
+
     /// <summary>The file of this name, to read from its start, or null when the download has none.</summary>
     Stream? Open(string name);
 }

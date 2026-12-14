@@ -17,6 +17,9 @@ public sealed class RaiderIoRunJson
 
     public string Dungeon { get; init; } = "Den of Nalorakk";
 
+    /// <summary>The dungeon's map id, which the game calls its challenge-mode map.</summary>
+    public int ChallengeMapId { get; init; } = SampleMdt.DenOfNalorakk;
+
     public int Level { get; init; } = 24;
 
     public string Region { get; init; } = "US";
@@ -58,7 +61,7 @@ public sealed class RaiderIoRunJson
     {
         ["season"] = Season,
         ["status"] = "finished",
-        ["dungeon"] = new JsonObject { ["name"] = Dungeon },
+        ["dungeon"] = new JsonObject { ["name"] = Dungeon, ["map_challenge_mode_id"] = ChallengeMapId },
         ["keystone_run_id"] = Id,
         ["mythic_level"] = Level,
         ["clear_time_ms"] = (long)ClearTime.TotalMilliseconds,

@@ -22,43 +22,28 @@ public sealed partial class RunRowViewModel : ObservableObject
     private const string NoFootageText = "—";
 
     private readonly Action<RunRecord> _open;
+    private readonly Action<RunRecord> _remove;
     private readonly LogActions _logActions;
+    private readonly RefreshActions _refreshActions;
     private readonly TimeProvider _timeProvider;
 
     // True from the Run being opened from a link until it is opened or the Library is left.
     private bool _isOpening;
 
     /// <param name="open">What Open does: the Library shows the Run's Replay.</param>
-    public RunRowViewModel(RunRecord run, LogStatus logStatus, LogActions logActions, TimeProvider timeProvider, Action<RunRecord> open)
+    /// <param name="remove">What Remove from Library does: the app asks before the Run goes.</param>
+    public RunRowViewModel(RunRecord run, LogStatus logStatus, LogActions logActions, RefreshStatus refreshStatus, RefreshActions refreshActions, TimeProvider timeProvider, Action<RunRecord> open, Action<RunRecord> remove)
     {
         _open = open;
+        _remove = remove;
         _logActions = logActions;
+        _refreshActions = refreshActions;
         _timeProvider = timeProvider;
         LogStatus = logStatus;
         logStatus.PropertyChanged += OnLogStatusChanged;
+        RefreshStatus = refreshStatus;
+        refreshStatus.PropertyChanged += OnRefreshStatusChanged;
         Run = run;
-        var summary = run.Summary;
-
-        DungeonLevel = $"{summary.Dungeon} +{summary.Level}";
-        Region = summary.Region;
-        Date = TimeZoneInfo.ConvertTime(summary.CompletedAt, timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture);
-        Clear = Duration(summary.ClearTime);
-        Timer = Duration(summary.Timer);
-        Result = summary.Result switch
-        {
-            RunResult.Timed timed => $"+{timed.Upgrades}",
-            RunResult.Depleted => "Depleted",
-            _ => throw new InvalidOperationException($"Unhandled result {summary.Result.GetType().Name}"),
-        };
-
-        IsDepleted = summary.Result is RunResult.Depleted;
-
-        var healer = summary.Roster.FirstOrDefault(member => member.Role == PartyRole.Healer);
-        HealerName = healer?.Name ?? string.Empty;
-        HealerClassSlug = healer?.ClassSlug ?? string.Empty;
-        HealerTooltip = healer is null ? string.Empty : $"{healer.Spec} {healer.ClassName}".Trim();
-        Party = string.Join("  ", summary.Roster.Where(member => member != healer).Select(member => member.Name));
-
         Update(run);
     }
 
@@ -72,12 +57,31 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>The Log status line under the row.</summary>
     public LogStatus LogStatus { get; }
 
-    // The row's ⋯ menu: what can be done to a Run's Log. Both items are for a Run that has one.
+    // The row's ⋯ menu: Refresh from Raider.IO, what can be done to the Run's Log, then Remove from Library.
 
-    /// <summary>True when the ⋯ menu has anything to offer: its items are hidden on a Run without a Log.</summary>
-    public bool ShowsRunMenu => HasLog;
+    /// <summary>The refresh's ring, amber clock or red !, in the Footage column.</summary>
+    public RefreshStatus RefreshStatus { get; }
 
-    /// <summary>True unless a Log action is running for this Run: the menu items are then disabled.</summary>
+    public bool ShowsRefreshIcon => RefreshStatus.IsShown;
+
+    /// <summary>True unless a refresh is running for this Run: the menu item is then disabled.</summary>
+    public bool CanRefresh => !RefreshStatus.IsUnderWay;
+
+    /// <summary>Asks Raider.IO for the Run again, to add the Footage linked since.</summary>
+    [RelayCommand(CanExecute = nameof(CanRefresh))]
+    private Task RefreshAsync(CancellationToken cancellationToken) => _refreshActions.RefreshAsync(Run, cancellationToken);
+
+    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a Log.</summary>
+    public bool ShowsLogItems => HasLog;
+
+    /// <summary>True unless a Log action or a refresh is running for this Run: Remove from Library is then disabled.</summary>
+    public bool CanRemove => !LogStatus.IsUnderWay && !RefreshStatus.IsUnderWay;
+
+    /// <summary>Asks to remove the Run from the Library.</summary>
+    [RelayCommand(CanExecute = nameof(CanRemove))]
+    private void Remove() => _remove(Run);
+
+    /// <summary>True unless a Log action is running for this Run: the Log items are then disabled.</summary>
     public bool CanChangeLog => HasLog && !LogStatus.IsUnderWay;
 
     /// <summary>Downloads the Run's Log again, keeping the copy it has until the new one has built.</summary>
@@ -168,9 +172,20 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// </summary>
     public bool ShowsLogIcon => HasLog && LogStatus.IsShown && !ShowsRefusal;
 
-    /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached.</summary>
+    /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached or it is refreshed.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Id))]
+    [NotifyPropertyChangedFor(nameof(DungeonLevel))]
+    [NotifyPropertyChangedFor(nameof(Region))]
+    [NotifyPropertyChangedFor(nameof(Date))]
+    [NotifyPropertyChangedFor(nameof(Clear))]
+    [NotifyPropertyChangedFor(nameof(Timer))]
+    [NotifyPropertyChangedFor(nameof(Result))]
+    [NotifyPropertyChangedFor(nameof(IsDepleted))]
+    [NotifyPropertyChangedFor(nameof(HealerName))]
+    [NotifyPropertyChangedFor(nameof(HealerClassSlug))]
+    [NotifyPropertyChangedFor(nameof(HealerTooltip))]
+    [NotifyPropertyChangedFor(nameof(Party))]
     [NotifyPropertyChangedFor(nameof(FootageCells))]
     [NotifyPropertyChangedFor(nameof(FootagePlatforms))]
     [NotifyPropertyChangedFor(nameof(FootageTooltip))]
@@ -179,34 +194,41 @@ public sealed partial class RunRowViewModel : ObservableObject
     public RunId Id => Run.Id;
 
     /// <summary>"Den of Nalorakk +24".</summary>
-    public string DungeonLevel { get; }
+    public string DungeonLevel => $"{Run.Summary.Dungeon} +{Run.Summary.Level}";
 
-    public string Region { get; }
+    public string Region => Run.Summary.Region;
 
     /// <summary>Month and day, in the user's time zone: "Dec 5".</summary>
-    public string Date { get; }
+    public string Date => TimeZoneInfo.ConvertTime(Run.Summary.CompletedAt, _timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture);
 
     /// <summary>"28:27".</summary>
-    public string Clear { get; }
+    public string Clear => Duration(Run.Summary.ClearTime);
 
     /// <summary>"33:00".</summary>
-    public string Timer { get; }
+    public string Timer => Duration(Run.Summary.Timer);
 
     /// <summary>"+1" to "+3" when timed, "Depleted" when not.</summary>
-    public string Result { get; }
+    public string Result => Run.Summary.Result switch
+    {
+        RunResult.Timed timed => $"+{timed.Upgrades}",
+        RunResult.Depleted => "Depleted",
+        var other => throw new InvalidOperationException($"Unhandled result {other.GetType().Name}"),
+    };
 
     /// <summary>True when the Run ran over the timer: its result shows muted.</summary>
-    public bool IsDepleted { get; }
+    public bool IsDepleted => Run.Summary.Result is RunResult.Depleted;
 
-    public string HealerName { get; }
+    public string HealerName => Healer?.Name ?? string.Empty;
 
     /// <summary>The healer's class, as a lower-case hyphenated slug ("death-knight"), for its colour bar. Empty with no healer.</summary>
-    public string HealerClassSlug { get; }
+    public string HealerClassSlug => Healer?.ClassSlug ?? string.Empty;
 
-    public string HealerTooltip { get; }
+    public string HealerTooltip => Healer is { } healer ? $"{healer.Spec} {healer.ClassName}".Trim() : string.Empty;
 
     /// <summary>The other players, two spaces apart.</summary>
-    public string Party { get; }
+    public string Party => string.Join("  ", Run.Summary.Roster.Where(member => member != Healer).Select(member => member.Name));
+
+    private RosterMember? Healer => Run.Summary.Roster.FirstOrDefault(member => member.Role == PartyRole.Healer);
 
     /// <summary>
     /// The Footage column, none for a Run without: each platform once, or twice when some of its Footage
@@ -277,7 +299,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanOpenReplay))]
     [NotifyPropertyChangedFor(nameof(ShowsOpenButton))]
     [NotifyPropertyChangedFor(nameof(ShowsOpenWithoutHover))]
-    [NotifyPropertyChangedFor(nameof(ShowsRunMenu))]
+    [NotifyPropertyChangedFor(nameof(ShowsLogItems))]
     [NotifyPropertyChangedFor(nameof(CanChangeLog))]
     [NotifyPropertyChangedFor(nameof(ShowsLogLine))]
     [NotifyPropertyChangedFor(nameof(ShowsLogIcon))]
@@ -322,6 +344,8 @@ public sealed partial class RunRowViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowsNoLog));
             OnPropertyChanged(nameof(CanOpenReplay));
             OnPropertyChanged(nameof(CanChangeLog));
+            OnPropertyChanged(nameof(CanRemove));
+            RemoveCommand.NotifyCanExecuteChanged();
             OpenCommand.NotifyCanExecuteChanged();
             RedownloadLogCommand.NotifyCanExecuteChanged();
             ReplaceLogCommand.NotifyCanExecuteChanged();
@@ -334,9 +358,18 @@ public sealed partial class RunRowViewModel : ObservableObject
         }
     }
 
+    private void OnRefreshStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(ShowsRefreshIcon));
+        OnPropertyChanged(nameof(CanRefresh));
+        OnPropertyChanged(nameof(CanRemove));
+        RefreshCommand.NotifyCanExecuteChanged();
+        RemoveCommand.NotifyCanExecuteChanged();
+    }
+
     private void OnFootageStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(FootageStatus.IsChecking) && sender is FootageStatus { IsChecking: false, Problem: null } status)
+        if (e.PropertyName is nameof(FootageStatus.IsChecking) or nameof(FootageStatus.Problem) && sender is FootageStatus { IsChecking: false, Problem: null } status)
         {
             status.PropertyChanged -= OnFootageStatusChanged;
             FootageLines.Remove(status);

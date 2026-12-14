@@ -17,7 +17,22 @@ public sealed partial class ReplayViewModel
 
     // Each row as last laid out: the plot asks on every redraw and pointer move, and the layout changes only with the
     // row's marks, the look and the zoom.
-    private readonly Dictionary<(TimelineRow Row, int Lane, string Ability), LaidRow> _laidRows = [];
+    private readonly Dictionary<(TimelineRow Row, int Lane, string Ability, bool Expanded), LaidRow> _laidRows = [];
+
+    /// <summary>
+    /// The icon of the ability a mark stands for, a JPEG, or null while it isn't in: then the mark draws the generic
+    /// glyph.
+    /// </summary>
+    public byte[]? IconOf(PointMark mark) =>
+        AbilityIdOf(mark) is { } id && Model?.Icons.GetValueOrDefault(id) is { } name ? _icons.Of(name) : null;
+
+    private static int? AbilityIdOf(PointMark mark) => mark.Subject switch
+    {
+        EnemyAbilityCast cast => cast.AbilityId,
+        PlayerPress press => press.AbilityId,
+        ReceivedCooldown received => received.AbilityId,
+        _ => null,
+    };
 
     /// <summary>What <paramref name="row"/> draws in <paramref name="viewport"/>: the plot at its width.</summary>
     public RowMarks MarksOn(TimelineRowLayout row, TimelineViewport viewport)
@@ -30,16 +45,19 @@ public sealed partial class ReplayViewModel
         return new RowMarks(
             [.. laid.Points.Items.Where(item => item.Start <= to && item.End >= from)],
             [.. laid.Bars.Where(bar => bar.Start <= viewport.End && bar.End >= viewport.Start)],
-            laid.Key.AsIcons,
+            laid.Key.AsIcons && row.Row != TimelineRow.Casts,
             laid.Points.Hidden.Count(viewport.Contains));
     }
+
+    /// <summary>The columns of a lane's damage taken row in <paramref name="viewport"/>: the plot at its width.</summary>
+    public IReadOnlyList<DamageColumn> DamageColumns(int lane, TimelineViewport viewport) => Party.DamageColumns(lane, viewport);
 
     private LaidRow LaidOut(TimelineRowLayout row, TimelineViewport viewport)
     {
         var asIcons = viewport.Span <= _viewSettings.IconsUpTo.Window;
         object source = row.Row is TimelineRow.Enemy or TimelineRow.EnemyAbility ? Enemies : Party;
         var key = new LayoutKey(source, _viewSettings.ZoomedOut, asIcons, viewport.PxPerMs);
-        var at = (row.Row, row.Lane, row.Ability);
+        var at = (row.Row, row.Lane, row.Ability, row.IsExpanded);
         if (_laidRows.TryGetValue(at, out var laid) && laid.Key == key)
         {
             return laid;
@@ -57,8 +75,8 @@ public sealed partial class ReplayViewModel
         var icon = row switch
         {
             TimelineRow.Enemy or TimelineRow.EnemyAbility => MarkSizes.Icon,
-            TimelineRow.DispelsAndInterrupts => MarkSizes.Counter,
-            _ => MarkSizes.Press,
+            TimelineRow.Casts => MarkSizes.Press,
+            _ => MarkSizes.RowIcon,
         };
         var width = viewport.LengthOf(asIcons ? icon : MarkSizes.Tick);
         var slot = viewport.LengthOf(asIcons ? icon : MarkSizes.TickSlot);
@@ -76,25 +94,55 @@ public sealed partial class ReplayViewModel
     private ImmutableArray<PointMark> PointsOf(TimelineRowLayout row) => row.Row switch
     {
         TimelineRow.Enemy or TimelineRow.EnemyAbility => [.. CastsOn(row).Select(MarkOf)],
-        TimelineRow.Lane => [.. Party.Lanes[row.Lane].Events.Select(MarkOf)],
-        _ => [.. Party.Presses(row.Lane, row.Row).Select(MarkOf)],
+
+        // A lane that is expanded has its cooldowns in its rows: each is drawn once per lane.
+        TimelineRow.Lane => [.. Party.Lanes[row.Lane].Events.Select(MarkOf).Concat(row.IsExpanded ? [] : CooldownMarksOf(row.Lane)).OrderBy(mark => mark.Time)],
+        TimelineRow.Externals => [.. Party.Presses(row.Lane, row.Row).Select(MarkOf).Concat(Party.Received(row.Lane).Select(MarkOf)).OrderBy(mark => mark.Time)],
+        _ => [.. PressesOn(row).Select(MarkOf)],
     };
+
+    // The presses a row under a lane draws: a cooldown row's are its own ability's only.
+    private IEnumerable<PlayerPress> PressesOn(TimelineRowLayout row) =>
+        row.Row == TimelineRow.Cooldown ? Party.Presses(row.Lane, row.Row, row.Ability) : Party.Presses(row.Lane, row.Row);
+
+    // What a compact lane draws of a player's cooldowns: the presses, and the externals and raid cooldowns received.
+    private IEnumerable<PointMark> CooldownMarksOf(int lane) =>
+        Party.CooldownPresses(lane).Select(MarkOf).Concat(Party.Received(lane).Select(MarkOf));
 
     private IEnumerable<DurationBar> BarsOf(TimelineRowLayout row) => row.Row switch
     {
         TimelineRow.Debuffs => Party.Debuffs(row.Lane).Select(debuff => new DurationBar(debuff.Debuff.Start, debuff.Debuff.End, debuff.Debuff.Ability)),
-        _ => CastsOn(row)
+        TimelineRow.Enemy or TimelineRow.EnemyAbility => CastsOn(row)
             .Where(cast => cast.End is not null)
-            .Select(cast => new DurationBar(cast.Time, cast.End!.Value, cast.Ability) { IsFaint = cast.IsInterrupted }),
+            .Select(cast => new DurationBar(cast.Time, cast.End!.Value, cast.Ability) { IsFaint = cast.IsInterrupted, Kind = MarkKind.EnemyCast }),
+
+        // Its ticks are too close together for bars under them, and the board draws none.
+        TimelineRow.Casts => [],
+
+        TimelineRow.Lane => row.IsExpanded ? [] : CooldownMarksOf(row.Lane).Select(BarOf).OfType<DurationBar>(),
+        TimelineRow.Externals => Party.Presses(row.Lane, row.Row).Select(MarkOf).Concat(Party.Received(row.Lane).Select(MarkOf)).Select(BarOf).OfType<DurationBar>(),
+        _ => PressesOn(row).Select(MarkOf).Select(BarOf).OfType<DurationBar>(),
+    };
+
+    // The bar under a press: its cast bar, and for a cooldown how long what it did lasted; under a received cooldown, its buff.
+    private static DurationBar? BarOf(PointMark mark) => mark.Subject switch
+    {
+        PlayerPress press when (press.Effect > press.CastTime ? press.Effect : press.CastTime) is var length && length > TimeSpan.Zero =>
+            new DurationBar(mark.Time, mark.Time + length, mark.Name) { IsFaint = mark.IsFaint, Kind = mark.Kind },
+        ReceivedCooldown received => new DurationBar(received.Time, received.End, mark.Name) { Kind = mark.Kind },
+        _ => null,
     };
 
     private static PointMark MarkOf(EnemyAbilityCast cast) =>
         new(cast.Time, cast.IsDangerous ? MarkKind.DangerousEnemyCast : MarkKind.EnemyCast, EnemyRow.NameOf(cast.Ability), cast) { IsFaint = cast.IsInterrupted };
 
+    private static PointMark MarkOf(ReceivedCooldown received) =>
+        new(received.Time, TrackedRows.KindOf(received.Category), received.Ability.Length > 0 ? received.Ability : "Unknown ability", received);
+
     private static PointMark MarkOf(PlayerPress press)
     {
         var dispel = !press.Dispelled.IsEmpty;
-        var kind = dispel ? MarkKind.Dispel : press.IsInterrupt ? MarkKind.Interrupt : MarkKind.Cast;
+        var kind = TrackedRows.KindOf(press);
         return new PointMark(press.Time, kind, press.Ability.Length > 0 ? press.Ability : "Unknown ability", press)
         {
             IsFaint = !dispel && press.IsMissedInterrupt,
@@ -131,7 +179,6 @@ public sealed partial class ReplayViewModel
     private static TimeSpan SlackOn(TimelineRow row, TimelineViewport viewport) => viewport.LengthOf(row switch
     {
         TimelineRow.Enemy or TimelineRow.EnemyAbility => EnemySlack,
-        TimelineRow.DispelsAndInterrupts => MarkSizes.Counter,
         _ => PressSlack,
     });
 
@@ -188,6 +235,7 @@ public sealed partial class ReplayViewModel
     {
         EnemyAbilityCast cast => SpellKeys.Of(cast),
         PlayerPress press => SpellKeys.Of(press),
+        ReceivedCooldown received => SpellKeys.Of(received),
 
         // A death or Near-death is no spell's mark, whatever caused it: it is never hidden.
         PartyEvent => null,
@@ -208,6 +256,7 @@ public sealed partial class ReplayViewModel
     {
         EnemyAbilityCast cast => Enemies.TooltipOf(cast),
         PlayerPress press => Party.TooltipOf(press, lane),
+        ReceivedCooldown received => Party.TooltipOf(received, lane),
         PartyEvent item => Party.TooltipOf(item),
         _ => throw new InvalidOperationException($"Unhandled mark subject {mark.Subject.GetType().Name}"),
     };

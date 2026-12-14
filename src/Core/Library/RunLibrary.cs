@@ -26,6 +26,12 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     /// </summary>
     public event EventHandler<RunId>? LogReplaced;
 
+    /// <summary>
+    /// Raised, after <see cref="Changed"/>, with the Run's id when a Run has been given a new Raider.IO snapshot:
+    /// whatever was built from the old one is out of date.
+    /// </summary>
+    public event EventHandler<RunId>? Refreshed;
+
     /// <summary>Every Run, newest first.</summary>
     public IReadOnlyList<RunRecord> Runs => _runs;
 
@@ -67,6 +73,34 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     }
 
     /// <summary>
+    /// Removes a Run from the Library, deleting everything the store keeps of it. It waits for a write of
+    /// the Run under way, so that none lands after it.
+    /// </summary>
+    /// <returns>False when it could not be deleted: the Run stays as it was.</returns>
+    public async Task<bool> RemoveAsync(RunId id, CancellationToken cancellationToken)
+    {
+        await _writes.WaitAsync(cancellationToken);
+        try
+        {
+            await store.RemoveAsync(id, cancellationToken);
+            _runs.RemoveAll(run => run.Id == id);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "Run {RunId} could not be removed from the Library", id);
+            return false;
+        }
+        finally
+        {
+            _writes.Release();
+        }
+
+        logger.LogInformation("Removed Run {RunId} from the Library", id);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>
     /// Keeps a Run's Log, and the Run as the Library lists it from now on: with its Log, in the same row.
     /// A Run that has a Log has it replaced, the Footage and their Syncs untouched: a Sync is tied to the Log's own
     /// clock (<c>dungeonstart</c>), which every upload of the same key shares.
@@ -95,6 +129,48 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
             }
 
             return withLog;
+        }
+        finally
+        {
+            _writes.Release();
+        }
+    }
+
+    /// <summary>
+    /// Keeps a Run's new Raider.IO snapshot, and the Run as <see cref="RunRecord.Refreshed"/> makes it of the facts in it.
+    /// </summary>
+    /// <param name="checkedAgainst">The Log the Run had when the facts were checked against it; null for none.</param>
+    /// <returns>
+    /// Nothing is kept unless it is <see cref="SnapshotReplacement.Replaced"/>: the Run may have been removed, or
+    /// have been given another Log than the one the facts were checked against.
+    /// </returns>
+    public async Task<SnapshotReplacement> ReplaceSnapshotAsync(RunId id, RunFacts facts, byte[] snapshot, LogLocator? checkedAgainst, CancellationToken cancellationToken)
+    {
+        await _writes.WaitAsync(cancellationToken);
+        try
+        {
+            if (Kept(id) is not { } before)
+            {
+                return new SnapshotReplacement.Removed();
+            }
+
+            if (before.Log != checkedAgainst)
+            {
+                return new SnapshotReplacement.LogChanged(before);
+            }
+
+            var refreshed = before.Refreshed(facts);
+            await store.ReplaceSnapshotAsync(refreshed, snapshot, cancellationToken);
+            var index = IndexOf(id);
+            if (index >= 0)
+            {
+                // A change made while the snapshot was being written stays.
+                refreshed = _runs[index] = _runs[index].Refreshed(facts);
+            }
+
+            Changed?.Invoke(this, EventArgs.Empty);
+            Refreshed?.Invoke(this, id);
+            return new SnapshotReplacement.Replaced(refreshed, [.. refreshed.Footage.Where(footage => !before.Footage.Any(footage.IsSameVideo))]);
         }
         finally
         {
@@ -135,37 +211,65 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         return saved;
     }
 
-    private async Task<bool> ChangeFootageAsync(
+    /// <summary>
+    /// Keeps whether a player of one Run is a Tracked player, against their role's default for this Run alone. It applies
+    /// at once, and is then written to the store.
+    /// </summary>
+    /// <returns>False when it could not be written: it then lasts only until Runwind closes.</returns>
+    public async Task<bool> SetTrackedAsync(RunId id, RosterMember member, bool tracked, CancellationToken cancellationToken)
+    {
+        var saved = await ChangeAsync(id, run => TrackedPlayers.With(run, member, tracked), "Tracked players", cancellationToken);
+        if (saved)
+        {
+            logger.LogInformation("Kept the Tracked players of Run {RunId}: the {Role} is now {Tracked}", id, member.Role, tracked ? "tracked" : "not tracked");
+        }
+
+        return saved;
+    }
+
+    private Task<bool> ChangeFootageAsync(
         RunId id,
         FootagePlatform platform,
         string videoId,
         Func<RunFootage, RunFootage> change,
         string what,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        ChangeAsync(
+            id,
+            run => run with { Footage = [.. run.Footage.Select(footage => footage.Platform == platform && footage.VideoId == videoId ? change(footage) : footage)] },
+            $"{what} of {platform} Footage {videoId}",
+            cancellationToken);
+
+    // One change of a Run the Library has: in memory at once, then written to the store.
+    private async Task<bool> ChangeAsync(RunId id, Func<RunRecord, RunRecord> change, string what, CancellationToken cancellationToken)
     {
         var index = IndexOf(id);
         if (index < 0)
         {
-            logger.LogError("The Library has no Run {RunId} to keep the {What} of its Footage", id, what);
+            // A Run removed while something of it was under way, as a check of its Footage.
+            logger.LogWarning("The Library has no Run {RunId} to keep the {What} of", id, what);
             return false;
         }
 
-        _runs[index] = _runs[index] with
-        {
-            Footage = [.. _runs[index].Footage.Select(footage => footage.Platform == platform && footage.VideoId == videoId ? change(footage) : footage)],
-        };
+        _runs[index] = change(_runs[index]);
         Changed?.Invoke(this, EventArgs.Empty);
 
         await _writes.WaitAsync(cancellationToken);
         try
         {
             // The Run as it is when its turn comes, with whatever changed while this waited.
-            await store.SaveAsync(Kept(id)!, cancellationToken);
+            if (Kept(id) is not { } run)
+            {
+                logger.LogDebug("Run {RunId} was removed before its {What} was saved", id, what);
+                return false;
+            }
+
+            await store.SaveAsync(run, cancellationToken);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogError(ex, "The {What} of {Platform} Footage {VideoId} in Run {RunId} could not be saved", what, platform, videoId, id);
+            logger.LogError(ex, "The {What} of Run {RunId} could not be saved", what, id);
             return false;
         }
         finally
@@ -179,4 +283,18 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     private RunRecord? Kept(RunId id) => _runs.FirstOrDefault(run => run.Id == id);
 
     private int IndexOf(RunId id) => _runs.FindIndex(run => run.Id == id);
+}
+
+/// <summary>What keeping a Run's new Raider.IO snapshot came to. A closed type.</summary>
+public abstract record SnapshotReplacement
+{
+    private SnapshotReplacement() { }
+
+    /// <summary>The snapshot is kept. <paramref name="Run"/> is the Run as it is now, <paramref name="Added"/> its new Footage.</summary>
+    public sealed record Replaced(RunRecord Run, IReadOnlyList<RunFootage> Added) : SnapshotReplacement;
+
+    /// <summary>The Run has another Log than the one checked against: <paramref name="Run"/> is the Run to check again.</summary>
+    public sealed record LogChanged(RunRecord Run) : SnapshotReplacement;
+
+    public sealed record Removed : SnapshotReplacement;
 }

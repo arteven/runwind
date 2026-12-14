@@ -9,8 +9,17 @@ namespace Runwind.ViewModels.Replay;
 /// </summary>
 public enum MarkKind
 {
-    /// <summary>A press that is neither of the two below.</summary>
+    /// <summary>A press that game data doesn't list, of a spell never cast on a party member in the Run.</summary>
     Cast,
+
+    /// <summary>A press that game data doesn't list, of a spell cast on a party member in the Run.</summary>
+    CastOnParty,
+
+    /// <summary>A press of crowd control, movement or anything else game data lists as none of the others.</summary>
+    Utility,
+
+    /// <summary>A press of an offensive ability.</summary>
+    Offensive,
 
     /// <summary>An Enemy ability cast the row shows that is not dangerous.</summary>
     EnemyCast,
@@ -18,6 +27,18 @@ public enum MarkKind
     Interrupt,
 
     Dispel,
+
+    /// <summary>A press of a healing cooldown, or a mark standing for one.</summary>
+    Healing,
+
+    /// <summary>A press of a raid cooldown, as given, or one received.</summary>
+    Raid,
+
+    /// <summary>A press of a personal defensive cooldown.</summary>
+    Personal,
+
+    /// <summary>A press of an external cooldown, as given, or one received.</summary>
+    External,
 
     /// <summary>A cast of a Dangerous ability.</summary>
     DangerousEnemyCast,
@@ -66,6 +87,12 @@ public abstract record RowItem(LogTime Start, LogTime End)
 public sealed record DurationBar(LogTime Start, LogTime End, string Name)
 {
     public bool IsFaint { get; init; }
+
+    /// <summary>
+    /// What kind of mark a cast bar is under: its category's colour. A debuff's bar is drawn in a colour of its own and
+    /// leaves this unset.
+    /// </summary>
+    public MarkKind Kind { get; init; }
 }
 
 /// <summary>What one row draws in the view.</summary>

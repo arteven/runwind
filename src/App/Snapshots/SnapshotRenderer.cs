@@ -35,11 +35,16 @@ public static class SnapshotRenderer
         using var scene = SnapshotScene.Create();
         await state.Arrange(scene);
 
-        var window = scene.Window;
-        window.Width = Width;
-        window.Height = Height;
-        window.Show();
-        window.SetRenderScaling(Scale);
+        var main = scene.Window;
+        var window = state.Capture?.Invoke(scene) ?? main;
+        foreach (var shown in new[] { main, window }.Distinct())
+        {
+            shown.Width = Width;
+            shown.Height = Height;
+            shown.Show();
+            shown.SetRenderScaling(Scale);
+        }
+
         SnapshotInput.Settle();
 
         if (state.Interact is not null)

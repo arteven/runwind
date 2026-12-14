@@ -33,6 +33,9 @@ public sealed class WagoLiveTests
             painSuppression.Description.ShouldContain("%");
             painSuppression.Cooldown.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(30));
             part.Spell(1238439).ShouldNotBeNull().Dispel.ShouldBe(DispelType.Bleed);
+            part.Spell(57724).ShouldNotBeNull().LocksOutLust.ShouldBeTrue();
+            part.JournalSpells(3209).ShouldContain(warned => warned.SpellId == 1243002 && warned.Flags.HasFlag(JournalFlags.Important)); // Fury of the War God
+            part.BossTimelineSpells.ShouldContain(1243011); // the same ability on the boss timeline
         }
         finally
         {

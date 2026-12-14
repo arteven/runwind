@@ -27,10 +27,12 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly LogStatuses _logStatuses;
     private readonly LogActions _logActions;
     private readonly FootageStatuses _footageStatuses;
+    private readonly RefreshStatuses _refreshStatuses;
+    private readonly RefreshActions _refreshActions;
     private readonly TimeProvider _timeProvider;
     private List<RunRowViewModel> _rows = [];
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, TimeProvider timeProvider)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, TimeProvider timeProvider)
     {
         _session = session;
         _library = library;
@@ -38,6 +40,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         _logStatuses = logStatuses;
         _logActions = logActions;
         _footageStatuses = footageStatuses;
+        _refreshStatuses = refreshStatuses;
+        _refreshActions = refreshActions;
         _timeProvider = timeProvider;
         ConnectForm = new ClientFormViewModel(session, changesSavedClient: false);
         session.StatusChanged += (_, _) => RefreshConnection();
@@ -50,6 +54,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>Raised with the Run when the user opens its Replay: Open on a row, or a pasted link to a Run the Library already has.</summary>
     public event EventHandler<RunRecord>? ReplayRequested;
+
+    /// <summary>Raised with the Run when the user chooses Remove from Library on its row.</summary>
+    public event EventHandler<RunRecord>? RemoveRequested;
 
     public ClientFormViewModel ConnectForm { get; }
 
@@ -241,6 +248,8 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     private void OpenReplay(RunRecord run) => ReplayRequested?.Invoke(this, run);
 
+    private void AskToRemove(RunRecord run) => RemoveRequested?.Invoke(this, run);
+
     private bool CanOpen() => CanPaste && !IsOpening && Link.Trim().Length > 0;
 
     private void RefreshConnection()
@@ -254,6 +263,17 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         var existing = _rows.ToDictionary(row => row.Id);
         _rows = [.. _library.Runs.Select(run => Refresh(existing.GetValueOrDefault(run.Id), run))];
+
+        // A Run that was removed takes its row with it, and whatever the row was still listening to.
+        foreach (var gone in existing.Values.Except(_rows))
+        {
+            gone.DismissOpening();
+            if (SelectedRun == gone)
+            {
+                SelectedRun = null;
+            }
+        }
+
         ApplyFilter();
     }
 
@@ -262,7 +282,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (row is null)
         {
-            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _logActions, _timeProvider, OpenReplay);
+            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _logActions, _refreshStatuses.Of(run.Id), _refreshActions, _timeProvider, OpenReplay, AskToRemove);
         }
 
         row.Update(run);

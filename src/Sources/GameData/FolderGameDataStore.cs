@@ -9,12 +9,14 @@ namespace Runwind.Sources.GameData;
 /// The game-data cache on disk: a folder per source holding its gzipped copy and a manifest that says which
 /// one it is. A new copy is written beside the old one and takes over when the manifest names it, so what is
 /// there is always whole; then the old one is deleted. It is a cache: anything unreadable counts as no copy.
+/// The spell icons are one flat folder beside the sources', which no update of theirs touches.
 /// </summary>
 public sealed class FolderGameDataStore(string directory, ILogger<FolderGameDataStore> logger) : IGameDataStore
 {
     private const string Manifest = "manifest.json";
     private const string CopyPattern = "copy-*.gz";
     private const string TemporaryPattern = "*.tmp";
+    private const string IconFolder = "icons";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -50,7 +52,9 @@ public sealed class FolderGameDataStore(string directory, ILogger<FolderGameData
     {
         var folder = FolderOf(source);
         Directory.CreateDirectory(folder);
-        var name = $"copy-{copy.Info.Version}-{copy.Info.Format}.gz";
+        // A version is whatever its source calls it, "430.1 / v12.1.31" among them: only its letters, digits and dots name a file.
+        var version = string.Concat(copy.Info.Version.Select(c => char.IsAsciiLetterOrDigit(c) || c == '.' ? c : '-'));
+        var name = $"copy-{version}-{copy.Info.Format}.gz";
         await Task.Run(
             async () =>
             {
@@ -96,6 +100,38 @@ public sealed class FolderGameDataStore(string directory, ILogger<FolderGameData
             logger.LogWarning(ex, "The cached {Source} game data in {Directory} can't be read", source, folder);
         }
     }
+
+    public async Task<byte[]?> LoadIconAsync(IconName name, CancellationToken cancellationToken)
+    {
+        var path = IconPath(name);
+        try
+        {
+            return File.Exists(path) ? await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "The cached icon {File} can't be read", path);
+            return null;
+        }
+    }
+
+    public async Task SaveIconAsync(IconName name, byte[] body, CancellationToken cancellationToken)
+    {
+        var path = IconPath(name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = path + ".tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(temporary, body, cancellationToken).ConfigureAwait(false);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            Delete(temporary);
+        }
+    }
+
+    private string IconPath(IconName name) => Path.Combine(directory, IconFolder, name.FileName);
 
     // Nothing to delete is fine, and one that stays is only in the way of the disk.
     private void Delete(string file)

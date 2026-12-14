@@ -17,13 +17,16 @@ public sealed class ReplayViewModelFactory(
     LogActions logActions,
     RunLibrary library,
     LogStatuses logStatuses,
+    RefreshActions refreshActions,
+    RefreshStatuses refreshStatuses,
     WarcraftLogsSession session,
     PlayheadClockRegistry clocks,
     ViewSettingsSession viewSettings,
     GameDataSession gameData,
+    SpellIcons icons,
     TimeProvider timeProvider,
     ILogger<ReplayViewModel> logger)
 {
     public ReplayViewModel Create(RunRecord run) =>
-        new(run, workflow, footage, footageStatuses, logActions, library, logStatuses.Of(run.Id), session, clocks, viewSettings, gameData, timeProvider, logger);
+        new(run, workflow, footage, footageStatuses, logActions, library, logStatuses.Of(run.Id), refreshActions, refreshStatuses.Of(run.Id), session, clocks, viewSettings, gameData, icons, timeProvider, logger);
 }

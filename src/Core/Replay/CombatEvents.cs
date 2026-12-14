@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Runwind.Core.GameData;
 using Runwind.Core.Time;
 
 namespace Runwind.Core.Replay;
@@ -6,13 +7,22 @@ namespace Runwind.Core.Replay;
 /// <summary>
 /// What a Log says happened, normalized: the same shape whichever host the Log came from, in
 /// <see cref="LogTime"/>. A Log parser makes it; <see cref="RunModel.Build"/> turns it into what
-/// the Replay shows. It holds the Pulls, the party's deaths, damage, casts, interrupts, dispels, debuffs and resources,
+/// the Replay shows. It holds the Pulls, the party's deaths, damage, casts, interrupts, dispels, buffs, debuffs and resources,
 /// and the enemies' casts so far, and grows as the timeline does.
 /// </summary>
 /// <param name="End">The end of the Log: how long the Run's clock ran, from <c>dungeonstart</c>.</param>
 /// <param name="Pulls">The combat segments the Log marks, in any order.</param>
 public sealed record CombatEvents(LogTime End, ImmutableArray<CombatPull> Pulls)
 {
+    /// <summary>The game's id of the instance the Run was in (its map), or 0 when the Log has none.</summary>
+    public int Zone { get; init; }
+
+    /// <summary>The boss encounters the Run's Pulls are, by the game's ids.</summary>
+    public IReadOnlySet<int> Encounters() => Pulls.Select(pull => pull.EncounterId).Where(id => id != 0).ToHashSet();
+
+    /// <summary>The icon of each ability the Log names one for, by its id.</summary>
+    public ImmutableDictionary<int, IconName> Icons { get; init; } = ImmutableDictionary<int, IconName>.Empty;
+
     /// <summary>The players the Log names, each with the Log's own id for them. Empty when the Log lists none.</summary>
     public ImmutableArray<LogPlayer> Players { get; init; } = [];
 
@@ -34,8 +44,20 @@ public sealed record CombatEvents(LogTime End, ImmutableArray<CombatPull> Pulls)
     /// <summary>What the players and their pets interrupted and dispelled, in any order.</summary>
     public ImmutableArray<InterruptOrDispel> InterruptsAndDispels { get; init; } = [];
 
+    /// <summary>
+    /// The buffs players and their pets put on players, in the order they went on: what a party member's own and
+    /// others' cooldowns did, and for how long.
+    /// </summary>
+    public ImmutableArray<PlayerBuff> Buffs { get; init; } = [];
+
     /// <summary>The debuffs others put on players, in the order they went on.</summary>
     public ImmutableArray<PlayerDebuff> Debuffs { get; init; } = [];
+
+    /// <summary>
+    /// Every time a debuff went on a player, whoever put it there, in time order. A party's own debuffs are not in
+    /// <see cref="Debuffs"/>; the ones a Lust leaves are found here.
+    /// </summary>
+    public ImmutableArray<DebuffApplication> DebuffApplications { get; init; } = [];
 
     /// <summary>What the Log says of players' resources when they cast, in time order.</summary>
     public ImmutableArray<ResourceReading> Resources { get; init; } = [];
@@ -71,6 +93,9 @@ public enum InterruptOrDispelKind
 /// </summary>
 public sealed record InterruptOrDispel(LogTime Time, int PlayerId, InterruptOrDispelKind Kind, string Ability, string Removed, string From)
 {
+    /// <summary>The Log's id of the ability that did it, or 0 when the Log has none.</summary>
+    public int AbilityId { get; init; }
+
     /// <summary>The Log's id of the actor it was taken off, or 0 when the Log has none.</summary>
     public int FromId { get; init; }
 
@@ -87,6 +112,15 @@ public sealed record PlayerDebuff(LogTime Start, LogTime End, int PlayerId, int 
     /// <summary>The most stacks it reached.</summary>
     public int Stacks { get; init; } = 1;
 }
+
+/// <summary>
+/// A buff on a player, from when it went on to when it came off. <paramref name="SourceId"/> is the player who put it there,
+/// or whose pet or totem did, and is the player's own id for one they put on themselves.
+/// </summary>
+public sealed record PlayerBuff(LogTime Start, LogTime End, int PlayerId, int SourceId, int AbilityId, string Ability);
+
+/// <summary>The moment a debuff went on a player.</summary>
+public sealed record DebuffApplication(LogTime Time, int PlayerId, int AbilityId);
 
 /// <summary>
 /// A player's resources at one of their casts. <paramref name="Mana"/> is how full their mana was, from 0 to 1,
@@ -172,4 +206,8 @@ public sealed record PlayerDeath(LogTime Time, int PlayerId, string Source, stri
 /// One combat segment as the Log marks it. <paramref name="Name"/> is the host's name for it, which may be empty.
 /// <paramref name="Actors"/> are the enemies the Log lists for it, a boss's among them for a boss Pull.
 /// </summary>
-public sealed record CombatPull(string Name, bool IsBoss, LogTime Start, LogTime End, ImmutableArray<EnemyActor> Actors);
+public sealed record CombatPull(string Name, bool IsBoss, LogTime Start, LogTime End, ImmutableArray<EnemyActor> Actors)
+{
+    /// <summary>The game's id of the boss encounter a boss Pull is, or 0 for trash and when the Log has none.</summary>
+    public int EncounterId { get; init; }
+}

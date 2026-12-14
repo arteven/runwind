@@ -116,6 +116,67 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
     }
 
     [Fact]
+    public async Task A_snapshot_whose_Run_file_cannot_be_rewritten_leaves_the_old_snapshot()
+    {
+        var store = CreateStore();
+        var before = new RaiderIoRunJson();
+        var run = NewRun(before, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, before.ToBytes(), TestContext.Current.CancellationToken);
+        var runFile = Path.Combine(FolderOf(run.Id), "run.json");
+        File.Delete(runFile);
+        Directory.CreateDirectory(runFile);
+        await File.WriteAllTextAsync(Path.Combine(runFile, "blocker"), "x", TestContext.Current.CancellationToken);
+        var now = new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] };
+
+        // Moving a file onto a folder is an IOException on Linux and an UnauthorizedAccessException on Windows.
+        await Should.ThrowAsync<Exception>(() => store.ReplaceSnapshotAsync(run, now.ToBytes(), TestContext.Current.CancellationToken));
+
+        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(before.ToBytes());
+    }
+
+    [Fact]
+    public async Task Removing_a_Run_deletes_its_folder()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson();
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+
+        await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
+
+        Directory.EnumerateFileSystemEntries(_library).ShouldBeEmpty();
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Information && record.Message.Contains(run.Id.Value));
+    }
+
+    [Fact]
+    public async Task A_Run_whose_folder_cannot_be_renamed_stays_whole()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson();
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        // A file where the folder would be renamed to stops the rename.
+        await File.WriteAllTextAsync(FolderOf(run.Id) + FolderLibraryStore.RemovedSuffix, string.Empty, TestContext.Current.CancellationToken);
+
+        await Should.ThrowAsync<IOException>(() => store.RemoveAsync(run.Id, TestContext.Current.CancellationToken));
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Id.ShouldBe(run.Id);
+        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(json.ToBytes());
+    }
+
+    [Fact]
+    public async Task What_is_left_of_a_removal_cut_short_is_deleted_by_the_next_scan()
+    {
+        var left = FolderOf(RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")) + FolderLibraryStore.RemovedSuffix;
+        Directory.CreateDirectory(Path.Combine(left, FolderLibraryStore.LogFolderName));
+        await File.WriteAllTextAsync(Path.Combine(left, FolderLibraryStore.RunFileName), "{}", TestContext.Current.CancellationToken);
+
+        (await CreateStore().ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+
+        Directory.Exists(left).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_run_file_of_an_older_schema_is_upgraded_when_read_and_kept_upgraded()
     {
         FixtureRuns.CopyTo(_library);

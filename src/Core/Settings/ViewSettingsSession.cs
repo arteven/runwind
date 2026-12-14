@@ -1,7 +1,9 @@
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Replay;
+using Runwind.Core.Runs;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 
 namespace Runwind.Core.Settings;
 
@@ -18,6 +20,12 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
     // One save at a time: each writes the whole file.
     private readonly SemaphoreSlim _saving = new(1, 1);
 
+    // A tank's cooldown row is written with its ability after this.
+    private const string CooldownRowPrefix = "cooldown:";
+
+    // What the lanes of each role that differs from the default leave off.
+    private ImmutableDictionary<PartyRole, LaneFilters> _laneFilters = ImmutableDictionary<PartyRole, LaneFilters>.Empty;
+
     // The changes no save has written yet because one failed, by setting. The next save writes them too, so one that
     // succeeds leaves nothing unsaved. Each reads its setting as it is by then.
     private readonly Dictionary<string, Func<ViewSettings, ViewSettings>> _unsaved = [];
@@ -28,8 +36,13 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
     // How many times the zoom span has changed, so a save waiting its turn knows a later one will say more.
     private int _zoomChanges;
 
+    private ImmutableDictionary<Tool, string> _toolPaths = ImmutableDictionary<Tool, string>.Empty;
+
     /// <summary>How low health must fall to be a Near-death.</summary>
     public NearDeathThreshold NearDeathAt { get; private set; } = NearDeathThreshold.Default;
+
+    /// <summary>How long an ability must take to come back for its presses to be cooldown marks.</summary>
+    public CooldownThreshold CooldownFrom { get; private set; } = CooldownThreshold.Default;
 
     /// <summary>How video is drawn. Only the settings file sets it, so it takes effect at start.</summary>
     public VideoRenderMode VideoRender { get; private set; } = VideoRenderModes.Default;
@@ -39,6 +52,9 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
 
     /// <summary>The spells hidden everywhere, in the order they were hidden.</summary>
     public ImmutableArray<SpellKey> HiddenSpells { get; private set; } = [];
+
+    /// <summary>What the lanes of a role leave off: the rows hidden on them and the categories off on their Casts rows.</summary>
+    public LaneFilters LaneFiltersOf(PartyRole role) => _laneFilters.GetValueOrDefault(role, LaneFilters.Default);
 
     /// <summary>What the mouse wheel does on the timeline. It is read at each turn of the wheel.</summary>
     public MouseWheelMode MouseWheel { get; private set; } = MouseWheelMode.Zooms;
@@ -85,6 +101,12 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
             logger.LogWarning("The saved Near-death threshold of {Percent}% is not a choice, using the default", unknown);
         }
 
+        var cooldownFrom = CooldownThreshold.FromSeconds(settings.CooldownFromSeconds);
+        if (cooldownFrom is null && settings.CooldownFromSeconds is { } unknownLength)
+        {
+            logger.LogWarning("The saved cooldown threshold of {Seconds} s is not a choice, using the default", unknownLength);
+        }
+
         VideoRender = VideoRenderModes.Resolve(settings.VideoRender);
         MouseWheel = Named(settings.MouseWheel, MouseWheelMode.Zooms, "mouse wheel choice");
         ApplyFollowMode(Named(settings.FollowMode, FollowMode.Page, "follow mode"));
@@ -92,9 +114,35 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         ApplyMarkLook(Named(settings.ZoomedOut, ZoomedOutLook.Merge, "zoomed-out look"), IconsUpToOf(settings.IconsUpToSeconds));
         ZoomSpan = ZoomSpanOf(settings.ZoomSpanMs);
         Apply(threshold ?? NearDeathThreshold.Default);
+        Apply(cooldownFrom ?? CooldownThreshold.Default);
         ApplyShowAllCasts(settings.ShowAllCasts ?? false);
         ApplyHiddenSpells(HiddenSpellsOf(settings.HiddenSpells));
+        ApplyLaneFilters(LaneFiltersIn(settings));
+        _toolPaths = ToolPathsIn(settings);
     }
+
+    /// <summary>The path the user set for <paramref name="tool"/>, or null to look it up.</summary>
+    public string? ToolPathOf(Tool tool) => _toolPaths.GetValueOrDefault(tool);
+
+    /// <summary>Changes the path of a tool, null to look it up again, and saves that. False when it could not be saved: it then lasts until the app closes.</summary>
+    public async Task<bool> SetToolPathAsync(Tool tool, string? path, CancellationToken cancellationToken)
+    {
+        _toolPaths = path is null ? _toolPaths.Remove(tool) : _toolPaths.SetItem(tool, path);
+        return await SaveAsync(
+            $"ToolPath.{tool}",
+            settings => settings with { ToolPaths = ToolPathsToSave() },
+            overtaken: null,
+            cancellationToken);
+    }
+
+    private static ImmutableDictionary<Tool, string> ToolPathsIn(ViewSettings settings) =>
+        Enum.GetValues<Tool>()
+            .Select(tool => (tool, path: settings.ToolPaths?.GetValueOrDefault(tool.Name())))
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.path))
+            .ToImmutableDictionary(entry => entry.tool, entry => entry.path!);
+
+    private Dictionary<string, string?>? ToolPathsToSave() =>
+        _toolPaths.Count == 0 ? null : _toolPaths.OrderBy(entry => entry.Key).ToDictionary(entry => entry.Key.Name(), entry => (string?)entry.Value);
 
     /// <summary>Changes the Near-death threshold and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
     public async Task<bool> SetNearDeathAtAsync(NearDeathThreshold threshold, CancellationToken cancellationToken)
@@ -107,6 +155,19 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         logger.LogInformation("Near-death threshold set to {Percent}%", threshold.Percent);
         Apply(threshold);
         return await SaveAsync(nameof(NearDeathAt), settings => settings with { NearDeathAt = NearDeathAt.Percent }, overtaken: null, cancellationToken);
+    }
+
+    /// <summary>Changes the cooldown threshold and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
+    public async Task<bool> SetCooldownFromAsync(CooldownThreshold threshold, CancellationToken cancellationToken)
+    {
+        if (threshold == CooldownFrom)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Cooldown threshold set to {Threshold}", threshold);
+        Apply(threshold);
+        return await SaveAsync(nameof(CooldownFrom), settings => settings with { CooldownFromSeconds = (int)CooldownFrom.Length.TotalSeconds }, overtaken: null, cancellationToken);
     }
 
     /// <summary>Turns "Show all casts" on or off and saves it. False when it could not be saved: it then lasts until the app closes.</summary>
@@ -149,8 +210,70 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
     }
 
     /// <summary>
-    /// Puts every view setting back to its default and saves that. The log level and the way video is drawn are set
-    /// only in the file and are not of the view, so they stay. False when it could not be saved: it then lasts until
+    /// Hides a row on every lane of a role, or shows it again, and saves it. False when it could not be saved: it then
+    /// lasts until the app closes.
+    /// </summary>
+    public async Task<bool> SetRowHiddenAsync(PartyRole role, LaneRow row, bool hidden, CancellationToken cancellationToken)
+    {
+        var filters = LaneFiltersOf(role);
+        if (filters.Shows(row) != hidden)
+        {
+            return true;
+        }
+
+        logger.LogInformation(hidden ? "Hid the {Row} row of the {Role} lanes" : "Showing the {Row} row of the {Role} lanes again", NameOf(row), role);
+        ApplyLaneFilters(role, filters with { HiddenRows = hidden ? filters.HiddenRows.Add(row) : filters.HiddenRows.Remove(row) });
+        return await SaveHiddenRowsAsync(cancellationToken);
+    }
+
+    /// <summary>Shows every row of a role's lanes again and saves it, leaving its categories. False when it could not be saved.</summary>
+    public async Task<bool> ResetRowsAsync(PartyRole role, CancellationToken cancellationToken)
+    {
+        var filters = LaneFiltersOf(role);
+        if (filters.HiddenRows.IsEmpty)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Showing every row of the {Role} lanes again", role);
+        ApplyLaneFilters(role, filters with { HiddenRows = [] });
+        return await SaveHiddenRowsAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Turns a category of a role's Casts rows on or off and saves it. False when it could not be saved: it then lasts
+    /// until the app closes.
+    /// </summary>
+    public async Task<bool> SetCastCategoryAsync(PartyRole role, CastCategory category, bool shown, CancellationToken cancellationToken)
+    {
+        var filters = LaneFiltersOf(role);
+        if (filters.Shows(category) == shown)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Casts of category {Category} on the {Role} lanes set to {Shown}", category, role, shown);
+        ApplyLaneFilters(role, filters with { CategoriesOff = shown ? filters.CategoriesOff.Remove(category) : filters.CategoriesOff.Add(category) });
+        return await SaveCastCategoriesAsync(cancellationToken);
+    }
+
+    /// <summary>Puts a role's categories back to the defaults and saves it, leaving its rows. False when it could not be saved.</summary>
+    public async Task<bool> ResetCastCategoriesAsync(PartyRole role, CancellationToken cancellationToken)
+    {
+        var filters = LaneFiltersOf(role);
+        if (filters.HasDefaultCategories)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Casts categories of the {Role} lanes reset to their defaults", role);
+        ApplyLaneFilters(role, filters.WithDefaultCategories());
+        return await SaveCastCategoriesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Puts every view setting back to its default and saves that. The log level, the way video is drawn and the tools'
+    /// paths are not of the view, so they stay. False when it could not be saved: it then lasts until
     /// the app closes.
     /// </summary>
     public async Task<bool> ResetAsync(CancellationToken cancellationToken)
@@ -165,14 +288,16 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         // A save of the old span still waiting its turn has nothing left to say.
         _zoomChanges++;
         Apply(NearDeathThreshold.Default);
+        Apply(CooldownThreshold.Default);
         ApplyShowAllCasts(false);
         ApplyHiddenSpells([]);
+        ApplyLaneFilters(ImmutableDictionary<PartyRole, LaneFilters>.Empty);
         WasReset?.Invoke(this, EventArgs.Empty);
 
         // A new record, so a view setting added later is reset without being named here.
         return await SaveAsync(
             ResetSave,
-            settings => new ViewSettings(LogLevel: settings.LogLevel, VideoRender: settings.VideoRender),
+            settings => new ViewSettings(LogLevel: settings.LogLevel, VideoRender: settings.VideoRender, ToolPaths: settings.ToolPaths),
             overtaken: null,
             cancellationToken);
     }
@@ -371,6 +496,112 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         return null;
     }
 
+    private Task<bool> SaveHiddenRowsAsync(CancellationToken cancellationToken) => SaveAsync(
+        "HiddenRows",
+        settings => settings with { HiddenRows = ByRole(filters => !filters.HiddenRows.IsEmpty, filters => filters.HiddenRows.Select(NameOf)) },
+        overtaken: null,
+        cancellationToken);
+
+    private Task<bool> SaveCastCategoriesAsync(CancellationToken cancellationToken) => SaveAsync(
+        "CastCategoriesOff",
+        settings => settings with { CastCategoriesOff = ByRole(filters => !filters.HasDefaultCategories, filters => filters.CategoriesOff.Order().Select(NameOf)) },
+        overtaken: null,
+        cancellationToken);
+
+    // What the file writes of the roles that have something to write; null when none has.
+    private Dictionary<string, IReadOnlyList<string?>?>? ByRole(Func<LaneFilters, bool> written, Func<LaneFilters, IEnumerable<string>> names)
+    {
+        var roles = _laneFilters.Where(item => written(item.Value))
+            .OrderBy(item => item.Key)
+            .ToDictionary(item => NameOf(item.Key), item => (IReadOnlyList<string?>?)[.. names(item.Value)]);
+        return roles.Count > 0 ? roles : null;
+    }
+
+    private static string NameOf(LaneRow row) => row.Kind == LaneRowKind.Cooldown ? CooldownRowPrefix + row.Ability : NameOf(row.Kind);
+
+    private delegate bool NameParser<T>(string? name, out T value);
+
+    // The row a saved name says, if it says one.
+    private static bool TryRow(string? name, out LaneRow row)
+    {
+        row = null!;
+        if (name?.StartsWith(CooldownRowPrefix, StringComparison.OrdinalIgnoreCase) == true && name.Length > CooldownRowPrefix.Length)
+        {
+            row = new LaneRow(LaneRowKind.Cooldown, name[CooldownRowPrefix.Length..]);
+        }
+        else if (TryNamed(name, out LaneRowKind kind) && kind != LaneRowKind.Cooldown)
+        {
+            row = new LaneRow(kind);
+        }
+
+        return row is not null;
+    }
+
+    private static bool TryNamed<T>(string? name, out T value)
+        where T : struct, Enum
+    {
+        foreach (var known in Enum.GetValues<T>())
+        {
+            if (NameOf(known).Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = known;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    // What the file says each role leaves off. A name of no row or category is left out and said so, and the rest stand.
+    private ImmutableDictionary<PartyRole, LaneFilters> LaneFiltersIn(ViewSettings settings)
+    {
+        var filters = ImmutableDictionary.CreateBuilder<PartyRole, LaneFilters>();
+        foreach (var role in Enum.GetValues<PartyRole>())
+        {
+            var rows = Saved(settings.HiddenRows, role) is { } hidden ? Known<LaneRow>(hidden, TryRow, "hidden row") : [];
+            var off = Saved(settings.CastCategoriesOff, role) is { } categories
+                ? Known<CastCategory>(categories, TryNamed, "Casts category")
+                : LaneFilters.Default.CategoriesOff;
+            filters[role] = new LaneFilters(rows, off);
+        }
+
+        return filters.ToImmutable();
+    }
+
+    private static IReadOnlyList<string?>? Saved(IReadOnlyDictionary<string, IReadOnlyList<string?>?>? byRole, PartyRole role) =>
+        byRole?.FirstOrDefault(item => item.Key.Equals(NameOf(role), StringComparison.OrdinalIgnoreCase)).Value;
+
+    private ImmutableHashSet<T> Known<T>(IReadOnlyList<string?> names, NameParser<T> parse, string what)
+    {
+        var known = ImmutableHashSet.CreateBuilder<T>();
+        foreach (var name in names)
+        {
+            if (parse(name, out var value))
+            {
+                known.Add(value);
+            }
+            else
+            {
+                logger.LogWarning("The saved {Setting} {Value} is not one, leaving it out", what, name);
+            }
+        }
+
+        return known.ToImmutable();
+    }
+
+    private void ApplyLaneFilters(PartyRole role, LaneFilters filters) => ApplyLaneFilters(_laneFilters.SetItem(role, filters));
+
+    private void ApplyLaneFilters(ImmutableDictionary<PartyRole, LaneFilters> filters)
+    {
+        var same = Enum.GetValues<PartyRole>().All(role => filters.GetValueOrDefault(role, LaneFilters.Default).Matches(LaneFiltersOf(role)));
+        _laneFilters = filters;
+        if (!same)
+        {
+            FiltersChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private Task<bool> SaveHiddenSpellsAsync(CancellationToken cancellationToken) => SaveAsync(
         nameof(HiddenSpells),
         settings => settings with { HiddenSpells = [.. HiddenSpells.Select(spell => new HiddenSpellEntry(NameOf(spell.Side), spell.Name, spell.AbilityId))] },
@@ -407,6 +638,15 @@ public sealed class ViewSettingsSession(IViewSettingsStore store, ILogger<ViewSe
         if (threshold != NearDeathAt)
         {
             NearDeathAt = threshold;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void Apply(CooldownThreshold threshold)
+    {
+        if (threshold != CooldownFrom)
+        {
+            CooldownFrom = threshold;
             Changed?.Invoke(this, EventArgs.Empty);
         }
     }

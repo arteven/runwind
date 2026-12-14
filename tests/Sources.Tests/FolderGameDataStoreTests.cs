@@ -38,6 +38,42 @@ public sealed class FolderGameDataStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task A_version_that_is_no_file_name_is_saved_and_read_back_as_it_is()
+    {
+        await Store.SaveAsync(GameDataSourceId.BossMods, Copy("v430.1 / v12.1.31", [1]), Cancel);
+
+        var copy = (await Store.LoadAsync(GameDataSourceId.BossMods, Cancel)).ShouldNotBeNull();
+
+        copy.Info.Version.ShouldBe("v430.1 / v12.1.31");
+        copy.Content.ShouldBe([1]);
+    }
+
+    [Fact]
+    public async Task An_icon_is_kept_flat_under_its_name_and_read_back()
+    {
+        var name = IconName.Of("Spell_Holy_FlashHeal.jpg")!;
+        (await Store.LoadIconAsync(name, Cancel)).ShouldBeNull();
+
+        await Store.SaveIconAsync(name, [1, 2, 3], Cancel);
+
+        (await Store.LoadIconAsync(name, Cancel)).ShouldBe([1, 2, 3]);
+        Directory.GetFiles(Path.Combine(_folder, "icons")).Select(Path.GetFileName).ShouldBe(["spell_holy_flashheal.jpg"]);
+        _logger.Collector.Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task An_update_of_the_game_data_leaves_the_icons()
+    {
+        var name = IconName.Of("a.jpg")!;
+        await Store.SaveIconAsync(name, [9], Cancel);
+
+        await Store.SaveAsync(GameDataSourceId.Db2, Copy("12.1.7.1", [1]), Cancel);
+        await Store.SaveAsync(GameDataSourceId.Db2, Copy("12.1.7.2", [2]), Cancel);
+
+        (await Store.LoadIconAsync(name, Cancel)).ShouldBe([9]);
+    }
+
+    [Fact]
     public async Task Only_the_latest_copy_is_kept()
     {
         await Store.SaveAsync(GameDataSourceId.Db2, Copy("12.1.7.1", [1]), Cancel);

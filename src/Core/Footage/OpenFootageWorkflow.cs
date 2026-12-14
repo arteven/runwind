@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Diagnostics;
 using Runwind.Core.Library;
+using Runwind.Core.Tools;
 
 namespace Runwind.Core.Footage;
 
@@ -8,7 +9,11 @@ namespace Runwind.Core.Footage;
 /// "Play this Footage": resolves where the video streams from now and opens it in the player, paused.
 /// Every way it can fail is a <see cref="FootageOpenOutcome"/>.
 /// </summary>
-public sealed class OpenFootageWorkflow(FootageResolverRegistry resolvers, IFootagePlayer player, ILogger<OpenFootageWorkflow> logger)
+public sealed class OpenFootageWorkflow(
+    FootageResolverRegistry resolvers,
+    ToolsSession tools,
+    IFootagePlayer player,
+    ILogger<OpenFootageWorkflow> logger)
 {
     /// <summary>True when Runwind has a way to play <paramref name="footage"/>'s platform.</summary>
     public bool CanOpen(RunFootage footage) => resolvers.Handles(footage.Locator);
@@ -35,7 +40,7 @@ public sealed class OpenFootageWorkflow(FootageResolverRegistry resolvers, IFoot
         var failure = outcome switch
         {
             FootageOpenOutcome.Ready => null,
-            FootageOpenOutcome.ToolMissing missing => $"{missing.Tool} not found",
+            FootageOpenOutcome.ToolMissing missing => $"{missing.Problem.Tool.Name()} is missing or too old",
             FootageOpenOutcome.PlayerUnavailable unavailable => unavailable.Reason,
             FootageOpenOutcome.Unavailable unavailable => unavailable.Reason,
             _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
@@ -57,13 +62,20 @@ public sealed class OpenFootageWorkflow(FootageResolverRegistry resolvers, IFoot
     {
         try
         {
+            // Without a player there is no use resolving. The resolver's own tools are the registry's to check.
+            if (await tools.RequireAsync([Tool.Libmpv], cancellationToken) is { } problem)
+            {
+                logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Tool} is missing or too old", footage.Platform, footage.VideoId, problem.Tool.Name());
+                return new FootageOpenOutcome.ToolMissing(problem);
+            }
+
             var resolution = await resolvers.ResolveAsync(footage.Locator, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             switch (resolution)
             {
                 case FootageResolution.ToolMissing missing:
-                    logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Tool} is missing", footage.Platform, footage.VideoId, missing.Tool);
-                    return new FootageOpenOutcome.ToolMissing(missing.Tool);
+                    logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Tool} is missing or too old", footage.Platform, footage.VideoId, missing.Problem.Tool.Name());
+                    return new FootageOpenOutcome.ToolMissing(missing.Problem);
 
                 case FootageResolution.Unavailable unavailable:
                     logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.VideoId, unavailable.Reason);
@@ -119,7 +131,7 @@ public abstract record FootageOpenOutcome
     /// <summary>The video is open in the player, paused.</summary>
     public sealed record Ready : FootageOpenOutcome;
 
-    public sealed record ToolMissing(string Tool) : FootageOpenOutcome;
+    public sealed record ToolMissing(ToolProblem Problem) : FootageOpenOutcome;
 
     /// <summary>The player cannot run on this machine, for example because libmpv is not installed.</summary>
     public sealed record PlayerUnavailable(string Reason) : FootageOpenOutcome;

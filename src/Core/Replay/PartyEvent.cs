@@ -19,7 +19,7 @@ public enum LaneGap
 
 /// <summary>
 /// One party member's lane of the model: who they are, and what the Log shows for them: deaths and Near-deaths,
-/// what they pressed, the debuffs on them and their mana, each in time order. With a <see cref="Gap"/>, an empty
+/// what they pressed, the debuffs on them, the damage they took and their mana, each in time order. With a <see cref="Gap"/>, an empty
 /// lane means "unknown", not "nothing happened".
 /// </summary>
 public sealed record PartyLane(RosterMember Member, LaneGap Gap, IReadOnlyList<PartyEvent> Events)
@@ -27,8 +27,17 @@ public sealed record PartyLane(RosterMember Member, LaneGap Gap, IReadOnlyList<P
     /// <summary>What they pressed, with presses of one ability close together made one. Each is here once.</summary>
     public ImmutableArray<PlayerPress> Presses { get; init; } = [];
 
+    /// <summary>
+    /// The externals and raid cooldowns of others that went on them, which game data lists and which take at least the cooldown
+    /// threshold to come back: the caster's own lane has the presses, as given.
+    /// </summary>
+    public ImmutableArray<ReceivedCooldown> Received { get; init; } = [];
+
     /// <summary>Every debuff others put on them, whether or not it shows.</summary>
     public ImmutableArray<LaneDebuff> Debuffs { get; init; } = [];
+
+    /// <summary>The damage enemies did to them, absorbed damage included, in time order.</summary>
+    public ImmutableArray<PlayerDamage> Damage { get; init; } = [];
 
     /// <summary>Their mana at each of their casts; empty for a player who doesn't use mana.</summary>
     public ImmutableArray<ManaPoint> Mana { get; init; } = [];

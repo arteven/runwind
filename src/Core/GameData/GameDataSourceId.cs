@@ -9,6 +9,15 @@ public sealed record GameDataSourceId
     /// <summary>The game's own DB2 tables, as wago.tools serves them.</summary>
     public static readonly GameDataSourceId Db2 = new("db2", "DB2 (wago.tools)", "Game data", "wago.tools", "build ");
 
+    /// <summary>The OmniCD addon's spell list, as its GitHub mirror releases it.</summary>
+    public static readonly GameDataSourceId OmniCd = new("omnicd", "OmniCD", "OmniCD", "github.com", "v");
+
+    /// <summary>The boss modules of the BigWigs and LittleWigs addons, from their GitHub releases.</summary>
+    public static readonly GameDataSourceId BossMods = new("bossmods", "BigWigs + LittleWigs", "BigWigs + LittleWigs", "github.com", "");
+
+    /// <summary>The enemies and spells of each dungeon, from the Mythic Dungeon Tools (MDT) addon's GitHub releases.</summary>
+    public static readonly GameDataSourceId Mdt = new("mdt", "Mythic Dungeon Tools", "Mythic Dungeon Tools", "github.com", "v");
+
     private GameDataSourceId(string key, string name, string settingsName, string host, string versionPrefix)
     {
         Key = key;

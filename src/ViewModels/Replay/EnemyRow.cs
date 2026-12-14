@@ -66,6 +66,7 @@ public sealed class EnemyRow
             cast.Target.Length > 0 ? $"{caster} → {cast.Target}" : caster,
             .. cast.IsInterrupted ? ["Interrupted"] : Array.Empty<string>(),
             .. cast.Dangers.Select(reason => $"Dangerous: {DangerWords.Of(reason)}"),
+            .. EnemyDetailWords.Of(cast.Details),
         ];
         var spell = _spells.GetValueOrDefault(cast.Cast.AbilityId);
         return new MarkTooltip(NameOf(cast.Ability), string.Join('\n', lines.Concat(SpellWords.Facts(spell, withCastTime: true))))

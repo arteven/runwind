@@ -1,23 +1,47 @@
+using Avalonia;
 using Avalonia.Controls;
 using Runwind.App.Controls.Video;
+using Runwind.App.Views;
 using Runwind.Core.Footage;
 using Runwind.Core.Settings;
 using Runwind.Playback.Mpv;
+using Runwind.ViewModels;
+using Runwind.ViewModels.Replay;
 
 namespace Runwind.App;
 
 public partial class MainWindow : Window
 {
-    public MainWindow() => InitializeComponent();
+    private readonly MpvFootagePlayer? _player;
+    private VideoRenderMode _render = VideoRenderModes.Default;
+    private ShellViewModel? _shell;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        // Wherever the focus is in this window, while it shows a Replay. Not while a question is asked: the keys are its own.
+        ReplayKeys.Attach(this, () => DataContext is ShellViewModel { RemoveConfirmation: null, CurrentScreen: ReplayViewModel replay } ? replay : null);
+    }
 
     /// <summary>The window whose video surfaces draw <paramref name="player"/>'s video.</summary>
     public MainWindow(IFootagePlayer player)
-        : this() =>
+        : this()
+    {
         // Only mpv draws: any other player (the scripted one of a design scene) leaves the placeholder.
-        SetValue(VideoSurface.PlayerProperty, player as MpvFootagePlayer);
+        _player = player as MpvFootagePlayer;
+        SetValue(VideoSurface.PlayerProperty, _player);
+    }
+
+    /// <summary>The window the Replay's video is in while it is detached, or null while it is docked.</summary>
+    public VideoWindow? VideoWindow { get; private set; }
 
     /// <summary>How the video surfaces draw, as the view settings say.</summary>
-    public void UseVideoRender(VideoRenderMode mode) => SetValue(VideoSurface.RenderModeProperty, mode);
+    public void UseVideoRender(VideoRenderMode mode)
+    {
+        _render = mode;
+        SetValue(VideoSurface.RenderModeProperty, mode);
+        VideoWindow?.UseVideoRender(mode);
+    }
 
     /// <summary>Shows the window and takes focus: what a second launch of the app asks for.</summary>
     public void BringToFront()

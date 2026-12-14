@@ -16,6 +16,13 @@ public partial class LibraryView : UserControl
 
     private void OnMenuOpened(object? sender, EventArgs e) => _openMenu = sender as FlyoutBase;
 
+    // Remove from Library closes the menu and leaves the focus to the question it asks.
+    private void OnRemoveChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
+    {
+        _openMenu?.Hide();
+        _openMenu = null;
+    });
+
     // Choosing from a row's menu closes it. Posted: a button raises Click before it runs its command, and a menu closed
     // here would take the command away with it.
     private void OnMenuChosen(object? sender, RoutedEventArgs e)

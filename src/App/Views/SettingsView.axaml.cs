@@ -14,7 +14,34 @@ public partial class SettingsView : UserControl
     // can't come all the way up.
     private double? _chosenAt;
 
-    public SettingsView() => InitializeComponent();
+    public SettingsView()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is ViewModels.SettingsViewModel settings)
+            {
+                settings.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(settings.Section) && settings.Section is { } section)
+                    {
+                        // After layout: the page was only just shown, so its sections have no place yet.
+                        Dispatcher.UIThread.Post(() => Show(section), DispatcherPriority.Loaded);
+                    }
+                };
+            }
+        };
+    }
+
+    // The page was opened at a section by something elsewhere: "Set path" on Footage.
+    private void Show(ViewModels.SettingsSection section)
+    {
+        var category = CategoryButtons.FirstOrDefault(button => (string?)button.Tag == $"{section}Section");
+        if (category is not null)
+        {
+            OnCategoryChosen(category, new RoutedEventArgs());
+        }
+    }
 
     private IEnumerable<Button> CategoryButtons => Categories.Children.OfType<Button>();
 

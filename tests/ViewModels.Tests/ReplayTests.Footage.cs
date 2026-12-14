@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
 using Shouldly;
@@ -224,7 +225,7 @@ public partial class ReplayTests
         switch (cause)
         {
             case "tool":
-                _harness.Resolver.Set(locator, new FootageResolution.ToolMissing("yt-dlp"));
+                _harness.Resolver.Set(locator, new FootageResolution.ToolMissing(new ToolProblem(Tool.YtDlp)));
                 break;
             case "removed":
                 _harness.Resolver.Set(locator, new FootageResolution.Unavailable("the video was removed"));

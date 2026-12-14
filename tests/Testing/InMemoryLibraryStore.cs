@@ -15,6 +15,9 @@ public sealed class InMemoryLibraryStore : ILibraryStore
     /// <summary>Thrown by <see cref="SaveAsync"/> while set, after nothing has been kept.</summary>
     public Exception? SaveFailure { get; set; }
 
+    /// <summary>Thrown by <see cref="ReplaceSnapshotAsync"/> while set, after nothing has been kept.</summary>
+    public Exception? ReplaceSnapshotFailure { get; set; }
+
     /// <summary>Thrown by <see cref="ScanAsync"/> while set.</summary>
     public Exception? ScanFailure { get; set; }
 
@@ -23,6 +26,9 @@ public sealed class InMemoryLibraryStore : ILibraryStore
 
     /// <summary>Thrown by <see cref="ReadLogAsync"/> while set.</summary>
     public Exception? ReadLogFailure { get; set; }
+
+    /// <summary>Thrown by <see cref="RemoveAsync"/> while set, after nothing has been removed.</summary>
+    public Exception? RemoveFailure { get; set; }
 
     /// <summary>While set, <see cref="ReadLogAsync"/> waits for this task, so a test can look at the app while a Replay is loading.</summary>
     public Task? ReadLogGate { get; set; }
@@ -71,6 +77,22 @@ public sealed class InMemoryLibraryStore : ILibraryStore
         return Task.CompletedTask;
     }
 
+    public Task ReplaceSnapshotAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
+    {
+        if (ReplaceSnapshotFailure is not null)
+        {
+            return Task.FromException(ReplaceSnapshotFailure);
+        }
+
+        if (!_runs.ContainsKey(run.Id))
+        {
+            return Task.FromException(new FileNotFoundException($"No Run {run.Id}"));
+        }
+
+        _runs[run.Id] = (run, raiderIoSnapshot);
+        return Task.CompletedTask;
+    }
+
     public Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken) =>
         _runs.TryGetValue(id, out var entry) ? Task.FromResult(entry.Snapshot) : Task.FromException<byte[]>(new FileNotFoundException($"No Run {id}"));
 
@@ -105,5 +127,17 @@ public sealed class InMemoryLibraryStore : ILibraryStore
         }
 
         return LogFiles.TryGetValue(run.Id, out var files) ? files : throw new DirectoryNotFoundException($"No Log for {run.Id}");
+    }
+
+    public Task RemoveAsync(RunId id, CancellationToken cancellationToken)
+    {
+        if (RemoveFailure is not null)
+        {
+            return Task.FromException(RemoveFailure);
+        }
+
+        _runs.Remove(id);
+        LogFiles.Remove(id);
+        return Task.CompletedTask;
     }
 }

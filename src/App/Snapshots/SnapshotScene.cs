@@ -1,13 +1,18 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
+using Runwind.Core.GameData.BossMods;
 using Runwind.Core.GameData.Db2;
+using Runwind.Core.GameData.Mdt;
+using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Playback;
 using Runwind.Testing;
@@ -93,6 +98,15 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>The build of the design game data.</summary>
     public const string GameDataVersion = "12.1.7.71423";
 
+    /// <summary>The version of OmniCD's list the design states have.</summary>
+    public const string OmniCdVersion = "2.8.35.1";
+
+    /// <summary>The versions of BigWigs and LittleWigs the design states have.</summary>
+    public const string BossModsVersion = "v430.1 / v12.1.31";
+
+    /// <summary>The version of Mythic Dungeon Tools the design states have.</summary>
+    public const string MdtVersion = "6.3.35";
+
     /// <summary>The report the design Runs' Log links name: its fight is the first design Run.</summary>
     public const string DesignReportCode = SampleLogs.RunACode;
 
@@ -116,11 +130,20 @@ public sealed class SnapshotScene : IDisposable
         LogSource = new InMemoryLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
         Folders = new InMemoryFolderOpener();
+        Files = new InMemoryFilePicker();
+        YtDlp = new InMemoryToolProbe(Tool.YtDlp);
+        Deno = new InMemoryToolProbe(Tool.Deno);
+        Libmpv = new InMemoryToolProbe(Tool.Libmpv);
         GameDataSource = new InMemoryGameDataSource();
+        OmniCdSource = new InMemoryGameDataSource(GameDataSourceId.OmniCd) { Files = FixtureGameData.EmptyOmniCd };
+        BossModsSource = new InMemoryGameDataSource(GameDataSourceId.BossMods) { Files = SampleBossMods.Files() };
+        MdtSource = new InMemoryGameDataSource(GameDataSourceId.Mdt) { Files = SampleMdt.Files() };
+        // Every icon is in at once, unless a state says otherwise.
+        IconSource = new InMemoryIconSource { Body = SampleIcons.Jpeg };
         GameDataStore = new InMemoryGameDataStore();
         // Nothing to download and nothing to say of any spell, so a state looks as with the Log alone and the status
         // icon is calm: a state about game data says which it has.
-        HaveGameData(SampleGameData.Empty());
+        HaveGameData(SampleGameData.Empty(), bossMods: SampleBossMods.Files());
         Player = new ScriptedFootagePlayer();
         // Most Replay states are the boards' timeline alone: a state with video calls EnableFootage.
         Resolver = new ScriptedFootageResolver { HandlesTwitch = false, HandlesYouTube = false };
@@ -141,14 +164,27 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<ILogSource>(LogSource)
             .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
             .AddSingleton<IGameDataSource>(GameDataSource)
+            .AddSingleton<IGameDataSource>(OmniCdSource)
+            .AddSingleton<IGameDataSource>(BossModsSource)
+            .AddSingleton<IGameDataSource>(MdtSource)
+            .AddSingleton<IIconSource>(IconSource)
             .AddSingleton<IGameDataStore>(GameDataStore)
             .AddSingleton(Db2Expectations.None)
+            .AddSingleton(OmniCdExpectations.None)
+            // Only the debuffs are asked for, so that a state can show a copy that fails its check for having none.
+            .AddSingleton(new BossModExpectations(0, 0, 1))
+            .AddSingleton(MdtExpectations.None)
             .AddSingleton<TimeProvider>(new DesignTimeProvider())
             .AddSingleton(new AppInfo(DesignVersion))
             .AddSingleton(DesignLocations)
             .AddSingleton<IFolderOpener>(Folders)
             // The player and resolver stand in for the mpv and yt-dlp ones: the later registration wins.
             .AddRunwindPlayback()
+            // No probe looks at the machine: the later registration of a tool wins.
+            .AddSingleton<IToolProbe>(YtDlp)
+            .AddSingleton<IToolProbe>(Deno)
+            .AddSingleton<IToolProbe>(Libmpv)
+            .AddSingleton<IFilePicker>(Files)
             .AddSingleton<IFootagePlayer>(Player)
             .AddSingleton<IFootageResolver>(Resolver)
             .AddRunwindViewModels()
@@ -177,7 +213,27 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryFolderOpener Folders { get; }
 
+    public InMemoryFilePicker Files { get; }
+
+    /// <summary>The tools, all installed and new enough until a state says otherwise.</summary>
+    public InMemoryToolProbe YtDlp { get; }
+
+    public InMemoryToolProbe Deno { get; }
+
+    public InMemoryToolProbe Libmpv { get; }
+
     public InMemoryGameDataSource GameDataSource { get; }
+
+    /// <summary>OmniCD's spell list: it holds no spell until a state says so, as the DB2 tables hold nothing.</summary>
+    public InMemoryGameDataSource OmniCdSource { get; }
+
+    /// <summary>The BigWigs and LittleWigs modules: they warn of nothing until a state says so.</summary>
+    public InMemoryGameDataSource BossModsSource { get; }
+
+    /// <summary>Mythic Dungeon Tools: its one enemy casts nothing a Run has until a state says so.</summary>
+    public InMemoryGameDataSource MdtSource { get; }
+
+    public InMemoryIconSource IconSource { get; }
 
     /// <summary>The game data the scene's app goes by.</summary>
     public GameDataSession GameData => _services.GetRequiredService<GameDataSession>();
@@ -193,8 +249,41 @@ public sealed class SnapshotScene : IDisposable
     public MainWindow Window { get; }
 
     /// <summary>The cache holds <paramref name="tables"/>, downloaded and checked <paramref name="daysOld"/> days ago.</summary>
-    public void HaveGameData(IReadOnlyDictionary<string, string> tables, int daysOld = 2) =>
-        GameDataStore.Copies[GameDataSourceId.Db2] = SampleGameData.Copy(tables, GameDataVersion, DesignTimeProvider.Now.AddDays(-daysOld));
+    /// <param name="omniCd">The files of OmniCD's list the cache holds with them; a list with no spell in it for none.</param>
+    /// <param name="bossMods">The modules of BigWigs and LittleWigs; for none, one that warns of a debuff no Run has.</param>
+    /// <param name="mdt">The dungeons of Mythic Dungeon Tools; for none, one whose enemy casts nothing a Run has.</param>
+    public void HaveGameData(
+        IReadOnlyDictionary<string, string> tables,
+        int daysOld = 2,
+        IReadOnlyDictionary<string, string>? omniCd = null,
+        IReadOnlyDictionary<string, string>? bossMods = null,
+        IReadOnlyDictionary<string, string>? mdt = null)
+    {
+        var at = DesignTimeProvider.Now.AddDays(-daysOld);
+        GameDataStore.Copies[GameDataSourceId.Db2] = SampleGameData.Copy(tables, GameDataVersion, at);
+        GameDataStore.Copies[GameDataSourceId.OmniCd] = FixtureGameData.OmniCdCopy(omniCd, OmniCdVersion, at);
+        GameDataStore.Copies[GameDataSourceId.BossMods] = BossModsCopy(
+            bossMods ?? SampleBossMods.Files(SampleBossMods.Trash(SampleBossMods.DenOfNalorakk, 999_999)), at);
+        GameDataStore.Copies[GameDataSourceId.Mdt] = MdtCopy(mdt ?? SampleMdt.Files(), at);
+    }
+
+    // The copy the cache would keep of these dungeons, whatever they hold.
+    private static GameDataCopy MdtCopy(IReadOnlyDictionary<string, string> dungeons, DateTimeOffset at)
+    {
+        var reader = new MdtGameDataReader(MdtExpectations.None, NullLogger<MdtGameDataReader>.Instance);
+        var read = reader.Read(new InMemoryGameDataFiles(dungeons)) as GameDataRead.Copy
+            ?? throw new InvalidOperationException("The sample dungeons fail their own check.");
+        return new GameDataCopy(new GameDataCopyInfo(MdtVersion, reader.Format, at, at), read.Content);
+    }
+
+    // The copy the cache would keep of these modules, whatever they hold.
+    private static GameDataCopy BossModsCopy(IReadOnlyDictionary<string, string> modules, DateTimeOffset at)
+    {
+        var reader = new BossModGameDataReader(BossModExpectations.None, NullLogger<BossModGameDataReader>.Instance);
+        var read = reader.Read(new InMemoryGameDataFiles(modules)) as GameDataRead.Copy
+            ?? throw new InvalidOperationException("The sample modules fail their own check.");
+        return new GameDataCopy(new GameDataCopyInfo(BossModsVersion, reader.Format, at, at), read.Content);
+    }
 
     /// <summary>A first run: the cache is empty, and the download stops part of the way and stays there.</summary>
     public void HoldFirstDownload()
@@ -260,6 +349,12 @@ public sealed class SnapshotScene : IDisposable
         if (logGate is null)
         {
             await replay.LoadTask;
+
+            // A state that holds the icons is left with the glyphs.
+            if (IconSource.Gate is null)
+            {
+                await replay.IconsTask;
+            }
         }
 
         return replay;

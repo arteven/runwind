@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Runwind.Core.GameData;
 using Runwind.Core.Time;
 
 namespace Runwind.Core.Replay;
@@ -9,6 +10,9 @@ namespace Runwind.Core.Replay;
 /// </summary>
 public sealed record EnemyAbilityCast(EnemyCast Cast, Pull? Pull, ImmutableArray<DangerReason> Dangers)
 {
+    /// <summary>What game data's catalogue of the dungeon's enemies says of the ability; null when it says nothing.</summary>
+    public EnemyAbilityDetails? Details { get; init; }
+
     public LogTime Time => Cast.Time;
 
     /// <inheritdoc cref="EnemyCast.End"/>

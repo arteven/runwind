@@ -23,35 +23,40 @@
         "role": "dps",
         "spec": "Augmentation",
         "className": "Evoker",
-        "classSlug": "evoker"
+        "classSlug": "evoker",
+        "realm": "ysondre"
       },
       {
         "name": "Dps2",
         "role": "dps",
         "spec": "Unholy",
         "className": "Death Knight",
-        "classSlug": "death-knight"
+        "classSlug": "death-knight",
+        "realm": "burning-legion"
       },
       {
         "name": "Tank1",
         "role": "tank",
         "spec": "Guardian",
         "className": "Druid",
-        "classSlug": "druid"
+        "classSlug": "druid",
+        "realm": "hyjal"
       },
       {
         "name": "Dps3",
         "role": "dps",
         "spec": "Devourer",
         "className": "Demon Hunter",
-        "classSlug": "demon-hunter"
+        "classSlug": "demon-hunter",
+        "realm": "hyjal"
       },
       {
         "name": "Healer1",
         "role": "healer",
         "spec": "Mistweaver",
         "className": "Monk",
-        "classSlug": "monk"
+        "classSlug": "monk",
+        "realm": "ysondre"
       }
     ],
     "hasLog": false

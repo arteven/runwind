@@ -42,6 +42,16 @@ public sealed class LogRegistry(
             _ => throw new InvalidOperationException($"No Log download for {locator.GetType().Name} ({locator})."),
         };
 
+    /// <summary>
+    /// How a kept Log differs from <paramref name="run"/>, from its raw responses alone: empty when it is still this Run's,
+    /// null when they can't say.
+    /// </summary>
+    public static IReadOnlyList<LogDifference>? Differences(LogLocator locator, IReadOnlyList<LogFile> files, LogRunKey run) => locator switch
+    {
+        LogLocator.WarcraftLogs warcraftLogs => WarcraftLogsDownload.Differences(warcraftLogs, files, run),
+        _ => throw new InvalidOperationException($"No Log match for {locator.GetType().Name} ({locator})."),
+    };
+
     /// <summary>The locator as <c>run.json</c> keeps it. A kept locator names its fight.</summary>
     public static JsonObject Encode(LogLocator locator) => locator switch
     {

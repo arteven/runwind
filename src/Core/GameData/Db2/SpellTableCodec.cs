@@ -4,16 +4,20 @@ namespace Runwind.Core.GameData.Db2;
 
 /// <summary>
 /// The copy of the DB2 tables the cache keeps: one record per spell that has anything to say, its
-/// length ahead of it, so loading is one pass that reads no text until a spell is asked for.
+/// length ahead of it, so loading is one pass that reads no text until a spell is asked for; then the
+/// Encounter Journal's warnings and the spells the boss timeline rates High.
 /// </summary>
 internal static class SpellTableCodec
 {
     /// <summary>Changes with the layout, or with what goes into it: an older copy is then downloaded again.</summary>
-    public const int Format = 2;
+    public const int Format = 4;
 
     private const int Magic = 0x31505352; // "RSP1"
 
-    public static byte[] Encode(IReadOnlyList<(int Id, GameSpell Spell)> spells)
+    public static byte[] Encode(
+        IReadOnlyList<(int Id, GameSpell Spell)> spells,
+        IReadOnlyList<(int Encounter, JournalSpell Spell)> journal,
+        IReadOnlyList<int> timeline)
     {
         using var output = new MemoryStream();
         using var writer = new BinaryWriter(output, Encoding.UTF8);
@@ -31,10 +35,25 @@ internal static class SpellTableCodec
             writer.Write(spell.Charges);
             writer.Write((int)spell.CastTime.TotalMilliseconds);
             writer.Write((int)spell.Dispel);
+            writer.Write(spell.LocksOutLust);
             var end = output.Position;
             output.Position = length;
             writer.Write((int)(end - length - sizeof(int)));
             output.Position = end;
+        }
+
+        writer.Write(journal.Count);
+        foreach (var (encounter, spell) in journal)
+        {
+            writer.Write(encounter);
+            writer.Write(spell.SpellId);
+            writer.Write((int)spell.Flags);
+        }
+
+        writer.Write(timeline.Count);
+        foreach (var id in timeline)
+        {
+            writer.Write(id);
         }
 
         return output.ToArray();
@@ -74,7 +93,19 @@ internal static class SpellTableCodec
                 input.Position = start + length;
             }
 
-            return new SpellTable(copy, records);
+            var journal = new (int Encounter, JournalSpell Spell)[Count(reader, copy.Length, 3 * sizeof(int))];
+            for (var index = 0; index < journal.Length; index++)
+            {
+                journal[index] = (reader.ReadInt32(), new JournalSpell(reader.ReadInt32(), (JournalFlags)reader.ReadInt32()));
+            }
+
+            var timeline = new int[Count(reader, copy.Length, sizeof(int))];
+            for (var index = 0; index < timeline.Length; index++)
+            {
+                timeline[index] = reader.ReadInt32();
+            }
+
+            return new SpellTable(copy, records, journal.ToLookup(item => item.Encounter, item => item.Spell), timeline);
         }
         catch (EndOfStreamException ex)
         {
@@ -82,9 +113,28 @@ internal static class SpellTableCodec
         }
     }
 
-    internal sealed class SpellTable(byte[] copy, Dictionary<int, (int Start, int Length)> records) : GameDataPart
+    // How many records of this size follow: a count of more than would fit is a damaged one.
+    private static int Count(BinaryReader reader, int copyLength, int recordSize)
     {
-        public override GameDataKinds Provides => GameDataKinds.DispelTypes;
+        var count = reader.ReadInt32();
+        return count >= 0 && count <= (copyLength - reader.BaseStream.Position) / recordSize
+            ? count
+            : throw new InvalidDataException("The game-data copy breaks off.");
+    }
+
+    internal sealed class SpellTable(
+        byte[] copy,
+        Dictionary<int, (int Start, int Length)> records,
+        ILookup<int, JournalSpell> journal,
+        IReadOnlyList<int> timeline) : GameDataPart
+    {
+        // Tables with no warning in them say nothing of which abilities are dangerous.
+        public override GameDataKinds Provides =>
+            GameDataKinds.DispelTypes | (journal.Count > 0 || timeline.Count > 0 ? GameDataKinds.DangerFlags : GameDataKinds.None);
+
+        public override IEnumerable<JournalSpell> JournalSpells(int encounterId) => journal[encounterId];
+
+        public override IEnumerable<int> BossTimelineSpells => timeline;
 
         public override GameSpell? Spell(int id)
         {
@@ -101,7 +151,10 @@ internal static class SpellTableCodec
                 TimeSpan.FromMilliseconds(reader.ReadInt32()),
                 reader.ReadInt32(),
                 TimeSpan.FromMilliseconds(reader.ReadInt32()),
-                (DispelType)reader.ReadInt32());
+                (DispelType)reader.ReadInt32())
+            {
+                LocksOutLust = reader.ReadBoolean(),
+            };
         }
     }
 }

@@ -79,6 +79,7 @@ public sealed class TimelinePlot : Panel
             case nameof(ReplayViewModel.Pulls):
             case nameof(ReplayViewModel.Party):
             case nameof(ReplayViewModel.Spikes):
+            case nameof(ReplayViewModel.Lust):
             case nameof(ReplayViewModel.Enemies):
             case nameof(ReplayViewModel.IsEnemyRowExpanded):
             case nameof(ReplayViewModel.Layout):
@@ -90,6 +91,9 @@ public sealed class TimelinePlot : Panel
             case nameof(ReplayViewModel.ZoomedOut):
             case nameof(ReplayViewModel.IconsUpTo):
             case nameof(ReplayViewModel.Selected):
+
+            // An icon took a glyph's place: the marks are drawn again, nothing is laid out or built.
+            case nameof(ReplayViewModel.IconsArrived):
                 _layer.InvalidateVisual();
                 break;
             case nameof(ReplayViewModel.Position):
@@ -221,7 +225,7 @@ public sealed class TimelinePlot : Panel
         }
 
         var viewport = _layer.Viewport;
-        var spells = _replay.SpellsAt(row.Row, viewport, viewport.TimeAt(position.X), row.Lane);
+        var spells = _replay.SpellsAt(row.Row, viewport, viewport.TimeAt(position.X), row.Lane, row.Ability);
         if (spells.IsEmpty)
         {
             return;
@@ -243,7 +247,7 @@ public sealed class TimelinePlot : Panel
         }
 
         var viewport = _layer.Viewport;
-        return _replay.HitTest(row.Row, viewport, viewport.TimeAt(position.X), row.Lane);
+        return _replay.HitTest(row.Row, viewport, viewport.TimeAt(position.X), row.Lane, row.Ability);
     }
 
     // One tooltip for the whole plot: its words change with the mark, and it closes when there is none.

@@ -18,24 +18,9 @@ public partial class ReplayView : UserControl
 
     private ReplayViewModel? _replay;
 
-    // The Replay's keys, as the XAML lists them: taken off the view while a text field has the keyboard.
-    private readonly KeyBinding[] _keys;
-
     public ReplayView()
     {
         InitializeComponent();
-
-        // A key binding runs before the focused control sees the key, so a field would lose its arrows, its space and
-        // more to the Replay.
-        _keys = [.. KeyBindings];
-        AddHandler(GotFocusEvent, (_, e) => SetKeys(on: e.Source is not TextBox));
-        AddHandler(LostFocusEvent, (_, e) =>
-        {
-            if (e.Source is TextBox)
-            {
-                SetKeys(on: true);
-            }
-        });
 
         // The attach block goes when the timeline takes its place, and the replace field with Cancel or a kept Log: the
         // field in them may have had the keys. The replace field is also off while its download runs.
@@ -51,15 +36,6 @@ public partial class ReplayView : UserControl
             Dispatcher.UIThread.Post(() => Focus());
         }
     };
-
-    private void SetKeys(bool on)
-    {
-        KeyBindings.Clear();
-        if (on)
-        {
-            KeyBindings.AddRange(_keys);
-        }
-    }
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -114,6 +90,9 @@ public partial class ReplayView : UserControl
     // However the View settings menu closed, the keys go on working.
     private void OnViewMenuClosed(object? sender, EventArgs e) => Focus();
 
+    // Remove from Library closes the menu and leaves the focus to the question it asks.
+    private void OnRemoveChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() => RunMenu.Flyout?.Hide());
+
     // Choosing from the Run's menu closes it, and the keys go on working, unless the choice put up a field to type in.
     private void OnRunMenuChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
     {
@@ -138,7 +117,7 @@ public partial class ReplayView : UserControl
 
     // Choosing Footage closes the picker, and the keys go on working. Posted: a button raises Click
     // before it runs its command, and a picker closed here would take the command away with it.
-    private void OnFootageChosen(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(() =>
+    private void OnFootageChosen(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
     {
         FootagePicker.Flyout?.Hide();
         Focus();

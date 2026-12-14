@@ -12,18 +12,26 @@ namespace Runwind.ViewModels.Replay;
 /// The party lanes' queries over a model: the lanes in the order they are shown, what is in a window
 /// or under a time, what a mark's tooltip says, and where a step goes. Pure, in <see cref="LogTime"/>.
 /// </summary>
-public sealed class PartyTimeline
+public sealed partial class PartyTimeline
 {
     private readonly NearDeathThreshold _threshold;
     private readonly ImmutableArray<PartyEvent> _inTimeOrder;
     private readonly ImmutableArray<LogTime> _deaths;
     private readonly ImmutableDictionary<int, GameSpell> _spells;
     private readonly HashSet<SpellKey> _hidden;
+    private readonly ImmutableDictionary<PartyRole, LaneFilters> _filters;
 
     /// <param name="hidden">The spells hidden everywhere: their presses and debuffs are left out. Deaths stay.</param>
-    public PartyTimeline(ImmutableArray<PartyLane> party, NearDeathThreshold threshold, ImmutableDictionary<int, GameSpell>? spells = null, IReadOnlyCollection<SpellKey>? hidden = null)
+    /// <param name="filters">What each role leaves off its rows; a role it doesn't name has the default.</param>
+    public PartyTimeline(
+        ImmutableArray<PartyLane> party,
+        NearDeathThreshold threshold,
+        ImmutableDictionary<int, GameSpell>? spells = null,
+        IReadOnlyCollection<SpellKey>? hidden = null,
+        ImmutableDictionary<PartyRole, LaneFilters>? filters = null)
     {
         _hidden = hidden?.ToHashSet() ?? [];
+        _filters = filters ?? ImmutableDictionary<PartyRole, LaneFilters>.Empty;
         _threshold = threshold;
         _spells = spells ?? ImmutableDictionary<int, GameSpell>.Empty;
 
@@ -34,6 +42,9 @@ public sealed class PartyTimeline
     }
 
     public static PartyTimeline Empty { get; } = new([], NearDeathThreshold.Default);
+
+    /// <summary>How long the Run is from Key start: what a cooldown's uptime is a share of.</summary>
+    public TimeSpan RunLength { get; init; }
 
     /// <summary>One for each party member, top to bottom.</summary>
     public ImmutableArray<PartyLane> Lanes { get; }
@@ -84,6 +95,23 @@ public sealed class PartyTimeline
 
     /// <summary>All the presses a lane's <paramref name="row"/> draws.</summary>
     public IEnumerable<PlayerPress> Presses(int lane, TimelineRow row) => PressesOn(lane, row);
+
+    /// <summary>
+    /// The presses its compact lane draws while no row does: personal defensives, and externals and raid cooldowns given. A
+    /// healing cooldown is the healer's row's, and is not among them.
+    /// </summary>
+    public IEnumerable<PlayerPress> CooldownPresses(int lane) =>
+        lane < 0 || lane >= Lanes.Length
+            ? []
+            : Lanes[lane].Presses.Where(press => press.Cooldown is AbilityCategory.Personal or AbilityCategory.External or AbilityCategory.Raid
+                && !press.IsInterrupt && press.Dispelled.IsEmpty
+                && !_hidden.Contains(SpellKeys.Of(press)));
+
+    /// <summary>The externals and raid cooldowns of others a lane received, shown unless their spell is hidden.</summary>
+    public IEnumerable<ReceivedCooldown> Received(int lane) =>
+        lane < 0 || lane >= Lanes.Length
+            ? []
+            : Lanes[lane].Received.Where(received => !_hidden.Contains(SpellKeys.Of(received)));
 
     /// <summary>All the debuffs a lane's Debuffs row shows.</summary>
     public IEnumerable<LaneDebuff> Debuffs(int lane) =>
@@ -145,11 +173,36 @@ public sealed class PartyTimeline
         ];
         var spell = _spells.GetValueOrDefault(press.AbilityId);
 
+        // What a cooldown did lasted from its press on, the cast bar included.
+        var lasted = press.Effect - press.CastTime;
+        if (lasted > TimeSpan.Zero)
+        {
+            lines = lines.Append($"Lasts {Seconds(lasted)}");
+        }
+
         // The Log's own cast time is the one that happened: game data's is for a press it gives none.
         var facts = SpellWords.Facts(spell, withCastTime: press.CastTime == TimeSpan.Zero);
         return new MarkTooltip(Named(press.Ability, "Unknown ability"), string.Join('\n', lines.Concat(facts)))
         {
             Description = SpellWords.Description(spell),
+        };
+    }
+
+    /// <summary>The words for a received cooldown's tooltip: what it is, when and how long, and from whom to whom.</summary>
+    public MarkTooltip TooltipOf(ReceivedCooldown received, int lane)
+    {
+        var player = Lanes[lane].Member.Name;
+        var kind = received.Category == AbilityCategory.Raid ? "Raid cooldown" : "External";
+        IEnumerable<string> lines =
+        [
+            $"{ReplayTime.Clock(received.Time)} · {Seconds(received.End - received.Time)}",
+            received.Source.Length > 0 ? $"{received.Source} → {player}" : player,
+            $"{kind} received",
+        ];
+        var spell = _spells.GetValueOrDefault(received.AbilityId);
+        return new MarkTooltip(Named(received.Ability, "Unknown ability"), string.Join('\n', lines.Concat(SpellWords.Facts(spell, withCastTime: false))))
+        {
+            Description = SpellWords.DebuffDescription(spell),
         };
     }
 
@@ -178,10 +231,21 @@ public sealed class PartyTimeline
     public static MarkTooltip TooltipOf(ManaPoint mana, LogTime time) =>
         new(string.Create(CultureInfo.InvariantCulture, $"Mana {mana.Fraction * 100:0}%"), ReplayTime.Clock(time));
 
+    private LaneFilters FiltersOf(PartyRole role) => _filters.GetValueOrDefault(role, LaneFilters.Default);
+
+    // The presses a row draws, with what the role leaves off.
     private IEnumerable<PlayerPress> PressesOn(int lane, TimelineRow row) =>
         lane < 0 || lane >= Lanes.Length
             ? []
-            : Lanes[lane].Presses.Where(press => TrackedRows.RowOf(press) == row && !_hidden.Contains(SpellKeys.Of(press)));
+            : ShownPresses(lane).Where(press => TrackedRows.DrawnOn(press, Lanes[lane].Member.Role, FiltersOf(Lanes[lane].Member.Role)) == row);
+
+    // The presses that are a row's own, whether or not it is hidden.
+    private IEnumerable<PlayerPress> OwnPressesOn(int lane, TimelineRow row) =>
+        lane < 0 || lane >= Lanes.Length
+            ? []
+            : ShownPresses(lane).Where(press => TrackedRows.RowOf(press, Lanes[lane].Member.Role) == row);
+
+    private IEnumerable<PlayerPress> ShownPresses(int lane) => Lanes[lane].Presses.Where(press => !_hidden.Contains(SpellKeys.Of(press)));
 
     private static string Named(string name, string otherwise) => name.Length > 0 ? name : otherwise;
 

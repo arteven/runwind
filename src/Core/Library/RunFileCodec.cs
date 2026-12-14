@@ -63,6 +63,11 @@ public sealed class RunFileCodec
             root["log"] = LogRegistry.Encode(log);
         }
 
+        if (!run.TrackedChanges.IsEmpty)
+        {
+            root["trackedChanges"] = new JsonArray([.. run.TrackedChanges.Select(EncodeTrackedChange)]);
+        }
+
         return Encoding.UTF8.GetBytes(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
 
@@ -135,8 +140,21 @@ public sealed class RunFileCodec
                 [.. Array(summary, "roster").Select(DecodeMember)],
                 Bool(summary, "hasLog")),
             [.. Array(root, "footage").Select(DecodeFootage)],
-            root["log"] is JsonObject log ? LogRegistry.Decode(log) : null);
+            root["log"] is JsonObject log ? LogRegistry.Decode(log) : null)
+        {
+            // Absent while every player is as their role has them.
+            TrackedChanges = root["trackedChanges"] is null ? [] : [.. Array(root, "trackedChanges").Select(DecodeTrackedChange)],
+        };
     }
+
+    private static JsonObject EncodeTrackedChange(TrackedChange change) => new()
+    {
+        ["name"] = change.Name,
+        ["realm"] = change.Realm,
+        ["tracked"] = change.Tracked,
+    };
+
+    private static TrackedChange DecodeTrackedChange(JsonObject change) => new(Str(change, "name"), Str(change, "realm"), Bool(change, "tracked"));
 
     private static JsonObject EncodeResult(RunResult result) => result switch
     {
@@ -152,14 +170,23 @@ public sealed class RunFileCodec
         var kind => throw new FormatException($"unknown result '{kind}'"),
     };
 
-    private static JsonObject EncodeMember(RosterMember member) => new()
+    private static JsonObject EncodeMember(RosterMember member)
     {
-        ["name"] = member.Name,
-        ["role"] = member.Role.ToString().ToLowerInvariant(),
-        ["spec"] = member.Spec,
-        ["className"] = member.ClassName,
-        ["classSlug"] = member.ClassSlug,
-    };
+        var node = new JsonObject
+        {
+            ["name"] = member.Name,
+            ["role"] = member.Role.ToString().ToLowerInvariant(),
+            ["spec"] = member.Spec,
+            ["className"] = member.ClassName,
+            ["classSlug"] = member.ClassSlug,
+        };
+        if (member.Realm.Length > 0)
+        {
+            node["realm"] = member.Realm;
+        }
+
+        return node;
+    }
 
     private static RosterMember DecodeMember(JsonObject member) => new(
         Str(member, "name"),
@@ -172,7 +199,11 @@ public sealed class RunFileCodec
         },
         Str(member, "spec"),
         Str(member, "className"),
-        Str(member, "classSlug"));
+        Str(member, "classSlug"))
+    {
+        // A file from before realms were kept has none.
+        Realm = member["realm"] is null ? string.Empty : Str(member, "realm"),
+    };
 
     private static JsonObject EncodeFootage(RunFootage footage)
     {

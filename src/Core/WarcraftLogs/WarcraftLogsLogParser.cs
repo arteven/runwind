@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text.Json;
+using Runwind.Core.GameData;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Time;
@@ -40,6 +41,9 @@ public sealed class WarcraftLogsLogParser : ILogParser
 
     /// <inheritdoc cref="DamageTakenFilePrefix"/>
     public const string DebuffsFilePrefix = "events-debuffs-";
+
+    /// <inheritdoc cref="DamageTakenFilePrefix"/>
+    public const string BuffsFilePrefix = "events-buffs-";
 
     // Warcraft Logs' ability id for a plain melee swing.
     private const int MeleeAbilityId = 1;
@@ -88,12 +92,16 @@ public sealed class WarcraftLogsLogParser : ILogParser
                         continue;
                     }
 
+                    var encounter = Id(Number(pull, "encounterID"));
                     pulls.Add(new CombatPull(
                         Text(pull, "name") ?? string.Empty,
-                        (Number(pull, "encounterID") ?? 0) != 0,
+                        encounter != 0,
                         new LogTime(pullStart - start),
                         new LogTime(pullEnd - start),
-                        Actors(pull)));
+                        Actors(pull))
+                    {
+                        EncounterId = encounter,
+                    });
                 }
             }
 
@@ -102,6 +110,8 @@ public sealed class WarcraftLogsLogParser : ILogParser
             var pressed = ReadPlayerCasts(files, start, names);
             var events = new CombatEvents(new LogTime(end - start), pulls.ToImmutable())
             {
+                Zone = TryGet(fight, out var zone, "gameZone") ? Id(Number(zone, "id")) : 0,
+                Icons = names.Icons,
                 Players = [.. names.Players.Select(player => taken.MaxHealth.TryGetValue(player.Id, out var health) ? player with { MaxHitPoints = health } : player)],
                 Hits = taken.Hits,
                 Damage = taken.Damage,
@@ -110,7 +120,9 @@ public sealed class WarcraftLogsLogParser : ILogParser
                 PlayerCasts = pressed.Casts,
                 Resources = pressed.Resources,
                 InterruptsAndDispels = ReadInterruptsAndDispels(files, start, names),
+                Buffs = ReadBuffs(files, start, end, names),
                 Debuffs = ReadDebuffs(files, start, end, names),
+                DebuffApplications = ReadDebuffApplications(files, start, names),
             };
             return new LogParseResult.Parsed(events);
         }
@@ -134,6 +146,7 @@ public sealed class WarcraftLogsLogParser : ILogParser
             return new Names(players.ToImmutable(), actors, abilities, enemies, bosses, owners);
         }
 
+        var icons = ImmutableDictionary.CreateBuilder<int, IconName>();
         using var document = JsonDocument.Parse(file.Body);
         if (TryGet(document.RootElement, out var list, "data", "reportData", "report", "masterData", "actors") && list.ValueKind == JsonValueKind.Array)
         {
@@ -171,14 +184,24 @@ public sealed class WarcraftLogsLogParser : ILogParser
         {
             foreach (var ability in known.EnumerateArray())
             {
-                if (Number(ability, "gameID") is { } id && Text(ability, "name") is { } name)
+                if (Number(ability, "gameID") is not { } id)
+                {
+                    continue;
+                }
+
+                if (Text(ability, "name") is { } name)
                 {
                     abilities[(int)id] = name;
+                }
+
+                if (IconName.Of(Text(ability, "icon")) is { } icon)
+                {
+                    icons[(int)id] = icon;
                 }
             }
         }
 
-        return new Names(players.ToImmutable(), actors, abilities, enemies, bosses, owners);
+        return new Names(players.ToImmutable(), actors, abilities, enemies, bosses, owners) { Icons = icons.ToImmutable() };
     }
 
     // The damage players took, read two ways. Every event that says how much health the target had left is a hit, for
@@ -434,10 +457,12 @@ public sealed class WarcraftLogsLogParser : ILogParser
                 return;
             }
 
+            var ability = Number(item, "abilityGameID");
             var removed = Number(item, "extraAbilityGameID");
             var from = Number(item, "targetID");
-            done.Add(new InterruptOrDispel(new LogTime(at - fightStart), player, kind, names.Ability(Number(item, "abilityGameID")), names.Ability(removed), names.Actor(from))
+            done.Add(new InterruptOrDispel(new LogTime(at - fightStart), player, kind, names.Ability(ability), names.Ability(removed), names.Actor(from))
             {
+                AbilityId = Id(ability),
                 FromId = Id(from),
                 RemovedId = Id(removed),
                 Pet = names.IsPlayer((int)source) ? string.Empty : names.Actor(source),
@@ -508,6 +533,77 @@ public sealed class WarcraftLogsLogParser : ILogParser
         return [.. debuffs.OrderBy(debuff => debuff.Start).ThenBy(debuff => debuff.AbilityId)];
     }
 
+    // The buffs on players that a player or one of their pets or totems put there, each from when it went on
+    // (`applybuff`) to when it came off (`removebuff`), or to the end of the fight. A refresh or a stack changes nothing.
+    // What other actors put on the party (a dungeon's own buffs) says nothing of the party's cooldowns.
+    private static ImmutableArray<PlayerBuff> ReadBuffs(IReadOnlyList<LogFile> files, long fightStart, long fightEnd, Names names)
+    {
+        var events = new List<(long At, bool Applies, BuffKey Key)>();
+        ForEachEvent(files, BuffsFilePrefix, item =>
+        {
+            var type = Text(item, "type");
+            if (type is not ("applybuff" or "removebuff")
+                || Number(item, "timestamp") is not { } at
+                || Number(item, "targetID") is not { } target
+                || !names.IsPlayer((int)target)
+                || Number(item, "abilityGameID") is not { } ability
+                || names.PlayerBehind(Id(Number(item, "sourceID"))) is not { } source)
+            {
+                return;
+            }
+
+            events.Add((at, type == "applybuff", new BuffKey((int)target, source, (int)ability)));
+        });
+
+        var buffs = new List<PlayerBuff>();
+        var on = new Dictionary<BuffKey, long>();
+        void Close(BuffKey key, long since, long at) => buffs.Add(
+            new PlayerBuff(new LogTime(since - fightStart), new LogTime(at - fightStart), key.Target, key.Source, key.Ability, names.Ability(key.Ability)));
+
+        foreach (var item in events.OrderBy(item => item.At))
+        {
+            if (!item.Applies)
+            {
+                if (on.Remove(item.Key, out var since))
+                {
+                    Close(item.Key, since, item.At);
+                }
+
+                continue;
+            }
+
+            on.TryAdd(item.Key, item.At);
+        }
+
+        foreach (var (key, since) in on)
+        {
+            Close(key, since, fightEnd);
+        }
+
+        return [.. buffs.OrderBy(buff => buff.Start).ThenBy(buff => buff.AbilityId)];
+    }
+
+    // Each `applydebuff` on a player, whatever put it there.
+    private static ImmutableArray<DebuffApplication> ReadDebuffApplications(IReadOnlyList<LogFile> files, long fightStart, Names names)
+    {
+        var applications = new List<DebuffApplication>();
+        ForEachEvent(files, DebuffsFilePrefix, item =>
+        {
+            if (Text(item, "type") == "applydebuff"
+                && Number(item, "timestamp") is { } at
+                && Number(item, "targetID") is { } target
+                && names.IsPlayer((int)target)
+                && Number(item, "abilityGameID") is { } ability)
+            {
+                applications.Add(new DebuffApplication(new LogTime(at - fightStart), (int)target, (int)ability));
+            }
+        });
+
+        return [.. applications.OrderBy(application => application.Time)];
+    }
+
+    private readonly record struct BuffKey(int Target, int Source, int Ability);
+
     private readonly record struct DebuffKey(int Target, int Source, int Instance, int Ability);
 
     // One enemy, copy and ability.
@@ -538,6 +634,8 @@ public sealed class WarcraftLogsLogParser : ILogParser
     private sealed record Names(ImmutableArray<LogPlayer> Players, Dictionary<int, string> Actors, Dictionary<int, string> Abilities, HashSet<int> Enemies, HashSet<int> Bosses, Dictionary<int, int> Owners)
     {
         private readonly HashSet<int> _playerIds = [.. Players.Select(player => player.Id)];
+
+        public ImmutableDictionary<int, IconName> Icons { get; init; } = ImmutableDictionary<int, IconName>.Empty;
 
         public bool IsPlayer(int id) => _playerIds.Contains(id);
 

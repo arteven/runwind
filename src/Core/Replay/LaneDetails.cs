@@ -28,6 +28,30 @@ public sealed record PlayerPress(LogTime Time, string Ability)
     /// </summary>
     public int Casts { get; init; }
 
+    /// <summary>
+    /// What it is for: an interrupt or a dispel when it was one, and otherwise what game data lists its ability as,
+    /// however soon that comes back. Null for what game data doesn't list, and for every press without it.
+    /// </summary>
+    public AbilityCategory? Category { get; init; }
+
+    /// <summary>Whether any cast of its spell in this Run, by anyone, was on a party member.</summary>
+    public bool OnParty { get; init; }
+
+    /// <summary>
+    /// What kind of cooldown it is, when it is one: its ability is listed by game data as a defensive, external, healing or
+    /// raid cooldown and takes at least the model's cooldown threshold to come back. Null for any other press.
+    /// </summary>
+    public AbilityCategory? Cooldown { get; init; }
+
+    /// <summary>How long a cooldown takes to come back, as game data has it. Zero for a press that is no cooldown.</summary>
+    public TimeSpan CooldownLength { get; init; }
+
+    /// <summary>
+    /// How long what a cooldown did lasted, from the moment of the press: the longest of the buffs it put on anyone. Zero for a
+    /// press that is no cooldown, or one with no buff in the Log.
+    /// </summary>
+    public TimeSpan Effect { get; init; }
+
     /// <summary>The casts it stopped.</summary>
     public ImmutableArray<Removal> Interrupted { get; init; } = [];
 
@@ -43,6 +67,13 @@ public sealed record PlayerPress(LogTime Time, string Ability)
     /// <summary>Whether it is an interrupt that stopped nothing.</summary>
     public bool IsMissedInterrupt => IsInterrupt && Interrupted.IsEmpty;
 }
+
+/// <summary>
+/// A cooldown of someone else that a party member received: an external, or a raid cooldown, whose buff went on them.
+/// <paramref name="Source"/> is the name of the player who cast it, and <paramref name="Ability"/> is a name, empty when the
+/// Log has none. The caster's lane has the press itself, as given.
+/// </summary>
+public sealed record ReceivedCooldown(LogTime Time, LogTime End, string Source, int AbilityId, string Ability, AbilityCategory Category);
 
 /// <summary>A debuff on a party member, with why the ability behind it is dangerous in this Run, if it is.</summary>
 public sealed record LaneDebuff(PlayerDebuff Debuff, ImmutableArray<DangerReason> Dangers)
@@ -75,12 +106,20 @@ internal static class LaneDetails
     /// totem's name. An interrupt or dispel no cast accounts for (a pet's) is a press of its own.
     /// </summary>
     /// <param name="interrupts">The names of the abilities that interrupted something in the Run.</param>
-    public static ImmutableArray<PlayerPress> Presses(CombatEvents events, IReadOnlySet<int> ids, IReadOnlySet<string> interrupts)
+    /// <param name="onParty">The spells cast on a party member somewhere in the Run (see <see cref="SpellsOnParty"/>).</param>
+    /// <param name="cooldowns">What says which presses are cooldowns and what each ability is for; none for no game data.</param>
+    public static ImmutableArray<PlayerPress> Presses(
+        CombatEvents events,
+        IReadOnlySet<int> ids,
+        IReadOnlySet<string> interrupts,
+        IReadOnlySet<(string Ability, int Id)> onParty,
+        CooldownRules? cooldowns = null)
     {
         var presses = events.PlayerCasts
             .Where(cast => ids.Contains(cast.PlayerId))
             .OrderBy(cast => cast.Time)
             .Select(cast => new PlayerPress(cast.Time, cast.Ability) { AbilityId = cast.AbilityId, Target = cast.Target, CastTime = cast.CastTime, Casts = 1 })
+            .Select(press => cooldowns?.Mark(press, ids) ?? press)
             .ToList();
         var named = presses.Select((press, index) => (press, index)).ToLookup(item => item.press.Ability, item => item.index);
 
@@ -104,12 +143,37 @@ internal static class LaneDetails
             }
             else
             {
-                presses.Add(With(new PlayerPress(done.Time, done.Ability), done.Kind, removal));
+                presses.Add(With(new PlayerPress(done.Time, done.Ability) { AbilityId = done.AbilityId }, done.Kind, removal));
             }
         }
 
-        return Collapse(presses, interrupts);
+        return
+        [
+            .. Collapse(presses, interrupts).Select(press => press with
+            {
+                OnParty = onParty.Contains(SpellOf(press.Ability, press.AbilityId)),
+
+                // What it did says more than what it is listed as. Without game data no press is told apart.
+                Category = cooldowns is null ? null
+                    : !press.Dispelled.IsEmpty ? AbilityCategory.Dispel
+                    : press.IsInterrupt ? AbilityCategory.Interrupt
+                    : press.Category,
+            }),
+        ];
     }
+
+    /// <summary>The spells some cast of which in this Run was on one of the party, by name.</summary>
+    public static IReadOnlySet<(string Ability, int Id)> SpellsOnParty(CombatEvents events, IEnumerable<string> party)
+    {
+        var members = party.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return events.PlayerCasts
+            .Where(cast => members.Contains(cast.Target))
+            .Select(cast => SpellOf(cast.Ability, cast.AbilityId))
+            .ToHashSet();
+    }
+
+    // Which spell: its name, and an ability with no name is told apart by its id.
+    private static (string Ability, int Id) SpellOf(string ability, int abilityId) => (ability, ability.Length > 0 ? 0 : abilityId);
 
     private static PlayerPress With(PlayerPress press, InterruptOrDispelKind kind, Removal removal) => kind switch
     {
@@ -126,8 +190,7 @@ internal static class LaneDetails
         var latest = new Dictionary<(string Ability, int Id), int>();
         foreach (var press in presses.OrderBy(press => press.Time))
         {
-            // An ability with no name is told apart by its id.
-            var key = (press.Ability, press.Ability.Length > 0 ? 0 : press.AbilityId);
+            var key = SpellOf(press.Ability, press.AbilityId);
             if (latest.TryGetValue(key, out var index) && press.Time - marks[index].Time <= SamePress)
             {
                 var mark = marks[index];
@@ -163,7 +226,7 @@ internal static class LaneDetails
             .. events.Debuffs
                 .Where(debuff => ids.Contains(debuff.PlayerId))
                 .OrderBy(debuff => debuff.Start)
-                .Select(debuff => new LaneDebuff(debuff, dangers.ReasonsFor(debuff.AbilityId, debuff.SourceId, debuff.Ability))
+                .Select(debuff => new LaneDebuff(debuff, dangers.ReasonsFor(debuff))
                 {
                     Dispel = spells.TryGetValue(debuff.AbilityId, out var spell) ? spell.Dispel : DispelType.None,
                     DispelledBy = dispels[debuff.AbilityId]

@@ -43,7 +43,7 @@ internal static class SpellWords
         spell is { AuraDescription.Length: > 0 } ? spell.AuraDescription : Description(spell);
 
     // "30 s" and "1.5 min", as Settings writes a cooldown.
-    private static string Length(TimeSpan length) => length < TimeSpan.FromMinutes(1)
+    public static string Length(TimeSpan length) => length < TimeSpan.FromMinutes(1)
         ? string.Create(CultureInfo.InvariantCulture, $"{length.TotalSeconds:0.#} s")
         : string.Create(CultureInfo.InvariantCulture, $"{length.TotalMinutes:0.##} min");
 }

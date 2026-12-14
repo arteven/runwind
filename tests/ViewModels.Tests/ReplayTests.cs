@@ -58,10 +58,13 @@ public partial class ReplayTests
         // Out of reach until a test downloads: most Replays here are built with no game data.
         _harness = new Harness(session, gameData: true);
         _harness.GameDataSource.Offline = "offline";
+        _harness.OmniCdSource.Offline = "offline";
+        _harness.BossModsSource.Offline = "offline";
+        _harness.MdtSource.Offline = "offline";
         _harness.Know(RunA);
         _harness.Know(RunB);
         _runALogLink = _harness.KnowLogOf(RunA);
-        _shell = new ShellViewModel(session, _harness.Library, _harness.NewSettings(session), new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView), _harness.Replays, _harness.ViewSettings, _harness.GameData);
+        _shell = new ShellViewModel(session, _harness.Library, _harness.NewSettings(session), new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView), _harness.Replays, _harness.ViewSettings, _harness.GameData, _harness.RunLibrary, _harness.ToolSession, _harness.Footage);
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;

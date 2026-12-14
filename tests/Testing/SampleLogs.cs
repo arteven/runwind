@@ -54,6 +54,7 @@ public static class SampleLogs
     // Debuffs that hurt nobody, so no rule of the Log's own flags them.
     private const int Hex = 9201;
     private const int Spores = 9202;
+    private const int Sated = SampleGameData.Sated;
 
     // What the party presses, by the game's own ids.
     private const int Riptide = 61295;
@@ -72,8 +73,18 @@ public static class SampleLogs
     private const int Pummel = 6552;
     private const int Backstab = 53;
 
-    // The healer's totem, which dispels for them.
+    // Cooldowns, by the game's ids: OmniCD lists each (see SampleGameData's companion, the committed excerpt).
+    private const int SpiritLinkTotem = 98008;
+    private const int SpiritLinkAura = 325174;
+    private const int Barkskin = 22812;
+    private const int SurvivalInstincts = 61336;
+    private const int PainSuppression = 33206;
+    private const int RallyingCry = 97462;
+    private const int RallyingCryBuff = 97463;
+
+    // The healer's totems: one dispels for them, the other puts Spirit Link on the party, under an aura id of its own.
     private const int Totem = 30;
+    private const int LinkTotem = 31;
     private const int Dps1 = 3;
 
     /// <summary>
@@ -157,6 +168,11 @@ public static class SampleLogs
             Resource = cast.InterruptedBy == Healer ? 0 : 1,
         }),
         new(440_000, Healer, PurifySpirit) { TargetId = Tank, Mana = 58 },
+
+        // The cooldowns: the healer's Spirit Link Totem on a boss, and the tank's two defensives. Nobody casts an external.
+        new(570_000, Healer, SpiritLinkTotem) { Mana = 40 },
+        new(355_000, Tank, Barkskin) { Resource = 1 },
+        new(470_000, Tank, SurvivalInstincts) { Resource = 1 },
         new(690_000, Healer, PurifySpirit) { TargetId = Tank, Mana = 55 },
         new(659_000, Healer, CleansingTotem) { Mana = 57 },
         .. Enumerable.Range(0, 60).Select(index => new WarcraftLogsReportJson.PlayerCasting(45_000 + (index * 20_000), Tank, Mangle) { TargetId = Matriarch, Resource = 1 }),
@@ -178,8 +194,13 @@ public static class SampleLogs
     ];
 
     /// <summary>
-    /// The debuffs of Run A: Savage Rend on Healer1 from each trash cast of it, 5 s long, which the Log promotes; and
-    /// ones it does not, which were dispelled.
+    /// When Run A's party gets Lust, in seconds from <c>dungeonstart</c>. The second is the design board's "Lust 11:42".
+    /// </summary>
+    public static IReadOnlyList<double> RunALusts { get; } = [40, 711.5, 1350];
+
+    /// <summary>
+    /// The debuffs of Run A: Savage Rend on Healer1 from each trash cast of it, 5 s long, which the Log promotes; ones
+    /// it does not, which were dispelled; and Sated on all five at each of <see cref="RunALusts"/>.
     /// </summary>
     public static IReadOnlyList<WarcraftLogsReportJson.Debuffing> RunADebuffs { get; } =
     [
@@ -187,7 +208,45 @@ public static class SampleLogs
         new(436_000, Tank, Tender, Hex, 4000),
         new(652_000, Healer, Tender, Spores, 9000),
         new(686_000, Tank, Tender, Hex, 4000),
+
+        // As a Log has it: each player is the source of their own, a few milliseconds apart.
+        .. RunALusts.SelectMany(lust => Enumerable.Range(1, 5).Select(player =>
+            new WarcraftLogsReportJson.Debuffing((long)(lust * 1000) + ((player - 1) * 3), player, player, Sated, 600_000))),
     ];
+
+    /// <summary>
+    /// The buffs of Run A's cooldowns: Barkskin (8 s) and Survival Instincts (6 s), on Tank1 themselves, and Spirit Link
+    /// Totem's 6 s on all five, which the totem puts there. Dps1 steps out of it after 1 s and back in a second later.
+    /// </summary>
+    public static IReadOnlyList<WarcraftLogsReportJson.Buffing> RunABuffs { get; } =
+    [
+        new(355_010, Tank, Tank, Barkskin, 8000),
+        new(470_010, Tank, Tank, SurvivalInstincts, 6000),
+        .. Enumerable.Range(1, 5).Where(player => player != Dps1).Select(player => new WarcraftLogsReportJson.Buffing(570_080, player, LinkTotem, SpiritLinkAura, 6000)),
+        new(570_080, Dps1, LinkTotem, SpiritLinkAura, 1000),
+        new(572_080, Dps1, LinkTotem, SpiritLinkAura, 4000),
+    ];
+
+    /// <summary>
+    /// Run A with two cooldowns of others added: a Rallying Cry from Dps2 at 11:55 that all five players get for 10 s, and a
+    /// Pain Suppression from Dps1 on Tank1 at 10:00 for 8 s. The buffs come a few milliseconds after the casts.
+    /// </summary>
+    public static WarcraftLogsReportJson WithRallyingCryAndPainSuppression(WarcraftLogsReportJson run) => run with
+    {
+        Abilities = [.. run.Abilities, (RallyingCry, "Rallying Cry"), (RallyingCryBuff, "Rallying Cry"), (PainSuppression, "Pain Suppression")],
+        PlayerCasts =
+        [
+            .. run.PlayerCasts,
+            new(715_000, Dps2, RallyingCry) { Resource = 1 },
+            new(600_000, Dps1, PainSuppression) { TargetId = Tank, Resource = 3 },
+        ],
+        Buffs =
+        [
+            .. run.Buffs,
+            .. Enumerable.Range(1, 5).Select(player => new WarcraftLogsReportJson.Buffing(715_000 + ((player - 1) * 3), player, Dps2, RallyingCryBuff, 10_000)),
+            new(600_020, Tank, Dps1, PainSuppression, 8000),
+        ],
+    };
 
     // Healer1's rotation through one Pull.
     private static IEnumerable<WarcraftLogsReportJson.PlayerCasting> HealerCasts(WarcraftLogsReportJson.DungeonPull pull)
@@ -230,12 +289,15 @@ public static class SampleLogs
             (HealingStreamTotem, "Healing Stream Totem"), (WindShear, "Wind Shear"), (PurifySpirit, "Purify Spirit"),
             (CleansingTotem, "Poison Cleansing Totem"), (PoisonCleansing, "Poison Cleansing"), (Mangle, "Mangle"),
             (BearForm, "Bear Form"), (SkullBash, "Skull Bash"), (Pummel, "Pummel"), (Backstab, "Backstab"),
+            (Sated, "Sated"), (SpiritLinkTotem, "Spirit Link Totem"), (Barkskin, "Barkskin"),
+            (SurvivalInstincts, "Survival Instincts"), (SpiritLinkAura, "Spirit Link Totem"),
         ],
-        Pets = [(Totem, "Poison Cleansing Totem")],
-        PetOwners = new Dictionary<int, int> { [Totem] = Healer },
+        Pets = [(Totem, "Poison Cleansing Totem"), (LinkTotem, "Spirit Link Totem")],
+        PetOwners = new Dictionary<int, int> { [Totem] = Healer, [LinkTotem] = Healer },
         PlayerCasts = RunAPlayerCasts,
         Dispels = RunADispels,
         Debuffs = RunADebuffs,
+        Buffs = RunABuffs,
         EnemyCasts = RunAEnemyCasts,
         Damage = [.. RunADamage, .. RunASpikeDamage],
         Deaths = RunADeaths,

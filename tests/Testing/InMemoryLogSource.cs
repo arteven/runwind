@@ -126,6 +126,7 @@ public sealed class InMemoryLogSource : ILogSource
             LogStream.PlayerCasts => report.PlayerCastEvents(fight),
             LogStream.Dispels => report.DispelEvents(fight),
             LogStream.Debuffs => report.DebuffEvents(fight),
+            LogStream.Buffs => report.BuffEvents(fight),
             _ => [],
         };
 

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.WarcraftLogs;
+using Runwind.ViewModels.Tools;
 
 namespace Runwind.ViewModels.Status;
 
@@ -13,9 +14,10 @@ public sealed partial class StatusBarViewModel : ObservableObject
     private readonly WarcraftLogsBudget _budget;
     private readonly TimeProvider _timeProvider;
 
-    public StatusBarViewModel(WarcraftLogsSession session, WarcraftLogsBudget budget, TimeProvider timeProvider, AppInfo appInfo, GameDataViewModel gameData)
+    public StatusBarViewModel(WarcraftLogsSession session, WarcraftLogsBudget budget, TimeProvider timeProvider, AppInfo appInfo, GameDataViewModel gameData, ToolsViewModel tools)
     {
         GameData = gameData;
+        Tools = tools;
         _session = session;
         _budget = budget;
         _timeProvider = timeProvider;
@@ -26,6 +28,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
         session.StatusChanged += (_, _) => Refresh();
         budget.Changed += (_, _) => Refresh();
         gameData.Refreshed += (_, _) => RefreshOverall();
+        tools.Refreshed += (_, _) => RefreshOverall();
         Refresh();
     }
 
@@ -40,6 +43,9 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
     /// <summary>The game-data sources' lines, and "Update game data".</summary>
     public GameDataViewModel GameData { get; }
+
+    /// <summary>The tools' lines.</summary>
+    public ToolsViewModel Tools { get; }
 
     /// <summary>
     /// Busy while game data is on its way, whatever else is up; otherwise the worst state of any component:
@@ -58,6 +64,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
         if (!IsOpen)
         {
             GameData.Refresh();
+            Tools.Recheck();
         }
 
         IsOpen = !IsOpen;
@@ -78,7 +85,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
     private void RefreshOverall() => Overall = GameData.Sources.Any(source => source.State == StatusState.Busy)
         ? StatusState.Busy
-        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)));
+        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)).Append(Tools.Overall));
 
     private static StatusState Worst(IEnumerable<StatusState> states)
     {

@@ -84,6 +84,24 @@ public class FixtureLogsTests
         events.Deaths.ShouldAllBe(death => !spikes.Any(spike => death.Time >= spike.Start && death.Time <= spike.End));
     }
 
+    // Sated is sourced by its wearer on a real Log, and goes on the party a few milliseconds apart.
+    [Fact]
+    public void Run_A_s_real_Log_has_three_Lust_windows()
+    {
+        Assert.SkipUnless(FixtureRuns.HasLogs, Missing);
+        var files = Directory.EnumerateFiles(FixtureRuns.LogFolder(FixtureRuns.A), "*.json.gz", SearchOption.AllDirectories)
+            .Select(path => Path.GetFileName(path)[..^".json.gz".Length])
+            .Select(name => new Runwind.Core.Logs.LogFile(name, FixtureRuns.ReadLogFile(FixtureRuns.A, name)))
+            .ToList();
+        var events = new WarcraftLogsLogParser().Parse(files).ShouldBeOfType<Runwind.Core.Logs.LogParseResult.Parsed>().Events;
+        var reader = new Runwind.Core.GameData.Db2.Db2GameDataReader(Runwind.Core.GameData.Db2.Db2Expectations.None);
+        var copy = reader.Read(FixtureGameData.Db2()).ShouldBeOfType<Runwind.Core.GameData.GameDataRead.Copy>();
+
+        var windows = Runwind.Core.Replay.LustRule.Find(events, new Runwind.Core.GameData.GameDataCatalog([reader.Load(copy.Content)]));
+
+        windows.Select(window => window.Start.Milliseconds).ShouldBe([38_566, 711_507, 1_352_122]);
+    }
+
     // The counts of the Enemy row on Run A's real Log, and what promotion by the Log finds in it: damage ids that killed
     // or nearly killed someone stand for casts with other ids (#56).
     [Fact]

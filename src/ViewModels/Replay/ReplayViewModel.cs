@@ -57,11 +57,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private readonly LoadReplayWorkflow _workflow;
     private readonly OpenFootageWorkflow _openFootage;
     private readonly LogActions _logActions;
+    private readonly RefreshActions _refreshActions;
     private readonly RunLibrary _library;
     private readonly WarcraftLogsSession _session;
     private readonly PlayheadClockRegistry _clocks;
     private readonly ViewSettingsSession _viewSettings;
     private readonly GameDataSession _gameData;
+    private readonly SpellIcons _icons;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ReplayViewModel> _logger;
     private readonly CancellationTokenSource _lifetime = new();
@@ -74,7 +76,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _footageLoad;
     private bool _disposed;
     private readonly FootageStatuses _footageStatuses;
-    private readonly IReadOnlyList<FootageStatus> _checks;
+    private readonly List<FootageStatus> _checks;
     private bool _checksStarted;
 
     // True once the screen knows what it shows: from then, Footage found playable can be started.
@@ -92,8 +94,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     // has the view, and follow waits for its end.
     private LogTime? _edgeHeldFrom;
 
-    // The Tracked lanes the user has collapsed, by their place. Kept for this screen only.
-    private readonly HashSet<int> _collapsedLanes = [];
+    // The member whose tracking could not be saved, and how many such saves this screen has begun, so that only the last
+    // says whether the Run is kept.
+    private RosterMember? _trackedUnsaved;
+    private int _trackedSaves;
 
     public ReplayViewModel(
         RunRecord run,
@@ -103,10 +107,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         LogActions logActions,
         RunLibrary library,
         LogStatus logStatus,
+        RefreshActions refreshActions,
+        RefreshStatus refreshStatus,
         WarcraftLogsSession session,
         PlayheadClockRegistry clocks,
         ViewSettingsSession viewSettings,
         GameDataSession gameData,
+        SpellIcons icons,
         TimeProvider timeProvider,
         ILogger<ReplayViewModel> logger)
     {
@@ -118,15 +125,19 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _library = library;
         _session = session;
         LogStatus = logStatus;
+        _refreshActions = refreshActions;
+        RefreshStatus = refreshStatus;
         IsAwaitingLog = run.Log is null;
         _clocks = clocks;
         _viewSettings = viewSettings;
         _gameData = gameData;
+        _icons = icons;
         _timeProvider = timeProvider;
         _logger = logger;
         Note = new FadingNote(timeProvider);
         viewSettings.Changed += OnViewSettingsChanged;
         gameData.CatalogChanged += OnCatalogChanged;
+        icons.Arrived += OnIconArrived;
         viewSettings.FiltersChanged += OnViewFiltersChanged;
         viewSettings.WasReset += OnViewSettingsReset;
         viewSettings.FollowModeChanged += OnFollowModeChanged;
@@ -137,16 +148,6 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _follow.Use(viewSettings.FollowMode);
         FollowChoices = [.. FollowChoice.All.Select(choice => new FollowOption(choice, choice.Mode == viewSettings.FollowMode))];
 
-        var summary = run.Summary;
-        Title = $"{summary.Dungeon} +{summary.Level}";
-        Subtitle = $"{summary.Region} · {TimeZoneInfo.ConvertTime(summary.CompletedAt, timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture)} · Clear {(int)summary.ClearTime.TotalMinutes}:{summary.ClearTime.Seconds:00}";
-        ResultText = summary.Result switch
-        {
-            RunResult.Timed => "Timed",
-            RunResult.Depleted => "Depleted",
-            _ => throw new InvalidOperationException($"Unhandled result {summary.Result.GetType().Name}"),
-        };
-        IsDepleted = summary.Result is RunResult.Depleted;
         Position = LogTime.KeyStart;
         View = new TimelineWindow(LogTime.KeyStart, viewSettings.ZoomSpan ?? DefaultSpan);
         LoadTask = Task.CompletedTask;
@@ -154,10 +155,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             run.Footage.Where(openFootage.CanOpen),
             run.Summary.Roster,
             SelectFootageCommand,
+            footageStatuses.SetPathCommand,
             footage => FootageProblemText.Kept(footage.Platform.ToString(), footage.Check, timeProvider));
         FootageTask = Task.CompletedTask;
         ChecksTask = Task.CompletedTask;
-        _checks = footageStatuses.Of(run);
+        Footage.PropertyChanged += OnFootageSelectionChanged;
+        _checks = [.. footageStatuses.Of(run)];
         foreach (var check in _checks)
         {
             check.PropertyChanged += OnFootageChecked;
@@ -171,29 +174,43 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
 
         logStatus.PropertyChanged += OnLogStatusChanged;
+        refreshStatus.PropertyChanged += OnRefreshStatusChanged;
         library.Changed += OnLibraryChanged;
         library.LogReplaced += OnLogReplaced;
+        library.Refreshed += OnRefreshed;
         session.StatusChanged += OnSessionChanged;
     }
 
     /// <summary>Raised when the user presses the back arrow.</summary>
     public event EventHandler? BackRequested;
 
+    /// <summary>Raised with the Run when the user chooses Remove from Library in the Replay's menu.</summary>
+    public event EventHandler<RunRecord>? RemoveRequested;
+
     /// <summary>"Den of Nalorakk +24".</summary>
-    public string Title { get; }
+    public string Title => $"{_run.Summary.Dungeon} +{_run.Summary.Level}";
 
     /// <summary>"US · Dec 5 · Clear 28:27".</summary>
-    public string Subtitle { get; }
+    public string Subtitle =>
+        $"{_run.Summary.Region} · {TimeZoneInfo.ConvertTime(_run.Summary.CompletedAt, _timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture)} · Clear {(int)_run.Summary.ClearTime.TotalMinutes}:{_run.Summary.ClearTime.Seconds:00}";
 
     /// <summary>"Timed" or "Depleted".</summary>
-    public string ResultText { get; }
+    public string ResultText => _run.Summary.Result switch
+    {
+        RunResult.Timed => "Timed",
+        RunResult.Depleted => "Depleted",
+        var other => throw new InvalidOperationException($"Unhandled result {other.GetType().Name}"),
+    };
 
-    public bool IsDepleted { get; }
+    public bool IsDepleted => _run.Summary.Result is RunResult.Depleted;
 
     /// <summary>The Run's model, once built. Replaced whole, never changed.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsTimeline))]
     [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
+    [NotifyPropertyChangedFor(nameof(ShowsDockedFootageArea))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootageBar))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootagePicker))]
     [NotifyPropertyChangedFor(nameof(IsResyncing))]
     [NotifyPropertyChangedFor(nameof(CanRestoreSync))]
     [NotifyPropertyChangedFor(nameof(DurationText))]
@@ -230,6 +247,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>The Spike chips' and band's queries over <see cref="Model"/>.</summary>
     [ObservableProperty]
     public partial SpikeTimeline Spikes { get; private set; } = SpikeTimeline.Empty;
+
+    /// <summary>The Lust windows' queries over <see cref="Model"/>.</summary>
+    [ObservableProperty]
+    public partial LustTimeline Lust { get; private set; } = LustTimeline.Empty;
 
     /// <summary>The Enemy row: the casts of <see cref="Model"/> that the view filter leaves.</summary>
     [ObservableProperty]
@@ -282,10 +303,30 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsFootageArea))]
+    [NotifyPropertyChangedFor(nameof(ShowsDockedFootageArea))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootageBar))]
+    [NotifyPropertyChangedFor(nameof(ShowsFootagePicker))]
     public partial bool IsAwaitingLog { get; private set; }
 
     /// <summary>True when the screen has its Footage bar and video: over a timeline, or over the attach block.</summary>
     public bool ShowsFootageArea => ShowsTimeline || IsAwaitingLog;
+
+    /// <summary>True when the main window has the Footage bar and video band: the area is there, and the video is not in its own window.</summary>
+    public bool ShowsDockedFootageArea => ShowsFootageArea && !IsDetached;
+
+    /// <summary>True when the Footage bar has its picker: the Run has Footage, over a timeline or an attach block.</summary>
+    public bool ShowsFootagePicker => ShowsFootageArea && Footage.HasFootage;
+
+    /// <summary>
+    /// True when the main window has the Footage bar: with the picker, or with what a refresh has to say, which needs the
+    /// bar on a Run without Footage and on a Replay that couldn't open too.
+    /// </summary>
+    public bool ShowsFootageBar => !IsDetached && (ShowsFootagePicker || ShowsRefreshIcon);
+
+    /// <summary>The refresh's ring, amber clock or red !, at the right end of the Footage bar, shared with the Run's Library row.</summary>
+    public RefreshStatus RefreshStatus { get; }
+
+    public bool ShowsRefreshIcon => RefreshStatus.IsShown;
 
     /// <summary>The attach's progress or why it failed, shared with the Run's Library row.</summary>
     public LogStatus LogStatus { get; }
@@ -298,12 +339,27 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>False while the Log is on its way, or with no Warcraft Logs client to fetch it with.</summary>
     public bool CanAttach => (_run.Log is null || IsReplacingLog) && !LogStatus.IsUnderWay && _session.Credentials is not null;
 
-    // The Run's ⋯ menu, at the right end of the run header: what can be done to its Log. Hidden with no Log to act on.
+    // The Run's ⋯ menu, at the right end of the run header: Refresh from Raider.IO, what can be done to its Log, then
+    // Remove from Library.
 
-    /// <summary>True when the ⋯ menu has anything to offer. Its Log items are hidden on a Run without a Log.</summary>
-    public bool ShowsRunMenu => _run.Log is not null;
+    /// <summary>True unless a refresh is running for this Run: the menu item is then disabled.</summary>
+    public bool CanRefresh => !RefreshStatus.IsUnderWay;
 
-    /// <summary>True unless a Log action is running for this Run: the menu items are then disabled.</summary>
+    /// <summary>Asks Raider.IO for the Run again, to add the Footage linked since. The Run keeps what it has until then.</summary>
+    [RelayCommand(CanExecute = nameof(CanRefresh))]
+    private Task RefreshAsync(CancellationToken cancellationToken) => _refreshActions.RefreshAsync(_run, cancellationToken);
+
+    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a Log.</summary>
+    public bool ShowsLogItems => _run.Log is not null;
+
+    /// <summary>True unless a Log action or a refresh is running for this Run: Remove from Library is then disabled.</summary>
+    public bool CanRemove => !LogStatus.IsUnderWay && !RefreshStatus.IsUnderWay;
+
+    /// <summary>Asks to remove the Run from the Library.</summary>
+    [RelayCommand(CanExecute = nameof(CanRemove))]
+    private void Remove() => RemoveRequested?.Invoke(this, _run);
+
+    /// <summary>True unless a Log action is running for this Run: the Log items are then disabled.</summary>
     public bool CanChangeLog => _run.Log is not null && !LogStatus.IsUnderWay;
 
     /// <summary>
@@ -438,6 +494,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool ShowsViewSettingUnsaved { get; private set; }
 
+    /// <summary>Goes up with each spell icon that arrives, so that the marks are drawn again.</summary>
+    [ObservableProperty]
+    public partial int IconsArrived { get; private set; }
+
+    /// <summary>The wait for the Run's spell icons: done when each is in or has failed.</summary>
+    public Task IconsTask { get; private set; } = Task.CompletedTask;
+
     /// <summary>
     /// Starts building the model, dropping a build still running. Returns at once;
     /// <see cref="LoadTask"/> is the work.
@@ -489,13 +552,16 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         // A check that couldn't find out learnt nothing: the Footage stays as it was. And a video that was
         // asked for speaks for itself.
-        if (availability is FootageAvailability.Unknown || (item == Footage.Selected && _footageLoad is not null))
+        // The exception is the chosen Footage that a missing tool kept from playing: it is asked for again once
+        // the tool is back. Another Footage getting its tool back must not reopen the one on screen.
+        var retries = item == Footage.Selected && item.NeedsTool;
+        if (availability is FootageAvailability.Unknown || (item == Footage.Selected && _footageLoad is not null && !retries))
         {
             return;
         }
 
-        Footage.Checked(item, status.Problem);
-        if (_footageLoad is not null)
+        Footage.Checked(item, status.Problem, status.ShowsToolProblem);
+        if (_footageLoad is not null && !retries)
         {
             return;
         }
@@ -525,7 +591,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var load = _workflow.LoadAsync(_run, _viewSettings.NearDeathAt, _gameData.Catalog, cancellationToken);
+            var load = _workflow.LoadAsync(_run, _viewSettings.NearDeathAt, _viewSettings.CooldownFrom, _gameData.Catalog, cancellationToken);
             using var ringDelay = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var delay = Task.Delay(Model is null ? LoadingRingDelay : RebuildRingDelay, _timeProvider, ringDelay.Token);
             if (await Task.WhenAny(load, delay) == delay && !load.IsCompleted && !cancellationToken.IsCancellationRequested)
@@ -572,6 +638,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         {
             case ReplayLoadOutcome.Loaded loaded:
                 Swap(loaded.Model);
+                IconsTask = FetchIconsAsync(loaded.Model);
                 break;
             case ReplayLoadOutcome.NoLog noLog:
                 AwaitLog(noLog.FindOn);
@@ -594,6 +661,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         Pulls = new PullStrip(model.Pulls);
         Party = PartyOf(model);
         Spikes = new SpikeTimeline(model.Spikes);
+        Lust = new LustTimeline(model.LustWindows);
         if (Selected is { } selected && !Party.Contains(selected))
         {
             Selected = null;
@@ -681,6 +749,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private async Task AwaitFootageAsync(FootageItem item, Task<FootageOpenOutcome> opening, bool reconnecting, CancellationToken cancellationToken)
     {
         string problem;
+        var needsTool = false;
         try
         {
             var outcome = await opening;
@@ -694,11 +763,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            needsTool = outcome is FootageOpenOutcome.ToolMissing;
+
             // A video lost part way was checked long ago: only one that never opened says it was on open.
             string Failed(string reason) => reconnecting ? $"{item.Platform}: {reason.TrimEnd('.')}" : item.Unplayable(reason);
             problem = outcome switch
             {
-                FootageOpenOutcome.ToolMissing missing => $"{missing.Tool} not found",
+                FootageOpenOutcome.ToolMissing missing => ToolText.Problem(missing.Problem),
                 FootageOpenOutcome.PlayerUnavailable unavailable => Failed(unavailable.Reason),
                 FootageOpenOutcome.Unavailable unavailable => Failed(unavailable.Reason),
                 _ => throw new InvalidOperationException($"Unhandled outcome {outcome.GetType().Name}"),
@@ -718,14 +789,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
         // The Replay carries on along the timeline alone, playing if that was asked of a video that never opened.
         // One that was lost part way leaves it paused where it was.
-        FallBack(item, problem, !reconnecting && (_clock?.IsPlaying ?? false));
+        FallBack(item, problem, !reconnecting && (_clock?.IsPlaying ?? false), needsTool);
     }
 
-    private void FallBack(FootageItem item, string problem, bool playing)
+    private void FallBack(FootageItem item, string problem, bool playing, bool needsTool = false)
     {
         IsVideoReady = false;
         Footage.IsReconnecting = false;
-        Footage.Failed(item, problem);
+        Footage.Failed(item, problem, needsTool);
         DropResync();
         var (position, _) = Release();
 
@@ -821,7 +892,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
-    private PartyTimeline PartyOf(RunModel model) => new(model.Party, model.NearDeathAt, model.Spells, _viewSettings.HiddenSpells);
+    private PartyTimeline PartyOf(RunModel model) =>
+        new(model.Party, model.NearDeathAt, model.Spells, _viewSettings.HiddenSpells, FiltersByRole()) { RunLength = model.Duration };
 
     private EnemyRow EnemiesOf(RunModel model, Pull? expandedOn) =>
         new(model.EnemyCasts, ShowAllCasts, expandedOn, model.Spells, _viewSettings.HiddenSpells);
@@ -857,11 +929,46 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         {
             Help = EnemyHelp(model),
         };
-        var layout = new TimelineLayout(Party.Lanes, header, new LaneView(model.NearDeathAt, _collapsedLanes, model.GameData));
+        var layout = new TimelineLayout(Party.Lanes, header, LaneViewOf(model));
         if (!layout.Rows.SequenceEqual(Layout.Rows))
         {
             Layout = layout;
         }
+
+        _laneMenu?.Refresh();
+    }
+
+    // Which lanes are the Tracked players' and what else the lanes' rows go by.
+    private LaneView LaneViewOf(RunModel model)
+    {
+        var tracked = new HashSet<int>();
+        var cooldowns = new Dictionary<int, ImmutableArray<CooldownRow>>();
+        var unsaved = new HashSet<int>();
+        for (var lane = 0; lane < Party.Lanes.Length; lane++)
+        {
+            var member = Party.Lanes[lane].Member;
+            if (TrackedPlayers.IsTracked(_run, member))
+            {
+                tracked.Add(lane);
+                if (member.Role == PartyRole.Tank)
+                {
+                    cooldowns[lane] = Party.CooldownRows(lane);
+                }
+            }
+
+            if (member == _trackedUnsaved || (_laneFiltersUnsaved.Contains(member.Role) && tracked.Contains(lane)))
+            {
+                unsaved.Add(lane);
+            }
+        }
+
+        return new LaneView(model.NearDeathAt, tracked, model.GameData)
+        {
+            CooldownFrom = model.CooldownFrom,
+            Cooldowns = cooldowns,
+            Unsaved = unsaved,
+            Filters = FiltersByRole(),
+        };
     }
 
     // What the Enemy row holds, and the filters on it now.
@@ -911,16 +1018,45 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>A click on a lane's header: a Tracked player's lane collapses, or expands into its rows.</summary>
+    /// <summary>
+    /// A click on a lane's header: its player is tracked, and the lane expands into their role's rows, or no longer is.
+    /// The choice is this Run's, kept with it.
+    /// </summary>
     [RelayCommand]
-    private void ToggleLane(int lane)
+    private void ToggleTracked(int lane)
     {
-        if (!_collapsedLanes.Remove(lane))
+        var member = Party.Lanes[lane].Member;
+        var tracked = !TrackedPlayers.IsTracked(_run, member);
+        _run = TrackedPlayers.With(_run, member, tracked);
+        RefreshLayout();
+        SaveTask = SaveTrackedAsync(member, tracked);
+    }
+
+    // The save outlives the screen: leaving it must not lose the choice.
+    private async Task SaveTrackedAsync(RosterMember member, bool tracked)
+    {
+        var number = ++_trackedSaves;
+        bool saved;
+        try
         {
-            _collapsedLanes.Add(lane);
+            saved = await _library.SetTrackedAsync(_run.Id, member, tracked, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            // The edge of the screen: whatever went wrong ends as an icon, not a crash.
+            _logger.LogError(ex, "Saving the Tracked players of {RunId} failed", _run.Id);
+            saved = false;
         }
 
-        RefreshLayout();
+        // A save writes the whole Run, so the last one's answer is the Run's.
+        if (number == _trackedSaves)
+        {
+            _trackedUnsaved = saved ? null : member;
+            if (!_disposed)
+            {
+                RefreshLayout();
+            }
+        }
     }
 
     [RelayCommand]
@@ -947,6 +1083,21 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     private void OnViewSettingsChanged(object? sender, EventArgs e) => Rebuild();
 
     private void OnCatalogChanged(object? sender, EventArgs e) => Rebuild();
+
+    private void OnIconArrived(object? sender, EventArgs e) => IconsArrived++;
+
+    // The Run's icons are asked for once it has its model: the Log names them. The timeline is whole without them.
+    private async Task FetchIconsAsync(RunModel model)
+    {
+        try
+        {
+            await _icons.FetchAsync(model.Icons.Values, _lifetime.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Left the screen: the icons still come into the cache.
+        }
+    }
 
     // A setting or new game data shapes the model, so the open Run is built again at once. With no Log there is none.
     private void Rebuild()
@@ -1109,11 +1260,63 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void OnRefreshStatusChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(ShowsRefreshIcon));
+        OnPropertyChanged(nameof(ShowsFootageBar));
+        OnPropertyChanged(nameof(CanRefresh));
+        OnPropertyChanged(nameof(CanRemove));
+        RefreshCommand.NotifyCanExecuteChanged();
+        RemoveCommand.NotifyCanExecuteChanged();
+    }
+
+    // The Run has a new Raider.IO snapshot: what was built from the old one is built again, and the Footage it added
+    // joins the picker. The playhead, the zoom, the Sync and the chosen Footage stay as they are.
+    private void OnRefreshed(object? sender, RunId id)
+    {
+        if (id != _run.Id || _library.Runs.FirstOrDefault(run => run.Id == id) is not { } refreshed)
+        {
+            return;
+        }
+
+        _run = refreshed;
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(ResultText));
+        OnPropertyChanged(nameof(IsDepleted));
+        Footage.Update(refreshed.Footage.Where(_openFootage.CanOpen), refreshed.Summary.Roster);
+        OnPropertyChanged(nameof(ShowsFootagePicker));
+        OnPropertyChanged(nameof(ShowsFootageBar));
+        foreach (var check in _footageStatuses.Of(refreshed).Except(_checks))
+        {
+            _checks.Add(check);
+            check.PropertyChanged += OnFootageChecked;
+        }
+
+        // A Run that had nothing to show now does: it comes on as it would have on opening. Before the screen knows what
+        // it shows, choosing it is enough.
+        if (Footage.Selected is null)
+        {
+            Footage.SelectDefault();
+            if (_canStartFootage && Footage.Selected is { IsUnavailable: false } added)
+            {
+                ShowFootage(added);
+            }
+        }
+
+        if (_load is not null)
+        {
+            StartLoading();
+        }
+    }
+
     private void RefreshAttach()
     {
         OnPropertyChanged(nameof(CanAttach));
-        OnPropertyChanged(nameof(ShowsRunMenu));
+        OnPropertyChanged(nameof(ShowsLogItems));
         OnPropertyChanged(nameof(CanChangeLog));
+        OnPropertyChanged(nameof(CanRemove));
+        RemoveCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(ShowsLogIcon));
         OnPropertyChanged(nameof(ShowsReplaceLine));
         AttachCommand.NotifyCanExecuteChanged();
@@ -1392,14 +1595,19 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// The spells of the marks at <paramref name="time"/> on <paramref name="row"/>, which a right-click offers to hide:
     /// one, or each of a merged bar's, the most cast first. None where there is no spell's mark.
     /// </summary>
-    public ImmutableArray<SpellKey> SpellsAt(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0) => row switch
+    public ImmutableArray<SpellKey> SpellsAt(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0, string ability = "") => row switch
     {
         TimelineRow.Debuffs => SpellsOf(Party.Debuffs(lane, time - viewport.LengthOf(PressSlack), time + viewport.LengthOf(PressSlack))
             .Select(debuff => ((SpellKey?)SpellKeys.Of(debuff), 1))),
-        TimelineRow.Enemy or TimelineRow.EnemyAbility or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts =>
-            SpellsOfMarksAt(Layout.Of(row, lane), viewport, time),
+        TimelineRow.Enemy or TimelineRow.EnemyAbility or TimelineRow.Lane or TimelineRow.HealingCooldowns or TimelineRow.Defensives
+            or TimelineRow.Externals or TimelineRow.Cooldown or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts =>
+            SpellsOfMarksAt(Layout.Of(row, lane, ability), viewport, time),
         _ => [],
     };
+
+    /// <summary>The spell a right-click on the name of a tank's cooldown row offers to hide.</summary>
+    public ImmutableArray<SpellKey> SpellsOfCooldownRow(int lane, string ability) =>
+        SpellsOf(Party.Presses(lane, TimelineRow.Cooldown, ability).Select(press => ((SpellKey?)SpellKeys.Of(press), press.Casts)));
 
     /// <summary>The spells a right-click on the name of an Enemy ability's row offers to hide.</summary>
     public ImmutableArray<SpellKey> SpellsOfAbility(string ability) =>
@@ -1408,16 +1616,34 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>
     /// What the plot's tooltip says at <paramref name="time"/> on <paramref name="row"/>, or null for nothing.
     /// <paramref name="viewport"/> is the plot at its width, which says how much time a mark takes, and
-    /// <paramref name="lane"/> which lane or ability row.
+    /// <paramref name="lane"/> which lane or ability row, and <paramref name="ability"/> which of a lane's cooldown rows.
     /// </summary>
-    public MarkTooltip? HitTest(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0) => row switch
+    public MarkTooltip? HitTest(TimelineRow row, TimelineViewport viewport, LogTime time, int lane = 0, string ability = "")
+    {
+        // A Lust window's tag is on the Pull strip and over it.
+        if (row == TimelineRow.Pulls && Lust.TagAt(time, viewport) is { } tagged)
+        {
+            return LustTimeline.TooltipOf(tagged);
+        }
+
+        // Its hatching is under the axis, and speaks only where nothing drawn on it does.
+        return MarkTooltipAt(row, viewport, time, lane, ability)
+            ?? (row != TimelineRow.Axis && Lust.WindowAt(time) is { } window ? LustTimeline.TooltipOf(window) : null);
+    }
+
+    private MarkTooltip? MarkTooltipAt(TimelineRow row, TimelineViewport viewport, LogTime time, int lane, string ability) => row switch
     {
         TimelineRow.Axis when Spikes.SpikeAt(time, viewport.LengthOf(MarkSizes.Chip)) is { } spike => SpikeTimeline.TooltipOf(spike),
         TimelineRow.Pulls when Pulls.PullAt(time, viewport.LengthOf(PressSlack)) is { } pull => PullStrip.TooltipOf(pull),
         TimelineRow.Lane when Party.EventAt(lane, time, viewport.LengthOf(MarkSizes.Reach)) is { } item => Party.TooltipOf(item),
         TimelineRow.Debuffs when Party.DebuffAt(lane, time, viewport.LengthOf(PressSlack)) is { } debuff => Party.TooltipOf(debuff, lane),
+        TimelineRow.DamageTaken => Party.DamageTooltipAt(lane, time, viewport),
         TimelineRow.Mana when Party.ManaAt(lane, time) is { } mana => PartyTimeline.TooltipOf(mana, time),
-        TimelineRow.Enemy or TimelineRow.EnemyAbility or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts => TooltipAt(Layout.Of(row, lane), viewport, time),
+
+        // What a lane that isn't expanded has of cooldowns, where it has no death or Near-death.
+        TimelineRow.Lane or TimelineRow.HealingCooldowns or TimelineRow.Defensives or TimelineRow.Externals or TimelineRow.Enemy
+            or TimelineRow.EnemyAbility or TimelineRow.Cooldown or TimelineRow.DispelsAndInterrupts or TimelineRow.Casts =>
+            TooltipAt(Layout.Of(row, lane, ability), viewport, time),
         _ => null,
     };
 
@@ -1431,6 +1657,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _disposed = true;
         _viewSettings.Changed -= OnViewSettingsChanged;
         _gameData.CatalogChanged -= OnCatalogChanged;
+        _icons.Arrived -= OnIconArrived;
         _viewSettings.FiltersChanged -= OnViewFiltersChanged;
         _viewSettings.WasReset -= OnViewSettingsReset;
         _viewSettings.FollowModeChanged -= OnFollowModeChanged;
@@ -1438,6 +1665,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _viewSettings.MarkLookChanged -= OnMarkLookChanged;
         _library.Changed -= OnLibraryChanged;
         _library.LogReplaced -= OnLogReplaced;
+        _library.Refreshed -= OnRefreshed;
+        RefreshStatus.PropertyChanged -= OnRefreshStatusChanged;
         _session.StatusChanged -= OnSessionChanged;
         LogStatus.PropertyChanged -= OnLogStatusChanged;
         foreach (var check in _checks)

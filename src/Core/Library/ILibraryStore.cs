@@ -18,6 +18,12 @@ public interface ILibraryStore
     /// </summary>
     Task SaveAsync(RunRecord run, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Keeps a Run's new Raider.IO snapshot in place of the one it has, and the Run itself as <paramref name="run"/>.
+    /// All or nothing: if this throws, the Run and its snapshot are as they were.
+    /// </summary>
+    Task ReplaceSnapshotAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken);
+
     /// <summary>The Raider.IO snapshot kept with a Run.</summary>
     Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken);
 
@@ -33,4 +39,10 @@ public interface ILibraryStore
     /// Throws an <see cref="IOException"/> when they can't be read.
     /// </summary>
     Task<IReadOnlyList<LogFile>> ReadLogAsync(RunRecord run, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes a Run and everything kept with it, for good. All or nothing: if this throws, the Run is as
+    /// it was. Removing a Run the store doesn't have does nothing.
+    /// </summary>
+    Task RemoveAsync(RunId id, CancellationToken cancellationToken);
 }

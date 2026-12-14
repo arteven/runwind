@@ -8,8 +8,10 @@ using Runwind.App.Controls;
 using Runwind.App.Controls.Timeline;
 using Runwind.Core.Footage;
 using Runwind.Core.Replay;
+using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Testing;
 using Runwind.ViewModels;
 using Runwind.ViewModels.Replay;
@@ -20,13 +22,15 @@ namespace Runwind.App.Snapshots;
 /// <summary>
 /// A named design-data state: how to bring a <see cref="SnapshotScene"/> to the screen a design
 /// board draws. <see cref="Arrange"/> runs before the window is shown. <see cref="Interact"/> runs
-/// once it is on screen, for what needs a laid-out window: an open popover, a hover.
+/// once it is on screen, for what needs a laid-out window: an open popover, a hover. A state is the
+/// main window unless <see cref="Capture"/> names another, such as the video window.
 /// </summary>
 public sealed record SnapshotState(
     string Name,
     string Description,
     Func<SnapshotScene, Task> Arrange,
-    Func<SnapshotScene, Task>? Interact = null)
+    Func<SnapshotScene, Task>? Interact = null,
+    Func<SnapshotScene, Avalonia.Controls.Window>? Capture = null)
 {
     /// <summary>
     /// Every state, in the order they are listed. A new state is one entry here, plus its golden
@@ -159,6 +163,34 @@ public sealed record SnapshotState(
                 scene.Window,
                 window => window.GetVisualDescendants().OfType<Border>().Single(border => border.Classes.Contains("footageProblem") && border.IsEffectivelyVisible))),
 
+        // The board's ToolMissing: yt-dlp is not found, so each Footage line says so and offers Set path, the status popover open.
+        new("tool-missing",
+            "A Run opened with its Log in while yt-dlp is not found: each Footage line says \"yt-dlp not found\" with Set path, and the status popover is open with yt-dlp red and the status icon red",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.YtDlp.Installed = new ToolState.Missing("yt-dlp is not on PATH.");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            },
+            OpenStatus),
+
+        new("tool-missing-deno",
+            "A Run opened with its Log in while Deno is missing: only the YouTube line says \"Deno not found\" with Set path, the Twitch lines have gone",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.Deno.Installed = new ToolState.Missing("deno is not on PATH.");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunAsync(2);
+                await scene.OpenDesignRunAsync(1);
+                await scene.OpenDesignRunAsync(0, SnapshotScene.DesignLogLink);
+            }),
+
         // The board's Library: the problem line is not kept, the strike-through in the column is.
         new("library-footage-unavailable",
             "The Library after a removed Footage was found and the Library left: no line under the row, the name struck through in the Footage column",
@@ -271,14 +303,42 @@ public sealed record SnapshotState(
                 return Task.CompletedTask;
             }),
 
-        // The row's ⋯ menu (board LibraryRowMenu), as far as this change fills it: Remove from Library and Refresh from Raider.IO join it later.
         new("library-row-menu",
-            "The Library with the pointer on a Run whose Log is in and its ⋯ menu open: Re-download Log and Replace Log…",
+            "The Library with the pointer on a Run whose Log is in and its ⋯ menu open: Refresh from Raider.IO, Re-download Log, Replace Log… and, after a hairline, Remove from Library",
             LibraryWithLogAsync,
             async scene =>
             {
                 HoverTopRow(scene);
-                await OpenFlyoutAsync(scene, VisibleNamed<Button>(scene, "RunMenu"));
+                await OpenFlyoutAsync(scene, RowMenu(scene, 0));
+            }),
+
+        // Board LibraryRowMenu: a Run without a Log has nothing to do to one.
+        new("library-row-menu-no-log",
+            "The Library with the pointer on a Run without a Log and its ⋯ menu open: Refresh from Raider.IO and, after a hairline, Remove from Library",
+            LibraryWithLogAsync,
+            async scene =>
+            {
+                await OpenFlyoutAsync(scene, RowMenu(scene, 1));
+                SnapshotInput.MoveMouseOver(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Blinding Vale +18"));
+            }),
+
+        // Board LibraryRemove.
+        new("library-remove",
+            "Remove from Library asked of a Run: the question over the dimmed Library, with Cancel and Remove",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                scene.Shell.Library.Runs[1].RemoveCommand.Execute(null);
+            }),
+
+        new("library-remove-failed",
+            "A Run whose folder couldn't be deleted: the question stays up with a red line saying so",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                scene.LibraryStore.RemoveFailure = new IOException("The folder is in use.");
+                scene.Shell.Library.Runs[1].RemoveCommand.Execute(null);
+                await scene.Shell.RemoveConfirmation!.RemoveCommand.ExecuteAsync(null);
             }),
 
         new("library-log-redownloading",
@@ -300,6 +360,26 @@ public sealed record SnapshotState(
                 await scene.Shell.Library.Runs[0].RedownloadLogCommand.ExecuteAsync(null);
             },
             scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("library-refreshing",
+            "A Run being refreshed from Raider.IO: a ring after its Footage, its tooltip \"Refreshing from Raider.IO\"",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                HoldRefresh(scene);
+                _ = scene.Shell.Library.Runs[0].RefreshCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "RefreshIcon"))),
+
+        new("library-refresh-failed",
+            "A Run Raider.IO now describes as another key than its Log: a red ! after its Footage with what differs in its tooltip, the old snapshot kept",
+            async scene =>
+            {
+                await LibraryWithLogAsync(scene);
+                ListAsHigherKey(scene);
+                await scene.Shell.Library.Runs[0].RefreshCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "RefreshIcon"))),
 
         new("library-replace-log",
             "Replace Log… chosen on a Run's row: the field for the new link next to the row",
@@ -323,7 +403,7 @@ public sealed record SnapshotState(
 
         // The run header's ⋯ menu, the same as the row's.
         new("replay-run-menu",
-            "The Replay with the Run's ⋯ menu open at the right end of the run header: Re-download Log and Replace Log…",
+            "The Replay with the Run's ⋯ menu open at the right end of the run header: Refresh from Raider.IO, Re-download Log, Replace Log… and, after a hairline, Remove from Library",
             async scene =>
             {
                 scene.SaveValidClient();
@@ -355,6 +435,36 @@ public sealed record SnapshotState(
                 await replay.RedownloadLogCommand.ExecuteAsync(null);
             },
             scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "LogIcon"))),
+
+        new("replay-refreshing",
+            "A Run being refreshed from Raider.IO with its Replay open: a ring at the right end of the Footage bar, its tooltip \"Refreshing from Raider.IO\"",
+            async scene =>
+            {
+                var replay = await ReplayWithFootageAsync(scene);
+                HoldRefresh(scene);
+                _ = replay.RefreshCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "RefreshIcon"))),
+
+        new("replay-refresh-rate-limited",
+            "Raider.IO limiting requests during a refresh: the amber clock at the right end of the Footage bar, with when it resumes",
+            async scene =>
+            {
+                var replay = await ReplayWithFootageAsync(scene);
+                scene.RunOrigin.Forced = new RunOriginResponse.RateLimited(TimeSpan.FromMinutes(2));
+                _ = replay.RefreshCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "RefreshIcon"))),
+
+        new("replay-refresh-failed",
+            "A refresh that couldn't reach Raider.IO, with the Replay open: a red ! at the right end of the Footage bar with the reason in its tooltip, the Run as it was",
+            async scene =>
+            {
+                var replay = await ReplayWithFootageAsync(scene);
+                scene.RunOrigin.Forced = new RunOriginResponse.Unavailable("Can't reach Raider.IO");
+                await replay.RefreshCommand.ExecuteAsync(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Border>(window, "RefreshIcon"))),
 
         new("replay-replace-log",
             "Replace Log… chosen in the Replay: the field for the new link above the timeline, which stays",
@@ -503,6 +613,17 @@ public sealed record SnapshotState(
                 await replay.SaveTask;
             }),
 
+        new("replay-icons-loading",
+            "The Replay at 10:43 with its icons still on their way: every mark a generic glyph in its category's colour, the timeline otherwise whole",
+            async scene =>
+            {
+                scene.IconSource.Gate = new TaskCompletionSource();
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(652_000));
+            }),
+
         // The board's NoGameData.
         new("replay-no-game-data",
             "The Replay at 10:02.4 with no game data yet, still downloading: the healer's lane expanded, its category rows reading Needs game data, and the dispels, debuffs, casts and mana from the Log",
@@ -526,6 +647,42 @@ public sealed record SnapshotState(
                 replay.SeekTo(new LogTime(652_000));
             }),
 
+        // The board's Timeline: "Lust 11:42" on the Pull strip and its hatching down the lanes.
+        new("replay-lust-window",
+            "The Replay at 10:02.4 with game data: the party's Lust window ahead, hatched across every lane, with its tag",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            }),
+
+        new("replay-lust-tooltip",
+            "The tooltip of a Lust window's tag open: when it was, and nobody named for it",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var window = replay.Lust.Visible(replay.ViewStart, replay.ViewStart + replay.ViewSpan)[0];
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    top => top.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        return new Point(LustTimeline.TagLeft(window, viewport) + (MarkSizes.LustTag / 2), replay.Layout.TopOf(TimelineRow.Pulls) + 9);
+                    });
+            }),
+
         new("replay-game-data-tooltip",
             "The tooltip of a press with game data: the cooldown and charges, and what the ability does, with no number for an amount",
             async scene =>
@@ -537,6 +694,130 @@ public sealed record SnapshotState(
                 replay.SeekTo(new LogTime(690_000));
             },
             scene => HoverPressAsync(scene, press => press.Ability == "Riptide", TimelineRow.Casts)),
+
+        // The board's Timeline and Main: the healer's Healing & raid CDs filled, its Defensives and Externals "None in view".
+        new("replay-cooldowns",
+            "The Replay at 9:36 with game data and OmniCD: the healer's Healing & raid CDs row filled with its Healing Stream Totems and a Spirit Link Totem, its Defensives and Externals rows empty",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(565_000));
+            }),
+
+        new("replay-defensives",
+            "The Replay at 5:50 with game data and OmniCD: the tank's compact lane with its Barkskin and Survival Instincts, each over a bar for how long it lasted",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(358_000));
+            }),
+
+        new("replay-tank-tracked",
+            "The Replay at 5:50 with game data and OmniCD, the tank tracked: a row for each defensive cooldown with its length and uptime, then damage taken, externals, interrupts & dispels and debuffs",
+            TrackedTankAsync),
+
+        new("replay-tank-cooldown-row-tooltip",
+            "The tooltip of the tank's Barkskin row header open: its cooldown length and uptime",
+            TrackedTankAsync,
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var row = replay.Layout.TopOf(TimelineRow.Cooldown, 0, "Barkskin") + (TimelineLayout.TrackedRowHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
+                    _ => new Point(40, row));
+            }),
+
+        new("replay-damage-taken-tooltip",
+            "The tooltip of a column of the tank's damage taken open: how much, when and from what",
+            TrackedTankAsync,
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var y = replay.Layout.TopOf(TimelineRow.DamageTaken, 0) + (TimelineLayout.TrackedRowHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        var column = replay.DamageColumns(0, viewport)[0];
+                        return new Point(viewport.XOf(column.Start) + 1, y);
+                    });
+            }),
+
+        new("replay-dps-tracked",
+            "The Replay at 9:36 with game data and OmniCD, a DPS tracked in the healer's place: the category rows without healing cooldowns",
+            async scene =>
+            {
+                var replay = await ReplayWithCooldownsAsync(scene, 565_000);
+                replay.ToggleTrackedCommand.Execute(1);
+                replay.ToggleTrackedCommand.Execute(2);
+                await replay.SaveTask;
+            }),
+
+        new("replay-externals",
+            "The Replay at 10:00 with game data and OmniCD, a Pain Suppression on the tank and a Rallying Cry from a DPS: given on the casters' lanes, received on the others, and on the healer's Externals row",
+            async scene =>
+            {
+                scene.LogSource.Add(SampleLogs.WithRallyingCryAndPainSuppression(SampleLogs.RunA(SnapshotScene.DesignRuns[0].Dungeon, SnapshotScene.DesignRuns[0].Level, (long)SnapshotScene.DesignRuns[0].ClearTime.TotalMilliseconds)));
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(595_000));
+            }),
+
+        new("replay-cooldowns-whole-run",
+            "The whole Run with game data and OmniCD: the healer's cooldown row and the tank's compact lane as merged bars, one colour for each category",
+            async scene =>
+            {
+                scene.LogSource.Add(SampleLogs.WithRallyingCryAndPainSuppression(SampleLogs.RunA(SnapshotScene.DesignRuns[0].Dungeon, SnapshotScene.DesignRuns[0].Level, (long)SnapshotScene.DesignRuns[0].ClearTime.TotalMilliseconds)));
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.WholeRunCommand.Execute(null);
+            }),
+
+        new("replay-cooldown-tooltip",
+            "The tooltip of the healer's Spirit Link Totem open: when it was pressed, and its cooldown",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(565_000));
+            },
+            scene => HoverPressAsync(scene, press => press.Ability == "Spirit Link Totem", TimelineRow.HealingCooldowns)),
+
+        new("replay-cooldown-row-tooltip",
+            "The tooltip of the healer's Healing & raid CDs row header open: what the row holds and that it is cooldowns of 30 s or longer",
+            async scene =>
+            {
+                scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(565_000));
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var row = replay.Layout.TopOf(TimelineRow.HealingCooldowns, 1) + (TimelineLayout.TrackedRowHeight / 2);
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
+                    _ => new Point(40, row));
+            }),
 
         new("replay-game-data-enemy-tooltip",
             "The tooltip of an Enemy ability cast with game data: its cast time and what it does, wrapped under the facts from the Log",
@@ -569,7 +850,7 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 var replay = await scene.OpenDesignReplayAsync();
                 replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
-                replay.ToggleLaneCommand.Execute(1);
+                replay.ToggleTrackedCommand.Execute(1);
             }),
 
         new("replay-row-header-tooltip",
@@ -589,6 +870,79 @@ public sealed record SnapshotState(
                     window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
                     _ => new Point(40, casts));
             }),
+
+        // The board's RowChooser: the healer's row chooser open, with its Casts row unticked.
+        new("replay-row-chooser",
+            "The healer's row chooser open below its icon on the lane header: Healer rows, a ticked line for each row with Casts unticked, a hairline and Reset",
+            async scene =>
+            {
+                await ReplayWithCooldownsAsync(scene, 565_000);
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                replay.HideRowCommand.Execute(replay.Layout.Of(TimelineRow.Casts, 1));
+                await replay.SaveTask;
+            },
+            scene => OpenLaneMenuAsync(scene, "RowChooser")),
+
+        new("replay-row-hide-tooltip",
+            "The pointer on the healer's Casts row header: the filter icon and the ⊘ appear, and the ⊘'s tooltip says it hides the row for healers",
+            scene => ReplayWithCooldownsAsync(scene, 565_000),
+            async scene =>
+            {
+                HoverCastsHeader(scene);
+                await SnapshotInput.HoverAsync(scene.Window, window => VisibleNamed<Button>(window, "HideRow"));
+            }),
+
+        new("replay-casts-filter",
+            "The Casts row's filter open: Healer casts, a line for each category with a square in its mark colour, Offensive and Uncategorised · other unticked, and Reset",
+            scene => ReplayWithCooldownsAsync(scene, 565_000),
+            scene =>
+            {
+                HoverCastsHeader(scene);
+                return OpenLaneMenuAsync(scene, "CastFilter");
+            }),
+
+        new("replay-casts-filter-no-game-data",
+            "The Casts row's filter open while game data is still downloading: the category lines are muted and disabled, and the two Uncategorised lines are ticked and working",
+            async scene =>
+            {
+                scene.HoldFirstDownload();
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                HoverCastsHeader(scene);
+                return OpenLaneMenuAsync(scene, "CastFilter");
+            }),
+
+        new("replay-casts-filtered",
+            "The healer's Casts row with Offensive and Uncategorised · other ticked and the pointer elsewhere: the filter icon stays, muted, because the categories are not the defaults",
+            async scene =>
+            {
+                var replay = await ReplayWithCooldownsAsync(scene, 565_000);
+                var menu = replay.CastMenuOf(1);
+                foreach (var choice in menu.Choices.Where(choice => choice.Label is "Offensive" or "Uncategorised · other"))
+                {
+                    choice.ToggleCommand.Execute(null);
+                }
+
+                await replay.SaveTask;
+            }),
+
+        new("replay-row-hidden",
+            "The healer's Healing & raid CDs row hidden with its ⊘: its Healing Stream Totems and Spirit Link Totem are drawn on the Casts row instead",
+            async scene =>
+            {
+                var replay = await ReplayWithCooldownsAsync(scene, 565_000);
+                replay.HideRowCommand.Execute(replay.Layout.Of(TimelineRow.HealingCooldowns, 1));
+                await replay.SaveTask;
+            }),
+
+        new("replay-tank-row-chooser",
+            "The tank's row chooser open: Tank rows, a line for each defensive cooldown row and for the rest of the tank's rows",
+            TrackedTankAsync,
+            scene => OpenLaneMenuAsync(scene, "RowChooser")),
 
         new("replay-interrupt-tooltip",
             "The tooltip of one of the healer's interrupts open: what was interrupted on which enemy",
@@ -658,6 +1012,63 @@ public sealed record SnapshotState(
                     });
             }),
 
+        new("replay-danger-sources-tooltip",
+            "The Replay with the boss mods, the Encounter Journal and the boss timeline flagging abilities: Healing Breeze now on the Enemy row, and the tooltip of a Crushing Smash listing every reason it is dangerous",
+            async scene =>
+            {
+                const int Smash = SampleGameData.Smash;
+                const int HealingBreeze = 9102;
+                scene.HaveGameData(
+                    SampleGameData.Db2(journal: [(2001, Smash, 16 | 32)], timeline: [(Smash, 2, 2001)]),
+                    bossMods: SampleBossMods.Files(SampleBossMods.Trash(SampleBossMods.DenOfNalorakk, Smash, HealingBreeze)));
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var cast = replay.Enemies.Casts.First(cast => cast.Ability == "Crushing Smash");
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        return new Point(viewport.XOf(cast.Time) + (MarkSizes.Icon / 2), replay.Layout.TopOf(TimelineRow.Enemy) + (TimelineLayout.EnemyHeight / 2));
+                    });
+            }),
+
+        new("replay-mdt-enemy-tooltip",
+            "The Replay with Mythic Dungeon Tools' details in the tooltip of a Healing Breeze: interruptible, its dispel flag and the enemies that cast it, MDT listed among the reasons beside the boss mods",
+            async scene =>
+            {
+                const int HealingBreeze = 9102;
+                scene.HaveGameData(
+                    SampleGameData.Empty(),
+                    bossMods: SampleBossMods.Files(SampleBossMods.Trash(SampleBossMods.DenOfNalorakk, HealingBreeze)),
+                    mdt: SampleMdt.Files(SampleMdt.Dungeon(
+                        SampleMdt.DenOfNalorakk,
+                        new SampleMdt.Enemy(241814, "Earthwhisper Tender", new SampleMdt.Spell(HealingBreeze, "interruptible", "magic")),
+                        new SampleMdt.Enemy(245855, "Spirit of Hunger", new SampleMdt.Spell(HealingBreeze)))));
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            scene =>
+            {
+                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+                var cast = replay.Enemies.Casts.First(cast => cast.Ability == "Healing Breeze");
+                return SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
+                    plot =>
+                    {
+                        var viewport = new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width);
+                        return new Point(viewport.XOf(cast.Time) + (MarkSizes.Icon / 2), replay.Layout.TopOf(TimelineRow.Enemy) + (TimelineLayout.EnemyHeight / 2));
+                    });
+            }),
+
         new("replay-enemies-expanded",
             "The Replay on Nalorakk with the Enemy row expanded: a row for each ability shown in that Pull",
             async scene =>
@@ -691,15 +1102,10 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 await scene.OpenDesignReplayAsync();
             },
-            scene =>
-            {
-                var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
-                var tank = replay.Layout.TopOf(TimelineRow.Lane, 0) + (TimelineLayout.LaneHeight / 2);
-                return SnapshotInput.HoverAsync(
-                    scene.Window,
-                    window => window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single(),
-                    _ => new Point(TimelineLayout.LabelWidth - 17, tank));
-            }),
+            scene => SnapshotInput.HoverAsync(
+                scene.Window,
+                window => LaneHeader(window, lane: 0),
+                header => new Point(header.Bounds.Width - 16, header.Bounds.Height / 2))),
 
         // The note fades after a second and a half, so the key is pressed once the window is up.
         new("replay-step-end-note",
@@ -929,6 +1335,27 @@ public sealed record SnapshotState(
                     window => window.GetVisualDescendants().OfType<Panel>().Single(panel => panel.DataContext is FootageItem { IsUnavailable: true } && ToolTip.GetTip(panel) is not null));
             }),
 
+        new("replay-footage-tool-missing",
+            "The Footage picker open while yt-dlp is not found: every Footage struck through with a red ! and Set path, the first one's tooltip open",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.EnableFootage();
+                scene.YtDlp.Installed = new ToolState.Missing("yt-dlp is not on PATH.");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenDesignReplayAsync();
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+            },
+            async scene =>
+            {
+                var picker = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "FootagePicker");
+                picker.Flyout!.ShowAt(picker);
+                SnapshotInput.Settle();
+                await SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<Panel>().First(panel => panel.DataContext is FootageItem { NeedsTool: true } && ToolTip.GetTip(panel) is not null));
+            }),
+
         // The check that carries on in the Replay: it never answers.
         new("replay-footage-checking",
             "A Run's Replay while its Footage is still being checked: the video on, and the ring in the Footage bar",
@@ -1002,6 +1429,26 @@ public sealed record SnapshotState(
                 replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
             },
             scene => OpenFlyoutAsync(scene, "SyncIcon")),
+
+        // The board's MainDetached: the video is in its own window, so the timeline has the height and the chip is in the header.
+        new("replay-detached",
+            "The video detached: the chip in the run header, the timeline taking the freed height, the Sync status menu open",
+            async scene =>
+            {
+                var replay = await ReplayWithFootageAsync(scene);
+                replay.DetachCommand.Execute(null);
+            },
+            scene => OpenFlyoutAsync(scene, "SyncIcon")),
+
+        // The board's VideoWindow, captured by itself: the picker, the run, the clock and Dock above the picture.
+        new("video-window",
+            "The detached video's own window: the Footage picker, the clock, Dock to main window and the picture",
+            async scene =>
+            {
+                var replay = await ReplayWithFootageAsync(scene);
+                replay.DetachCommand.Execute(null);
+            },
+            Capture: scene => scene.Window.VideoWindow ?? throw new InvalidOperationException("The video is not detached.")),
 
         // The board's MainResync.
         new("replay-resync",
@@ -1086,6 +1533,17 @@ public sealed record SnapshotState(
                 return Task.CompletedTask;
             }),
 
+        new("status-popover-icons-failed",
+            "The status popover after icons failed to download: \"Spell icons\" amber with how many and why, the overall icon amber, the marks left with their glyphs",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.IconSource.Offline = "offline";
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignReplayAsync();
+            },
+            OpenStatus),
+
         // The board's FirstRun, its status list open.
         new("status-popover-first-run",
             "The status popover on a first run: the game data downloading, with how far it is, and \"Update game data\" off meanwhile",
@@ -1109,7 +1567,7 @@ public sealed record SnapshotState(
 
         // The board's StatusPopover: a source whose update failed, the old copy still in use.
         new("status-popover-game-data-failed",
-            "The status popover after an update that failed its check: a red ! on the source, \"using the Nov 30 copy\", and the overall icon amber",
+            "The status popover after an update: BigWigs and LittleWigs failed their check, with a red ! and \"using the Nov 30 copy\", and OmniCD outdated",
             async scene =>
             {
                 scene.SaveValidClient();
@@ -1140,7 +1598,7 @@ public sealed record SnapshotState(
             },
             scene => SnapshotInput.HoverAsync(
                 scene.Window,
-                window => window.GetVisualDescendants().OfType<StatusIcon>().Single(icon => icon.DataContext is GameDataSourceViewModel))),
+                window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is GameDataSourceViewModel { IsError: true }))),
 
         new("settings",
             "Settings with its categories and its Warcraft Logs, Game data and Timeline sections",
@@ -1149,6 +1607,44 @@ public sealed record SnapshotState(
                 scene.SaveValidClient();
                 await scene.Shell.StartAsync(CancellationToken.None);
                 scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        new("settings-timeline",
+            "Settings scrolled to Timeline: the four rows of the board, then after a hairline Near-death at and Cooldown rows from",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            scene =>
+            {
+                var timeline = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Content as string == "Timeline");
+                timeline.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SnapshotInput.Settle();
+                return Task.CompletedTask;
+            }),
+
+        // The board's Settings → Tools: path, version and Change… for each, yt-dlp not found.
+        new("settings-tools",
+            "Settings scrolled to Tools: yt-dlp not found (red cross, tooltip open), Deno at a path the user set, libmpv found",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.YtDlp.Installed = new ToolState.Missing("yt-dlp is not on PATH.");
+                scene.Deno.At["/home/you/.local/bin/deno"] = new ToolState.Found("/home/you/.local/bin/deno", "2.6.1");
+                scene.ViewSettingsStore.Saved = new ViewSettings(ToolPaths: new Dictionary<string, string?> { ["Deno"] = "/home/you/.local/bin/deno" });
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            async scene =>
+            {
+                var tools = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Content as string == "Tools");
+                tools.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SnapshotInput.Settle();
+                await SnapshotInput.HoverAsync(
+                    scene.Window,
+                    window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is Runwind.ViewModels.Tools.ToolViewModel { State: StatusState.Missing }));
             }),
 
         // The board's Settings, scrolled to the end: the list of hidden spells and where the files are.
@@ -1221,15 +1717,15 @@ public sealed record SnapshotState(
     }
 
     // A copy from Nov 30 in use, and "Update game data" finding a newer build whose table has lost a column.
+    // As the board's status popover: OmniCD can't be checked, and the new BigWigs and LittleWigs fail their check.
     private static async Task FailUpdateAsync(SnapshotScene scene)
     {
         scene.HaveGameData(SampleGameData.Empty(), daysOld: 6);
         await scene.Shell.StartAsync(CancellationToken.None);
-        scene.GameDataSource.Version = "12.1.7.71500";
-        scene.GameDataSource.Files = new Dictionary<string, string>(SampleGameData.Empty())
-        {
-            ["SpellCooldowns"] = "SpellID,DifficultyID,CategoryRecoveryTime\n",
-        };
+        scene.OmniCdSource.Offline = "offline";
+        scene.GameDataSource.Files = SampleGameData.Empty();
+        scene.BossModsSource.Version = "v431 / v12.1.32";
+        scene.BossModsSource.Files = new Dictionary<string, string> { ["LittleWigs/LittleWigs/Core.lua"] = "local nothing = true" };
         await scene.Shell.StatusBar.GameData.UpdateCommand.ExecuteAsync(null);
     }
 
@@ -1245,6 +1741,17 @@ public sealed record SnapshotState(
     }
 
     // The design Replay with its video on, unlinked at 10:02.4 on the timeline.
+    // The board's Replay with its Footage playing, the playhead at 10:02.4.
+    private static async Task<ReplayViewModel> ReplayWithFootageAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        scene.EnableFootage();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        var replay = await scene.OpenDesignReplayAsync();
+        replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
+        return replay;
+    }
+
     private static async Task ResyncAsync(SnapshotScene scene)
     {
         scene.SaveValidClient();
@@ -1271,6 +1778,10 @@ public sealed record SnapshotState(
     private static void HoverTopRow(SnapshotScene scene) =>
         SnapshotInput.MoveMouseOver(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Den of Nalorakk +24"));
 
+    // The ⋯ of one row of the Library: every row has one.
+    private static Button RowMenu(SnapshotScene scene, int row) => scene.Window.GetVisualDescendants().OfType<Button>()
+        .Single(button => button.Name == "RunMenu" && button.DataContext == scene.Shell.Library.Runs[row]);
+
     // The control of that name that is on screen: every row has one, and most are hidden.
     private static T VisibleNamed<T>(SnapshotScene scene, string name)
         where T : Control => VisibleNamed<T>(scene.Window, name);
@@ -1283,6 +1794,18 @@ public sealed record SnapshotState(
     {
         scene.LogSource.RequestsBeforeGate = scene.LogSource.Requests.Count + 2;
         scene.LogSource.Gate = new TaskCompletionSource().Task;
+    }
+
+    // The next Raider.IO request never answers, so that the refresh's ring stays.
+    private static void HoldRefresh(SnapshotScene scene) => scene.RunOrigin.Gate = new TaskCompletionSource().Task;
+
+    // Raider.IO now says the first design Run is one key level higher than its Log.
+    private static void ListAsHigherKey(SnapshotScene scene)
+    {
+        var run = SnapshotScene.DesignRuns[0];
+        var body = run.ToNode();
+        body["mythic_level"] = run.Level + 1;
+        scene.RunOrigin.Add(run.Origin, System.Text.Encoding.UTF8.GetBytes(body.ToJsonString()));
     }
 
     // A report of another key level, for a Log that doesn't match.
@@ -1318,6 +1841,49 @@ public sealed record SnapshotState(
             window => window.GetVisualDescendants().OfType<TimelinePlot>().Single(),
             plot => new Point(new TimelineViewport(replay.ViewStart, replay.ViewSpan, plot.Bounds.Width).XOf(press.Time), y));
     }
+
+    // Run A with game data and OmniCD, its Replay sought to `at` ms from dungeonstart.
+    private static async Task<ReplayViewModel> ReplayWithCooldownsAsync(SnapshotScene scene, long at)
+    {
+        scene.HaveGameData(SampleGameData.Db2(), omniCd: FixtureGameData.OmniCd());
+        scene.SaveValidClient();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        var replay = await scene.OpenDesignReplayAsync();
+        replay.SeekTo(new LogTime(at));
+        return replay;
+    }
+
+    // The pointer on the healer's Casts row header, where its ⊘ and its filter appear.
+    private static void HoverCastsHeader(SnapshotScene scene)
+    {
+        var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
+        var headers = scene.Window.GetVisualDescendants().OfType<TimelineRowHeaders>().Single();
+        var casts = replay.Layout.TopOf(TimelineRow.Casts, 1) + (TimelineLayout.TrackedRowHeight / 2);
+        scene.Window.MouseMove(headers.TranslatePoint(new Point(40, casts), scene.Window)!.Value);
+        SnapshotInput.Settle();
+    }
+
+    // Opens the popover of the header button of that name.
+    private static Task OpenLaneMenuAsync(SnapshotScene scene, string button)
+    {
+        VisibleNamed<Button>(scene, button).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        SnapshotInput.Settle();
+        return Task.CompletedTask;
+    }
+
+    private static async Task TrackedTankAsync(SnapshotScene scene)
+    {
+        var replay = await ReplayWithCooldownsAsync(scene, 358_000);
+
+        // The healer's lane makes way, so that the tank's rows are all on screen.
+        replay.ToggleTrackedCommand.Execute(1);
+        replay.ToggleTrackedCommand.Execute(0);
+        await replay.SaveTask;
+    }
+
+    // The button over a lane's header, which tracks its player.
+    private static Button LaneHeader(Window window, int lane) =>
+        window.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "LaneToggle" && Equals(button.CommandParameter, lane));
 
     public static SnapshotState? Find(string name) => All.FirstOrDefault(state => state.Name == name);
 }

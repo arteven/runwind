@@ -21,6 +21,9 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
     /// <summary>The folder of a Run that holds its Logs, one folder per report and fight.</summary>
     public const string LogFolderName = "log";
 
+    /// <summary>What a Run's folder is renamed to before it is deleted, so that what a cut-short removal leaves isn't taken for a Run.</summary>
+    public const string RemovedSuffix = ".removed";
+
     // What a Log folder is renamed to while a new copy takes its place.
     private const string ReplacedSuffix = ".old";
 
@@ -37,6 +40,13 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = Path.GetFileName(folder);
+            if (name.EndsWith(RemovedSuffix, StringComparison.Ordinal) && RunId.TryParse(name[..^RemovedSuffix.Length], out _))
+            {
+                logger.LogInformation("Deleting {Folder}, left by a removal that was cut short", name);
+                TryDelete(folder);
+                continue;
+            }
+
             if (!RunId.TryParse(name, out var folderId))
             {
                 logger.LogDebug("Skipping {Folder}: not named by a Run id", name);
@@ -87,6 +97,41 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
 
         await WriteAtomicallyAsync(Path.Combine(folder, RunFileName), codec.Encode(run), cancellationToken);
         logger.LogDebug("Saved Run {RunId}", run.Id);
+    }
+
+    public async Task ReplaceSnapshotAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
+    {
+        var folder = FolderOf(run.Id);
+        if (!Directory.Exists(folder))
+        {
+            throw new DirectoryNotFoundException($"The Library has no folder for {run.Id}.");
+        }
+
+        var snapshot = Path.Combine(folder, SnapshotFileName);
+        var old = await File.ReadAllBytesAsync(snapshot, cancellationToken);
+
+        // The new snapshot takes the old one's place in one rename, then the Run is rewritten. A crash between the two
+        // leaves a whole Run that lists less Footage than its snapshot does, which the next refresh adds.
+        await WriteAtomicallyAsync(snapshot, Gzip(raiderIoSnapshot), cancellationToken);
+        try
+        {
+            await WriteAtomicallyAsync(Path.Combine(folder, RunFileName), codec.Encode(run), cancellationToken);
+        }
+        catch
+        {
+            try
+            {
+                await WriteAtomicallyAsync(snapshot, old, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogError(ex, "Could not put back the Raider.IO snapshot of Run {RunId} after a refresh failed", run.Id);
+            }
+
+            throw;
+        }
+
+        logger.LogInformation("Kept a new Raider.IO snapshot of Run {RunId}", run.Id);
     }
 
     public async Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken)
@@ -221,6 +266,32 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         return files;
     }
 
+    public Task RemoveAsync(RunId id, CancellationToken cancellationToken) => Task.Run(() => Remove(id), cancellationToken);
+
+    private void Remove(RunId id)
+    {
+        var folder = FolderOf(id);
+        if (!Directory.Exists(folder))
+        {
+            logger.LogDebug("No folder of Run {RunId} to delete", id);
+            return;
+        }
+
+        // Renamed first, which is whole or nothing: from then on the Run is gone, and a delete that stops half way
+        // leaves no broken Run behind. The next scan finishes it.
+        var removed = folder + RemovedSuffix;
+        if (Directory.Exists(removed))
+        {
+            Directory.Delete(removed, recursive: true);
+        }
+
+        Directory.Move(folder, removed);
+        if (TryDelete(removed))
+        {
+            logger.LogInformation("Deleted the folder of Run {RunId}", id);
+        }
+    }
+
     private string FolderOf(RunId id) => Path.Combine(libraryDirectory, id.Value);
 
     private async Task<RunRecord?> ReadRunAsync(string folder, RunId folderId, CancellationToken cancellationToken)
@@ -297,15 +368,17 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         return output.ToArray();
     }
 
-    private void TryDelete(string folder)
+    private bool TryDelete(string folder)
     {
         try
         {
             Directory.Delete(folder, recursive: true);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "Could not clean up the folder {Folder}", Path.GetFileName(folder));
+            return false;
         }
     }
 }

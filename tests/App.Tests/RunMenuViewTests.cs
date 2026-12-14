@@ -43,6 +43,10 @@ public class RunMenuViewTests
     private static T Shown<T>(SnapshotScene scene, string name)
         where T : Control => scene.Window.GetVisualDescendants().OfType<T>().Single(control => control.Name == name && control.IsEffectivelyVisible);
 
+    // The ⋯ of the top row, the Run with the Log: every row has one.
+    private static Button TopRowMenu(SnapshotScene scene) => scene.Window.GetVisualDescendants().OfType<Button>()
+        .Single(button => button.Name == "RunMenu" && button.IsEffectivelyVisible && button.DataContext == scene.Shell.Library.Runs[0]);
+
     private static void Click(SnapshotScene scene, Control control)
     {
         var middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), scene.Window)!.Value;
@@ -57,15 +61,28 @@ public class RunMenuViewTests
         scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Classes.Contains("menu-item") && button.Content as string == text);
 
     [Fact]
-    public async Task Only_a_Run_with_a_Log_has_the_menu_on_its_row()
+    public async Task Every_row_has_the_menu_and_only_a_Run_with_a_Log_has_the_Log_items_in_it()
     {
-        var (withMenu, rows) = await InLibraryAsync(scene => Task.FromResult((
-            scene.Window.GetVisualDescendants().OfType<Button>().Count(button => button.Name == "RunMenu" && button.IsEffectivelyVisible),
-            scene.Shell.Library.Runs.Count)));
+        var items = await InLibraryAsync(scene =>
+        {
+            var menus = scene.Window.GetVisualDescendants().OfType<Button>().Where(button => button.Name == "RunMenu" && button.IsEffectivelyVisible).ToList();
+            return Task.FromResult(menus.Select(menu =>
+            {
+                Click(scene, menu);
+                var shown = ShownItems(scene);
+                menu.Flyout!.Hide();
+                SnapshotInput.Settle();
+                return shown;
+            }).ToList());
+        });
 
-        rows.ShouldBe(2);
-        withMenu.ShouldBe(1);
+        items.Count.ShouldBe(2);
+        items[0].ShouldBe(["Refresh from Raider.IO", "Re-download Log", "Replace Log…", "Remove from Library"]);
+        items[1].ShouldBe(["Refresh from Raider.IO", "Remove from Library"]);
     }
+
+    private static List<string?> ShownItems(SnapshotScene scene) =>
+        [.. scene.Window.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("menu-item") && button.IsEffectivelyVisible).Select(button => button.Content as string)];
 
     [Fact]
     public async Task Choosing_Re_download_Log_on_a_row_runs_it_and_closes_the_menu()
@@ -73,11 +90,11 @@ public class RunMenuViewTests
         var (opened, closed, status, filesBefore, filesAfter) = await InLibraryAsync(async scene =>
         {
             var filesBefore = scene.LibraryStore.LogFiles.Values.Single();
-            var menu = Shown<Button>(scene, "RunMenu");
+            var menu = TopRowMenu(scene);
             Click(scene, menu);
             var opened = menu.Flyout!.IsOpen;
             Click(scene, Item(scene, "Re-download Log"));
-            await Task.Delay(50);
+            await scene.Shell.Library.Runs[0].RedownloadLogCommand.ExecutionTask.ShouldNotBeNull();
             SnapshotInput.Settle();
             return (opened, !menu.Flyout.IsOpen, scene.Shell.Library.Runs[0].LogStatus.IsShown, filesBefore, scene.LibraryStore.LogFiles.Values.Single());
         });
@@ -88,12 +105,35 @@ public class RunMenuViewTests
         filesAfter.ShouldNotBeSameAs(filesBefore);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Choosing_Refresh_from_Raider_IO_runs_it_and_closes_the_menu(bool inReplay)
+    {
+        static async Task<(bool Closed, int Requests)> RefreshFromAsync(SnapshotScene scene, Button menu, Func<Task?> execution)
+        {
+            var asked = scene.RunOrigin.Requests.Count;
+            Click(scene, menu);
+            Click(scene, Item(scene, "Refresh from Raider.IO"));
+            await execution().ShouldNotBeNull();
+            SnapshotInput.Settle();
+            return (!menu.Flyout!.IsOpen, scene.RunOrigin.Requests.Count - asked);
+        }
+
+        var (closed, requests) = inReplay
+            ? await InReplayAsync((scene, replay) => RefreshFromAsync(scene, (Button)Named(scene, "RunMenu"), () => replay.RefreshCommand.ExecutionTask))
+            : await InLibraryAsync(scene => RefreshFromAsync(scene, TopRowMenu(scene), () => scene.Shell.Library.Runs[0].RefreshCommand.ExecutionTask));
+
+        closed.ShouldBeTrue();
+        requests.ShouldBe(1);
+    }
+
     [Fact]
     public async Task Choosing_Replace_Log_on_a_row_puts_up_the_field_and_Esc_takes_it_away()
     {
         var (fieldUp, fieldGone) = await InLibraryAsync(scene =>
         {
-            var menu = Shown<Button>(scene, "RunMenu");
+            var menu = TopRowMenu(scene);
             Click(scene, menu);
             Click(scene, Item(scene, "Replace Log…"));
             var up = scene.Shell.Library.Runs[0].IsReplacing && Shown<TextBox>(scene, "ReplaceField").IsEffectivelyVisible;
@@ -142,7 +182,7 @@ public class RunMenuViewTests
             var menu = Named(scene, "RunMenu");
             Click(scene, menu);
             Click(scene, Item(scene, "Re-download Log"));
-            await Task.Delay(50);
+            await replay.RedownloadLogCommand.ExecutionTask.ShouldNotBeNull();
             await replay.LoadTask;
             SnapshotInput.Settle();
             var redownloaded = !ReferenceEquals(scene.LibraryStore.LogFiles.Values.Single(), filesBefore);

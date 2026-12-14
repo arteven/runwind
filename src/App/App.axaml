@@ -19,6 +19,8 @@
       <Color x:Key="OnAccentColor">#04201c</Color>
       <Color x:Key="WarningColor">#f2c25b</Color>
       <Color x:Key="ErrorColor">#ff4d4d</Color>
+      <!-- The words of an action that deletes (board LibraryRemove). -->
+      <Color x:Key="DangerColor">#ff8a8a</Color>
       <SolidColorBrush x:Key="GroundBrush" Color="{StaticResource GroundColor}" />
       <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
       <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource PanelColor}" />
@@ -29,6 +31,7 @@
       <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccentColor}" />
       <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
       <SolidColorBrush x:Key="ErrorBrush" Color="{StaticResource ErrorColor}" />
+      <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
     </ResourceDictionary>
   </Application.Resources>
 
@@ -123,6 +126,22 @@
     <Style Selector="Button.menu-item:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
     </Style>
+    <!-- A button that deletes. Fluent's own disabled colour still wins while it is off. -->
+    <Style Selector="Button.danger">
+      <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+    </Style>
+    <Style Selector="Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+    </Style>
+    <!-- The hairline between a menu's groups. -->
+    <Style Selector="Border.menu-separator">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Margin" Value="0,4" />
+      <Setter Property="Background" Value="{DynamicResource LineBrush}" />
+    </Style>
     <Style Selector="FlyoutPresenter.menu">
       <Setter Property="Padding" Value="4" />
       <Setter Property="MinHeight" Value="0" />
@@ -137,6 +156,9 @@
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.row-header.dim">
+      <Setter Property="Foreground" Value="#5f6b72" />
     </Style>
     <Style Selector="Button.row-header.on">
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />

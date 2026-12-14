@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Runwind.Core.Diagnostics;
 using Runwind.Core.Footage;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 
 namespace Runwind.Playback.Mpv;
 
@@ -40,6 +41,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private const string StoppedShort = "The video could not be played: the stream stopped before its end.";
 
     private readonly MpvPlayerOptions _options;
+    private readonly IToolPrograms _tools;
     private readonly ILogger<MpvFootagePlayer> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly object _initGate = new();
@@ -65,9 +67,10 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private int _renderContexts;
     private int _contextsLeaving;
 
-    public MpvFootagePlayer(MpvPlayerOptions options, ILogger<MpvFootagePlayer> logger, TimeProvider timeProvider)
+    public MpvFootagePlayer(MpvPlayerOptions options, IToolPrograms tools, ILogger<MpvFootagePlayer> logger, TimeProvider timeProvider)
     {
         _options = options;
+        _tools = tools;
         _logger = logger;
         _timeProvider = timeProvider;
     }
@@ -517,7 +520,9 @@ public sealed class MpvFootagePlayer : IFootagePlayer
                 return null;
             }
 
-            if (MpvLibrary.Load(_options.LibraryPath, _options.SearchUsualNames) is MpvLoadResult.Unavailable missing)
+            // The path the user set is the only one tried: another copy would hide that theirs is wrong.
+            var path = _tools.UserPathOf(Tool.Libmpv) ?? _options.LibraryPath;
+            if (MpvLibrary.Load(path, _options.SearchUsualNames && path is null) is MpvLoadResult.Unavailable missing)
             {
                 _logger.LogWarning("libmpv is unavailable, so Footage cannot play: {Reason}", missing.Reason);
                 return new FootagePlayerResult.PlayerUnavailable(missing.Reason);

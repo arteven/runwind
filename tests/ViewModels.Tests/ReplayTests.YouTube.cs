@@ -1,5 +1,6 @@
 using Runwind.Core.Footage;
 using Runwind.Core.Time;
+using Runwind.Core.Tools;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
 using Shouldly;
@@ -181,7 +182,7 @@ public partial class ReplayTests
     [InlineData("yt-dlp", "yt-dlp not found")]
     public async Task A_missing_tool_shows_on_the_Footage_and_the_timeline_carries_on_alone(string tool, string expected)
     {
-        _harness.Resolver.Set(new FootageLocator.YouTube(YouTubeVideo), new FootageResolution.ToolMissing(tool));
+        _harness.Resolver.Set(new FootageLocator.YouTube(YouTubeVideo), new FootageResolution.ToolMissing(new ToolProblem(tool == "Deno" ? Tool.Deno : Tool.YtDlp)));
 
         var replay = await ReplayWithYouTubeAsync();
 

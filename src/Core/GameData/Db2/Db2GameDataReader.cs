@@ -5,8 +5,9 @@ namespace Runwind.Core.GameData.Db2;
 
 /// <summary>
 /// Reads the DB2 tables wago.tools serves as CSV into what is known of each spell: its name and
-/// description, cooldown, cast time and dispel type. Tables are read by column name, and a row of a
-/// difficulty Mythic+ doesn't use, or a value of a kind that isn't known, is passed over.
+/// description, cooldown, cast time, dispel type and whether it locks out Lust; which spells the Encounter Journal warns of in
+/// which boss encounter; and which the boss timeline rates High. Tables are read by column name, and a row of a difficulty
+/// Mythic+ doesn't use, or a value of a kind that isn't known, is passed over.
 /// </summary>
 public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameDataReader
 {
@@ -22,6 +23,17 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
     // The types the Debuffs row and the tooltips go by. The tables must still number them so.
     private static readonly (int Id, string Name)[] DispelTypes =
         [(1, "Magic"), (2, "Curse"), (3, "Disease"), (4, "Poison"), (9, "Enrage"), (11, "Bleed")];
+
+    /// <summary>
+    /// The <c>SpellLabel</c> the game gives the debuffs a Lust leaves, and nothing else: Sated, Exhaustion, Temporal
+    /// Displacement, Insanity and Fatigued.
+    /// </summary>
+    public const int LustLockoutLabel = 933;
+
+    // EncounterEvent.Severity: Low 0, Medium 1, High 2.
+    private const int HighSeverity = 2;
+
+    private const JournalFlags Warnings = JournalFlags.Healer | JournalFlags.Deadly | JournalFlags.Important;
 
     private const string Names = "SpellName";
 
@@ -42,6 +54,10 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
         new("SpellCastTimes", 4_000),
         new("SpellDuration", 9_000),
         new("SpellRadius", 6_000),
+        new("SpellLabel", 2_500_000),
+        new("JournalEncounter", 400_000),
+        new("JournalEncounterSection", 3_200_000),
+        new("EncounterEvent", 30_000),
     ];
 
     public bool Handles(GameDataSourceId source) => source == GameDataSourceId.Db2;
@@ -68,7 +84,7 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
     {
         try
         {
-            return new GameDataRead.Copy(SpellTableCodec.Encode(Spells(files)));
+            return new GameDataRead.Copy(SpellTableCodec.Encode(Spells(files), Journal(files), Timeline(files)));
         }
         catch (GameDataRejectedException ex)
         {
@@ -123,11 +139,13 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
         var cooldowns = ByDifficulty(files, "SpellCooldowns", ["RecoveryTime", "CategoryRecoveryTime"], (table, columns) => Math.Max(table.Integer(columns[0]), table.Integer(columns[1])));
         var categories = ByDifficulty(files, "SpellCategories", ["DispelType", "ChargeCategory"], (table, columns) => (Dispel: table.Integer(columns[0]), Charge: table.Integer(columns[1])));
         var charges = Charges(files);
+        var lockouts = LustLockouts(files);
 
         var ids = new HashSet<int>(templates.Descriptions.Keys);
         ids.UnionWith(templates.AuraDescriptions.Keys);
         ids.UnionWith(cooldowns.Where(item => item.Value > 0).Select(item => item.Key));
         ids.UnionWith(casts.Keys);
+        ids.UnionWith(lockouts);
         ids.UnionWith(categories.Where(item => item.Value.Dispel != 0 || charges.ContainsKey(item.Value.Charge)).Select(item => item.Key));
 
         var formatter = new SpellDescriptionFormatter(templates);
@@ -151,10 +169,60 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
                 TimeSpan.FromMilliseconds(cooldown),
                 count,
                 TimeSpan.FromMilliseconds(casts.GetValueOrDefault(id)),
-                Enum.IsDefined((DispelType)category.Dispel) ? (DispelType)category.Dispel : DispelType.None)));
+                Enum.IsDefined((DispelType)category.Dispel) ? (DispelType)category.Dispel : DispelType.None)
+            {
+                LocksOutLust = lockouts.Contains(id),
+            }));
         }
 
         return spells;
+    }
+
+    // The spells the journal warns of, by the boss encounter as the Log numbers it. A journal encounter is tied to one.
+    private List<(int Encounter, JournalSpell Spell)> Journal(IGameDataFiles files)
+    {
+        var encounters = Lookup(files, "JournalEncounter", "DungeonEncounterID");
+        var warned = new Dictionary<(int Encounter, int Spell), JournalFlags>();
+        Table(files, "JournalEncounterSection", table =>
+        {
+            var (encounter, spell, icons) = (table.Column("JournalEncounterID"), table.Column("SpellID"), table.Column("IconFlags"));
+            while (table.Read())
+            {
+                var flags = (JournalFlags)table.Integer(icons) & Warnings;
+                var id = table.Integer(spell);
+                if (flags != JournalFlags.None && id > 0 && encounters.GetValueOrDefault(table.Integer(encounter)) is > 0 and var dungeonEncounter)
+                {
+                    // One section per difficulty: the spell has the warnings of all of them.
+                    warned[(dungeonEncounter, id)] = warned.GetValueOrDefault((dungeonEncounter, id)) | flags;
+                }
+            }
+        });
+
+        // Icons the game has renumbered would take every warning away without a word.
+        return warned.Count >= expected.MinimumJournalSpells
+            ? [.. warned.OrderBy(item => item.Key).Select(item => (item.Key.Encounter, new JournalSpell(item.Key.Spell, item.Value)))]
+            : throw new GameDataRejectedException($"the Encounter Journal warns of {warned.Count} spells, expected at least {expected.MinimumJournalSpells}");
+    }
+
+    // A row tied to no encounter names its spell by an id the Log doesn't record, so it is left out.
+    private List<int> Timeline(IGameDataFiles files)
+    {
+        var spells = new HashSet<int>();
+        Table(files, "EncounterEvent", table =>
+        {
+            var (spell, severity, encounter) = (table.Column("SpellID"), table.Column("Severity"), table.Column("DungeonEncounterID"));
+            while (table.Read())
+            {
+                if (table.Integer(severity) == HighSeverity && table.Integer(encounter) > 0 && table.Integer(spell) is > 0 and var id)
+                {
+                    spells.Add(id);
+                }
+            }
+        });
+
+        return spells.Count >= expected.MinimumTimelineSpells
+            ? [.. spells.Order()]
+            : throw new GameDataRejectedException($"EncounterEvent rates {spells.Count} spells High, expected at least {expected.MinimumTimelineSpells}");
     }
 
     // Opens a table, reads it and sees that it is as long as it should be.
@@ -350,6 +418,27 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
             }
         });
         return values;
+    }
+
+    private HashSet<int> LustLockouts(IGameDataFiles files)
+    {
+        var spells = new HashSet<int>();
+        Table(files, "SpellLabel", table =>
+        {
+            var (label, spell) = (table.Column("LabelID"), table.Column("SpellID"));
+            while (table.Read())
+            {
+                if (table.Integer(label) == LustLockoutLabel)
+                {
+                    spells.Add(table.Integer(spell));
+                }
+            }
+        });
+
+        // A label the game has renumbered would take every Lust window away without a word.
+        return spells.Count >= expected.MinimumLustLockouts
+            ? spells
+            : throw new GameDataRejectedException($"SpellLabel gives label {LustLockoutLabel} to {spells.Count} spells, expected at least {expected.MinimumLustLockouts}");
     }
 
     [GeneratedRegex(@"^\d+\.\d+\.\d+\.\d+$")]

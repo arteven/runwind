@@ -22,8 +22,9 @@ public sealed class LoadReplayWorkflow(
     ILogger<LoadReplayWorkflow> logger)
 {
     /// <param name="nearDeathAt">The Near-death threshold to build with. A new one needs a new load.</param>
+    /// <param name="cooldownFrom">The cooldown threshold to build with. A new one needs a new load.</param>
     /// <param name="catalog">The game data there is now, or null. A new catalog needs a new load.</param>
-    public async Task<ReplayLoadOutcome> LoadAsync(RunRecord run, NearDeathThreshold nearDeathAt, GameDataCatalog? catalog, CancellationToken cancellationToken)
+    public async Task<ReplayLoadOutcome> LoadAsync(RunRecord run, NearDeathThreshold nearDeathAt, CooldownThreshold cooldownFrom, GameDataCatalog? catalog, CancellationToken cancellationToken)
     {
         if (run.Log is not { } log)
         {
@@ -34,7 +35,7 @@ public sealed class LoadReplayWorkflow(
         try
         {
             var files = await store.ReadLogAsync(run, cancellationToken);
-            var outcome = await BuildAsync(run, log, files, nearDeathAt, catalog, cancellationToken);
+            var outcome = await BuildAsync(run, log, files, nearDeathAt, cooldownFrom, catalog, cancellationToken);
             return outcome;
         }
         catch (OperationCanceledException)
@@ -64,14 +65,32 @@ public sealed class LoadReplayWorkflow(
         LogLocator log,
         IReadOnlyList<LogFile> files,
         NearDeathThreshold nearDeathAt,
+        CooldownThreshold cooldownFrom,
+        GameDataCatalog? catalog,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = await store.ReadSnapshotAsync(run.Id, cancellationToken);
+        return await BuildAsync(run, log, snapshot, files, nearDeathAt, cooldownFrom, catalog, cancellationToken);
+    }
+
+    /// <summary>
+    /// The same from a Raider.IO snapshot that is not in the Library yet either: a new one is only kept once this says
+    /// <see cref="ReplayLoadOutcome.Loaded"/>. No I/O.
+    /// </summary>
+    internal async Task<ReplayLoadOutcome> BuildAsync(
+        RunRecord run,
+        LogLocator log,
+        byte[] snapshot,
+        IReadOnlyList<LogFile> files,
+        NearDeathThreshold nearDeathAt,
+        CooldownThreshold cooldownFrom,
         GameDataCatalog? catalog,
         CancellationToken cancellationToken)
     {
         var started = timeProvider.GetTimestamp();
-        var snapshot = await store.ReadSnapshotAsync(run.Id, cancellationToken);
 
         // Off the caller's thread, which is the UI's: nothing past this point touches it.
-        var outcome = await Task.Run(() => Build(run, log, snapshot, files, nearDeathAt, catalog), cancellationToken);
+        var outcome = await Task.Run(() => Build(run, log, snapshot, files, nearDeathAt, cooldownFrom, catalog), cancellationToken);
         switch (outcome)
         {
             case ReplayLoadOutcome.Loaded loaded:
@@ -81,15 +100,18 @@ public sealed class LoadReplayWorkflow(
                 }
 
                 logger.LogInformation(
-                    "Built the Replay of {RunId}: {PullCount} Pulls, {EnemyCastCount} enemy casts ({DangerousCastCount} dangerous), {SpikeCount} Spikes, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}% in {ElapsedMs} ms",
+                    "Built the Replay of {RunId}: {PullCount} Pulls, {EnemyCastCount} enemy casts ({DangerousCastCount} dangerous), {SpikeCount} Spikes, {LustWindowCount} Lust windows, {DeathCount} deaths and {NearDeathCount} Near-deaths at {Percent}%, {CooldownCount} cooldown presses of {CooldownSeconds} s or longer, in {ElapsedMs} ms",
                     run.Id,
                     loaded.Model.Pulls.Length,
                     loaded.Model.EnemyCasts.Length,
                     loaded.Model.EnemyCasts.Count(cast => cast.IsDangerous),
                     loaded.Model.Spikes.Length,
+                    loaded.Model.LustWindows.Length,
                     loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.Death)),
                     loaded.Model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.NearDeath)),
                     nearDeathAt.Percent,
+                    loaded.Model.Party.Sum(lane => lane.Presses.Count(press => press.Cooldown is not null)),
+                    (int)cooldownFrom.Length.TotalSeconds,
                     (long)timeProvider.GetElapsedTime(started).TotalMilliseconds);
                 break;
             case ReplayLoadOutcome.Unreadable unreadable:
@@ -125,7 +147,7 @@ public sealed class LoadReplayWorkflow(
         return [];
     }
 
-    private ReplayLoadOutcome Build(RunRecord run, LogLocator log, byte[] snapshot, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt, GameDataCatalog? catalog)
+    private ReplayLoadOutcome Build(RunRecord run, LogLocator log, byte[] snapshot, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt, CooldownThreshold cooldownFrom, GameDataCatalog? catalog)
     {
         if (origins.Parse(run.Origin, snapshot) is not RunFactsResult.Parsed { Facts: var facts })
         {
@@ -134,7 +156,7 @@ public sealed class LoadReplayWorkflow(
 
         return parsers.ParserFor(log).Parse(files) switch
         {
-            LogParseResult.Parsed parsed => new ReplayLoadOutcome.Loaded(RunModel.Build(facts, parsed.Events, catalog, nearDeathAt, dangerRules)),
+            LogParseResult.Parsed parsed => new ReplayLoadOutcome.Loaded(RunModel.Build(facts, parsed.Events, catalog, nearDeathAt, dangerRules, cooldownFrom)),
             LogParseResult.Unreadable unreadable => new ReplayLoadOutcome.Unreadable(unreadable.Reason),
             var other => throw new InvalidOperationException($"Unhandled parse result {other.GetType().Name}"),
         };

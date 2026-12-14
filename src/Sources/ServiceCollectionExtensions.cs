@@ -10,6 +10,7 @@ using Runwind.Core.Locations;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Sources.Files;
 using Runwind.Sources.Footage;
@@ -17,6 +18,7 @@ using Runwind.Sources.GameData;
 using Runwind.Sources.Library;
 using Runwind.Sources.Processes;
 using Runwind.Sources.RaiderIo;
+using Runwind.Sources.Tools;
 using Runwind.Sources.WarcraftLogs;
 
 namespace Runwind.Sources;
@@ -25,7 +27,7 @@ public static class ServiceCollectionExtensions
 {
     /// <summary>
     /// Registers this project's services. Needs <see cref="AppLocations"/>, <see cref="WarcraftLogsSession"/>,
-    /// <see cref="TimeProvider"/> and logging registered by the caller.
+    /// <see cref="TimeProvider"/> and logging registered by the caller, and <see cref="IToolPrograms"/> (<see cref="ToolsSession"/>) for the Footage resolvers.
     /// </summary>
     public static IServiceCollection AddRunwindSources(this IServiceCollection services)
     {
@@ -58,11 +60,48 @@ public static class ServiceCollectionExtensions
             UserAgent(),
             Path.Combine(provider.GetRequiredService<AppLocations>().GameDataDir, GameDataSourceId.Db2.Key, "download"),
             provider.GetRequiredService<ILogger<HttpWagoGameDataSource>>()));
+        services.AddSingleton<IGameDataSource>(provider => new HttpOmniCdGameDataSource(
+            // The list's zip is under a megabyte.
+            new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            provider.GetRequiredService<ILogger<HttpOmniCdGameDataSource>>()));
+        services.AddSingleton<IGameDataSource>(provider => new HttpBossModGameDataSource(
+            // The two addons' zips are a few megabytes.
+            new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            provider.GetRequiredService<ILogger<HttpBossModGameDataSource>>()));
+        services.AddSingleton<IGameDataSource>(provider => new HttpMdtGameDataSource(
+            // The addon's zip is some 15 MB, mostly map textures.
+            new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            provider.GetRequiredService<ILogger<HttpMdtGameDataSource>>()));
+        services.AddSingleton<IIconSource>(provider => new HttpWowheadIconSource(
+            // An icon is a few kilobytes; anything far past that is no icon.
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 1 << 20 },
+            provider.GetRequiredService<TimeProvider>(),
+            UserAgent(),
+            provider.GetRequiredService<ILogger<HttpWowheadIconSource>>()));
         services.AddSingleton<IGameDataStore>(provider => new FolderGameDataStore(
             provider.GetRequiredService<AppLocations>().GameDataDir,
             provider.GetRequiredService<ILogger<FolderGameDataStore>>()));
-        services.TryAddSingleton(new YtDlpOptions());
         services.AddSingleton<IProcessRunner, SystemProcessRunner>();
+        services.AddSingleton<IToolProbe>(provider => new ProcessToolProbe(
+            ProgramSpec.YtDlp,
+            provider.GetRequiredService<IProcessRunner>(),
+            Environment.GetEnvironmentVariable,
+            File.Exists,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<ProcessToolProbe>>()));
+        services.AddSingleton<IToolProbe>(provider => new ProcessToolProbe(
+            ProgramSpec.Deno,
+            provider.GetRequiredService<IProcessRunner>(),
+            Environment.GetEnvironmentVariable,
+            File.Exists,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<ProcessToolProbe>>()));
         services.AddSingleton<IFootageResolver, YtDlpTwitchResolver>();
         services.AddSingleton<IFootageResolver, YtDlpYouTubeResolver>();
         services.AddSingleton<ILibraryStore>(provider => new FolderLibraryStore(

@@ -50,6 +50,9 @@ public sealed record WarcraftLogsReportJson
     /// <summary>The debuffs put on players, timed from the fight's start.</summary>
     public IReadOnlyList<Debuffing> Debuffs { get; init; } = [];
 
+    /// <summary>The buffs put on players, timed from the fight's start.</summary>
+    public IReadOnlyList<Buffing> Buffs { get; init; } = [];
+
     public JsonObject FightsAnswer() => Report(new JsonObject
     {
         ["fights"] = new JsonArray([.. Fights.Select(fight => (JsonNode)fight.ToNode())]),
@@ -66,13 +69,16 @@ public sealed record WarcraftLogsReportJson
         })]),
     });
 
+    /// <summary>The icon file the report names for an ability: each has its own, after its name.</summary>
+    public static string IconOf(string ability) => ability.ToLowerInvariant().Replace(' ', '_').Replace("'", "", StringComparison.Ordinal) + ".jpg";
+
     public JsonObject AbilitiesAnswer() => Report(new JsonObject
     {
         ["masterData"] = new JsonObject
         {
             ["abilities"] = new JsonArray([
                 new JsonObject { ["gameID"] = 1, ["name"] = "Melee", ["icon"] = "ability_meleedamage.jpg", ["type"] = "1" },
-                .. Abilities.Select(ability => (JsonNode)new JsonObject { ["gameID"] = ability.Id, ["name"] = ability.Name, ["icon"] = "inv_misc_questionmark.jpg", ["type"] = "1" }),
+                .. Abilities.Select(ability => (JsonNode)new JsonObject { ["gameID"] = ability.Id, ["name"] = ability.Name, ["icon"] = IconOf(ability.Name), ["type"] = "1" }),
             ]),
             ["actors"] = new JsonArray([
                 .. Players.Select(player => (JsonNode)new JsonObject { ["id"] = player.Id, ["name"] = player.Name, ["type"] = "Player", ["subType"] = "Priest" }),
@@ -249,6 +255,31 @@ public sealed record WarcraftLogsReportJson
         .OrderBy(item => item.At)
         .Select(item => (JsonNode)item.Event);
 
+    /// <summary>The buff events of a fight (<c>applybuff</c>, <c>removebuff</c>), with report-relative timestamps.</summary>
+    public IEnumerable<JsonNode> BuffEvents(Fight fight) => Buffs
+        .SelectMany(buff =>
+        {
+            var events = new List<(long At, JsonObject Event)>();
+            void Add(long at, string type) => events.Add((at, new JsonObject
+            {
+                ["timestamp"] = fight.Start + at,
+                ["type"] = type,
+                ["sourceID"] = buff.SourceId,
+                ["targetID"] = buff.PlayerId,
+                ["abilityGameID"] = buff.AbilityId,
+            }));
+
+            Add(buff.AtMs, "applybuff");
+            if (buff.DurationMs is { } duration)
+            {
+                Add(buff.AtMs + duration, "removebuff");
+            }
+
+            return events;
+        })
+        .OrderBy(item => item.At)
+        .Select(item => (JsonNode)item.Event);
+
     /// <summary>The interrupt events of a fight, one for each enemy cast that was interrupted, with report-relative timestamps.</summary>
     public IEnumerable<JsonNode> InterruptEvents(Fight fight) => EnemyCasts
         .Where(casting => casting.InterruptedAfterMs is not null)
@@ -383,6 +414,12 @@ public sealed record WarcraftLogsReportJson
         public int Stacks { get; init; } = 1;
     }
 
+    /// <summary>
+    /// A buff going on a player, <paramref name="AtMs"/> from the fight's start, and coming off <paramref name="DurationMs"/>
+    /// later; with none it stays on.
+    /// </summary>
+    public sealed record Buffing(long AtMs, int PlayerId, int SourceId, int AbilityId, long? DurationMs);
+
     /// <summary>A player dying, <paramref name="AtMs"/> from the fight's start.</summary>
     public sealed record Death(long AtMs, int PlayerId, int SourceId, int AbilityId);
 
@@ -397,6 +434,9 @@ public sealed record WarcraftLogsReportJson
         long End = 1900000,
         IReadOnlyList<DungeonPull>? Pulls = null)
     {
+        /// <summary>The game's id of the instance the fight was in (<c>gameZone.id</c>).</summary>
+        public int ZoneId { get; init; } = SampleBossMods.DenOfNalorakk;
+
         /// <summary>The Pulls the fight header lists (<c>dungeonPulls</c>). None unless given.</summary>
         public IReadOnlyList<DungeonPull> Pulls { get; init; } = Pulls ?? [];
 
@@ -409,7 +449,7 @@ public sealed record WarcraftLogsReportJson
             ["keystoneTime"] = KeystoneTime,
             ["startTime"] = Start,
             ["endTime"] = End,
-            ["gameZone"] = new JsonObject { ["id"] = 1, ["name"] = Zone },
+            ["gameZone"] = new JsonObject { ["id"] = ZoneId, ["name"] = Zone },
         };
     }
 
