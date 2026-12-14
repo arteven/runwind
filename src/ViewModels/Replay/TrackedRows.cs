@@ -212,6 +212,9 @@ public static class TrackedRows
     {
         var dispellable = gameData.HasFlag(GameDataKinds.DispelTypes);
         var tank = role == PartyRole.Tank;
+        var dangerous = gameData.HasFlag(GameDataKinds.DangerFlags)
+            ? "Dangerous: flagged by boss mods or the game, or it killed or nearly killed someone in this Run"
+            : "Dangerous: it killed or nearly killed someone in this Run";
         var (holds, applied) = row switch
         {
             TimelineRow.HealingCooldowns => ("Healing and raid cooldowns this player pressed", "Until then those presses are on Casts"),
@@ -224,7 +227,7 @@ public static class TrackedRows
             TimelineRow.DispelsAndInterrupts => ("Interrupts and dispels", $"Every interrupt, and each dispel that removed something\n{Once}"),
             TimelineRow.Debuffs => (
                 dispellable ? "Dispellable debuffs, and debuffs from Dangerous abilities" : "Debuffs on this player from Dangerous abilities",
-                $"Dangerous: it killed or nearly killed someone in this Run{(dispellable ? "" : "\nDispellable debuffs need game data")}"),
+                $"{dangerous}{(dispellable ? "" : "\nDispellable debuffs need game data")}"),
             TimelineRow.Casts => ("Casts not drawn in another row of this lane", HiddenOn(filters)),
             TimelineRow.DamageTaken => ("Damage enemies did to this player, absorbed damage included", "Each column stands against the tallest of the Run"),
             TimelineRow.Mana => ("Mana", "How full their mana was at each of their casts"),

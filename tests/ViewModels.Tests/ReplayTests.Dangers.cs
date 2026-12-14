@@ -232,4 +232,17 @@ public partial class ReplayTests
         replay.Enemies.Casts.Where(cast => cast.Ability == "Razor Dive").Count().ShouldBe(2);
         replay.Enemies.Casts.ShouldContain(cast => cast.Dangers.Contains(DangerReason.BossTimeline));
     }
+
+    [Fact]
+    public async Task The_Debuffs_row_header_says_what_makes_an_ability_Dangerous_with_and_without_the_flags()
+    {
+        var replay = await ReplayOfRazorDiveAsync();
+        DebuffsTip(replay).Detail.ShouldStartWith("Dangerous: it killed or nearly killed someone in this Run");
+
+        await DownloadDangersAsync(replay, DiveWarning());
+
+        DebuffsTip(replay).Detail.ShouldStartWith("Dangerous: flagged by boss mods or the game, or it killed or nearly killed someone in this Run");
+    }
+
+    private static MarkTooltip DebuffsTip(ReplayViewModel replay) => replay.Layout.Of(TimelineRow.Debuffs, HealerLane).Tip.ShouldNotBeNull();
 }
