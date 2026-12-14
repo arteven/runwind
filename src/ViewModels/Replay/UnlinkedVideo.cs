@@ -30,6 +30,9 @@ public sealed partial class UnlinkedVideo : ObservableObject, IDisposable
     /// <summary>"3:26:31.7".</summary>
     public string PositionText => ReplayTime.Video(Position);
 
+    /// <summary>The video's length as <see cref="PositionText"/> writes it, empty while it isn't known: the clock keeps room for it.</summary>
+    public string LastPositionText => _clock.VideoDuration is { } duration ? ReplayTime.Video(duration) : string.Empty;
+
     /// <summary>How far through the video <see cref="Position"/> is, from 0 to 1; 0 while its length isn't known.</summary>
     public double Progress => _clock.VideoDuration is { Milliseconds: > 0 } duration
         ? Math.Clamp((double)Position.Milliseconds / duration.Milliseconds, 0, 1)
@@ -116,6 +119,7 @@ public sealed partial class UnlinkedVideo : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(Position));
         OnPropertyChanged(nameof(PositionText));
+        OnPropertyChanged(nameof(LastPositionText));
         OnPropertyChanged(nameof(Progress));
         OnPropertyChanged(nameof(IsPlaying));
         OnPropertyChanged(nameof(IsSpeedRefused));

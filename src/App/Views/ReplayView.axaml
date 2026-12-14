@@ -570,7 +570,8 @@
               </ToolTip.Tip>
             </Button>
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowsTimeline}">
-              <TextBlock Text="{Binding PositionText}" FontSize="14" FontWeight="SemiBold" />
+              <controls:ClockText Text="{Binding PositionText}" Earliest="{Binding FirstPositionText}" Latest="{Binding LastPositionText}"
+                                  FontSize="14" FontWeight="SemiBold" />
               <TextBlock Text="{Binding DurationText}" Classes="muted" VerticalAlignment="Bottom" />
             </StackPanel>
           </StackPanel>
@@ -598,7 +599,7 @@
                   <TextBlock Text="Frame forward (.)" />
                 </ToolTip.Tip>
               </Button>
-              <TextBlock DockPanel.Dock="Left" Text="{Binding PositionText}" Classes="small" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
+              <controls:ClockText DockPanel.Dock="Left" Text="{Binding PositionText}" Latest="{Binding LastPositionText}" Classes="small" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
               <video:VideoScrubber x:Name="Scrubber" Margin="8,0,12,0" VerticalAlignment="Center" Progress="{Binding Progress}" />
             </DockPanel>
           </Panel>
@@ -648,8 +649,8 @@
               <TextBlock Text="Play or pause the timeline" />
             </ToolTip.Tip>
           </Button>
-          <TextBlock DockPanel.Dock="Left" x:Name="TimelineTime" Text="{Binding PositionText}" Classes="small" FontWeight="SemiBold" Margin="8,0,0,0"
-                     VerticalAlignment="Center" IsVisible="{Binding IsResyncing}" />
+          <controls:ClockText DockPanel.Dock="Left" x:Name="TimelineTime" Text="{Binding PositionText}" Earliest="{Binding FirstPositionText}" Latest="{Binding LastPositionText}"
+                              Classes="small" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsResyncing}" />
           <TextBlock DockPanel.Dock="Right" Text="Timeline" Classes="muted small" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"
                      IsVisible="{Binding IsResyncing}" />
           <Panel x:Name="OverviewPanel" Margin="18,0,0,0" VerticalAlignment="Center">
@@ -683,15 +684,17 @@
       </StackPanel>
     </Border>
 
-    <!-- The timeline takes all the height that is left: the row headers, then the plot. Rows that don't
-         fit, as an expanded Enemy row's may not, scroll. -->
+    <!-- The timeline takes all the height that is left: the row headers, then the plot. Rows with height to spare are
+         drawn larger; rows that don't fit, as an expanded Enemy row's may not, scroll. -->
     <Grid>
-      <ScrollViewer x:Name="TimelineScroll" IsVisible="{Binding ShowsTimeline}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <Grid ColumnDefinitions="168,*" MinHeight="{Binding #TimelineScroll.Viewport.Height}">
-          <timeline:TimelineRowHeaders />
-          <timeline:TimelinePlot Grid.Column="1" />
-        </Grid>
-      </ScrollViewer>
+      <timeline:TimelineFit RowsHeight="{Binding Layout.FittedHeight}">
+        <ScrollViewer x:Name="TimelineScroll" IsVisible="{Binding ShowsTimeline}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <Grid ColumnDefinitions="168,*" MinHeight="{Binding #TimelineScroll.Viewport.Height}">
+            <timeline:TimelineRowHeaders />
+            <timeline:TimelinePlot Grid.Column="1" />
+          </Grid>
+        </ScrollViewer>
+      </timeline:TimelineFit>
 
       <!-- Without a Log: where one is attached, in place of the play bar and the timeline. -->
       <Border x:Name="AttachBlock" BorderThickness="0,1,0,0" Classes="hairline" Padding="16,24,16,20" IsVisible="{Binding IsAwaitingLog}">

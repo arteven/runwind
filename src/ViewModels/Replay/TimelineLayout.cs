@@ -36,6 +36,11 @@ public sealed record EnemyHeader(string Sublabel, MarkTooltip? Warning, Immutabl
 {
     /// <summary>What the header explains: what the row holds and which filters apply.</summary>
     public MarkTooltip? Help { get; init; }
+
+    /// <summary>
+    /// The ability rows to keep room for while the row is expanded, those of the Pull with the most; 0 when it is not.
+    /// </summary>
+    public int AbilityRoom { get; init; }
 }
 
 /// <summary>How the party lanes are shown beside what the model holds.</summary>
@@ -95,6 +100,7 @@ public sealed class TimelineLayout
             .. EnemyRows(enemies),
             .. lanes.SelectMany((lane, index) => LaneRows(lane, index, view ?? LaneView.Default)),
         ];
+        FittedHeight = Height + (Math.Max((enemies?.AbilityRoom ?? 0) - (enemies?.Abilities.Length ?? 0), 0) * AbilityHeight);
     }
 
     /// <summary>The rows before there is a model.</summary>
@@ -104,6 +110,12 @@ public sealed class TimelineLayout
 
     /// <summary>How tall all the rows are together.</summary>
     public double Height => Rows.Sum(row => row.Height);
+
+    /// <summary>
+    /// The height the timeline's size is fitted to: <see cref="Height"/>, and with the Enemy row expanded, room for as
+    /// many ability rows as any Pull has, so that the size holds as the Pull in view changes.
+    /// </summary>
+    public double FittedHeight { get; }
 
     /// <summary>
     /// The distance from the top of the timeline to the top of <paramref name="row"/>; <paramref name="lane"/> says which

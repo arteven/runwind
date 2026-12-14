@@ -33,10 +33,10 @@
           </StackPanel>
         </Button>
         <!-- The timeline's clock; during a Resync the video's own, which is what the picture shows. -->
-        <TextBlock x:Name="Clock" DockPanel.Dock="Right" Text="{Binding PositionText}" FontSize="13" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center"
-                   IsVisible="{Binding !IsResyncing}" />
-        <TextBlock x:Name="VideoClock" DockPanel.Dock="Right" Text="{Binding Unlinked.PositionText}" FontSize="13" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center"
-                   IsVisible="{Binding IsResyncing}" />
+        <controls:ClockText x:Name="Clock" DockPanel.Dock="Right" Text="{Binding PositionText}" Earliest="{Binding FirstPositionText}" Latest="{Binding LastPositionText}"
+                            FontSize="13" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center" IsVisible="{Binding !IsResyncing}" />
+        <controls:ClockText x:Name="VideoClock" DockPanel.Dock="Right" Text="{Binding Unlinked.PositionText}" Latest="{Binding Unlinked.LastPositionText}"
+                            FontSize="13" FontWeight="SemiBold" Margin="0,0,8,0" VerticalAlignment="Center" IsVisible="{Binding IsResyncing}" />
         <!-- A refresh from Raider.IO, as at the right end of the main window's Footage bar. -->
         <Border x:Name="RefreshIcon" DockPanel.Dock="Right" Background="Transparent" Margin="0,0,8,0" VerticalAlignment="Center"
                 IsVisible="{Binding ShowsRefreshIcon}" ToolTip.Tip="{Binding RefreshStatus.Tooltip}">

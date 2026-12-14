@@ -34,6 +34,7 @@ All boards are 1280×720 at 1×, dark, except the two component boards. The eigh
 
 **Play bar and Sync.** The play bar sits between the video and the timeline. All Sync controls live there, in the main window, docked or detached.
 - **Synced:** one player: frame back, play, frame forward, clock (`10:02.4 / 27:56`), a Run overview (Pulls, deaths, the view window in teal), then the **View settings** icon. Speed and zoom moved into its menu; see [Timeline zoom and follow](#timeline-zoom-and-follow-binding).
+  - The clocks have digits of one width and take the room of the widest time they can show, so nothing beside them moves as they run.
   - At its right end is the **Sync status icon** with a ▾. Its menu shows the status, then **Resync** and **Key start is here**.
 - **Resync** unlinks video and timeline, and the bar splits into two players:
   - **Video** (left): frame step, play, the stream time, its own scrubber.
@@ -60,7 +61,7 @@ All boards are 1280×720 at 1×, dark, except the two component boards. The eigh
 - **Lust window:** yellow hatching with a "Lust m:ss" tag.
 - **Spikes:** a faint red band, with a chip on the time axis. Clicking the chip seeks to just before the Spike; see [Stepping between Spikes](#stepping-between-spikes-deaths-and-near-deaths-binding).
 - **Playhead:** solid teal with a time tag.
-- Label column ~170 px. Compact lanes 24–28 px, sub-rows 16–24 px; rows grow into spare height.
+- Label column ~170 px. Compact lanes 24–28 px, sub-rows 16–24 px; rows grow into spare height. Those are sizes at the boards' 1280 px width. Where a bigger window has spare height, the whole timeline (rows, icons and words) is drawn larger, as large as lets every row still fit: at most twice, and never so large that it is narrower than on the boards. An expanded Enemy row keeps room for the Pull with the most abilities, so the size holds as the Replay plays.
 
 **Colour roles**
 

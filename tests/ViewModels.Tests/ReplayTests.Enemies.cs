@@ -336,6 +336,25 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task The_height_to_fit_keeps_room_for_the_Pull_with_the_most_ability_rows()
+    {
+        var replay = await ReplayOfRunAAsync();
+        replay.Layout.FittedHeight.ShouldBe(replay.Layout.Height);
+
+        replay.ToggleEnemyRowCommand.Execute(null);
+
+        // A boss Pull has three abilities, more than the two of the Pull in view.
+        AbilityRows(replay).Length.ShouldBe(2);
+        var fitted = replay.Layout.FittedHeight;
+        fitted.ShouldBe(replay.Layout.Height + TimelineLayout.AbilityHeight);
+
+        replay.SeekTo(Seconds(1350));
+
+        AbilityRows(replay).Length.ShouldBe(3);
+        replay.Layout.FittedHeight.ShouldBe(fitted);
+    }
+
+    [Fact]
     public async Task With_Show_all_casts_on_the_expanded_rows_list_every_ability_of_the_Pull()
     {
         var replay = await ReplayOfRunAAsync();

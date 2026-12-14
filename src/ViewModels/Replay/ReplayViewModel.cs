@@ -214,6 +214,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsResyncing))]
     [NotifyPropertyChangedFor(nameof(CanRestoreSync))]
     [NotifyPropertyChangedFor(nameof(DurationText))]
+    [NotifyPropertyChangedFor(nameof(LastPositionText))]
     [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand))]
     [NotifyCanExecuteChangedFor(nameof(ToggleTimelinePlayCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResyncCommand))]
@@ -475,6 +476,12 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     /// <summary>"10:02.4".</summary>
     public string PositionText => ReplayTime.Clock(Position);
+
+    /// <summary>The earliest <see cref="PositionText"/> can read, the start of the countdown: the clock keeps room for it.</summary>
+    public string FirstPositionText { get; } = ReplayTime.Clock(LogTime.Zero);
+
+    /// <summary>The latest <see cref="PositionText"/> can read, empty before the model is built.</summary>
+    public string LastPositionText => Model is { } model ? ReplayTime.Clock(model.End) : string.Empty;
 
     /// <summary>"/ 27:56", or empty before the model is built.</summary>
     public string DurationText => Model is { } model ? $"/ {ReplayTime.Total(model.Duration)}" : string.Empty;
@@ -952,9 +959,10 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             Enemies.Abilities)
         {
             Help = EnemyHelp(model),
+            AbilityRoom = IsEnemyRowExpanded ? Enemies.MostAbilitiesOfAPull : 0,
         };
         var layout = new TimelineLayout(Party.Lanes, header, LaneViewOf(model));
-        if (!layout.Rows.SequenceEqual(Layout.Rows))
+        if (!layout.Rows.SequenceEqual(Layout.Rows) || layout.FittedHeight != Layout.FittedHeight)
         {
             Layout = layout;
         }

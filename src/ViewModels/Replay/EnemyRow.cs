@@ -48,6 +48,14 @@ public sealed class EnemyRow
     /// </summary>
     public ImmutableArray<string> Abilities { get; }
 
+    /// <summary>How many ability rows the Pull with the most abilities shown would have.</summary>
+    public int MostAbilitiesOfAPull => Casts
+        .Where(cast => cast.Pull is not null)
+        .GroupBy(cast => cast.Pull!.Number, cast => cast.Ability)
+        .Select(pull => pull.Distinct().Count())
+        .DefaultIfEmpty()
+        .Max();
+
     /// <summary>The casts drawn on the row itself, in time order: every one but those on the ability rows.</summary>
     public ImmutableArray<EnemyAbilityCast> OnRow => _onRow;
 
