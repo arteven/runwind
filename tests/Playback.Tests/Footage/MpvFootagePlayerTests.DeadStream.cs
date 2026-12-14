@@ -90,6 +90,22 @@ public class MpvDeadStreamTests
     }
 
     [Fact]
+    public async Task The_video_opened_after_one_that_died_playing_is_paused()
+    {
+        await using var dead = new ExpiringStreamServer(served: 1);
+        await using var whole = new ExpiringStreamServer(served: 4);
+        await using var player = Player();
+        await player.OpenAsync(StreamFrom(dead), Cancel);
+        await player.PlayAsync(Cancel);
+        await Failure;
+
+        (await player.OpenAsync(StreamFrom(whole), Cancel)).ShouldBeOfType<FootagePlayerResult.Done>();
+        await player.SeekAsync(new FootageTime(1000), Cancel);
+
+        player.IsPlaying.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_stream_that_plays_out_ends_on_its_last_frame_and_has_not_failed()
     {
         await using var server = new ExpiringStreamServer(served: 4);

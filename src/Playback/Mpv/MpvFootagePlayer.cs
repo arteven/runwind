@@ -104,6 +104,9 @@ public sealed class MpvFootagePlayer : IFootagePlayer
                 LetGoOfMedia();
                 _remote = source is FootageSource.Remote;
                 MpvNative.mpv_set_property_string(_handle, "pause", "yes");
+
+                // mpv says nothing of a pause it is already in, as when keep-open paused a stream that stopped short.
+                _paused = true;
                 var error = SetSound(sound);
                 return error < 0 ? error : MpvNative.Command(_handle, "loadfile", target, "replace");
             },
