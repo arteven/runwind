@@ -120,8 +120,8 @@ From [Errors, loading and the Replay states](https://github.com/arteven/runwind/
   - A popover on the checklist icon in the lane header: a muted "Healer rows" header, one line per row with a checkbox (teal when on), a hairline, then a quiet "Reset". No descriptions.
   - The choice applies to every player of that role.
 - **No game data yet:**
-  - The category rows stay and read a muted "Needs game data": healing & raid CDs, defensives, externals, dispels & interrupts.
-  - Everything derived from the Log alone still shows: debuffs, casts, mana, deaths and Near-deaths.
+  - The category rows stay and read a muted "Needs game data": healing & raid CDs, defensives, externals.
+  - Everything derived from the Log alone still shows: dispels & interrupts, debuffs, casts, mana, deaths and Near-deaths.
   - Compact lanes keep only deaths and Near-deaths. The Enemy abilities sublabel reads "Needs game data" and only the casts the Log promotes (those just before a death or Near-death) remain.
   - When the download finishes the timeline rebuilds by itself. The status bar icon is the teal ring and shows progress.
 - **Build:** no indicator unless it runs over ~300 ms, then a ring where the timeline goes.
@@ -200,7 +200,7 @@ From [Timeline zoom and follow: limits, the zoomed-out look, and how the view tr
 |---|---|
 | Space | Play / pause |
 | `,` `.` | Frame back / forward |
-| ← → | Seek 5 s |
+| ← → | Seek 5 s (the video's during a Resync) |
 | `+` `−` | Zoom |
 | `0` | Whole Run |
 | `F` | Jump to playhead |

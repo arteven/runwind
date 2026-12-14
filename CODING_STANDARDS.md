@@ -38,12 +38,12 @@ The current extension points:
 - `IFootageResolver`, which names the tools it needs (`ToolsFor`);
 - `IToolProbe` (looking for one tool and asking its version: yt-dlp and Deno through a process, libmpv by loading it), with `ToolsSession` holding what was found and the paths the user set;
 - playhead clock;
-- timeline providers;
 - danger rules;
 - `IGameDataSource` (a source's raw files) with `IGameDataReader` (their check, and the copy the cache keeps);
 - Library store;
-- Run attachments;
-- Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`), view-settings store (`IViewSettingsStore`), spell-icon host (`IIconSource`), game-data cache (`IGameDataStore`), folder opener (`IFolderOpener`) and file dialog (`IFilePicker`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
+- Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`), view-settings store (`IViewSettingsStore`), spell-icon host (`IIconSource`), game-data cache (`IGameDataStore`), folder opener (`IFolderOpener`), file dialog (`IFilePicker`) and which copy of a tool to use (`IToolPrograms`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
+
+Timeline providers and Run attachments are planned extension points with no interface yet: the timelines are concrete classes and a Run has no attachments. Each gets its interface in the change that first needs a second one, and joins the list then.
 
 Rules:
 - Adding a source or consumer means adding a new case to the closed type plus a new adapter. Callers don't change.
