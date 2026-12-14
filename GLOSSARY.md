@@ -7,11 +7,11 @@ Runwind is a personal tool for reviewing World of Warcraft Mythic+ runs, healer-
 ### The run
 
 **Run**:
-One Mythic+ keystone attempt, as identified by Raider.IO.
+One Mythic+ keystone attempt, however it ended. Raider.IO need not know about it.
 _Avoid_: Key, dungeon, attempt
 
 **Library**:
-The **Runs** you've opened, kept on this machine.
+The **Runs** you've opened or recorded, kept on this machine.
 _Avoid_: History, collection, saved runs
 
 **Pull**:
@@ -73,7 +73,7 @@ Asking whether a piece of **Footage** can still be played, without playing it. I
 _Avoid_: Validation, health check
 
 **Log**:
-The Warcraft Logs report data that covers a **Run**.
+The combat log data that covers a **Run**, from Warcraft Logs or from your own game.
 _Avoid_: Report, combat log, parse
 
 **Log locator**:
