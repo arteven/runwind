@@ -19,11 +19,11 @@ ffmpeg -f lavfi -i "testsrc=duration=2:size=160x90:rate=30" -f lavfi -i "sine=du
   -preset veryslow -crf 30 -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p -c:a aac -b:a 32k -movflags +faststart clip-30fps-2s-sound.mp4
 ```
 
-`stream-4s/`: 4 s of the same pattern as an HLS stream, four segments of a second each. A test server
+`stream-8s/`: 8 s of the same pattern as an HLS stream, four segments of two seconds each. A test server
 serves it to libmpv and refuses the later segments, as a stream does whose signed address has expired.
 
 ```bash
-ffmpeg -f lavfi -i "testsrc=duration=4:size=160x90:rate=30" -c:v libx264 -preset veryslow -crf 35 \
-  -g 30 -keyint_min 30 -sc_threshold 0 -pix_fmt yuv420p -an -f hls -hls_time 1 -hls_playlist_type vod \
+ffmpeg -f lavfi -i "testsrc=duration=8:size=160x90:rate=30" -c:v libx264 -preset veryslow -crf 35 \
+  -g 60 -keyint_min 60 -sc_threshold 0 -pix_fmt yuv420p -an -f hls -hls_time 2 -hls_playlist_type vod \
   -hls_segment_filename "segment%d.ts" index.m3u8
 ```
