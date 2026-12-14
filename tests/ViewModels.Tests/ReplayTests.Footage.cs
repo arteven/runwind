@@ -271,25 +271,6 @@ public partial class ReplayTests
     }
 
     [Fact]
-    public async Task A_stream_that_dies_leaves_the_Replay_paused_where_it_was()
-    {
-        var replay = await ReplayWithAsync(HealerTwitch);
-        replay.TogglePlayCommand.Execute(null);
-        Watch(TimeSpan.FromSeconds(30));
-
-        Player.FailFootage("The video could not be played: loading failed.");
-
-        var footage = replay.Footage.Selected.ShouldNotBeNull();
-        footage.IsUnavailable.ShouldBeTrue();
-        footage.Problem.ShouldNotBeNull().ShouldContain("loading failed");
-        replay.IsPlaying.ShouldBeFalse();
-        replay.Position.ShouldBe(KeyStartPlus(30));
-        replay.CanStepFrames.ShouldBeFalse();
-        replay.Click(KeyStartPlus(40), row: null, lane: 0, TimeSpan.Zero);
-        replay.Position.ShouldBe(KeyStartPlus(40));
-    }
-
-    [Fact]
     public async Task The_picker_lists_every_Footage_and_starts_on_the_healers()
     {
         var replay = await ReplayWithAsync(TankTwitch, TankYouTube, HealerTwitch);

@@ -354,6 +354,7 @@ public partial class ReplayTests
     {
         var replay = await ResyncingAsync();
         replay.ToggleTimelinePlayCommand.Execute(null);
+        _harness.Resolver.Set(HealersVideo, Removed);
 
         Player.FailFootage("The video could not be played: loading failed.");
 

@@ -299,7 +299,8 @@ public partial class ReplayTests
         var gate = new TaskCompletionSource();
         _harness.Resolver.CheckGate = gate.Task;
         var replay = await ReplayWithAsync(HealerTwitch, TankTwitch);
-        Player.FailFootage("loading failed");
+        _harness.Resolver.Set(HealersFootage, new FootageResolution.Unavailable("loading failed"));
+        Player.FailFootage("the stream dropped");
         replay.SelectFootageCommand.Execute(replay.Footage.Items[1]);
         await replay.FootageTask;
 

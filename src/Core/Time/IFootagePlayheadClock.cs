@@ -41,6 +41,10 @@ public interface IFootagePlayheadClock : IPlayheadClock
     /// <summary>Pauses and shows the frame before.</summary>
     void StepBack();
 
-    /// <summary>Raised, where <see cref="IPlayheadClock.Changed"/> is, when the open video stops working.</summary>
+    /// <summary>
+    /// Raised, where <see cref="IPlayheadClock.Changed"/> is, when the open video stops working. The playhead holds
+    /// where it was, and <see cref="IPlayheadClock.IsPlaying"/> goes on saying whether it was playing, for the clock
+    /// that takes over.
+    /// </summary>
     event EventHandler<FootageFailedEventArgs>? Failed;
 }

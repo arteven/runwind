@@ -28,11 +28,17 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private const ulong TimePosId = 1;
     private const ulong DurationId = 2;
     private const ulong PauseId = 3;
+    private const ulong EofId = 4;
 
     private const string HardwareDecoding = "auto-safe";
 
     private static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan SeekTimeout = TimeSpan.FromSeconds(15);
+
+    // How short of its duration a stream may come to an end, or a seek in it land, and still be taken at its word.
+    private static readonly TimeSpan EndTolerance = TimeSpan.FromSeconds(2);
+
+    private const string StoppedShort = "The video could not be played: the stream stopped before its end.";
 
     private readonly MpvPlayerOptions _options;
     private readonly IToolPrograms _tools;
@@ -55,6 +61,9 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     private volatile bool _hasMedia;
     private volatile bool _stepWithoutFlags;
     private volatile PendingCommand? _pending;
+    // Whether the Footage is a stream, which can stop being served part way, and whether this one has.
+    private volatile bool _remote;
+    private volatile bool _stoppedShort;
     private int _renderContexts;
     private int _contextsLeaving;
 
@@ -96,7 +105,11 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             () =>
             {
                 LetGoOfMedia();
+                _remote = source is FootageSource.Remote;
                 MpvNative.mpv_set_property_string(_handle, "pause", "yes");
+
+                // mpv says nothing of a pause it is already in, as when keep-open paused a stream that stopped short.
+                _paused = true;
                 var error = SetSound(sound);
                 return error < 0 ? error : MpvNative.Command(_handle, "loadfile", target, "replace");
             },
@@ -190,6 +203,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         lock (_positionGate)
         {
             _hasMedia = false;
+            _stoppedShort = false;
             Interlocked.Exchange(ref _leftAtMs, -1);
             Interlocked.Exchange(ref _positionMs, 0);
             Interlocked.Exchange(ref _durationMs, -1);
@@ -241,7 +255,14 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         }
 
         var seconds = (milliseconds / 1000.0).ToString("F3", CultureInfo.InvariantCulture);
-        return RunAsync(PendingKind.Seek, () => MpvNative.Command(_handle, "seek", seconds, "absolute+exact"), SeekTimeout, "seek", needsMedia: true, cancellationToken);
+        return RunAsync(
+            PendingKind.Seek,
+            () => MpvNative.Command(_handle, "seek", seconds, "absolute+exact"),
+            SeekTimeout,
+            "seek",
+            needsMedia: true,
+            cancellationToken,
+            target: new FootageTime(milliseconds));
     }
 
     // mpv 0.38 and later: `seek` mode, so the step is one exact seek that finishes with a playback restart
@@ -528,6 +549,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             MpvNative.mpv_observe_property(handle, TimePosId, "time-pos", MpvNative.FormatDouble);
             MpvNative.mpv_observe_property(handle, DurationId, "duration", MpvNative.FormatDouble);
             MpvNative.mpv_observe_property(handle, PauseId, "pause", MpvNative.FormatFlag);
+            MpvNative.mpv_observe_property(handle, EofId, "eof-reached", MpvNative.FormatFlag);
 
             _handle = handle;
             _eventThread = new Thread(EventLoop) { Name = "mpv events", IsBackground = true };
@@ -634,7 +656,8 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         string what,
         bool needsMedia,
         CancellationToken cancellationToken,
-        Func<FootagePlayerResult, FootagePlayerResult>? conclude = null)
+        Func<FootagePlayerResult, FootagePlayerResult>? conclude = null,
+        FootageTime? target = null)
     {
         if (EnsureInitialized() is { } unavailable)
         {
@@ -655,7 +678,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
             }
 
             Interlocked.Exchange(ref _leftAtMs, -1);
-            var pending = new PendingCommand(kind);
+            var pending = new PendingCommand(kind, target);
             _pending = pending;
             try
             {
@@ -732,7 +755,7 @@ public sealed class MpvFootagePlayer : IFootagePlayer
 
     private void OnPlaybackRestart()
     {
-        if (_pending is not { } pending)
+        if (FailIfStoppedShort() || _pending is not { } pending)
         {
             return;
         }
@@ -741,8 +764,78 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         if (settled)
         {
             // Read now, once playback has restarted: the observed property would still show the old position.
-            pending.Completion.TrySetResult(new FootagePlayerResult.Done(ReadPosition()));
+            var position = ReadPosition();
+
+            // A stream that is no longer served holds only what was fetched before: a seek past that lands on
+            // the last of it, and says nothing of being short.
+            if (_remote && pending.Target is { } target && target.Milliseconds - position.Milliseconds > EndTolerance.TotalMilliseconds)
+            {
+                FailStream();
+                return;
+            }
+
+            pending.Completion.TrySetResult(new FootagePlayerResult.Done(position));
         }
+    }
+
+    // A stream whose server stops serving it (a signed address that expired) looks to mpv like a video that has
+    // ended: it pauses there and reports the end as where it is. So before any of that is believed, how far the
+    // stream got is held against how long it says it is. Where it got to is the seek that was on its way there,
+    // or else the last position it reported.
+    private bool FailIfStoppedShort()
+    {
+        // Already failed: what mpv goes on to say about it is not listened to.
+        if (_stoppedShort)
+        {
+            return true;
+        }
+
+        // Until the file being opened is in, mpv still speaks of the one before it.
+        if (!_remote || _pending is { Kind: PendingKind.Open, SawFileLoaded: false } || !ReadFlag("eof-reached") || Duration is not { } duration)
+        {
+            return false;
+        }
+
+        var reached = _pending?.Target ?? Position;
+        if (duration.Milliseconds - reached.Milliseconds <= EndTolerance.TotalMilliseconds)
+        {
+            return false;
+        }
+
+        FailStream();
+        return true;
+    }
+
+    // The file stays loaded in mpv, on its last frame, until something else is opened or it is closed.
+    private void FailStream()
+    {
+        lock (_positionGate)
+        {
+            _stoppedShort = true;
+            _hasMedia = false;
+        }
+
+        var pending = _pending;
+        var response = RespondToEndFileError(pending?.Kind, videoOutputFailed: false, surfaceGone: false);
+
+        // Told before the command answers, so that whoever asked for it knows why by then.
+        if (response.HasFlag(EndFileResponse.SignalFootageFailed))
+        {
+            _logger.LogWarning("Footage failed while open: {Reason}", StoppedShort);
+            RaiseFootageFailed(StoppedShort);
+            RaiseStateChanged();
+        }
+
+        if (response.HasFlag(EndFileResponse.FailCommand))
+        {
+            pending!.Completion.TrySetResult(new FootagePlayerResult.Failed(StoppedShort));
+        }
+    }
+
+    private unsafe bool ReadFlag(string name)
+    {
+        var flag = 0;
+        return MpvNative.mpv_get_property(_handle, name, MpvNative.FormatFlag, &flag) >= 0 && flag != 0;
     }
 
     private unsafe void OnEndFile(MpvNative.EventEndFile* endFile)
@@ -817,6 +910,11 @@ public sealed class MpvFootagePlayer : IFootagePlayer
     {
         var name = Marshal.PtrToStringUTF8((nint)property->Name);
         var changed = false;
+        if (name is "time-pos" or "pause" or "eof-reached" && FailIfStoppedShort())
+        {
+            return;
+        }
+
         switch (name)
         {
             case "time-pos" when property->Format == MpvNative.FormatDouble:
@@ -897,9 +995,12 @@ public sealed class MpvFootagePlayer : IFootagePlayer
         Seek,
     }
 
-    private sealed class PendingCommand(PendingKind kind)
+    private sealed class PendingCommand(PendingKind kind, FootageTime? target)
     {
         public PendingKind Kind { get; } = kind;
+
+        /// <summary>Where a seek was asked to go.</summary>
+        public FootageTime? Target { get; } = target;
 
         public volatile bool SawFileLoaded;
 

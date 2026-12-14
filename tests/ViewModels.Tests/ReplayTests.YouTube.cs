@@ -202,11 +202,13 @@ public partial class ReplayTests
     {
         var replay = await ReplayWithYouTubeAsync();
 
+        _harness.Resolver.Set(new FootageLocator.YouTube(YouTubeVideo), new FootageResolution.Unavailable("the video is private"));
+
         Player.FailFootage("The video stopped");
 
         replay.IsResyncing.ShouldBeFalse();
         replay.SyncStatus.ShouldBeNull();
-        replay.Footage.Selected.ShouldNotBeNull().Problem.ShouldBe("YouTube: The video stopped");
+        replay.Footage.Selected.ShouldNotBeNull().Problem.ShouldBe("YouTube: the video is private");
     }
 
     [Fact]

@@ -187,6 +187,24 @@ public partial class ReplayViewTests
     }
 
     [Fact]
+    public async Task The_video_window_says_Reconnecting_while_a_dead_stream_is_resolved_again()
+    {
+        var (before, during) = await DetachedAsync(async (scene, replay, video) =>
+        {
+            await replay.FootageTask;
+            var veil = Named<Control>(video, "Reconnecting");
+            var before = veil.IsEffectivelyVisible;
+            scene.Resolver.Gate = new TaskCompletionSource().Task;
+            scene.Player.FailFootage("The stream dropped.");
+            SnapshotInput.Settle();
+            return (before, veil.IsEffectivelyVisible);
+        });
+
+        before.ShouldBeFalse();
+        during.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task The_back_arrow_takes_the_video_window_with_it()
     {
         var (hasWindow, onLibrary) = await DetachedAsync((scene, replay, video) =>

@@ -156,6 +156,7 @@ public partial class ReplayTests
     {
         var replay = await ReplayWithAsync(HealerTwitch);
         replay.DetachCommand.Execute(null);
+        _harness.Resolver.Set(new FootageLocator.Twitch(HealerVideo), new FootageResolution.Unavailable("the video was removed"));
 
         Player.FailFootage("the stream ended");
 
