@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Runwind.Core.Replay;
+using Runwind.Core.Settings;
 using Runwind.Core.Time;
 
 namespace Runwind.ViewModels.Replay;
@@ -36,7 +37,8 @@ public sealed class SpikeTimeline(ImmutableArray<Spike> spikes)
     public static LogTime LandingOf(Spike spike) => Stepping.LandingOf(spike.Start);
 
     /// <summary>The words for a chip's tooltip: when the Spike was, what did it, and the keys that step to the next.</summary>
-    public static MarkTooltip TooltipOf(Spike spike) => new(
+    /// <param name="hidden">The Hidden spells: an enemy's is not named.</param>
+    public static MarkTooltip TooltipOf(Spike spike, IEnumerable<SpellKey> hidden) => new(
         $"Spike {ReplayTime.Axis(spike.Start)}–{ReplayTime.Axis(spike.End)}",
-        string.Join('\n', [.. spike.TopAbilities, "Previous / next: PgUp PgDn"]));
+        string.Join('\n', [.. spike.TopAbilities.Where(name => !hidden.Contains(SpellKey.Of(SpellSide.Enemy, name, 0))), "Previous / next: PgUp PgDn"]));
 }

@@ -207,4 +207,14 @@ public partial class ReplayTests
         CastsOf(replay, "Savage Rend").ShouldBe(0);
         replay.ShowsViewSettingUnsaved.ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task A_hidden_spell_is_not_named_in_a_Spike_s_tooltip()
+    {
+        var replay = await ReplayOfRunAAsync();
+
+        await HideAsync(replay, EnemySpell("Primal Roar"));
+
+        replay.HitTest(TimelineRow.Axis, Plot(replay), Seconds(145)).ShouldNotBeNull().Detail.ShouldBe("Savage Rend\nPrevious / next: PgUp PgDn");
+    }
 }

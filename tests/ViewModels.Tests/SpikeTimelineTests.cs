@@ -66,7 +66,7 @@ public class SpikeTimelineTests
     [Fact]
     public void The_tooltip_of_a_Spike_with_no_named_abilities_is_its_time_and_the_keys()
     {
-        var tip = SpikeTimeline.TooltipOf(Spike(70, 76));
+        var tip = SpikeTimeline.TooltipOf(Spike(70, 76), hidden: []);
 
         tip.Title.ShouldBe("Spike 1:01–1:07");
         tip.Detail.ShouldBe("Previous / next: PgUp PgDn");

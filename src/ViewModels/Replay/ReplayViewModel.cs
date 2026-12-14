@@ -1641,7 +1641,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
 
     private MarkTooltip? MarkTooltipAt(TimelineRow row, TimelineViewport viewport, LogTime time, int lane, string ability) => row switch
     {
-        TimelineRow.Axis when Spikes.SpikeAt(time, viewport.LengthOf(MarkSizes.Chip)) is { } spike => SpikeTimeline.TooltipOf(spike),
+        TimelineRow.Axis when Spikes.SpikeAt(time, viewport.LengthOf(MarkSizes.Chip)) is { } spike => SpikeTimeline.TooltipOf(spike, _viewSettings.HiddenSpells),
         TimelineRow.Pulls when Pulls.PullAt(time, viewport.LengthOf(PressSlack)) is { } pull => PullStrip.TooltipOf(pull),
         TimelineRow.Lane when Party.EventAt(lane, time, viewport.LengthOf(MarkSizes.Reach)) is { } item => Party.TooltipOf(item),
         TimelineRow.Debuffs when Party.DebuffAt(lane, time, viewport.LengthOf(PressSlack)) is { } debuff => Party.TooltipOf(debuff, lane),
