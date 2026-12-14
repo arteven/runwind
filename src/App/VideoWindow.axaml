@@ -80,6 +80,7 @@
           </DataTemplate>
         </ContentControl.ContentTemplate>
       </ContentControl>
+      <views:ReconnectingVeil x:Name="Reconnecting" IsHitTestVisible="False" IsVisible="{Binding Footage.IsReconnecting}" />
       <!-- The teal outline of a video that moves on its own, as in the main window. -->
       <Border x:Name="UnlinkedOutline" BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" IsHitTestVisible="False"
               IsVisible="{Binding IsResyncing}" />

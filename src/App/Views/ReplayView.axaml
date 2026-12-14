@@ -350,14 +350,8 @@
               </DataTemplate>
             </ContentControl.ContentTemplate>
           </ContentControl>
-          <!-- While a dead stream is resolved again: the band's colour over the picture, which shows at 40%. -->
-          <Panel x:Name="Reconnecting" Width="448" HorizontalAlignment="Center" Background="#9908090a" IsHitTestVisible="False"
-                 IsVisible="{Binding Footage.IsReconnecting}">
-            <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,9,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
-              <controls:StatusIcon State="Busy" VerticalAlignment="Center" />
-              <TextBlock Text="Reconnecting…" Classes="small" VerticalAlignment="Center" />
-            </StackPanel>
-          </Panel>
+          <views:ReconnectingVeil x:Name="Reconnecting" Width="448" HorizontalAlignment="Center" IsHitTestVisible="False"
+                                  IsVisible="{Binding Footage.IsReconnecting}" />
         </Panel>
       </Border>
       <!-- The teal outline of a video that moves on its own. Over the band, so nothing in it moves. -->
