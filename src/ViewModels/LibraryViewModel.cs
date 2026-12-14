@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
@@ -30,10 +31,13 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly RefreshStatuses _refreshStatuses;
     private readonly RefreshActions _refreshActions;
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger<LibraryViewModel> _logger;
     private List<RunRowViewModel> _rows = [];
+    private CancellationTokenSource _openings = new();
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, TimeProvider timeProvider)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
     {
+        _logger = logger;
         _session = session;
         _library = library;
         _openRun = openRun;
@@ -144,6 +148,15 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
     }
 
+    /// <summary>Stops every opening still under way: a Run that is in stays, and its Log download ends without a word.</summary>
+    public void CancelOpenings()
+    {
+        var openings = _openings;
+        _openings = new();
+        openings.Cancel();
+        openings.Dispose();
+    }
+
     partial void OnLinkChanged(string value) => ErrorMessage = null;
 
     partial void OnLogLinkChanged(string value) => LogLinkErrorMessage = null;
@@ -158,20 +171,24 @@ public sealed partial class LibraryViewModel : ObservableObject
     private void OpenSettings() => SettingsRequested?.Invoke(this, EventArgs.Empty);
 
     // Concurrent: the Run is in the table as soon as Raider.IO answers, and while its Log downloads
-    // another can be opened. IsOpening gates only the part that waits on Raider.IO.
+    // another can be opened. IsOpening gates only the part that waits on Raider.IO. The command takes no
+    // token: the toolkit cancels a command's token on its next execution, which would end the download.
     [RelayCommand(CanExecute = nameof(CanOpen), AllowConcurrentExecutions = true)]
-    private async Task OpenAsync(CancellationToken cancellationToken)
+    private async Task OpenAsync()
     {
+        var cancellationToken = _openings.Token;
         var logLink = ShowsLogLinkStrip ? LogLink : null;
         ErrorMessage = null;
         LogLinkErrorMessage = null;
         IsOpening = true;
-        var runIsIn = false;
+        RunRecord? opening = null;
+        var downloading = false;
         try
         {
-            var outcome = await _openRun.OpenAsync(Link, logLink, new InlineProgress<OpenRunWithLogProgress>(progress =>
+            var outcome = await _openRun.OpenAsync(Link, logLink, run => _logStatuses.Of(run).IsUnderWay, new InlineProgress<OpenRunWithLogProgress>(progress =>
             {
-                runIsIn |= progress is OpenRunWithLogProgress.RunOpened;
+                opening = (progress as OpenRunWithLogProgress.RunOpened)?.Run ?? opening;
+                downloading |= progress is OpenRunWithLogProgress.LogDownloading;
                 Show(progress);
             }), cancellationToken);
             switch (outcome)
@@ -201,10 +218,20 @@ public sealed partial class LibraryViewModel : ObservableObject
                     break;
             }
         }
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogInformation(ex, "Opening a Run was cancelled");
+
+            // Only a download this opening started is its to clear.
+            if (downloading)
+            {
+                _logStatuses.Of(opening!.Id).Cancelled();
+            }
+        }
         finally
         {
             // Once the Run is in, the gate was already opened for the next one; it is not this call's to close again.
-            if (!runIsIn)
+            if (opening is null)
             {
                 IsOpening = false;
             }

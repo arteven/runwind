@@ -55,7 +55,7 @@ public class AttachLogWorkflowTests : IAsyncLifetime
     }
 
     // Every test starts with a Run that already has the good Log.
-    public async ValueTask InitializeAsync() => await _open.OpenAsync(Run.Link, Link(Good), null, Cancel);
+    public async ValueTask InitializeAsync() => await _open.OpenAsync(Run.Link, Link(Good), _ => false, null, Cancel);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 

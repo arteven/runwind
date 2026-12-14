@@ -260,6 +260,55 @@ public class AttachLogTests
         seen[^1].Text.ShouldBeNull();
     }
 
+    // Several at once
+
+    [Fact]
+    public async Task Opening_another_Run_while_a_Log_downloads_leaves_the_download_going()
+    {
+        var other = new RaiderIoRunJson { Season = "season-tww-3", Id = 101, Dungeon = "Blinding Vale", Level = 20 };
+        _harness.Know(other);
+        var gate = new TaskCompletionSource();
+        _harness.LogSource.Gate = gate.Task;
+        await ConnectedAsync();
+        Library.Link = Run.Link;
+        Library.LogLink = LinkTo(Code);
+        var first = Library.OpenCommand.ExecuteAsync(null);
+        var row = Library.Runs.Single();
+
+        Library.Link = other.Link;
+        await Library.OpenCommand.ExecuteAsync(null);
+        gate.SetResult();
+        await first;
+
+        row.HasLog.ShouldBeTrue();
+        row.LogStatus.IsShown.ShouldBeFalse();
+        Library.Runs.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Pasting_the_links_of_a_Run_whose_Log_is_on_its_way_does_not_start_a_second_download()
+    {
+        var gate = new TaskCompletionSource();
+        _harness.LogSource.Gate = gate.Task;
+        await ConnectedAsync();
+        Library.Link = Run.Link;
+        Library.LogLink = LinkTo(Code);
+        var first = Library.OpenCommand.ExecuteAsync(null);
+        var row = Library.Runs.Single();
+
+        var second = OpenAsync(LinkTo(Code));
+
+        second.IsCompletedSuccessfully.ShouldBeTrue();
+        _harness.LogSource.Requests.Count.ShouldBe(1);
+        row.LogStatus.IsUnderWay.ShouldBeTrue();
+        row.CanRemove.ShouldBeFalse();
+        Library.SelectedRun.ShouldBe(row);
+
+        gate.SetResult();
+        await first;
+        row.HasLog.ShouldBeTrue();
+    }
+
     // Failures
 
     [Fact]

@@ -52,7 +52,7 @@ public class OpenRunWithLogWorkflowTests
     [Fact]
     public async Task The_download_logs_under_its_own_category_not_the_workflows()
     {
-        await _workflow.OpenAsync(Run.Link, LogLink, null, Cancel);
+        await _workflow.OpenAsync(Run.Link, LogLink, _ => false, null, Cancel);
 
         var records = _loggers.Collector.GetSnapshot();
         records.ShouldContain(record => record.Category!.EndsWith("WarcraftLogsDownload", StringComparison.Ordinal) && record.Message.Contains("is this Run", StringComparison.Ordinal));
@@ -64,7 +64,7 @@ public class OpenRunWithLogWorkflowTests
     {
         var reports = new List<OpenRunWithLogProgress>();
 
-        var outcome = await _workflow.OpenAsync(Run.Link, LogLink, new Collecting(reports), Cancel);
+        var outcome = await _workflow.OpenAsync(Run.Link, LogLink, _ => false, new Collecting(reports), Cancel);
 
         outcome.ShouldBeOfType<OpenRunWithLogOutcome.Opened>().Log.ShouldBeOfType<AttachLogOutcome.Attached>();
         reports.First().ShouldBeOfType<OpenRunWithLogProgress.RunOpened>();
@@ -75,7 +75,7 @@ public class OpenRunWithLogWorkflowTests
     [Fact]
     public async Task A_link_that_is_not_a_Log_link_opens_nothing()
     {
-        var outcome = await _workflow.OpenAsync(Run.Link, "nope", null, Cancel);
+        var outcome = await _workflow.OpenAsync(Run.Link, "nope", _ => false, null, Cancel);
 
         outcome.ShouldBeOfType<OpenRunWithLogOutcome.BadLogLink>();
         _library.Runs.ShouldBeEmpty();
@@ -85,7 +85,7 @@ public class OpenRunWithLogWorkflowTests
     [Fact]
     public async Task Without_a_Log_link_the_Run_opens_alone_and_the_Log_source_is_not_asked()
     {
-        var outcome = await _workflow.OpenAsync(Run.Link, null, null, Cancel);
+        var outcome = await _workflow.OpenAsync(Run.Link, null, _ => false, null, Cancel);
 
         outcome.ShouldBeOfType<OpenRunWithLogOutcome.Opened>().Log.ShouldBeNull();
         _logSource.Requests.ShouldBeEmpty();
@@ -94,7 +94,7 @@ public class OpenRunWithLogWorkflowTests
     [Fact]
     public async Task A_Run_that_is_refused_says_why()
     {
-        var outcome = await _workflow.OpenAsync("not a link", LogLink, null, Cancel);
+        var outcome = await _workflow.OpenAsync("not a link", LogLink, _ => false, null, Cancel);
 
         outcome.ShouldBeOfType<OpenRunWithLogOutcome.RunRefused>().Outcome.ShouldBeOfType<OpenRunOutcome.BadLink>();
     }
@@ -102,13 +102,22 @@ public class OpenRunWithLogWorkflowTests
     [Fact]
     public async Task A_Run_that_already_has_a_Log_keeps_it_and_the_link_is_not_fetched_again()
     {
-        await _workflow.OpenAsync(Run.Link, LogLink, null, Cancel);
+        await _workflow.OpenAsync(Run.Link, LogLink, _ => false, null, Cancel);
         var requests = _logSource.Requests.Count;
 
-        var outcome = await _workflow.OpenAsync(Run.Link, LogLink, null, Cancel);
+        var outcome = await _workflow.OpenAsync(Run.Link, LogLink, _ => false, null, Cancel);
 
         outcome.ShouldBeOfType<OpenRunWithLogOutcome.Opened>().Log.ShouldBeNull();
         _logSource.Requests.Count.ShouldBe(requests);
+    }
+
+    [Fact]
+    public async Task A_Run_whose_Log_is_already_on_its_way_is_not_sent_for_a_second_one()
+    {
+        var outcome = await _workflow.OpenAsync(Run.Link, LogLink, _ => true, null, Cancel);
+
+        outcome.ShouldBeOfType<OpenRunWithLogOutcome.Opened>().Log.ShouldBeNull();
+        _logSource.Requests.ShouldBeEmpty();
     }
 
     private sealed class Collecting(List<OpenRunWithLogProgress> reports) : IProgress<OpenRunWithLogProgress>

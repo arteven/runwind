@@ -207,9 +207,12 @@ public class PointsWaitTests
         Library.LogLink = $"https://www.warcraftlogs.com/reports/{Code}";
 
         var opening = Library.OpenCommand.ExecuteAsync(null);
-        Library.OpenCommand.Cancel();
+        Library.CancelOpenings();
 
-        await Should.ThrowAsync<OperationCanceledException>(() => opening);
+        await opening;
+        var row = Library.Runs.Single();
+        row.LogStatus.IsShown.ShouldBeFalse();
+        row.CanRemove.ShouldBeTrue();
         _statusBar.Overall.ShouldBe(StatusState.Ok);
     }
 }

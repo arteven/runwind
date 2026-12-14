@@ -1,4 +1,5 @@
 using Runwind.Core.Logs;
+using Runwind.Core.Runs;
 
 namespace Runwind.Core.Library;
 
@@ -12,7 +13,8 @@ public sealed class OpenRunWithLogWorkflow(OpenRunWorkflow openRun, AttachLogWor
 {
     /// <param name="runLink">The text typed for the Run.</param>
     /// <param name="logLink">The text typed for the Log, or null / empty to open the Run alone.</param>
-    public async Task<OpenRunWithLogOutcome> OpenAsync(string runLink, string? logLink, IProgress<OpenRunWithLogProgress>? progress, CancellationToken cancellationToken)
+    /// <param name="logIsUnderWay">True for a Run whose Log is already on its way: only one Log action runs for a Run at a time, so none is started.</param>
+    public async Task<OpenRunWithLogOutcome> OpenAsync(string runLink, string? logLink, Func<RunId, bool> logIsUnderWay, IProgress<OpenRunWithLogProgress>? progress, CancellationToken cancellationToken)
     {
         var wantsLog = !string.IsNullOrWhiteSpace(logLink);
         if (wantsLog && !LogLinks.TryParse(logLink, out _))
@@ -41,7 +43,7 @@ public sealed class OpenRunWithLogWorkflow(OpenRunWorkflow openRun, AttachLogWor
         }
 
         progress?.Report(new OpenRunWithLogProgress.RunOpened(run));
-        if (!attachesLog)
+        if (!attachesLog || logIsUnderWay(run.Id))
         {
             return new OpenRunWithLogOutcome.Opened(run, null, wasInLibrary);
         }
