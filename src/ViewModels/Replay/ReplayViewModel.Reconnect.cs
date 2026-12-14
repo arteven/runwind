@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Diagnostics;
 using Runwind.Core.Footage;
 using Runwind.Core.Time;
 
@@ -24,8 +25,9 @@ public sealed partial class ReplayViewModel
 
         if (_reconnectedAt is { } at && _timeProvider.GetElapsedTime(at) < ReconnectHold)
         {
-            _logger.LogWarning("The Footage of {RunId} stopped working again just after reconnecting: {Reason}", _run.Id, e.Reason);
-            FallBack(item, $"{item.Platform}: {e.Reason.TrimEnd('.')}", playing: false);
+            var reason = StreamAddresses.Redact(e.Reason);
+            _logger.LogWarning("The Footage of {RunId} stopped working again just after reconnecting: {Reason}", _run.Id, reason);
+            FallBack(item, $"{item.Platform}: {reason.TrimEnd('.')}", playing: false);
             return;
         }
 

@@ -196,6 +196,22 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task A_stream_address_in_why_a_video_is_given_up_on_is_neither_logged_nor_shown()
+    {
+        var replay = await WatchingAsync();
+        Player.FailFootage(Dropped);
+        await replay.FootageTask;
+
+        Player.FailFootage("Lost https://stream.example.net/index.m3u8?sig=SECRET-SIGNATURE");
+        await replay.FootageTask;
+
+        replay.Footage.Selected.ShouldNotBeNull().Problem.ShouldBe("Twitch: Lost https://stream.example.net/…");
+        _harness.ReplayLogger.Collector.GetSnapshot()
+            .ShouldContain(record => record.Level == LogLevel.Warning && record.Message.EndsWith("Lost https://stream.example.net/…", StringComparison.Ordinal));
+        _harness.ReplayLogger.Collector.GetSnapshot().ShouldNotContain(record => record.Message.Contains("SECRET", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Choosing_other_Footage_while_reconnecting_drops_the_reconnect()
     {
         KnowVideos(HealerVideo, TankVideo);
