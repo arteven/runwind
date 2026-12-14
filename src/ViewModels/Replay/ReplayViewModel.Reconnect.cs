@@ -75,6 +75,6 @@ public sealed partial class ReplayViewModel
             Follow(new PlayheadSource.Footage(sync, opening), position, playing, RunEnd);
         }
 
-        FootageTask = AwaitFootageAsync(item, opening, reconnecting: true, token);
+        Await(item, opening, reconnecting: true, _footageLoad);
     }
 }

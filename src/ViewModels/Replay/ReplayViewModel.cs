@@ -749,7 +749,17 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             Unlink(opening, new FootageTime(0), position, playing: false);
         }
 
-        FootageTask = AwaitFootageAsync(item, opening, reconnecting: false, _footageLoad.Token);
+        Await(item, opening, reconnecting: false, _footageLoad);
+    }
+
+    // Watches an opening to its end. One that failed at once has already moved on to other Footage, whose task stands.
+    private void Await(FootageItem item, Task<FootageOpenOutcome> opening, bool reconnecting, CancellationTokenSource load)
+    {
+        var awaiting = AwaitFootageAsync(item, opening, reconnecting, load.Token);
+        if (ReferenceEquals(_footageLoad, load))
+        {
+            FootageTask = awaiting;
+        }
     }
 
     private async Task AwaitFootageAsync(FootageItem item, Task<FootageOpenOutcome> opening, bool reconnecting, CancellationToken cancellationToken)
