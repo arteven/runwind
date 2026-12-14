@@ -39,6 +39,9 @@ internal static class PrivateFile
             }
 
             await stream.WriteAsync(content, cancellationToken);
+
+            // On disk before it takes the old file's place, so a power cut can't leave an empty one there.
+            stream.Flush(flushToDisk: true);
         }
 
         File.Move(temporary, path, overwrite: true);
