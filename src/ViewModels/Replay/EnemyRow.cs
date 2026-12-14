@@ -69,7 +69,9 @@ public sealed class EnemyRow
             .. EnemyDetailWords.Of(cast.Details),
         ];
         var spell = _spells.GetValueOrDefault(cast.Cast.AbilityId);
-        return new MarkTooltip(NameOf(cast.Ability), string.Join('\n', lines.Concat(SpellWords.Facts(spell, withCastTime: true))))
+        // An interrupted cast's bar stopped short of the cast time.
+        var seen = cast.IsInterrupted ? null : cast.End - cast.Time;
+        return new MarkTooltip(NameOf(cast.Ability), string.Join('\n', lines.Concat(SpellWords.Facts(spell, withCastTime: true, seen))))
         {
             Description = SpellWords.Description(spell),
         };

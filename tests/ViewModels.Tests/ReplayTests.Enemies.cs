@@ -265,7 +265,8 @@ public partial class ReplayTests
         var tip = replay.HitTest(TimelineRow.Enemy, Plot(replay), Seconds(490)).ShouldNotBeNull();
 
         tip.Title.ShouldBe("Crushing Smash");
-        tip.Detail.ShouldBe("8:00.0\nTerritorial Matriarch → Healer1\nDangerous: killing blow in this Run\nDangerous: caused a Near-death in this Run");
+        // With no game data the cast time is what the Log saw the cast bar take.
+        tip.Detail.ShouldBe("8:00.0\nTerritorial Matriarch → Healer1\nDangerous: killing blow in this Run\nDangerous: caused a Near-death in this Run\nCast 2 s");
     }
 
     [Fact]

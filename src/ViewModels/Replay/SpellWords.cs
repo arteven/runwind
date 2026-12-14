@@ -10,20 +10,17 @@ internal static class SpellWords
     private static readonly TimeSpan ShortestCast = TimeSpan.FromMilliseconds(100);
 
     /// <summary>The line with the cast time and the cooldown, or none when the spell has neither.</summary>
-    public static IEnumerable<string> Facts(GameSpell? spell, bool withCastTime)
+    /// <param name="seenCastTime">How long the Log saw the cast bar take, said when game data gives no cast time.</param>
+    public static IEnumerable<string> Facts(GameSpell? spell, bool withCastTime, TimeSpan? seenCastTime = null)
     {
-        if (spell is null)
-        {
-            return [];
-        }
-
         var facts = new List<string>(3);
-        if (withCastTime && spell.CastTime >= ShortestCast)
+        var castTime = spell?.CastTime >= ShortestCast ? spell.CastTime : seenCastTime;
+        if (withCastTime && castTime >= ShortestCast)
         {
-            facts.Add(string.Create(CultureInfo.InvariantCulture, $"Cast {spell.CastTime.TotalSeconds:0.#} s"));
+            facts.Add(string.Create(CultureInfo.InvariantCulture, $"Cast {castTime.Value.TotalSeconds:0.#} s"));
         }
 
-        if (spell.Cooldown > TimeSpan.Zero)
+        if (spell?.Cooldown > TimeSpan.Zero)
         {
             facts.Add($"Cooldown {Length(spell.Cooldown)}");
             if (spell.Charges > 1)
