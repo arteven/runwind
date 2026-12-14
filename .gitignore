@@ -7,3 +7,6 @@ TestResults/
 
 # Golden-image failures (expected, actual and diff PNGs) written by tests; CI uploads them.
 artifacts/
+
+# A local, earlier try at the recorder, kept for reference; never committed.
+old-attempt/
