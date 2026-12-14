@@ -18,7 +18,7 @@ public partial class VideoWindow : Window
     public VideoWindow()
     {
         InitializeComponent();
-        ReplayKeys.Attach(this, () => DataContext as ReplayViewModel);
+        ReplayKeys.Attach(this, () => IsAsking() ? null : DataContext as ReplayViewModel);
         Stage.SizeChanged += (_, e) => FitPicture(e.NewSize);
     }
 
@@ -30,6 +30,9 @@ public partial class VideoWindow : Window
         SetValue(VideoSurface.PlayerProperty, player);
         UseVideoRender(mode);
     }
+
+    /// <summary>True while the main window asks a question: no key runs on the Replay behind it.</summary>
+    public Func<bool> IsAsking { get; init; } = () => false;
 
     /// <summary>How the video surface draws, as the view settings say.</summary>
     public void UseVideoRender(VideoRenderMode mode) => SetValue(VideoSurface.RenderModeProperty, mode);

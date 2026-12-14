@@ -53,7 +53,7 @@ public partial class MainWindow
             return;
         }
 
-        var window = new VideoWindow(_player, _render) { DataContext = replay };
+        var window = new VideoWindow(_player, _render) { DataContext = replay, IsAsking = () => _shell?.RemoveConfirmation is not null };
         // Closing it by its own close button docks the video, as Dock does.
         window.Closed += (_, _) =>
         {

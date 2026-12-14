@@ -65,6 +65,37 @@ public partial class ReplayViewTests
     }
 
     [Fact]
+    public async Task The_video_window_s_keys_run_nothing_while_a_Run_s_removal_is_asked_about()
+    {
+        // Raised on the window: the headless platform keeps the focus on the question, where a desktop would move
+        // it with the window the user is in.
+        static void PressRight(VideoWindow video)
+        {
+            video.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Right, Source = video });
+            SnapshotInput.Settle();
+        }
+
+        var (before, asked, held, after) = await DetachedAsync((scene, replay, video) =>
+        {
+            var before = replay.Position;
+            replay.RemoveCommand.Execute(null);
+            SnapshotInput.Settle();
+            var asked = scene.Shell.RemoveConfirmation is not null;
+            PressRight(video);
+            var held = replay.Position;
+
+            scene.Shell.RemoveConfirmation!.CancelCommand.Execute(null);
+            SnapshotInput.Settle();
+            PressRight(video);
+            return Task.FromResult((before, asked, held, replay.Position));
+        });
+
+        asked.ShouldBeTrue();
+        held.ShouldBe(before);
+        after.ShouldNotBe(before);
+    }
+
+    [Fact]
     public async Task The_video_window_holds_the_picker_the_clock_and_Dock()
     {
         var (picker, clock, dock, title) = await DetachedAsync((scene, replay, video) =>
