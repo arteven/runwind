@@ -104,6 +104,42 @@ public partial class ReplayTests
         Player.Position.ShouldBe(new FootageTime(HealerKeyStart.Milliseconds + 90_000));
     }
 
+    [Fact]
+    public async Task A_reconnect_that_fails_moves_to_other_Footage_that_can_play_paused_where_it_was()
+    {
+        var replay = await ReplayWithAsync(HealerTwitch, TankTwitch);
+        replay.TogglePlayCommand.Execute(null);
+        Watch(TimeSpan.FromSeconds(30));
+        _harness.Resolver.Set(HealersVideo, new FootageResolution.Unavailable("the video was removed"));
+
+        Player.FailFootage(Dropped);
+        await replay.FootageTask;
+
+        var footage = replay.Footage.Selected.ShouldNotBeNull();
+        footage.Pov.ShouldBe("Tank1");
+        footage.IsUnavailable.ShouldBeFalse();
+        replay.Footage.Items[0].Problem.ShouldBe("Twitch: the video was removed");
+        replay.Footage.ShowsVideo.ShouldBeTrue();
+        replay.IsPlaying.ShouldBeFalse();
+        Player.IsPlaying.ShouldBeFalse();
+        replay.Position.ShouldBe(KeyStartPlus(30));
+        replay.SyncStatus.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task Footage_that_never_opens_moves_to_other_Footage_that_can_play()
+    {
+        // A stream the player is not told to know: the check finds the video there, and opening it fails.
+        _harness.Resolver.Set(HealersVideo, new FootageResolution.Resolved(new Uri("https://stream.example.net/gone?sig=SECRET-SIGNATURE")));
+
+        var replay = await ReplayWithAsync(HealerTwitch, TankTwitch);
+        await replay.FootageTask;
+
+        replay.Footage.Selected.ShouldNotBeNull().Pov.ShouldBe("Tank1");
+        replay.Footage.Items[0].IsUnavailable.ShouldBeTrue();
+        replay.Footage.ShowsVideo.ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData("resolve", "Twitch: the video was removed")]
     [InlineData("tool", "yt-dlp not found")]

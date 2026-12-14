@@ -805,6 +805,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         {
             Follow(new PlayheadSource.Internal(), position, playing, end);
         }
+
+        // The timeline goes on alone only when no other Footage can play. Each one that fails is marked so,
+        // so this runs out. The new one takes the position and the pause state from the clock just made.
+        if (Footage.Items.Any(other => !other.IsUnavailable))
+        {
+            Footage.SelectDefault();
+            ShowFootage(Footage.Selected!);
+        }
     }
 
     // Makes the clock for the source and follows it.
