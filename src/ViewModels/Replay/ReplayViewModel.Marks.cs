@@ -15,6 +15,12 @@ public sealed partial class ReplayViewModel
     // How many of a bar's abilities its tooltip names.
     private const int NamedAbilities = 5;
 
+    // How wide the plot is in a window of the boards' size.
+    private const double BoardPlotWidth = TimelineLayout.BoardWidth - TimelineLayout.LabelWidth;
+
+    // The room the timeline was last given, which its layout is fitted to.
+    private (double Width, double Height) _timelineRoom;
+
     // Each row as last laid out: the plot asks on every redraw and pointer move, and the layout changes only with the
     // row's marks, the look and the zoom.
     private readonly Dictionary<(TimelineRow Row, int Lane, string Ability, bool Expanded), LaidRow> _laidRows = [];
@@ -40,7 +46,7 @@ public sealed partial class ReplayViewModel
         var laid = LaidOut(row, viewport);
 
         // A mark just past an edge still shows the part of it that is inside.
-        var reach = viewport.LengthOf(MarkSizes.Reach);
+        var reach = viewport.LengthOf(Layout.Reach);
         var (from, to) = (viewport.Start - reach, viewport.End + reach);
         return new RowMarks(
             [.. laid.Points.Items.Where(item => item.Start <= to && item.End >= from)],
@@ -54,9 +60,10 @@ public sealed partial class ReplayViewModel
 
     private LaidRow LaidOut(TimelineRowLayout row, TimelineViewport viewport)
     {
-        var asIcons = viewport.Span <= _viewSettings.IconsUpTo.Window;
+        // A plot wider than the boards' has room for the icons of a longer window.
+        var asIcons = viewport.Span <= _viewSettings.IconsUpTo.Window * Math.Max(1, viewport.WidthPx / BoardPlotWidth);
         object source = row.Row is TimelineRow.Enemy or TimelineRow.EnemyAbility ? Enemies : Party;
-        var key = new LayoutKey(source, _viewSettings.ZoomedOut, asIcons, viewport.PxPerMs);
+        var key = new LayoutKey(source, _viewSettings.ZoomedOut, asIcons, viewport.PxPerMs, Layout.MarkScale);
         var at = (row.Row, row.Lane, row.Ability, row.IsExpanded);
         if (_laidRows.TryGetValue(at, out var laid) && laid.Key == key)
         {
@@ -64,24 +71,24 @@ public sealed partial class ReplayViewModel
         }
 
         var points = viewport.PxPerMs > 0
-            ? MarkLayout.Lay(PointsOf(row), key.Look, asIcons, ShapeOn(row.Row, asIcons, viewport), viewport)
+            ? MarkLayout.Lay(PointsOf(row), key.Look, asIcons, ShapeOn(row.Row, asIcons, viewport, key.MarkScale), viewport)
             : new PointLayout([], []);
         return _laidRows[at] = new LaidRow(key, points, MarkLayout.Union(BarsOf(row), viewport.LengthOf(row.Row == TimelineRow.Debuffs ? MarkSizes.Bar : 1)));
     }
 
     // An Enemy ability's mark starts at its cast, so that its cast bar runs on from there; a press's is centred on it.
-    private static MarkShape ShapeOn(TimelineRow row, bool asIcons, TimelineViewport viewport)
+    private static MarkShape ShapeOn(TimelineRow row, bool asIcons, TimelineViewport viewport, double markScale)
     {
         var icon = row switch
         {
-            TimelineRow.Enemy or TimelineRow.EnemyAbility => MarkSizes.Icon,
+            TimelineRow.Enemy or TimelineRow.EnemyAbility => MarkSizes.Icon * markScale,
             TimelineRow.Casts => MarkSizes.Press,
-            _ => MarkSizes.RowIcon,
+            _ => MarkSizes.RowIcon * markScale,
         };
         var width = viewport.LengthOf(asIcons ? icon : MarkSizes.Tick);
         var slot = viewport.LengthOf(asIcons ? icon : MarkSizes.TickSlot);
         var before = row is TimelineRow.Enemy or TimelineRow.EnemyAbility ? TimeSpan.Zero : width / 2;
-        return new MarkShape(slot, width, before);
+        return new MarkShape(slot, width, before, markScale);
     }
 
     private IEnumerable<EnemyAbilityCast> CastsOn(TimelineRowLayout row) => row.Row switch
@@ -274,7 +281,7 @@ public sealed partial class ReplayViewModel
         return new MarkTooltip(title, string.Join('\n', abilities));
     }
 
-    private readonly record struct LayoutKey(object Source, ZoomedOutLook Look, bool AsIcons, double PxPerMs);
+    private readonly record struct LayoutKey(object Source, ZoomedOutLook Look, bool AsIcons, double PxPerMs, double MarkScale);
 
     private sealed record LaidRow(LayoutKey Key, PointLayout Points, ImmutableArray<DurationBar> Bars);
 }

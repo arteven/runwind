@@ -2,7 +2,8 @@ namespace Runwind.ViewModels.Replay;
 
 /// <summary>
 /// How wide the timeline's marks are, in pixels. The layout needs them to know which marks would overlap, and the plot
-/// draws each as wide as the layout made it.
+/// draws each as wide as the layout made it. These are the sizes on the boards: a bigger window draws the icons, deaths
+/// and Near-deaths larger (<see cref="TimelineLayout.MarkScale"/>).
 /// </summary>
 public static class MarkSizes
 {

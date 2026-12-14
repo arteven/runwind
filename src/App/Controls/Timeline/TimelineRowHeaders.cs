@@ -89,7 +89,7 @@ public sealed class TimelineRowHeaders : Control
         _expand.Measure(new Size(ButtonSize, ButtonSize));
         foreach (var button in _lanes.Values)
         {
-            button.Measure(new Size(TimelineLayout.LabelWidth, TimelineLayout.LaneHeight));
+            button.Measure(new Size(TimelineLayout.LabelWidth, TimelineLayout.LaneHeight * Layout.MarkScale));
         }
 
         foreach (var button in _choosers.Values)
@@ -109,20 +109,20 @@ public sealed class TimelineRowHeaders : Control
     protected override Size ArrangeOverride(Size finalSize)
     {
         var top = Layout.Rows.Any(row => row.Row == TimelineRow.Enemy)
-            ? Layout.TopOf(TimelineRow.Enemy) + ((TimelineLayout.EnemyHeight - ButtonSize) / 2)
+            ? Layout.TopOf(TimelineRow.Enemy) + ((Layout.Of(TimelineRow.Enemy).Height - ButtonSize) / 2)
             : 0;
         var right = finalSize.Width - ButtonsRight;
         _expand.Arrange(new Rect(right - ButtonSize, top, ButtonSize, ButtonSize));
         _showAll.Arrange(new Rect(right - (2 * ButtonSize), top, ButtonSize, ButtonSize));
         foreach (var (lane, button) in _lanes)
         {
-            button.Arrange(new Rect(0, Layout.TopOf(TimelineRow.Lane, lane), finalSize.Width - 1, TimelineLayout.LaneHeight - 1));
+            button.Arrange(new Rect(0, Layout.TopOf(TimelineRow.Lane, lane), finalSize.Width - 1, Layout.Of(TimelineRow.Lane, lane).Height - 1));
         }
 
         foreach (var (lane, button) in _choosers)
         {
             var row = Layout.Of(TimelineRow.Lane, lane);
-            button.Arrange(new Rect(ChooserLeft(row, finalSize.Width), Layout.TopOf(TimelineRow.Lane, lane) + ((TimelineLayout.LaneHeight - ButtonSize) / 2), ButtonSize, ButtonSize));
+            button.Arrange(new Rect(ChooserLeft(row, finalSize.Width), Layout.TopOf(TimelineRow.Lane, lane) + ((row.Height - ButtonSize) / 2), ButtonSize, ButtonSize));
         }
 
         // A sub-row's buttons sit at its right end, the ⊘ outermost.

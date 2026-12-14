@@ -27,7 +27,12 @@ public partial class ReplayView : UserControl
         TakeKeysWhenFalse(AttachBlock, IsVisibleProperty);
         TakeKeysWhenFalse(ReplaceBlock, IsVisibleProperty);
         TakeKeysWhenFalse(ReplaceField, IsEffectivelyEnabledProperty);
+
+        TimelineScroll.SizeChanged += (_, _) => FitTimeline();
     }
+
+    // The timeline's rows and marks grow into the height it has to spare.
+    private void FitTimeline() => _replay?.FitTimeline(TimelineScroll.Bounds.Width, TimelineScroll.Bounds.Height);
 
     private void TakeKeysWhenFalse(Control control, AvaloniaProperty property) => control.PropertyChanged += (_, e) =>
     {
@@ -52,6 +57,7 @@ public partial class ReplayView : UserControl
         }
 
         ArrangePlayers();
+        FitTimeline();
     }
 
     private void OnReplayChanged(object? sender, PropertyChangedEventArgs e)

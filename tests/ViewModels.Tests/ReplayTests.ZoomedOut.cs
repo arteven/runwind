@@ -365,6 +365,30 @@ public partial class ReplayTests
     }
 
     [Fact]
+    public async Task A_plot_wider_than_the_boards_keeps_icons_for_a_proportionally_longer_window()
+    {
+        var replay = await ReplayWithCastsAsync((20, 9001));
+        bool IconsOn(double width) => replay.MarksOn(replay.Layout.Of(TimelineRow.Enemy), new TimelineViewport(replay.ViewStart, replay.ViewSpan, width)).AsIcons;
+
+        replay.ZoomOutCommand.Execute(null); // 4:30
+
+        IconsOn(PlotWidth).ShouldBeFalse();
+        IconsOn(2 * PlotWidth).ShouldBeTrue("twice as wide, icons hold up to 6:00");
+
+        replay.ZoomOutCommand.Execute(null); // 6:45
+
+        IconsOn(2 * PlotWidth).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_narrower_plot_keeps_icons_for_the_whole_of_Icons_up_to()
+    {
+        var replay = await ReplayWithCastsAsync((20, 9001));
+
+        replay.MarksOn(replay.Layout.Of(TimelineRow.Enemy), new TimelineViewport(replay.ViewStart, replay.ViewSpan, PlotWidth / 2)).AsIcons.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Past_the_threshold_a_mark_on_its_own_in_Bin_is_a_column_too()
     {
         var replay = await ZoomedOutAsync(ZoomedOutLook.Bin, (20, 9001));

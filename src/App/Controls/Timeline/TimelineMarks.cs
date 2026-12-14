@@ -13,6 +13,7 @@ namespace Runwind.App.Controls.Timeline;
 /// when interrupted; a generic glyph in that colour until the icon is in. Zoomed out, marks that would
 /// overlap are a rounded bar with their count, or a column. Shapes and sizes are the board's
 /// (docs/dev/designs/13_replay-screen/Timeline.dc.html); how wide each is comes from the layout (<see cref="MarkSizes"/>).
+/// The sizes here are the board's too: the layer says how much larger a bigger window draws them.
 /// </summary>
 internal static class TimelineMarks
 {
@@ -92,7 +93,8 @@ internal static class TimelineMarks
         if (art is null)
         {
             context.DrawRectangle(TimelinePalette.Of(kind), null, at, IconRadius, IconRadius);
-            using var centred = context.PushTransform(Matrix.CreateTranslation(at.Center.X, at.Center.Y));
+            var larger = Math.Max(1, at.Height / IconHeight);
+            using var centred = context.PushTransform(Matrix.CreateScale(larger, larger) * Matrix.CreateTranslation(at.Center.X, at.Center.Y));
             context.DrawGeometry(TimelinePalette.OnMark, null, Diamond);
             return;
         }
@@ -106,17 +108,17 @@ internal static class TimelineMarks
     }
 
     /// <summary>A cast bar under a press's mark, in its category's colour.</summary>
-    public static void DrawPressBar(DrawingContext context, double left, double right, double top, MarkKind kind, bool faint)
+    public static void DrawPressBar(DrawingContext context, double left, double right, double top, double height, MarkKind kind, bool faint)
     {
         using var dimmed = context.PushOpacity(faint ? 0.3 : 0.55);
-        context.FillRectangle(TimelinePalette.Of(kind), new Rect(left, top, Math.Max(right - left, 1), PressBarHeight));
+        context.FillRectangle(TimelinePalette.Of(kind), new Rect(left, top, Math.Max(right - left, 1), height));
     }
 
     /// <summary>An Enemy ability's cast bar from <paramref name="left"/> to <paramref name="right"/>; an interrupted one is dimmed.</summary>
-    public static void DrawCastBar(DrawingContext context, double left, double right, double top, bool interrupted)
+    public static void DrawCastBar(DrawingContext context, double left, double right, double top, double height, bool interrupted)
     {
         using var dimmed = context.PushOpacity(interrupted ? 0.4 : 1);
-        context.FillRectangle(TimelinePalette.EnemyCastBar, new Rect(left, top, Math.Max(right - left, 1), CastBarHeight));
+        context.FillRectangle(TimelinePalette.EnemyCastBar, new Rect(left, top, Math.Max(right - left, 1), height));
     }
 
     /// <summary>A Spike's chip on the axis, <paramref name="width"/> wide from <paramref name="left"/>, at least <see cref="MarkSizes.Chip"/>.</summary>
@@ -143,10 +145,10 @@ internal static class TimelineMarks
         }
     }
 
-    /// <summary>A debuff's bar in the row from <paramref name="top"/>, with its name inside when that fits.</summary>
+    /// <summary>A debuff's bar from <paramref name="top"/>, <paramref name="height"/> tall, with its name inside when that fits.</summary>
     public static void DrawDebuff(DrawingContext context, Typeface typeface, string name, double left, double right, double top, double height)
     {
-        var bar = new Rect(left, top + RowMarkInset, Math.Max(right - left, MarkSizes.Bar), height - (2 * RowMarkInset));
+        var bar = new Rect(left, top, Math.Max(right - left, MarkSizes.Bar), height);
         context.DrawRectangle(TimelinePalette.Debuff, null, bar, 2, 2);
 
         var label = new FormattedText(name, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 9, TimelinePalette.OnMark);
@@ -156,8 +158,9 @@ internal static class TimelineMarks
         }
     }
 
-    public static void DrawDeath(DrawingContext context, Point centre)
+    public static void DrawDeath(DrawingContext context, Point centre, double scale)
     {
+        using var sized = PushScale(context, centre, scale);
         context.DrawEllipse(TimelinePalette.Surface, null, centre, GapRadius, GapRadius);
         context.DrawEllipse(TimelinePalette.Death, null, centre, DiscRadius, DiscRadius);
 
@@ -169,12 +172,17 @@ internal static class TimelineMarks
         context.DrawLine(TimelinePalette.ToothPen, new Point(6.8, 9.3), new Point(6.8, 10.5));
     }
 
-    public static void DrawNearDeath(DrawingContext context, Point centre)
+    public static void DrawNearDeath(DrawingContext context, Point centre, double scale)
     {
+        using var sized = PushScale(context, centre, scale);
         using var at = context.PushTransform(Matrix.CreateTranslation(centre.X, centre.Y));
         context.DrawGeometry(TimelinePalette.NearDeath, null, Triangle);
     }
 
-    public static void DrawSelection(DrawingContext context, Point centre) =>
-        context.DrawEllipse(null, TimelinePalette.SelectionPen, centre, RingRadius, RingRadius);
+    public static void DrawSelection(DrawingContext context, Point centre, double scale) =>
+        context.DrawEllipse(null, TimelinePalette.SelectionPen, centre, RingRadius * scale, RingRadius * scale);
+
+    // Draws larger or smaller about a point, which stays where it is.
+    private static DrawingContext.PushedState PushScale(DrawingContext context, Point centre, double scale) =>
+        context.PushTransform(Matrix.CreateTranslation(-centre.X, -centre.Y) * Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(centre.X, centre.Y));
 }

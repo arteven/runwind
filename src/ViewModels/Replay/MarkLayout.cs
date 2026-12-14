@@ -8,7 +8,8 @@ namespace Runwind.ViewModels.Replay;
 /// <param name="Slot">How far apart two marks must be not to overlap.</param>
 /// <param name="Width">How wide one is drawn.</param>
 /// <param name="Before">How much of that width is before the mark's time: none for a mark that starts at it, half for a centred one.</param>
-internal readonly record struct MarkShape(TimeSpan Slot, TimeSpan Width, TimeSpan Before);
+/// <param name="Scale">How many times their size on the boards the row's deaths and Near-deaths are drawn.</param>
+internal readonly record struct MarkShape(TimeSpan Slot, TimeSpan Width, TimeSpan Before, double Scale);
 
 /// <summary>The point marks of a row as laid out over the whole Run, and when the ones left out happened.</summary>
 internal sealed record PointLayout(ImmutableArray<RowItem> Items, ImmutableArray<LogTime> Hidden);
@@ -27,7 +28,7 @@ internal static class MarkLayout
     public static PointLayout Lay(ImmutableArray<PointMark> marks, ZoomedOutLook look, bool asIcons, MarkShape shape, TimelineViewport scale)
     {
         // Deaths and Near-deaths take no part in the looks: each is drawn, over everything else, a death on top.
-        var pinned = marks.Where(IsPinned).OrderBy(mark => mark.Kind).Select(mark => Pinned(mark, scale)).ToList();
+        var pinned = marks.Where(IsPinned).OrderBy(mark => mark.Kind).Select(mark => Pinned(mark, shape.Scale, scale)).ToList();
         var others = marks.Where(mark => !IsPinned(mark)).ToList();
         var hidden = new List<LogTime>();
         var laid = look switch
@@ -192,9 +193,9 @@ internal static class MarkLayout
 
     private static bool IsPinned(PointMark mark) => mark.Kind is MarkKind.Death or MarkKind.NearDeath;
 
-    private static RowItem.Single Pinned(PointMark mark, TimelineViewport scale)
+    private static RowItem.Single Pinned(PointMark mark, double markScale, TimelineViewport scale)
     {
-        var width = scale.LengthOf(mark.Kind == MarkKind.Death ? MarkSizes.Death : MarkSizes.NearDeath);
+        var width = scale.LengthOf(markScale * (mark.Kind == MarkKind.Death ? MarkSizes.Death : MarkSizes.NearDeath));
         var start = mark.Time - (width / 2);
         return new RowItem.Single(mark, start, start + width);
     }

@@ -684,17 +684,15 @@
       </StackPanel>
     </Border>
 
-    <!-- The timeline takes all the height that is left: the row headers, then the plot. Rows with height to spare are
-         drawn larger; rows that don't fit, as an expanded Enemy row's may not, scroll. -->
+    <!-- The timeline takes all the height that is left: the row headers, then the plot. Its rows and marks grow into
+         height to spare; rows that don't fit, as an expanded Enemy row's may not, scroll. -->
     <Grid>
-      <timeline:TimelineFit RowsHeight="{Binding Layout.FittedHeight}">
-        <ScrollViewer x:Name="TimelineScroll" IsVisible="{Binding ShowsTimeline}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-          <Grid ColumnDefinitions="168,*" MinHeight="{Binding #TimelineScroll.Viewport.Height}">
-            <timeline:TimelineRowHeaders />
-            <timeline:TimelinePlot Grid.Column="1" />
-          </Grid>
-        </ScrollViewer>
-      </timeline:TimelineFit>
+      <ScrollViewer x:Name="TimelineScroll" IsVisible="{Binding ShowsTimeline}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Grid ColumnDefinitions="168,*" MinHeight="{Binding #TimelineScroll.Viewport.Height}">
+          <timeline:TimelineRowHeaders />
+          <timeline:TimelinePlot Grid.Column="1" />
+        </Grid>
+      </ScrollViewer>
 
       <!-- Without a Log: where one is attached, in place of the play bar and the timeline. -->
       <Border x:Name="AttachBlock" BorderThickness="0,1,0,0" Classes="hairline" Padding="16,24,16,20" IsVisible="{Binding IsAwaitingLog}">

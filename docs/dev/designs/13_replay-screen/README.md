@@ -61,7 +61,7 @@ All boards are 1280×720 at 1×, dark, except the two component boards. The eigh
 - **Lust window:** yellow hatching with a "Lust m:ss" tag.
 - **Spikes:** a faint red band, with a chip on the time axis. Clicking the chip seeks to just before the Spike; see [Stepping between Spikes](#stepping-between-spikes-deaths-and-near-deaths-binding).
 - **Playhead:** solid teal with a time tag.
-- Label column ~170 px. Compact lanes 24–28 px, sub-rows 16–24 px; rows grow into spare height. Those are sizes at the boards' 1280 px width. Where a bigger window has spare height, the whole timeline (rows, icons and words) is drawn larger, as large as lets every row still fit: at most twice, and never so large that it is narrower than on the boards. An expanded Enemy row keeps room for the Pull with the most abilities, so the size holds as the Replay plays.
+- Label column ~170 px. Compact lanes 24–28 px, sub-rows 16–24 px; rows grow into spare height. Those are sizes at the boards' 1280 px width. Where a bigger window has spare height, the rows that hold marks and the marks themselves (icons, deaths, Near-deaths, bars) are drawn larger, as large as lets every row still fit: at most twice, and no more than the window is wider than the boards'. Words keep their size, as do the axis and Pull rows. An expanded Enemy row keeps room for the Pull with the most abilities, so the size holds as the Replay plays.
 
 **Colour roles**
 
@@ -187,6 +187,7 @@ From [Timeline zoom and follow: limits, the zoomed-out look, and how the view tr
   - The row shows a muted "+n hidden" at its right end.
 - **Icons or ticks:** point marks are icons while the window is at most the icon threshold, and 2 px ticks beyond it.
   - The threshold is a user setting: 30 s, 1 min, 90 s, 3 min or 5 min.
+  - It is the window on the boards' plot. A wider plot keeps icons for a proportionally longer window: twice as wide, twice as long.
   - The default is 3 min, so the boards' window keeps its icons.
 - **Never merged or dropped:**
   - Duration marks (buffs, debuffs, Lust, cast bars) stay bars, unioned where they overlap.

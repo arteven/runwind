@@ -87,20 +87,37 @@ public sealed class TimelineLayout
     /// <summary>The height of one row of a Tracked player's lane, in pixels.</summary>
     public const double TrackedRowHeight = 16;
 
+    /// <summary>The width of the boards' window, in pixels: the row heights and mark sizes are those of a window this wide.</summary>
+    public const double BoardWidth = 1280;
+
+    // How many times their size on the boards rows and marks are drawn at the most.
+    private const double LargestMarkScale = 2;
+
     private const string Unknown = "Deaths and Near-deaths are unknown";
 
     /// <param name="enemies">The Enemy row; none before there is a model.</param>
     /// <param name="view">How the lanes are shown; those their role tracks expanded when null.</param>
-    public TimelineLayout(ImmutableArray<PartyLane> lanes, EnemyHeader? enemies = null, LaneView? view = null)
+    /// <param name="width">How wide the timeline's room is, in pixels; 0 while it isn't known.</param>
+    /// <param name="height">How tall that room is.</param>
+    public TimelineLayout(ImmutableArray<PartyLane> lanes, EnemyHeader? enemies = null, LaneView? view = null, double width = 0, double height = 0)
     {
-        Rows =
+        ImmutableArray<TimelineRowLayout> rows =
         [
             new(TimelineRow.Axis, "", 22),
             new(TimelineRow.Pulls, "Pulls", 22) { Help = new MarkTooltip("Pulls", "Boss Pulls in purple, trash in slate") },
             .. EnemyRows(enemies),
             .. lanes.SelectMany((lane, index) => LaneRows(lane, index, view ?? LaneView.Default)),
         ];
-        FittedHeight = Height + (Math.Max((enemies?.AbilityRoom ?? 0) - (enemies?.Abilities.Length ?? 0), 0) * AbilityHeight);
+
+        // With the Enemy row expanded, room is kept for as many ability rows as any Pull has, so that the size holds as
+        // the Pull in view changes.
+        var spare = Math.Max((enemies?.AbilityRoom ?? 0) - (enemies?.Abilities.Length ?? 0), 0) * AbilityHeight;
+        var words = rows.Where(row => !HasMarks(row)).Sum(row => row.Height);
+        var marks = rows.Where(HasMarks).Sum(row => row.Height) + spare;
+        MarkScale = marks > 0 ? Math.Clamp(Math.Min(width / BoardWidth, (height - words) / marks), 1, LargestMarkScale) : 1;
+
+        // Down to whole pixels, so that the rows are never a hair too tall and bring in a scrollbar.
+        Rows = [.. rows.Select(row => HasMarks(row) ? row with { Height = Math.Floor(row.Height * MarkScale) } : row)];
     }
 
     /// <summary>The rows before there is a model.</summary>
@@ -112,10 +129,13 @@ public sealed class TimelineLayout
     public double Height => Rows.Sum(row => row.Height);
 
     /// <summary>
-    /// The height the timeline's size is fitted to: <see cref="Height"/>, and with the Enemy row expanded, room for as
-    /// many ability rows as any Pull has, so that the size holds as the Pull in view changes.
+    /// How many times their size on the boards the marks and the rows that hold them are drawn: more than 1 in a window
+    /// bigger than the boards with height to spare. Words keep their size.
     /// </summary>
-    public double FittedHeight { get; }
+    public double MarkScale { get; }
+
+    /// <summary>How far from a lane's mark, in pixels, the pointer is still on it.</summary>
+    public double Reach => MarkSizes.Reach * MarkScale;
 
     /// <summary>
     /// The distance from the top of the timeline to the top of <paramref name="row"/>; <paramref name="lane"/> says which
@@ -144,6 +164,9 @@ public sealed class TimelineLayout
 
         return null;
     }
+
+    // The axis and the Pull strip hold only words.
+    private static bool HasMarks(TimelineRowLayout row) => row.Row is not (TimelineRow.Axis or TimelineRow.Pulls);
 
     private static IEnumerable<TimelineRowLayout> EnemyRows(EnemyHeader? enemies) => enemies is null
         ? []

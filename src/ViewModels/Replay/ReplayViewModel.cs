@@ -939,6 +939,18 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// The view says how much room the timeline has, in pixels: the rows and marks grow into height to spare.
+    /// </summary>
+    public void FitTimeline(double width, double height)
+    {
+        if (_timelineRoom != (width, height))
+        {
+            _timelineRoom = (width, height);
+            RefreshLayout();
+        }
+    }
+
     // The rows are rebuilt only when they differ: expanded, they are checked at every move of the playhead.
     private void RefreshLayout()
     {
@@ -961,8 +973,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             Help = EnemyHelp(model),
             AbilityRoom = IsEnemyRowExpanded ? Enemies.MostAbilitiesOfAPull : 0,
         };
-        var layout = new TimelineLayout(Party.Lanes, header, LaneViewOf(model));
-        if (!layout.Rows.SequenceEqual(Layout.Rows) || layout.FittedHeight != Layout.FittedHeight)
+        var layout = new TimelineLayout(Party.Lanes, header, LaneViewOf(model), _timelineRoom.Width, _timelineRoom.Height);
+        if (!layout.Rows.SequenceEqual(Layout.Rows) || layout.MarkScale != Layout.MarkScale)
         {
             Layout = layout;
         }
@@ -1667,7 +1679,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     {
         TimelineRow.Axis when Spikes.SpikeAt(time, viewport.LengthOf(MarkSizes.Chip)) is { } spike => SpikeTimeline.TooltipOf(spike, _viewSettings.HiddenSpells),
         TimelineRow.Pulls when Pulls.PullAt(time, viewport.LengthOf(PressSlack)) is { } pull => PullStrip.TooltipOf(pull),
-        TimelineRow.Lane when Party.EventAt(lane, time, viewport.LengthOf(MarkSizes.Reach)) is { } item => Party.TooltipOf(item),
+        TimelineRow.Lane when Party.EventAt(lane, time, viewport.LengthOf(Layout.Reach)) is { } item => Party.TooltipOf(item),
         TimelineRow.Debuffs when Party.DebuffAt(lane, time, viewport.LengthOf(PressSlack)) is { } debuff => Party.TooltipOf(debuff, lane),
         TimelineRow.DamageTaken => Party.DamageTooltipAt(lane, time, viewport),
         TimelineRow.Mana when Party.ManaAt(lane, time) is { } mana => PartyTimeline.TooltipOf(mana, time),

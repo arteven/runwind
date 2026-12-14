@@ -216,14 +216,15 @@ public sealed class TimelineLayer : Control
             if (row.Row is TimelineRow.Enemy or TimelineRow.EnemyAbility)
             {
                 // The marks a little above the middle, so their cast bars fit under them.
-                var marksTop = top + Math.Floor((row.Height - TimelineMarks.IconHeight) / 2) - (row.Row == TimelineRow.Enemy ? 2 : 1);
+                var icon = Sized(TimelineMarks.IconHeight);
+                var marksTop = top + Math.Floor((row.Height - icon) / 2) - Sized(row.Row == TimelineRow.Enemy ? 2 : 1);
                 var marks = _replay!.MarksOn(row, viewport);
                 foreach (var bar in marks.Bars)
                 {
-                    TimelineMarks.DrawCastBar(context, Math.Round(viewport.XOf(bar.Start)), Math.Round(viewport.XOf(bar.End)), marksTop + TimelineMarks.IconHeight + 1, bar.IsFaint);
+                    TimelineMarks.DrawCastBar(context, Math.Round(viewport.XOf(bar.Start)), Math.Round(viewport.XOf(bar.End)), marksTop + icon + Sized(1), Sized(TimelineMarks.CastBarHeight), bar.IsFaint);
                 }
 
-                DrawItems(context, typeface, viewport, marks, marksTop, TimelineMarks.IconHeight);
+                DrawItems(context, typeface, viewport, marks, marksTop, icon);
 
                 // Expanded with no ability rows and nothing on the row itself, it would look broken blank.
                 if (row.Row == TimelineRow.Enemy && marks.Items.IsEmpty && marks.Bars.IsEmpty && _replay.IsEnemyRowExpanded && _replay.Enemies.Abilities.IsEmpty)
@@ -238,6 +239,9 @@ public sealed class TimelineLayer : Control
             top += row.Height;
         }
     }
+
+    // A size on the boards, as large as this window draws marks, on whole pixels.
+    private double Sized(double pixels) => Math.Round(pixels * Layout.MarkScale);
 
     private Bitmap? ArtOf(PointMark mark) => IconBitmaps.Of(_replay!.IconOf(mark));
 
@@ -313,7 +317,7 @@ public sealed class TimelineLayer : Control
             {
                 var left = Math.Max(Math.Round(viewport.XOf(bar.Start)), 0);
                 var right = Math.Min(Math.Round(viewport.XOf(bar.End)), Bounds.Width);
-                TimelineMarks.DrawPressBar(context, left, right, laneTop + TimelineMarks.LaneCooldownBar, bar.Kind, bar.IsFaint);
+                TimelineMarks.DrawPressBar(context, left, right, laneTop + Sized(TimelineMarks.LaneCooldownBar), Sized(TimelineMarks.PressBarHeight), bar.Kind, bar.IsFaint);
             }
 
             DrawItems(
@@ -321,8 +325,8 @@ public sealed class TimelineLayer : Control
                 typeface,
                 viewport,
                 marks with { Items = [.. marks.Items.Where(item => !IsPartyEvent(item))] },
-                laneTop + TimelineMarks.LaneCooldownTop,
-                MarkSizes.RowIcon);
+                laneTop + Sized(TimelineMarks.LaneCooldownTop),
+                Sized(MarkSizes.RowIcon));
 
             // Deaths and Near-deaths are each drawn whatever the look, centred on their moment.
             foreach (var item in marks.Items.Where(IsPartyEvent))
@@ -333,16 +337,16 @@ public sealed class TimelineLayer : Control
                 var centre = new Point(Math.Round(viewport.XOf(mark.Time)) + 0.5, middle);
                 if (mark.Kind == MarkKind.Death)
                 {
-                    TimelineMarks.DrawDeath(context, centre);
+                    TimelineMarks.DrawDeath(context, centre, Layout.MarkScale);
                 }
                 else
                 {
-                    TimelineMarks.DrawNearDeath(context, centre);
+                    TimelineMarks.DrawNearDeath(context, centre, Layout.MarkScale);
                 }
 
                 if (happened.Equals(_replay.Selected))
                 {
-                    TimelineMarks.DrawSelection(context, centre);
+                    TimelineMarks.DrawSelection(context, centre, Layout.MarkScale);
                 }
             }
         }
@@ -374,22 +378,23 @@ public sealed class TimelineLayer : Control
                 else
                 {
                     var marks = _replay!.MarksOn(row, viewport);
+                    var inset = Sized(TimelineMarks.RowMarkInset);
                     foreach (var bar in marks.Bars)
                     {
                         var left = Math.Max(Math.Round(viewport.XOf(bar.Start)), 0);
                         var right = Math.Min(Math.Round(viewport.XOf(bar.End)), Bounds.Width);
                         if (row.Row == TimelineRow.Debuffs)
                         {
-                            TimelineMarks.DrawDebuff(context, typeface, bar.Name, left, right, top, row.Height);
+                            TimelineMarks.DrawDebuff(context, typeface, bar.Name, left, right, top + inset, row.Height - (2 * inset));
                         }
                         else
                         {
                             // Under the marks, at the row's foot.
-                            TimelineMarks.DrawPressBar(context, left, right, top + row.Height - TimelineMarks.RowMarkInset, bar.Kind, bar.IsFaint);
+                            TimelineMarks.DrawPressBar(context, left, right, top + row.Height - inset, Sized(TimelineMarks.PressBarHeight), bar.Kind, bar.IsFaint);
                         }
                     }
 
-                    DrawItems(context, typeface, viewport, marks, top + TimelineMarks.RowMarkInset, row.Height - (2 * TimelineMarks.RowMarkInset));
+                    DrawItems(context, typeface, viewport, marks, top + inset, row.Height - (2 * inset));
                     if (marks.Items.IsEmpty && marks.Bars.IsEmpty)
                     {
                         DrawNote(context, typeface, "None in view", top, row.Height);

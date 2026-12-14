@@ -5,11 +5,12 @@ using Avalonia.Input;
 using Runwind.App.Controls.Timeline;
 using Runwind.App.Snapshots;
 using Runwind.Core.Time;
+using Runwind.ViewModels.Replay;
 using Shouldly;
 
 namespace Runwind.App.Tests;
 
-// The timeline grows into a window's spare height, in real (headless) windows.
+// The timeline's rows grow into a window's spare height, in real (headless) windows. Its words keep their size.
 public partial class ReplayViewTests
 {
     // How many window pixels one of the timeline's own takes.
@@ -24,19 +25,33 @@ public partial class ReplayViewTests
 
     [Theory]
     [InlineData(1280, 720, 1)] // the boards' size
-    [InlineData(2560, 1440, 2)] // twice as wide, with height to spare: never more than twice
-    [InlineData(1920, 1440, 1.5)] // the plot is never narrower than on the boards
-    [InlineData(1280, 1440, 1)]
-    public async Task The_timeline_is_drawn_larger_in_a_window_with_room_for_it(double width, double height, double expected)
+    [InlineData(2560, 1440, 2)]
+    public async Task Rows_grow_in_a_big_window_and_words_keep_their_size(double width, double height, double expected)
     {
-        var (scale, right) = await InReplayAsync((scene, _, plot) =>
+        var (markScale, drawnScale, plotWidth) = await InReplayAsync((scene, replay, plot) =>
         {
             Resize(scene, width, height);
-            return Task.FromResult((ScaleOf(scene, plot), InPlot(scene, plot, plot.Bounds.Width, 0).X));
+            return Task.FromResult((replay.Layout.MarkScale, ScaleOf(scene, plot), plot.Bounds.Width));
         });
 
-        scale.ShouldBe(expected, 0.01);
-        right.ShouldBe(width, 1);
+        markScale.ShouldBe(expected, 0.01);
+        drawnScale.ShouldBe(1, 0.01);
+        plotWidth.ShouldBe(width - TimelineLayout.LabelWidth, 1);
+    }
+
+    [Fact]
+    public async Task The_row_headers_buttons_stay_on_their_enlarged_rows()
+    {
+        var (button, row) = await InReplayAsync((scene, replay, plot) =>
+        {
+            Resize(scene, 2560, 1440);
+            var expand = Named<Button>(scene.Window, "EnemyExpand");
+            var centre = expand.TranslatePoint(new Point(0, expand.Bounds.Height / 2), scene.Window)!.Value.Y;
+            var enemy = InPlot(scene, plot, 0, replay.Layout.TopOf(TimelineRow.Enemy) + (replay.Layout.Of(TimelineRow.Enemy).Height / 2)).Y;
+            return Task.FromResult((centre, enemy));
+        });
+
+        button.ShouldBe(row, 1);
     }
 
     [Fact]

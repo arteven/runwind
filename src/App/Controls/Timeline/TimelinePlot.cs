@@ -182,7 +182,7 @@ public sealed class TimelinePlot : Panel
             }
 
             // Only a lane's marks can be selected, so the slack is theirs.
-            _replay.Click(viewport.TimeAt(position.X), row?.Row, row?.Lane ?? 0, viewport.LengthOf(MarkSizes.Reach));
+            _replay.Click(viewport.TimeAt(position.X), row?.Row, row?.Lane ?? 0, viewport.LengthOf(_replay.Layout.Reach));
         }
     }
 
