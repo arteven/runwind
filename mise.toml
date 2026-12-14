@@ -20,6 +20,32 @@ RUNWIND_TEST_FILTER = "{% if os() == 'windows' %}--filter-not-trait Category=Liv
 description = "Launch the app"
 run = "dotnet run --project src/App/App.csproj"
 
+[tasks.snapshot]
+description = "Render a design-data state to a PNG headless: `mise run snapshot <state> [--out file]`. An unknown state lists the known ones"
+usage = '''
+arg "<state>" help="State name, e.g. first-run"
+flag "--out <file>" help="Where to write the PNG (default artifacts/snapshots/<state>.png)"
+'''
+run = 'dotnet run --project src/App/App.csproj -- --snapshot "${usage_state}" ${usage_out:+--out "$usage_out"}'
+
+[tasks."video-check"]
+description = "Play a clip through the video surface in a real window and report what was drawn: `mise run video-check <clip> [--render opengl|software] [--egl]`. See docs/dev/video-check.md"
+usage = '''
+arg "<clip>" help="A video file to play"
+flag "--render <mode>" help="opengl (default) or software"
+flag "--egl" help="Try EGL before GLX on X11 (zero-copy VA-API)"
+flag "--seconds <n>" help="How long to play (default 3)"
+'''
+run = 'dotnet run --project src/App/App.csproj -- --video-check "${usage_clip}" ${usage_render:+--render "$usage_render"} ${usage_egl:+--egl} ${usage_seconds:+--seconds "$usage_seconds"}'
+
+[tasks.goldens]
+description = "Regenerate every golden image from the design-data states (local only: CI never writes goldens). Review the PNG diff in the PR"
+run = "dotnet run --project src/App/App.csproj -- --snapshot-all --out tests/App.Tests/Goldens"
+
+[tasks.fixtures]
+description = "Download the sample Runs from Raider.IO, pseudonymise them and write them to tests/fixtures (needs the network)"
+run = "dotnet run --project tools/Fixtures/Fixtures.csproj"
+
 [tasks.restore]
 description = "Restore NuGet packages in locked mode (fails if a lock file is out of date)"
 run = "dotnet restore Runwind.slnx --locked-mode"

@@ -1,0 +1,195 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging;
+using Runwind.Core.Diagnostics;
+using Runwind.Core.Footage;
+using Runwind.Core.Tools;
+using Runwind.Sources.Processes;
+
+namespace Runwind.Sources.Footage;
+
+/// <summary>
+/// Resolves Footage with yt-dlp: <c>yt-dlp -J</c> says where the video streams from, and the player
+/// is handed those addresses. mpv's own yt-dlp hook is not used, because it shifts Twitch timing by
+/// about 63 s. There is one adapter per site, which says what to ask for and what its answers mean.
+/// </summary>
+/// <remarks>
+/// Every run is logged with its exit code. A stream address is signed, so only its host is logged,
+/// with the Footage id.
+/// </remarks>
+public abstract partial class YtDlpFootageResolver(
+    IToolPrograms tools,
+    IProcessRunner processes,
+    TimeProvider timeProvider,
+    ILogger logger) : IFootageResolver
+{
+    /// <summary>How long a run may take before it is stopped.</summary>
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
+
+    private const string ProgramName = "yt-dlp";
+
+    /// <summary>The site's name, for the log and for the screen.</summary>
+    protected abstract string Platform { get; }
+
+    /// <summary>What <c>-f</c> asks for.</summary>
+    protected abstract string Format { get; }
+
+    /// <summary>
+    /// True when yt-dlp needs Deno for this site. It answers without it too, with fewer formats and no
+    /// word of what is missing, so the registry asks after Deno before the run (<see cref="ToolsFor"/>).
+    /// </summary>
+    protected virtual bool NeedsDeno => false;
+
+    public abstract bool Handles(FootageLocator locator);
+
+    public IReadOnlyList<Tool> ToolsFor(FootageLocator locator) => NeedsDeno ? [Tool.YtDlp, Tool.Deno] : [Tool.YtDlp];
+
+    /// <summary>The video's id and the page yt-dlp is pointed at, which is null when the id can't be one of the site's.</summary>
+    protected abstract (string Id, string? Page) VideoOf(FootageLocator locator);
+
+    /// <summary>
+    /// What an error of yt-dlp's means, and whether it is about the video itself rather than about getting
+    /// to it; null when the site's adapter doesn't know it.
+    /// </summary>
+    protected abstract (string Reason, bool AboutTheVideo)? Explain(string message);
+
+    public async Task<FootageResolution> ResolveAsync(FootageLocator locator, CancellationToken cancellationToken) =>
+        (await RunAsync(locator, cancellationToken)).Resolution;
+
+    // yt-dlp has no lighter question than the one playing asks, so a check is a resolve whose streams are dropped.
+    public async Task<FootageAvailability> CheckAsync(FootageLocator locator, CancellationToken cancellationToken)
+    {
+        var (resolution, aboutTheVideo) = await RunAsync(locator, cancellationToken);
+        return resolution switch
+        {
+            FootageResolution.Resolved => new FootageAvailability.Available(),
+            FootageResolution.ToolMissing missing => new FootageAvailability.ToolMissing(missing.Problem),
+            FootageResolution.Unavailable unavailable when aboutTheVideo => new FootageAvailability.Gone(unavailable.Reason),
+            FootageResolution.Unavailable unavailable => new FootageAvailability.Unknown(unavailable.Reason),
+            _ => throw new InvalidOperationException($"Unhandled resolution {resolution.GetType().Name}"),
+        };
+    }
+
+    // What the run came to, and whether a failure is about the video itself rather than about getting to it.
+    private async Task<(FootageResolution Resolution, bool AboutTheVideo)> RunAsync(FootageLocator locator, CancellationToken cancellationToken)
+    {
+        var (id, page) = VideoOf(locator);
+        if (page is null)
+        {
+            logger.LogWarning("{Platform} Footage {VideoId} is not a video id", Platform, id);
+            return (new FootageResolution.Unavailable($"this is not a {Platform} video id"), true);
+        }
+
+        // The user's own yt-dlp configuration could change what comes out.
+        string[] arguments = ["--ignore-config", "--no-playlist", "--no-warnings", .. DenoArguments(), "-f", Format, "-J", "--", page];
+
+        using var timeout = new CancellationTokenSource(Timeout, timeProvider);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        var started = timeProvider.GetTimestamp();
+        ProcessRun run;
+        try
+        {
+            run = await processes.RunAsync(tools.LocationOf(Tool.YtDlp) ?? ProgramName, arguments, either.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("yt-dlp for {Platform} Footage {VideoId} was stopped after {ElapsedMs} ms", Platform, id, ElapsedMs(started));
+            return (new FootageResolution.Unavailable("yt-dlp took too long"), false);
+        }
+        catch (Exception ex) when (IsFailureToRun(ex))
+        {
+            logger.LogError(ex, "yt-dlp for {Platform} Footage {VideoId} could not be run", Platform, id);
+            return (new FootageResolution.Unavailable("yt-dlp could not be run"), false);
+        }
+
+        if (run is not ProcessRun.Exited exited)
+        {
+            logger.LogWarning("yt-dlp was not found, so {Platform} Footage {VideoId} can't be resolved", Platform, id);
+            return (new FootageResolution.ToolMissing(new ToolProblem(Tool.YtDlp)), false);
+        }
+
+        logger.LogInformation("yt-dlp for {Platform} Footage {VideoId} exited with {ExitCode} in {ElapsedMs} ms", Platform, id, exited.ExitCode, ElapsedMs(started));
+        return exited.ExitCode == 0 ? (ReadStreams(id, exited.Output), false) : Failure(id, exited.Error);
+    }
+
+    // A Deno the user pointed at may be off PATH, where yt-dlp would not find it.
+    private string[] DenoArguments() =>
+        NeedsDeno && tools.UserPathOf(Tool.Deno) is { } deno ? ["--js-runtimes", $"deno:{deno}"] : [];
+
+    // What starting a program or reading its output can throw.
+    private static bool IsFailureToRun(Exception ex) =>
+        ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException;
+
+    private FootageResolution ReadStreams(string id, string output)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(output);
+            if (StreamsIn(document.RootElement) is { } streams)
+            {
+                logger.LogInformation("Resolved {Platform} Footage {VideoId} to a stream on {Host}", Platform, id, streams.Video.Host);
+                return new FootageResolution.Resolved(streams.Video, streams.Audio);
+            }
+
+            logger.LogWarning("yt-dlp gave no stream address for {Platform} Footage {VideoId}", Platform, id);
+        }
+        catch (JsonException ex)
+        {
+            // The exception names a position in the output, never its text.
+            logger.LogWarning(ex, "yt-dlp's answer for {Platform} Footage {VideoId} is not JSON", Platform, id);
+        }
+
+        return new FootageResolution.Unavailable("yt-dlp gave no stream to play");
+    }
+
+    // One address for picture and sound, or, where the site serves them apart, one for each in "requested_formats".
+    private static (Uri Video, Uri? Audio)? StreamsIn(JsonElement answer)
+    {
+        if (answer.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (answer.TryGetProperty("requested_formats", out var formats) && formats.ValueKind == JsonValueKind.Array)
+        {
+            var video = WebAddress(formats.EnumerateArray().FirstOrDefault(format => !IsSoundOnly(format)));
+            var audio = WebAddress(formats.EnumerateArray().FirstOrDefault(IsSoundOnly));
+            return video is not null && audio is not null ? (video, audio) : null;
+        }
+
+        return WebAddress(answer) is { } stream ? (stream, null) : null;
+    }
+
+    private static bool IsSoundOnly(JsonElement format) =>
+        format.ValueKind == JsonValueKind.Object
+        && format.TryGetProperty("vcodec", out var codec)
+        && codec.ValueKind == JsonValueKind.String
+        && codec.ValueEquals("none");
+
+    private static Uri? WebAddress(JsonElement format) =>
+        format.ValueKind == JsonValueKind.Object
+        && format.TryGetProperty("url", out var url)
+        && url.ValueKind == JsonValueKind.String
+        && Uri.TryCreate(url.GetString(), UriKind.Absolute, out var stream)
+        && (stream.Scheme == Uri.UriSchemeHttps || stream.Scheme == Uri.UriSchemeHttp)
+            ? stream
+            : null;
+
+    private (FootageResolution Resolution, bool AboutTheVideo) Failure(string id, string error)
+    {
+        var line = error.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .LastOrDefault(text => text.StartsWith("ERROR:", StringComparison.Ordinal)) ?? "ERROR: no reason given";
+        var message = StreamAddresses.Redact(ErrorPrefix().Replace(line, string.Empty));
+        logger.LogWarning("yt-dlp could not resolve {Platform} Footage {VideoId}: {Message}", Platform, id, message);
+
+        var (reason, aboutTheVideo) = Explain(message)
+            ?? ($"yt-dlp failed: {(message.Length > 160 ? message[..160] + "…" : message)}", false);
+        return (new FootageResolution.Unavailable(reason), aboutTheVideo);
+    }
+
+    private long ElapsedMs(long started) => (long)timeProvider.GetElapsedTime(started).TotalMilliseconds;
+
+    // "ERROR: [twitch:vod] 1: " before the message itself.
+    [GeneratedRegex(@"^ERROR:\s*(\[[^\]]*\]\s*)?([^\s:]+:\s+)?")]
+    private static partial Regex ErrorPrefix();
+}

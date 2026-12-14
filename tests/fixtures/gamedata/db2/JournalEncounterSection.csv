@@ -1,0 +1,16 @@
+ID,Title_lang,BodyText_lang,JournalEncounterID,OrderIndex,ParentSectionID,FirstChildSectionID,NextSiblingSectionID,Type,IconCreatureDisplayInfoID,UiModelSceneID,SpellID,IconFileDataID,Flags,IconFlags,DifficultyMask
+32652,Section 1,"$[!23,8
+
+In Mythic difficulty, newly acquired abilities are permanent.$]",2776,10,0,32658,32659,2,0,0,1235072,0,2,4128,0
+32661,Section 9,,2776,17,32665,0,32662,2,0,0,1234846,0,0,512,-1
+32664,Section 12,,2776,20,0,0,0,2,0,0,1234681,0,0,4,-1
+32673,Section 1,,2776,5,0,32679,32652,2,0,0,1235072,0,2,32,3
+32696,Section 10,,2777,14,32695,0,32697,2,0,0,1235829,0,0,64,-1
+32698,Section 6,,2777,5,0,0,34304,2,0,0,1235656,0,0,32,-1
+32700,Section 8,,2777,17,0,0,0,2,0,0,1235548,0,0,132,-1
+33173,Section 10,,2778,13,0,0,34024,2,0,0,1242860,0,0,0,-1
+33175,Section 10,,2778,9,0,34237,33173,2,0,0,1297792,0,3,4100,0
+34306,Section 10,,2777,8,34305,0,34307,2,0,0,1235829,0,0,64,-1
+35137,Section 10,,2778,5,0,35138,33175,2,0,0,1243002,0,1,32,-1
+35140,Section 13,,2778,8,35137,0,0,2,0,0,1243408,0,0,4,-1
+36146,Section 18,,2778,11,33175,0,36147,2,0,0,1297797,0,0,1,-1

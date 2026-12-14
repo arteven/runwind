@@ -1,0 +1,268 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Runwind.ViewModels"
+             xmlns:views="using:Runwind.App.Views"
+             xmlns:controls="using:Runwind.App.Controls"
+             xmlns:status="using:Runwind.ViewModels.Status"
+             xmlns:tools="using:Runwind.ViewModels.Tools"
+             x:Class="Runwind.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <!-- The categories at the left: one line each, the one in view lit. -->
+    <Style Selector="Button.category">
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.plain.category.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#1c2226" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <!-- Show: on the hovered line only, as row actions are. -->
+    <Style Selector="Border.spell-row Button">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="Border.spell-row:pointerover Button">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Border.spell-row Button:focus-visible">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+  </UserControl.Styles>
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline">
+      <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,16,0" VerticalAlignment="Center">
+        <Button Classes="plain" Command="{Binding BackCommand}" ToolTip.Tip="Back" VerticalAlignment="Center">
+          <PathIcon Width="16" Height="16" Data="{StaticResource Icon.ArrowLeft}" />
+        </Button>
+        <TextBlock Text="Settings" Classes="title" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Left" Width="176" BorderThickness="0,0,1,0" Classes="hairline" Background="#121619">
+      <StackPanel x:Name="Categories" Margin="8,12">
+        <Button Classes="plain category on" Content="Warcraft Logs" Tag="WarcraftLogsSection" Click="OnCategoryChosen" />
+        <Button Classes="plain category" Content="Tools" Tag="ToolsSection" Click="OnCategoryChosen" IsVisible="{Binding Tools.HasItems}" />
+        <Button Classes="plain category" Content="Game data" Tag="GameDataSection" Click="OnCategoryChosen" IsVisible="{Binding GameData.HasSources}" />
+        <Button Classes="plain category" Content="Timeline" Tag="TimelineSection" Click="OnCategoryChosen" />
+        <Button Classes="plain category" Content="Hidden spells" Tag="HiddenSpellsSection" Click="OnCategoryChosen" />
+        <Button Classes="plain category" Content="Storage" Tag="StorageSection" Click="OnCategoryChosen" />
+      </StackPanel>
+    </Border>
+
+    <!-- The sections are stacked in one scroll, in the order of the categories. -->
+    <ScrollViewer x:Name="Sections" ScrollChanged="OnSectionsScrolled">
+      <StackPanel x:Name="Stack" Margin="24,20,24,24" Spacing="28" HorizontalAlignment="Left">
+        <StackPanel x:Name="WarcraftLogsSection" Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="Warcraft Logs" Classes="title" />
+            <controls:StatusIcon State="{Binding WarcraftLogsStatus.State}" VerticalAlignment="Center">
+              <ToolTip.Tip>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding WarcraftLogsStatus.Summary}" />
+                  <TextBlock Text="{Binding WarcraftLogsStatus.Detail}" Classes="muted"
+                             IsVisible="{Binding WarcraftLogsStatus.Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <views:ClientFormView DataContext="{Binding WarcraftLogsForm}" ButtonText="Save" />
+          <controls:ExternalLink Url="https://www.warcraftlogs.com/api/clients" Content="Create a client on warcraftlogs.com" HorizontalAlignment="Left" />
+        </StackPanel>
+
+        <!-- Tools: a line per tool with its status icon, path, version and Change…; the detail is in the icon's tooltip. -->
+        <StackPanel x:Name="ToolsSection" Spacing="12" IsVisible="{Binding Tools.HasItems}">
+          <TextBlock Text="Tools" Classes="title" />
+          <ItemsControl ItemsSource="{Binding Tools.Items}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="tools:ToolViewModel">
+                <StackPanel Margin="0,0,0,12" Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <TextBlock Text="{Binding Name}" Classes="muted" Width="140" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Path}" FontFamily="monospace" FontSize="12" Width="260" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               ToolTip.Tip="{Binding Path}" />
+                    <TextBlock Text="{Binding Version}" Classes="muted" Width="96" VerticalAlignment="Center" />
+                    <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center">
+                      <ToolTip.Tip>
+                        <StackPanel Spacing="2" MaxWidth="420">
+                          <TextBlock Text="{Binding TooltipTitle}" />
+                          <TextBlock Text="{Binding TooltipDetail}" Classes="muted" TextWrapping="Wrap"
+                                     IsVisible="{Binding TooltipDetail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                      </ToolTip.Tip>
+                    </controls:StatusIcon>
+                    <Button Content="Change…" Command="{Binding ChangeCommand}" VerticalAlignment="Center" />
+                    <Button Content="Use default" Classes="link" Command="{Binding UseDefaultCommand}" IsVisible="{Binding HasUserPath}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock Margin="152,0,0,0" Text="{Binding Error}" Classes="small error" IsVisible="{Binding ShowsError}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <!-- Game data: a line per source with its version and state icon, the detail in the icon's tooltip. -->
+        <StackPanel x:Name="GameDataSection" Spacing="12" IsVisible="{Binding GameData.HasSources}">
+          <TextBlock Text="Game data" Classes="title" />
+          <ItemsControl ItemsSource="{Binding GameData.Sources}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="status:GameDataSourceViewModel">
+                <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,12">
+                  <TextBlock Text="{Binding SettingsName}" Classes="muted" Width="140" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding SettingsVersion}" MinWidth="168" VerticalAlignment="Center" />
+                  <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center">
+                    <ToolTip.Tip>
+                      <StackPanel Spacing="2" MaxWidth="420">
+                        <TextBlock Text="{Binding TooltipTitle}" />
+                        <TextBlock Text="{Binding TooltipDetail}" Classes="muted" TextWrapping="Wrap"
+                                   IsVisible="{Binding TooltipDetail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      </StackPanel>
+                    </ToolTip.Tip>
+                  </controls:StatusIcon>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Content="Update now" Command="{Binding GameData.UpdateCommand}" Margin="152,-12,0,0" HorizontalAlignment="Left" />
+        </StackPanel>
+
+        <!-- Timeline settings: one line each, a dropdown with no helper text. -->
+        <StackPanel x:Name="TimelineSection" Spacing="12">
+          <TextBlock Text="Timeline" Classes="title" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Follow playhead" Classes="muted" Width="140" VerticalAlignment="Center" />
+            <ComboBox x:Name="FollowPlayhead" ItemsSource="{Binding FollowChoices}" SelectedItem="{Binding FollowPlayhead, Mode=TwoWay}" MinWidth="168" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsFollowSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding FollowSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Zoomed out" Classes="muted" Width="140" VerticalAlignment="Center" />
+            <ComboBox x:Name="ZoomedOut" ItemsSource="{Binding ZoomedOutChoices}" SelectedItem="{Binding ZoomedOut, Mode=TwoWay}" MinWidth="168" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsZoomedOutSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding ZoomedOutSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Mouse wheel" Classes="muted" Width="140" VerticalAlignment="Center" />
+            <ComboBox x:Name="MouseWheel" ItemsSource="{Binding MouseWheelChoices}" SelectedItem="{Binding MouseWheel, Mode=TwoWay}" MinWidth="168" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsMouseWheelSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding MouseWheelSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Icons up to" Classes="muted" Width="140" VerticalAlignment="Center" />
+            <ComboBox x:Name="IconsUpTo" ItemsSource="{Binding IconsUpToChoices}" SelectedItem="{Binding IconsUpTo, Mode=TwoWay}" MinWidth="168" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsIconsUpToSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding IconsUpToSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <Border BorderThickness="0,1,0,0" Classes="hairline" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Near-death at" Classes="muted" Width="140" VerticalAlignment="Center" />
+            <ComboBox ItemsSource="{Binding NearDeathChoices}" SelectedItem="{Binding NearDeathAt, Mode=TwoWay}" MinWidth="96" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding SaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Cooldown rows from" Classes="muted" Width="140" VerticalAlignment="Center" />
+            <ComboBox x:Name="CooldownFrom" ItemsSource="{Binding CooldownChoices}" SelectedItem="{Binding CooldownFrom, Mode=TwoWay}" MinWidth="96" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsCooldownSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding CooldownSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Hidden spells: hidden by a right-click on the timeline, shown again from here. -->
+        <StackPanel x:Name="HiddenSpellsSection" Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="Hidden spells" Classes="title" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsHiddenSpellsSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding HiddenSpellsSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <TextBlock Text="Nothing hidden" Classes="muted" Margin="152,0,0,0" IsVisible="{Binding !HasHiddenSpells}" />
+          <ItemsControl x:Name="HiddenSpells" ItemsSource="{Binding HiddenSpells}" Margin="152,0,0,0" Width="440"
+                        HorizontalAlignment="Left" IsVisible="{Binding HasHiddenSpells}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:HiddenSpellRow">
+                <Border Classes="hairline spell-row" BorderThickness="0,0,0,1" Height="28" Background="Transparent">
+                  <Grid ColumnDefinitions="*,80,50" ColumnSpacing="8">
+                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding Side}" Classes="muted" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" Classes="plain" Content="Show" FontSize="12" MinHeight="0" Padding="6,2"
+                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Command="{Binding ShowCommand}" CommandParameter="{Binding Spell}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <!-- Storage: where the files are, then the one way to undo the view setup. -->
+        <StackPanel x:Name="StorageSection" Spacing="12">
+          <TextBlock Text="Storage" Classes="title" />
+          <ItemsControl ItemsSource="{Binding StorageFolders}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StorageFolder">
+                <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,12">
+                  <TextBlock Text="{Binding Label}" Classes="muted" Width="140" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding ShownPath}" Classes="muted small" MaxWidth="560" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding Path}" VerticalAlignment="Center" />
+                  <Button Classes="link" Content="Open folder" Command="{Binding OpenCommand}" VerticalAlignment="Center" />
+                  <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsOpenError}">
+                    <ToolTip.Tip>
+                      <TextBlock Text="{Binding OpenError}" />
+                    </ToolTip.Tip>
+                  </controls:StatusIcon>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Spacing="12" Margin="152,0,0,0">
+            <Button x:Name="ResetViewSettings" Content="Reset view settings…">
+              <ToolTip.Tip>
+                <StackPanel Spacing="2">
+                  <TextBlock Text="Hidden spells, Show all casts, thresholds and timeline settings" />
+                  <TextBlock Text="Runs and the Warcraft Logs client stay" Classes="muted" />
+                </StackPanel>
+              </ToolTip.Tip>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="menu">
+                  <StackPanel MinWidth="160">
+                    <Button x:Name="ConfirmReset" Classes="plain menu-item" Content="Reset to defaults" FontSize="12"
+                            Command="{Binding ResetViewSettingsCommand}" Click="OnResetChosen" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding ShowsResetSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding ResetSaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

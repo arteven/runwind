@@ -6,6 +6,9 @@
     <Project Path="src/Sources/Sources.csproj" />
     <Project Path="src/ViewModels/ViewModels.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Fixtures/Fixtures.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/App.Tests/App.Tests.csproj" />
     <Project Path="tests/Core.Tests/Core.Tests.csproj" />

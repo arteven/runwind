@@ -6,8 +6,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The small clip the Native tests play with libmpv. -->
+    <Content Include="../fixtures/footage/*.mp4" Link="fixtures/footage/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- And the small HLS stream a test server serves them. -->
+    <Content Include="../fixtures/footage/stream-8s/*" Link="fixtures/footage/stream-8s/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

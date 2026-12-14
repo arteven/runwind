@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Runwind.ViewModels"
+             xmlns:controls="using:Runwind.App.Controls"
+             x:Class="Runwind.App.Views.LogStatusLine"
+             x:DataType="vm:LogStatus"
+             x:Name="Line">
+  <!-- The Log status line: a ring and how far the download is, or the reason it failed. It goes when the Log is in.
+       On the Library row and in the Replay's attach block. -->
+  <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding IsShown}">
+    <controls:StatusIcon x:Name="Icon" State="{Binding State}" VerticalAlignment="Center" Margin="0,0,8,0">
+      <controls:StatusIcon.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.Or}">
+          <Binding Path="#Line.MarksFailure" />
+          <Binding Path="!ShowsFailure" />
+        </MultiBinding>
+      </controls:StatusIcon.IsVisible>
+    </controls:StatusIcon>
+    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <TextBlock Text="{Binding Text}" IsVisible="{Binding ShowsProgress}" />
+      <ProgressBar Width="160" Height="2" MinHeight="2" Minimum="0" Maximum="1" Value="{Binding Fraction}"
+                   Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource LineBrush}"
+                   VerticalAlignment="Center" IsVisible="{Binding ShowsProgress}" />
+    </StackPanel>
+    <!-- Waiting for Warcraft Logs points: amber text, the bar dimmed. It resumes by itself. -->
+    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding ShowsWait}">
+      <TextBlock Text="{Binding Text}" Foreground="{DynamicResource WarningBrush}" />
+      <ProgressBar Width="160" Height="2" MinHeight="2" Minimum="0" Maximum="1" Value="{Binding Fraction}" Opacity="0.4"
+                   Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource LineBrush}"
+                   VerticalAlignment="Center" />
+    </StackPanel>
+    <!-- Outside the progress panel so a long reason (a mismatch naming three fields) wraps instead of running off the row. -->
+    <TextBlock x:Name="Failure" Grid.Column="1" Text="{Binding Text}" Classes="error" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding ShowsFailure}" />
+  </Grid>
+</UserControl>

@@ -1,28 +1,59 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Runwind.Core.Settings;
+using Runwind.ViewModels;
 
 namespace Runwind.App;
 
 public partial class App : Application
 {
-    private readonly IServiceProvider _services;
-
     public App(IServiceProvider services)
     {
-        _services = services;
+        Services = services;
     }
+
+    public IServiceProvider Services { get; }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Logging.LoggingSetup.LogUnhandledUiExceptions(Services.GetRequiredService<Serilog.ILogger>());
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = _services.GetRequiredService<MainWindow>();
+            var window = Services.GetRequiredService<MainWindow>();
+            window.DataContext = Services.GetRequiredService<ShellViewModel>();
+            window.Opened += async (_, _) => await StartAsync();
+            if (Services.GetService<SingleInstance>() is { } instance)
+            {
+                // A second launch asks this window to come forward. The signal arrives on another thread.
+                instance.ActivationRequested += (_, _) => Dispatcher.UIThread.Post(window.BringToFront);
+            }
+
+            desktop.MainWindow = window;
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    // An event handler, so async void is allowed here; the edge of the start-up workflow, so it
+    // catches and logs. The window is already up either way.
+    private async Task StartAsync()
+    {
+        try
+        {
+            await Services.GetRequiredService<ShellViewModel>().StartAsync(CancellationToken.None);
+            // Now the view settings are read.
+            Services.GetRequiredService<MainWindow>().UseVideoRender(Services.GetRequiredService<ViewSettingsSession>().VideoRender);
+        }
+        catch (Exception ex)
+        {
+            Services.GetRequiredService<ILogger<App>>().LogError(ex, "Starting up failed");
+        }
     }
 }

@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Runwind.App.Controls"
+             x:Class="Runwind.App.Views.ReconnectingVeil">
+  <!-- While a dead stream is resolved again: the band's colour over the picture, which shows at 40%. -->
+  <Panel Background="#9908090a">
+    <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,9,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+      <controls:StatusIcon State="Busy" VerticalAlignment="Center" />
+      <TextBlock Text="Reconnecting…" Classes="small" VerticalAlignment="Center" />
+    </StackPanel>
+  </Panel>
+</UserControl>

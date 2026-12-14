@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Runwind.ViewModels"
+             x:Class="Runwind.App.Views.RemoveRunDialog"
+             x:DataType="vm:RemoveRunViewModel"
+             KeyboardNavigation.TabNavigation="Cycle">
+  <!-- Board LibraryRemove: the question over the dimmed window, which takes no clicks while it is asked. -->
+  <UserControl.KeyBindings>
+    <KeyBinding Gesture="Escape" Command="{Binding CancelCommand}" />
+  </UserControl.KeyBindings>
+
+  <UserControl.Styles>
+    <Style Selector="Button">
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Background="#88000000">
+    <Border Width="340" Padding="16" CornerRadius="4" BorderThickness="1" BorderBrush="#34404a"
+            Background="{DynamicResource SurfaceBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel>
+        <TextBlock Text="{Binding Question}" TextWrapping="Wrap" />
+        <TextBlock x:Name="RemoveError" Classes="error small" Margin="0,8,0,0" Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,16,0,0" HorizontalAlignment="Right">
+          <Button x:Name="RemoveCancel" Content="Cancel" Command="{Binding CancelCommand}" />
+          <Button x:Name="RemoveConfirm" Classes="danger" Content="Remove" Command="{Binding RemoveCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Border>
+</UserControl>

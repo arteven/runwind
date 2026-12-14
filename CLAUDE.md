@@ -10,6 +10,10 @@ Delegate to a subagent whenever a piece of work can run on its own: independent 
 
 [`CODING_STANDARDS.md`](CODING_STANDARDS.md) is binding for all code and is what `code-review` checks against.
 
+## Seeing the app
+
+[`docs/dev/snapshots.md`](docs/dev/snapshots.md): `mise run snapshot <state>` renders a screen state to a PNG headless, and every state has a golden image. Compare a UI change with its board by eye, add a state for each board state you draw, and regenerate goldens with `mise run goldens`.
+
 ## Design guidelines
 
 [`docs/dev/designs/GUIDELINES.md`](docs/dev/designs/GUIDELINES.md) is binding for every screen, design board and UI prototype: a clean desktop tool, with detail and status behind icons and tooltips.

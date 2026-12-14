@@ -3,13 +3,25 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Reading a pixel back from the video surface, and the X11 display, for the video check. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Headless" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Extensions.Logging" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.File" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/**" />
   </ItemGroup>
 
   <ItemGroup>
@@ -17,6 +29,8 @@
     <ProjectReference Include="../Playback/Playback.csproj" />
     <ProjectReference Include="../Sources/Sources.csproj" />
     <ProjectReference Include="../ViewModels/ViewModels.csproj" />
+    <!-- The in-memory adapters the snapshot design-data states run on. -->
+    <ProjectReference Include="../../tests/Testing/Testing.csproj" />
   </ItemGroup>
 
 </Project>

@@ -34,6 +34,7 @@ All boards are 1280×720 at 1×, dark, except the two component boards. The eigh
 
 **Play bar and Sync.** The play bar sits between the video and the timeline. All Sync controls live there, in the main window, docked or detached.
 - **Synced:** one player: frame back, play, frame forward, clock (`10:02.4 / 27:56`), a Run overview (Pulls, deaths, the view window in teal), then the **View settings** icon. Speed and zoom moved into its menu; see [Timeline zoom and follow](#timeline-zoom-and-follow-binding).
+  - The clocks have digits of one width and take the room of the widest time they can show, so nothing beside them moves as they run.
   - At its right end is the **Sync status icon** with a ▾. Its menu shows the status, then **Resync** and **Key start is here**.
 - **Resync** unlinks video and timeline, and the bar splits into two players:
   - **Video** (left): frame step, play, the stream time, its own scrubber.
@@ -60,7 +61,7 @@ All boards are 1280×720 at 1×, dark, except the two component boards. The eigh
 - **Lust window:** yellow hatching with a "Lust m:ss" tag.
 - **Spikes:** a faint red band, with a chip on the time axis. Clicking the chip seeks to just before the Spike; see [Stepping between Spikes](#stepping-between-spikes-deaths-and-near-deaths-binding).
 - **Playhead:** solid teal with a time tag.
-- Label column ~170 px. Compact lanes 24–28 px, sub-rows 16–24 px; rows grow into spare height.
+- Label column ~170 px. Compact lanes 24–28 px, sub-rows 16–24 px; rows grow into spare height. Those are sizes at the boards' 1280 px width. Where a bigger window has spare height, the rows that hold marks and the marks themselves (icons, deaths, Near-deaths, bars) are drawn larger, as large as lets every row still fit: at most twice, and no more than the window is wider than the boards'. Words keep their size, as do the axis and Pull rows. An expanded Enemy row keeps room for the Pull with the most abilities, so the size holds as the Replay plays.
 
 **Colour roles**
 
@@ -120,8 +121,8 @@ From [Errors, loading and the Replay states](https://github.com/arteven/runwind/
   - A popover on the checklist icon in the lane header: a muted "Healer rows" header, one line per row with a checkbox (teal when on), a hairline, then a quiet "Reset". No descriptions.
   - The choice applies to every player of that role.
 - **No game data yet:**
-  - The category rows stay and read a muted "Needs game data": healing & raid CDs, defensives, externals, dispels & interrupts.
-  - Everything derived from the Log alone still shows: debuffs, casts, mana, deaths and Near-deaths.
+  - The category rows stay and read a muted "Needs game data": healing & raid CDs, defensives, externals.
+  - Everything derived from the Log alone still shows: dispels & interrupts, debuffs, casts, mana, deaths and Near-deaths.
   - Compact lanes keep only deaths and Near-deaths. The Enemy abilities sublabel reads "Needs game data" and only the casts the Log promotes (those just before a death or Near-death) remain.
   - When the download finishes the timeline rebuilds by itself. The status bar icon is the teal ring and shows progress.
 - **Build:** no indicator unless it runs over ~300 ms, then a ring where the timeline goes.
@@ -186,6 +187,7 @@ From [Timeline zoom and follow: limits, the zoomed-out look, and how the view tr
   - The row shows a muted "+n hidden" at its right end.
 - **Icons or ticks:** point marks are icons while the window is at most the icon threshold, and 2 px ticks beyond it.
   - The threshold is a user setting: 30 s, 1 min, 90 s, 3 min or 5 min.
+  - It is the window on the boards' plot. A wider plot keeps icons for a proportionally longer window: twice as wide, twice as long.
   - The default is 3 min, so the boards' window keeps its icons.
 - **Never merged or dropped:**
   - Duration marks (buffs, debuffs, Lust, cast bars) stay bars, unioned where they overlap.
@@ -200,7 +202,7 @@ From [Timeline zoom and follow: limits, the zoomed-out look, and how the view tr
 |---|---|
 | Space | Play / pause |
 | `,` `.` | Frame back / forward |
-| ← → | Seek 5 s |
+| ← → | Seek 5 s (the video's during a Resync) |
 | `+` `−` | Zoom |
 | `0` | Whole Run |
 | `F` | Jump to playhead |
