@@ -77,7 +77,7 @@ def log_event(line):
 def find_logs(given):
     if given:
         return pathlib.Path(given).expanduser()
-    found = list(pathlib.Path.home().glob("Games/*/drive_c/Program Files*/World of Warcraft/_retail_/Logs"))
+    found = list(pathlib.Path.home().glob("Games/**/_retail_/Logs"))
     if len(found) != 1:
         sys.exit(f"Found {len(found)} Logs folders under ~/Games; pass --logs PATH.")
     return found[0]
@@ -262,6 +262,12 @@ def cmd_record(args):
             threading.Thread(target=request, args=("stop-replay-recording",), kwargs={"label": f"stop-replay-recording ({why})"}).start()
 
     def watch_log():
+        try:
+            watch_log_inner()
+        except SystemExit as e:  # sys.exit inside a thread is otherwise silent
+            r.say(f"LOG WATCHER NOT RUNNING: {e}")
+
+    def watch_log_inner():
         logs = find_logs(args.logs)
         offsets = {p: p.stat().st_size for p in logs.glob("WoWCombatLog*.txt")}
         r.say(f"watching {logs}; --auto is {'ON: START line starts the recording' if args.auto else 'off'}")
@@ -316,6 +322,7 @@ commands (type, then Enter):
             if not line:
                 break
             word, _, rest = line.strip().partition(" ")
+            word = word.lower()
             if word == "s":
                 start_recording("manual")
             elif word == "x":
