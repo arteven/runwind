@@ -323,7 +323,7 @@ commands (type, then Enter):
             elif word == "v":
                 threading.Thread(target=request, args=("save-replay", {"seconds": float(rest)} if rest else None)).start()
             elif word == "b":
-                secs = float(rest) if rest else 10.0
+                secs = int(float(rest)) if rest else 10
                 threading.Thread(target=request, args=("save-replay", {"seconds": secs}), kwargs={"label": "save-replay (seam)"}).start()
                 start_recording("seam")
             elif word == "n":
@@ -353,7 +353,9 @@ commands (type, then Enter):
 # ---------------------------------------------------------------- inspect
 
 def ffprobe(path, *extra):
-    return json.loads(run(["ffprobe", "-v", "error", "-of", "json", *extra, str(path)], timeout=300) or "{}")
+    # stdout only: a damaged file makes ffprobe warn on stderr, which is not JSON
+    p = subprocess.run(["ffprobe", "-v", "quiet", "-of", "json", *extra, str(path)], capture_output=True, text=True, timeout=300)
+    return json.loads(p.stdout or "{}")
 
 
 def cmd_inspect(args):
