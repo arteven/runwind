@@ -233,15 +233,38 @@ def cmd_record(args):
         if sock_path.exists():
             break
         time.sleep(0.1)
-    r.say(f"socket up {(dt.datetime.now() - started_wall).total_seconds():.1f}s after launch")
+    r.say(f"socket up {(dt.datetime.now() - started_wall).total_seconds():.1f}s after launch (this does NOT mean capture works yet)")
     threading.Thread(target=sampler, args=(proc.pid, r, stop), daemon=True).start()
+
+    # The socket opens before the screen-share handshake finishes, so wait for GSR's first frame-rate line.
+    gsr_log_path = REPORTS / f"gsr-output-{STAMP}.log"
+    capture = {"running": False}
+
+    def watch_capture():
+        began = time.monotonic()
+        warned = False
+        while not stop.is_set() and proc.poll() is None:
+            if "update fps" in gsr_log_path.read_text(errors="replace"):
+                capture["running"] = True
+                r.say(f"CAPTURE RUNNING ({time.monotonic() - began:.1f}s after the socket came up). Safe to play.")
+                return
+            if not warned and time.monotonic() - began > 10:
+                warned = True
+                r.say("!!!! CAPTURE NOT RUNNING after 10 s. Nothing is being recorded. Look for a KDE screen-share dialog "
+                      "(pick the WoW window), and make sure WoW is already open. This line repeats every 30 s.")
+            elif warned and int(time.monotonic() - began) % 30 == 0:
+                r.say("!!!! CAPTURE STILL NOT RUNNING. Nothing is being recorded.")
+                time.sleep(1)
+            time.sleep(0.5)
+
+    threading.Thread(target=watch_capture, daemon=True).start()
 
     active = {"recording": False, "key_start": None}
 
     def request(name, data=None, label=None):
         try:
             sent = dt.datetime.now()
-            reply, rtt, _ = ipc.call(name, data)
+            reply, rtt, _ = ipc.call(name, data, timeout=15)
             r.say(f"IPC {label or name}: sent {sent:%H:%M:%S.%f} reply after {rtt * 1000:.0f} ms -> {json.dumps(reply)}")
             path = reply.get("data") if reply.get("result") == "ok" and isinstance(reply.get("data"), str) else None
             if path:
@@ -249,7 +272,9 @@ def cmd_record(args):
                 r.say(f"  file {path}" + (f" first frame at {wall_of(read_ts(ts)[1]):%H:%M:%S.%f}" if ts else " (no .ts file next to it)"))
             return reply
         except (OSError, ValueError) as e:
-            r.say(f"IPC {name} failed: {e}")
+            r.say(f"!!!! IPC {name} failed: {e}" + ("" if capture["running"] else " (capture has not started, so GSR cannot answer)"))
+            if name == "start-replay-recording":
+                active["recording"] = False  # let --auto or `s` try again
 
     def start_recording(why):
         if not active["recording"]:
