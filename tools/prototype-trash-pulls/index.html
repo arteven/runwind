@@ -125,6 +125,23 @@ const PullRules = (() => {
     return out;
   }
 
+  /**
+   * "New pack or half dead" (after keystone-review): a unit first touched more than `gap` s after the last new unit starts a new
+   * Pull, and so does any new unit once `deadShare` % of the current Pull's units have died. A Pull ends where the next begins.
+   */
+  function byPackOrHalfDead(units, gap, deadShare) {
+    const out = []; let cur = null, lastFirst = -1e9;
+    for (const u of units) {
+      const dead = cur ? cur.units.filter(x => x.died != null && x.died <= u.first).length : 0;
+      const halfDead = cur && dead / cur.units.length >= deadShare / 100;
+      if (cur && u.first - lastFirst <= gap && !halfDead) { cur.units.push(u); cur.end = Math.max(cur.end, endOf(u)); }
+      else { cur = { start: u.first, end: endOf(u), units: [u] }; out.push(cur); }
+      lastFirst = u.first;
+    }
+    for (let i = 0; i < out.length - 1; i++) out[i].end = Math.min(out[i].end, out[i + 1].start);
+    return out;
+  }
+
   /** Pulls shorter than `minLength` s, or with fewer than `minUnits` units, join the Pull before them. */
   function joinSmall(pulls, minLength, minUnits) {
     const out = [];
@@ -162,12 +179,12 @@ const PullRules = (() => {
    */
   function pulls(run, rule) {
     const units = trashUnits(run, rule.minHpShare);
-    let trash = rule.method === 'lull' ? byLull(units, rule.gap) : byNewPack(units, rule.gap);
+    let trash = rule.method === 'lull' ? byLull(units, rule.gap) : rule.method === 'half' ? byPackOrHalfDead(units, rule.gap, rule.deadShare ?? 50) : byNewPack(units, rule.gap);
     trash = joinSmall(trash, rule.minLength, rule.minUnits);
     // trash pulled into a boss ends where the boss begins
     for (const p of trash) for (const b of run.bosses) if (p.start < b.start && p.end > b.start) p.end = b.start;
     const all = [
-      ...trash.map(p => ({ kind: 'Trash', name: NAMERS[rule.name](p.units), start: p.start, end: Math.max(p.end, p.start + 1), units: p.units })),
+      ...trash.map((p, i) => ({ kind: 'Trash', name: rule.name === 'index' ? `Trash ${i + 1}` : NAMERS[rule.name](p.units), start: p.start, end: Math.max(p.end, p.start + 1), units: p.units })),
       ...run.bosses.map(b => ({ kind: 'Boss', name: b.name + (b.kill ? '' : ' (wipe)'), start: b.start, end: b.end,
                                 units: run.units.filter(u => u.first >= b.start && u.first <= b.end) })),
     ].sort((a, b) => a.start - b.start);
@@ -262,13 +279,13 @@ const PullRules = (() => {
 <script>
 const RUNS_ = (window.RUNS || []);
 const KIND_LABEL = { e: 'Enemies', p: 'A party member (mechanics)', f: 'Other friendly (pets, friendly NPCs)', v: 'Environment', u: 'No source named' };
-const METHOD_LABEL = { lull: 'Lull in fighting', pack: 'New pack touched' };
-const NAME_LABEL = { biggest: 'Biggest unit', biggestMore: 'Biggest unit +N', count: 'Most of one kind (3 × …)', first: 'First unit touched', damage: 'Most damage taken' };
+const METHOD_LABEL = { lull: 'Lull in fighting', pack: 'New pack touched', half: 'New pack or half dead' };
+const NAME_LABEL = { biggest: 'Biggest unit', biggestMore: 'Biggest unit +N', count: 'Most of one kind (3 × …)', first: 'First unit touched', damage: 'Most damage taken', index: 'Trash N' };
 
 const state = {
   key: 0, zoom: 2,
-  A: { method: 'lull', gap: 5, minLength: 0, minUnits: 1, minHpShare: 0, name: 'biggest' },
-  B: { method: 'pack', gap: 5, minLength: 0, minUnits: 1, minHpShare: 0, name: 'biggest', off: false },
+  A: { method: 'lull', gap: 5, minLength: 0, minUnits: 1, minHpShare: 0, name: 'biggest', deadShare: 50 },
+  B: { method: 'pack', gap: 5, minLength: 0, minUnits: 1, minHpShare: 0, name: 'biggest', deadShare: 50, off: false },
   kinds: new Set(['e']), threshold: 450,
 };
 let lastSummary = null;
@@ -287,6 +304,7 @@ function buildRuleBox(which) {
     <div class="muted" style="margin-bottom:4px">Rule ${which}${which === 'B' ? ` <label style="margin-left:8px"><input type="checkbox" data-r="off"${r.off ? ' checked' : ''}> hide</label>` : ''}</div>
     <div class="ctl"><label>Cut trash by</label><select data-r="method">${opt(METHOD_LABEL, r.method)}</select></div>
     <div class="ctl"><label>Gap</label><input type="range" min="1" max="40" step="1" value="${r.gap}" data-r="gap"> <span class="val">${r.gap} s</span></div>
+    ${r.method === 'half' ? `<div class="ctl"><label>… or once this many of the Pull are dead</label><input type="range" min="10" max="100" step="10" value="${r.deadShare}" data-r="deadShare"> <span class="val">${r.deadShare}%</span></div>` : ''}
     <div class="ctl"><label>Join Pulls shorter than</label><input type="range" min="0" max="60" step="5" value="${r.minLength}" data-r="minLength"> <span class="val">${r.minLength ? r.minLength + ' s' : 'off'}</span></div>
     <div class="ctl"><label>… or with fewer units than</label><input type="range" min="1" max="6" step="1" value="${r.minUnits}" data-r="minUnits"> <span class="val">${r.minUnits > 1 ? r.minUnits : 'off'}</span></div>
     <div class="ctl"><label>Ignore units under</label><input type="range" min="0" max="50" step="5" value="${r.minHpShare}" data-r="minHpShare"> <span class="val">${r.minHpShare ? r.minHpShare + '%' : 'off'}</span> <span class="muted">of the median trash health</span></div>
@@ -479,7 +497,7 @@ const set = patch => () => {
   if (patch.threshold) state.threshold = patch.threshold;
   syncControls(); render();
 };
-const RESET = { threshold: 450, A: { method: 'lull', gap: 5, minLength: 0, minUnits: 1, minHpShare: 0, name: 'biggest' }, B: { method: 'pack', gap: 5, minLength: 0, minUnits: 1, minHpShare: 0, name: 'biggest', off: false }, kinds: ['e'], zoom: 2 };
+const RESET = { threshold: 450, A: { method: 'lull', gap: 5, minLength: 0, minUnits: 1, minHpShare: 0, name: 'biggest', deadShare: 50 }, B: { method: 'pack', gap: 5, minLength: 0, minUnits: 1, minHpShare: 0, name: 'biggest', deadShare: 50, off: false }, kinds: ['e'], zoom: 2 };
 const SCENARIOS = [
   { tab: 'Chain-pulled key', text: 'Kings\' Rest was chain-pulled: the party rarely stopped. Rule A ends a Pull only when nothing is being fought; rule B starts a new one whenever a new pack is touched. Watch how many trash Pulls each gives and whether the blocks line up with the packs you remember.',
     steps: [
@@ -489,6 +507,8 @@ const SCENARIOS = [
       ['Lull gap 20 s', set({ A: { gap: 20 } })],
       ['New pack gap 10 s', set({ B: { gap: 10 } })],
       ['New pack gap 20 s', set({ B: { gap: 20 } })],
+      ['B: new pack or half dead, 15 s (keystone-review)', set({ B: { method: 'half', gap: 15, deadShare: 50 } })],
+      ['A: lull 1 s, Pulls under 5 s joined (OpenLogs, Details!)', set({ A: { method: 'lull', gap: 1, minLength: 5 } })],
     ] },
   { tab: 'Small fragments', text: 'Stragglers and adds that spawn mid-fight make one-unit Pulls a few seconds long. Joining short or one-unit Pulls into the one before, or ignoring small units, cleans the strip up. Watch the count fall and look for a Pull that was wrongly swallowed.',
     steps: [
@@ -504,7 +524,8 @@ const SCENARIOS = [
       ['Biggest unit +N', set({ A: { name: 'biggestMore' } })],
       ['Most of one kind', set({ A: { name: 'count' } })],
       ['First unit touched', set({ A: { name: 'first' } })],
-      ['Most damage taken', set({ A: { name: 'damage' } })],
+      ['Most damage taken (OpenLogs, Details!)', set({ A: { name: 'damage' } })],
+      ['Trash N', set({ A: { name: 'index' } })],
     ] },
   { tab: 'Mechanic damage', text: 'Some damage names a party member as its source (a debuff that hurts the player who carries it). Today\'s Spike rule counts enemy damage only. Turn the other sources on and watch the Spikes row: orange is a Spike that exists only with them, teal is one that grew or merged. Most of what the log credits to a party member turns out to be item and class self-damage (trinkets, Fel Armor, Burning Rush) or moved damage (Blessing of Sacrifice, Spirit Link); real mechanics such as Unstable Singularity or Molten Gold come with no source at all. At the app\'s threshold these keys have few Spikes, so try a lower one too.',
     steps: [
