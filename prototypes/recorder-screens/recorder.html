@@ -1,0 +1,675 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway: three variants of the recorder screens for #148, `?variant=A|B|C|D|E|F&state=<s>`. D and E (round 2) add the state off; F (round 3) also adds recording-tooltip. States: ready, recording, not-ready, library, deleted, settings, close-confirm. Add &bare=1 to hide the switcher. ← → cycle variants, ↑ ↓ cycle states. CSS copied from docs/dev/designs/23_screens-around-replay/screens.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE: Runwind recorder screens (#148)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+:root{--ground:#0f1214;--surface:#14181b;--surface2:#121619;--line:#242b30;--hair:#1a2024;--hover:#151a1d;--ink:#e4e9ec;--muted:#93a0a8;--accent:#2dd4bf;--onAccent:#04201c;--warn:#f2c25b;--death:#ff4d4d}
+*{box-sizing:border-box}
+html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:var(--ground);color:var(--ink);font:12px/1.3 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#app{width:1280px;height:720px;display:flex;flex-direction:column;position:relative}
+.hdr{height:44px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--ground)}
+.lhs{width:160px;flex:none;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.title{font-weight:600;font-size:15px}
+.meta,.muted{color:var(--muted)}
+.sp{flex:1}
+.ib{width:28px;height:28px;border:0;background:none;border-radius:3px;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.ib:hover{background:#1c2226;color:var(--ink)}
+.ib[disabled]{opacity:.4;cursor:default;background:none}
+.btn{height:24px;padding:0 10px;border:1px solid #2e373e;background:var(--surface);border-radius:3px;cursor:pointer;display:inline-flex;align-items:center;white-space:nowrap}
+.btn:hover{border-color:#44525c;background:#192024}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--onAccent);font-weight:500}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn[disabled]{opacity:.4;cursor:default}
+.btn.danger{color:#ff8a8a}
+.tbtn{border:0;background:none;padding:0 6px;height:24px;cursor:pointer;color:var(--ink);border-radius:3px}
+.tbtn:hover{background:#1c2226}
+.input{height:28px;background:var(--surface2);border:1px solid #2a3238;border-radius:3px;padding:0 8px;width:100%;outline:none}
+.input::placeholder{color:#66737b}
+.input:focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.input[disabled]{opacity:.45}
+.input.err,.input.err:focus{border-color:var(--death);box-shadow:none}
+.warn{color:var(--warn)}
+.bad{color:var(--death)}
+.link{color:var(--accent);cursor:pointer;text-decoration:none;background:none;border:0;padding:0}
+.link:hover{text-decoration:underline}
+.mono{font-family:ui-monospace,"JetBrains Mono",Menlo,monospace;font-size:11px;color:var(--muted)}
+.bar3{display:inline-block;width:3px;height:12px;border-radius:1px;vertical-align:-2px;margin-right:6px}
+
+/* library bar */
+.pin{width:420px;flex:none}
+.flt{width:180px;flex:none}
+.strip{flex:none;height:32px;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--hair);background:var(--surface2)}
+.strip .lhs{color:var(--muted);font-size:11px}
+.strip .input{width:420px;height:24px}
+.errline{flex:none;height:24px;display:flex;align-items:center;padding:0 16px 0 188px;color:var(--death);font-size:11px}
+.twrap{flex:1;overflow:auto;padding:0 16px;min-height:0}
+table.lib{width:100%;border-collapse:collapse;table-layout:fixed}
+th{position:sticky;top:0;z-index:2;background:var(--ground);text-align:left;font-weight:400;color:var(--muted);font-size:11px;height:28px;padding:0 8px;border-bottom:1px solid var(--line);white-space:nowrap;user-select:none}
+th.s{cursor:pointer}th.s:hover{color:var(--ink)}
+th .arr{color:var(--ink);margin-left:4px}
+td{height:31px;padding:0 8px;border-bottom:1px solid var(--hair);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+tr.run{cursor:pointer}
+tr.run:hover td,tr.run.hov td{background:var(--hover)}
+td.act{overflow:visible;text-align:right;padding-right:0}
+.acts{display:inline-flex;gap:2px;opacity:0;position:relative;vertical-align:middle}
+tr.run:hover .acts,tr.run.hov .acts,.acts.open,.acts.on{opacity:1}
+.gone{text-decoration:line-through}
+.menu{position:absolute;top:26px;right:0;background:#1a2024;border:1px solid #34404a;border-radius:3px;padding:2px;z-index:30;min-width:160px;box-shadow:0 4px 14px #0009;text-align:left}
+.menu div{height:24px;display:flex;align-items:center;padding:0 8px;border-radius:2px;cursor:pointer}
+.menu div:hover{background:#242c31}
+.menu .d{color:#ff8a8a}
+tr.expand td{padding:0;height:auto;background:var(--surface2);border-bottom:1px solid var(--line);overflow:visible}
+.grid{display:grid;grid-template-columns:160px 1fr;row-gap:6px;padding:8px 8px 10px;align-items:center}
+.grid .k{color:var(--muted)}
+.grid .v{display:flex;align-items:center;gap:8px;min-height:16px}
+.prog{width:160px;height:2px;background:#222a2f;display:block}
+.prog i{display:block;height:100%;background:var(--accent)}
+.spin{width:10px;height:10px;border-radius:50%;border:1.5px solid #2b343a;border-top-color:var(--accent);animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.empty td{height:64px;color:var(--muted);border:0}
+
+/* tooltips */
+.tip{position:relative;display:inline-flex;align-items:center}
+.tip .tt{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:60;background:#1b2125;border:1px solid #34404a;border-radius:4px;padding:8px 10px;white-space:nowrap;color:var(--ink);font-size:11px;line-height:1.6;box-shadow:0 4px 16px #0009;text-align:left;font-weight:400}
+.tip .tt.l{right:auto;left:0}
+.tip:hover .tt,.tip.open .tt{display:block}
+.tt .k{color:var(--muted);display:inline-block;width:96px}
+.tt .w{color:var(--warn)}
+.erri{color:var(--death);cursor:default}
+.si{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center;cursor:default;position:relative}
+.si svg{width:14px;height:14px}
+.si.ok{color:#6f7d85}.si.warn{color:var(--warn)}.si.bad{color:var(--death)}
+.si.busy::after{content:'';position:absolute;inset:1px;border-radius:50%;border:1.5px solid #2b343a;border-top-color:var(--accent);animation:sp 1s linear infinite}
+.sec h2{display:flex;align-items:center;gap:8px}
+.legend{display:grid;grid-template-columns:16px auto;gap:4px 8px;align-items:center;margin-top:6px}
+.erri svg{width:14px;height:14px}
+
+/* status bar */
+.sbar{height:24px;flex:none;position:relative;z-index:40;display:flex;align-items:center;gap:4px;padding:0 16px;background:var(--surface2);border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+.sbtn{border:0;background:none;padding:0;width:20px;height:20px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.sbtn:hover,.sbtn.on{background:#1c2226}
+.sbtn .si{cursor:pointer}
+.pop{position:absolute;left:8px;bottom:100%;margin-bottom:4px;width:360px;background:#1b2125;border:1px solid #34404a;border-radius:4px;padding:8px 10px;color:var(--ink);font-size:11px;line-height:1.4;box-shadow:0 4px 16px #0009}
+.pop .gh{color:var(--muted);margin:8px 0 2px}
+.pop .gh:first-child{margin-top:0}
+.pr{display:grid;grid-template-columns:16px 1fr auto;column-gap:8px;align-items:center;min-height:20px}
+.pr .m{color:var(--muted);text-align:right;white-space:nowrap}
+.pr .st{grid-column:2/4;padding-bottom:2px}
+.pf{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px solid #2a3238}
+.pf .tbtn{padding:0;font-size:11px;height:20px;color:var(--accent)}
+.pf .tbtn:hover{background:none;text-decoration:underline}
+.pf .tbtn[disabled]{color:var(--muted);opacity:.6;cursor:default;text-decoration:none}
+
+/* component board */
+html.comp,html.comp body,html.comp #app{width:1000px;height:430px}
+.cv{padding:20px 24px}
+.ctl{font-size:15px;font-weight:600;margin-bottom:14px}
+.g5{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.cd{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:12px}
+.ch{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-weight:600;font-size:13px}
+.cb{min-width:28px;padding:0 6px;height:28px;border-radius:5px;background:#1c2226;display:inline-flex;align-items:center;justify-content:center}
+.cb .ib{width:28px;height:28px}
+.cl{color:var(--muted);margin-bottom:6px}
+.cx{font-size:12px;line-height:1.35}
+/* modal */
+.scrim{position:absolute;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;z-index:50}
+.dlg{width:340px;background:var(--surface);border:1px solid #34404a;border-radius:4px;padding:16px}
+.dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+
+
+/* first run */
+.fr{flex:1;min-height:0;padding:40px 16px 0 16px}
+.fr h2{margin:0 0 4px;font-size:15px;font-weight:600}
+.fr .flds{display:flex;gap:8px;align-items:flex-end;margin-top:16px}
+.fr .flds label{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+.fr .flds .input{width:240px}
+
+/* settings */
+.set{flex:1;display:flex;min-height:0}
+.cats{width:176px;flex:none;border-right:1px solid var(--line);padding:12px 8px;background:var(--surface2)}
+.cats div{height:28px;display:flex;align-items:center;padding:0 10px;border-radius:3px;color:var(--muted);cursor:pointer}
+.cats div:hover{color:var(--ink)}
+.cats div.on{background:#1c2226;color:var(--ink)}
+.scroll{flex:1;overflow:auto;padding:16px 24px 24px;scroll-behavior:smooth}
+.sec{max-width:760px;margin-bottom:28px}
+.sec h2{margin:0 0 10px;font-size:13px;font-weight:600}
+.fr2{display:grid;grid-template-columns:150px 1fr;column-gap:12px;align-items:center;min-height:32px}
+.fr2>label{text-align:right;color:var(--muted)}
+.fr2 .val{display:flex;align-items:center;gap:12px;min-width:0}
+.fr2 .val .input{width:260px}
+.fr2.warnrow{min-height:0;padding-bottom:6px}
+.hl{width:100%;max-width:440px;border-collapse:collapse;margin-left:162px;width:calc(100% - 162px)}
+.hl td{height:28px;padding:0 8px 0 0;border-bottom:1px solid var(--hair)}
+.hl tr .x{opacity:0;text-align:right;padding-right:0}
+.hl tr:hover .x{opacity:1}
+
+/* replay */
+.fbar{height:28px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--line)}
+.vid{flex:none;height:270px;background:#000;display:flex;justify-content:center}
+.vid div{width:473px;height:100%;background:linear-gradient(#1b252a,#0c1012);opacity:.8;color:#5d6a72;padding:12px 12px}
+.nl{flex:1;min-height:0;border-top:1px solid var(--line);padding:24px 16px 20px}
+.nl .row{display:flex;gap:8px;margin-top:8px;width:520px}
+.nl .errl{color:var(--death);font-size:11px;margin-top:4px;width:520px}
+.nl .find{margin-top:10px;color:var(--muted);font-size:11px}
+.nl .find a{color:var(--ink);margin-left:12px;cursor:pointer;text-decoration:none;font-size:12px}
+.nl .find a:hover{text-decoration:underline}
+.nl .find a:hover::after{content:" \2197";color:var(--muted)}
+.rimg{position:relative;width:1280px;flex:1;min-height:0;overflow:hidden}
+.rimg img{width:1280px;height:720px;display:block}
+.hot{position:absolute;cursor:pointer;border-radius:4px}
+
+/* ---- recorder prototype additions ---- */
+.rdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--death);flex:none}
+.rdot.m{background:none;border:1.5px solid #6f7d85;width:9px;height:9px}
+.seg{display:inline-flex;align-items:center;gap:6px;margin-left:16px}
+.seg .sbtn{width:auto;padding:0 4px;gap:6px}
+.sbar .rec{color:var(--ink)}
+.sbar .pop.rp{left:84px;width:440px}
+.use{display:flex;justify-content:space-between;color:var(--muted);margin-top:2px}
+.ubar{height:3px;background:#222a2f;border-radius:1px;margin-top:4px;position:relative}
+.ubar i{position:absolute;left:0;top:0;bottom:0;background:#6f7d85;border-radius:1px}
+.ubar b{position:absolute;top:0;bottom:0;background:#3a4650}
+.lk svg{width:12px;height:12px;color:var(--muted);vertical-align:-1px}
+.lk.on svg{color:var(--ink)}
+.ftip .tt{right:auto;left:0}
+.rstrip{flex:none;height:32px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--hair);background:var(--surface2);font-size:12px}
+.rstrip .sep{color:#4a565e}
+.og{display:inline-flex;gap:0}
+.og .tbtn{color:var(--muted);height:28px;padding:0 8px}
+.og .tbtn.on{color:var(--ink);background:#1c2226}
+tr.live td{background:#161214}
+.rp-page{flex:1;display:flex;min-height:0}
+.rp-l{width:480px;flex:none;border-right:1px solid var(--line);overflow:auto;padding:16px 24px 24px 16px}
+.rp-r{flex:1;overflow:auto;padding:16px 16px 24px 24px;min-width:0}
+.rp-l h2,.rp-r h2{margin:0 0 8px;font-size:13px;font-weight:600}
+.rp-l .sec{margin-bottom:24px}
+.ck{display:grid;grid-template-columns:16px 150px 1fr;column-gap:8px;align-items:center;min-height:28px;border-bottom:1px solid var(--hair)}
+.ck .m{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.state{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:16px;min-height:20px}
+table.recs{width:100%;border-collapse:collapse;table-layout:fixed}
+table.recs td{height:30px}
+.lkb{border:0;background:none;width:24px;height:24px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#55626a}
+.lkb:hover{background:#1c2226;color:var(--ink)}
+.lkb.on{color:var(--ink)}
+.lkb svg{width:13px;height:13px}
+.num{width:64px !important;text-align:right}
+.unit{color:var(--muted);width:24px}
+.ph{opacity:.45}
+.fr2 .val .m{color:var(--muted)}
+/* ---- round 2: variants D and E ---- */
+@keyframes blink{0%,55%{opacity:1}56%,100%{opacity:.15}}
+.rdot.blink{animation:blink 1s linear infinite}
+html.bare .rdot.blink{animation:none}
+.tg{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:0 4px;height:20px;border-radius:3px;cursor:pointer;color:var(--muted);font-size:11px}
+.tg:hover{background:#1c2226;color:var(--ink)}
+.tg i{position:relative;width:24px;height:12px;border-radius:6px;background:#2e373e;flex:none}
+.tg i::after{content:'';position:absolute;left:2px;top:2px;width:8px;height:8px;border-radius:50%;background:#93a0a8}
+.tg.on i{background:var(--accent)}
+.tg.on i::after{left:14px;background:var(--onAccent)}
+.sbar .live{display:inline-flex;align-items:center;gap:6px;color:var(--ink);padding:0 4px;height:20px;border-radius:3px;cursor:pointer}
+.sbar .live:hover,.sbar .live.on{background:#1c2226}
+.ib.arm{color:var(--accent)}
+.ib.arm svg circle:first-child{stroke:var(--accent)}
+.hg svg{width:12px;height:12px;color:var(--muted);vertical-align:-1px}
+.pop .tgl{display:flex;align-items:center;justify-content:space-between;min-height:22px;padding-bottom:6px;margin-bottom:4px;border-bottom:1px solid #2a3238}
+tr.live:hover td{background:#161214}
+.tip.up .tt{top:auto;bottom:calc(100% + 6px)}
+.sbar .tg{font-size:11px}
+.hdr .tg{font-size:12px;height:28px;padding:0 8px}
+.wide .fr2{grid-template-columns:200px 1fr}
+/* prototype switcher: not part of the design */
+#pswitch{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:999;display:flex;align-items:center;gap:6px;background:#f5f0e6;color:#1a1a1a;border-radius:999px;padding:5px 8px;box-shadow:0 6px 24px #000c;font:600 12px system-ui,sans-serif}
+#pswitch button{border:0;background:#1a1a1a;color:#f5f0e6;border-radius:999px;width:24px;height:24px;cursor:pointer;font:600 13px system-ui}
+#pswitch .l{min-width:150px;text-align:center}
+#pswitch .s{font-weight:400;min-width:100px;text-align:center}
+#pswitch .div{width:1px;height:18px;background:#0003;margin:0 4px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// All names are pseudonymised or invented.
+var CC = { Shaman:'#0070dd', Warrior:'#c69b6d', Priest:'#ffffff', Mage:'#3fc7eb', Warlock:'#8788ee', Druid:'#ff7c0a', Paladin:'#f48cba', Monk:'#00ff98', Hunter:'#aad372', Rogue:'#fff468', DeathKnight:'#c41e3a', DemonHunter:'#a330c9', Evoker:'#33937f' };
+// origin: 'rec' (recorded by Runwind) | 'rio' (opened from a Raider.IO link)
+// outcome (rec): Timed | Over time | Abandoned | Unknown ; video: 'ok' | 'deleted'
+var RUNS = [
+  { id:'R1', origin:'rec', dungeon:'Voidscar Arena', level:16, date:'Dec 18', clear:'27:58', outcome:'Timed', video:'ok', size:'7.6 GB', locked:true,
+    roster:[['Brannox','Tank','Warrior'],['Pookiexo','Healer','Shaman'],['Ilvenna','DPS','Mage'],['Gorbusk','DPS','Hunter'],['Taliri','DPS','Rogue']] },
+  { id:'R2', origin:'rec', dungeon:'Murder Row', level:18, date:'Dec 18', clear:'6:12', outcome:'Abandoned', video:'ok', size:'1.7 GB', locked:false,
+    roster:[['Brannox','Tank','Warrior'],['Pookiexo','Healer','Shaman'],['Ilvenna','DPS','Mage'],['Gorbusk','DPS','Hunter'],['Taliri','DPS','Rogue']] },
+  { id:'R3', origin:'rec', dungeon:'Den of Nalorakk', level:17, date:'Dec 16', clear:'34:10', outcome:'Over time', video:'ok', size:'9.1 GB', locked:false,
+    roster:[['Vorhaal','Tank','DemonHunter'],['Pookiexo','Healer','Shaman'],['Sennic','DPS','Evoker'],['Drabwyn','DPS','Warlock'],['Kettrel','DPS','Paladin']] },
+  { id:'R4', origin:'rec', dungeon:'Blinding Vale', level:15, date:'Dec 12', clear:'19:03', outcome:'Unknown', reason:'Log went silent for 10 min', video:'deleted', deleted:'Dec 17', size:'5.2 GB', locked:false,
+    roster:[['Vorhaal','Tank','DemonHunter'],['Pookiexo','Healer','Shaman'],['Sennic','DPS','Evoker'],['Drabwyn','DPS','Warlock'],['Kettrel','DPS','Paladin']] },
+  { id:'01JEX4Q7', origin:'rio', dungeon:'Den of Nalorakk', level:24, region:'US', date:'Dec 5', clear:'28:27', timer:'33:00', result:'+1', log:'ok',
+    roster:[['Vaesarir','Tank','Warrior'],['Healer1','Healer','Shaman'],['Charrend','DPS','Rogue'],['Shadarek','DPS','Warlock'],['Cheeklord','DPS','Druid']], footage:[['Twitch','ok'],['Twitch','ok'],['YouTube','ok']] },
+  { id:'01JEW9K3', origin:'rio', dungeon:'Blinding Vale', level:20, region:'EU', date:'Dec 3', clear:'29:14', timer:'31:00', result:'+1', log:'missing',
+    roster:[['Tank3','Tank','DeathKnight'],['Healer3','Healer','Shaman'],['Dps7','DPS','Evoker'],['Dps8','DPS','Rogue'],['Dps9','DPS','Warlock']], footage:[['Twitch','ok']] },
+  { id:'01JEV1A9', origin:'rio', dungeon:'Windrunner Spire', level:22, region:'US', date:'Dec 1', clear:'35:40', timer:'34:00', result:'Over time', log:'ok',
+    roster:[['Tank4','Tank','DemonHunter'],['Healer4','Healer','Druid'],['Dps10','DPS','Mage'],['Dps11','DPS','Hunter'],['Dps12','DPS','Paladin']], footage:[] },
+  { id:'01JETZ2B', origin:'rio', dungeon:"Magisters' Terrace", level:23, region:'US', date:'Nov 28', clear:'26:03', timer:'32:00', result:'+2', log:'ok',
+    roster:[['Tank5','Tank','Monk'],['Healer5','Healer','Evoker'],['Dps13','DPS','Warrior'],['Dps14','DPS','Priest'],['Dps15','DPS','Shaman']], footage:[['Twitch','gone'],['YouTube','ok']] },
+];
+var LIVE = { dungeon:'Voidscar Arena', level:16, elapsed:'12:04', size:'3.1 GB',
+  roster:[['Brannox','Tank','Warrior'],['Pookiexo','Healer','Shaman'],['Ilvenna','DPS','Mage'],['Gorbusk','DPS','Hunter'],['Taliri','DPS','Rogue']] };
+
+var I = {
+ back:'<svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>',
+ gear:'<svg viewBox="0 0 24 24" style="stroke-width:1.8"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
+ ok:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="m5.6 8.2 1.7 1.7 3.2-3.4"/></svg>',
+ old:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.8V8l2 1.4"/></svg>',
+ miss:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4"/></svg>',
+ err:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.8v3.6M8 11h.01"/></svg>',
+ dots:'<svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12.5" cy="8" r=".8"/></svg>',
+ lock:'<svg viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>',
+ unlock:'<svg viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 4.8-1"/></svg>',
+ rec:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="8" r="2.6" fill="currentColor" stroke="none"/></svg>',
+ video:'<svg viewBox="0 0 16 16"><rect x="2" y="4" width="9" height="8" rx="1"/><path d="m11 7 3-2v6l-3-2"/></svg>'
+};
+
+var Q = new URLSearchParams(location.search);
+var VARIANTS = [['A','Status bar'],['B','Library strip'],['C','Recorder page']];
+var STATES = ['ready','recording','not-ready','library','deleted','settings','close-confirm'];
+var variant = (Q.get('variant')||'A').toUpperCase(), state = Q.get('state')||'ready', bare = Q.get('bare')==='1';
+var recOpen = false, menuFor = null, originF = 'all', hov = null, page = 'library', confirmQuit = false, delTip = false;
+
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]}) }
+function cc(c){ return CC[c]||'#888' }
+function setup(){
+  recOpen=false; menuFor=null; hov=null; page='library'; confirmQuit=false; delTip=false; originF='all';
+  if(state==='ready'||state==='not-ready'){ if(variant==='A') recOpen=true; if(variant==='C') page='recorder'; }
+  if(state==='recording'){ if(variant==='C') page='recorder'; }
+  if(state==='library'){ hov='R3'; if(variant==='B') menuFor='R3'; }
+  if(state==='deleted'){ delTip=true; if(variant==='C') page='recorder'; }
+  if(state==='settings'){ page = variant==='C' ? 'recorder-settings' : 'settings'; }
+  if(state==='close-confirm'){ confirmQuit=true; }
+}
+function recState(){ return (state==='recording'||state==='close-confirm') ? 'recording' : state==='not-ready' ? 'not-ready' : 'ready'; }
+
+// ---------- shared pieces ----------
+var SI = { ok:['ok','ok'], outdated:['warn','old'], missing:['bad','miss'], failed:['bad','err'] };
+function sIcon(k){ var s=SI[k]; return '<span class="si '+s[0]+'">'+I[s[1]]+'</span>' }
+function tip(inner, lines, open, cls){ return '<span class="tip'+(open?' open':'')+(cls?' '+cls:'')+'">'+inner+'<div class="tt l">'+lines.map(function(l,i){return '<div'+(i?' class="muted"':'')+'>'+l+'</div>'}).join('')+'</div></span>' }
+function checks(){
+  var nr = recState()==='not-ready', live = recState()==='recording';
+  return [
+    nr ? ['missing','gpu-screen-recorder','Not found','bad'] : ['ok','gpu-screen-recorder','5.3.2'],
+    ['ok','ffmpeg','7.1.1'],
+    ['ok','Screen capture', live?'World of Warcraft window':'Allowed'],
+    nr ? ['outdated','Combat logging','Off · type /combatlog in game','warn'] : ['ok','Combat logging','On · WoWCombatLog-121825_201455.txt'],
+    ['ok','Logs folder','/mnt/shared/World of Warcraft/_retail_/Logs'],
+    ['ok','Disk space','412 GB free'],
+  ];
+}
+function healer(r){ return r.roster.filter(function(m){return m[1]==='Healer'})[0] }
+function healerHtml(r){ var h=healer(r); return '<i class="bar3" style="background:'+cc(h[2])+'"></i>'+esc(h[0]) }
+function partyHtml(r){ return '<span class="muted">'+r.roster.filter(function(m){return m[1]!=='Healer'}).map(function(m){return esc(m[0])}).join('  ')+'</span>' }
+function resultHtml(r){
+  if(r.origin==='rio') return r.result.charAt(0)==='+' ? r.result : '<span class="muted">'+r.result+'</span>';
+  if(r.outcome==='Timed') return 'Timed';
+  if(r.outcome==='Unknown') return tip('<span class="muted" style="cursor:default;padding:0 2px">?</span>',['Unknown outcome',esc(r.reason)],false);
+  return '<span class="muted">'+r.outcome+'</span>';
+}
+function clearHtml(r){
+  if(r.origin==='rio') return r.clear+' <span class="muted">/ '+r.timer+'</span>';
+  if(r.outcome==='Abandoned') return '<span class="muted" title="Time in the key">'+r.clear+'</span>';
+  return r.clear;
+}
+function footHtml(r, lockAfter){
+  if(r.origin==='rio'){
+    if(!r.footage.length) return '<span class="muted">—</span>';
+    return '<span class="muted">'+r.footage.map(function(f){return '<span'+(f[1]==='gone'?' class="gone"':'')+'>'+f[0]+'</span>'}).join(', ')+'</span>';
+  }
+  var lk = lockAfter && r.locked ? ' <span class="lk on" title="Locked: never deleted to make room">'+I.lock+'</span>' : '';
+  if(r.video==='deleted')
+    return '<span style="display:inline-flex;align-items:center;gap:6px"><span class="muted gone">Recorded</span>'
+      + tip('<span class="si bad">'+I.err+'</span>',['Recording deleted','Deleted to make room · '+r.deleted,'Replay runs from the Log'], delTip, 'ftip')+'</span>';
+  return '<span class="muted">Recorded</span>'+lk;
+}
+
+// ---------- status bar ----------
+function statusPopover(){
+  // the existing component list, shortened; in B and C the recorder checks join it
+  var h = '<div class="gh">Warcraft Logs</div>'+prow('ok','Connected · 212/250 points this hour');
+  h += '<div class="gh">Game data</div>'+prow('ok','DB2 (wago.tools)','12.1.7')+prow('ok','OmniCD','v2.8.24')+prow('ok','BigWigs + LittleWigs','v412 / v398');
+  h += '<div class="gh">Tools</div>'+prow('ok','yt-dlp','2026.11.30')+prow('ok','Deno','2.6.1')+prow('ok','libmpv','0.40.0');
+  return h;
+}
+function prow(k,name,meta,st,stCls){ return '<div class="pr">'+sIcon(k)+'<span>'+name+'</span><span class="m">'+(meta||'')+'</span>'+(st?'<span class="st '+(stCls||'')+'">'+st+'</span>':'')+'</div>' }
+function usageLine(){
+  return '<div class="use"><span>Recordings 63 of 100 GB</span><span>412 GB free</span></div><div class="ubar"><i style="width:63%"></i></div>';
+}
+function recorderPopover(){
+  var rs = recState(), h = '';
+  if(rs==='recording') h += '<div class="pr"><span class="rdot" style="margin-left:4px"></span><span>Recording '+LIVE.dungeon+' +'+LIVE.level+'</span><span class="m">'+LIVE.elapsed+' · '+LIVE.size+'</span></div>';
+  h += '<div class="gh">Recorder</div>';
+  checks().forEach(function(c){ h += prow(c[0],c[1],c[3]?'':c[2],c[3]?c[2]:'',c[3]) });
+  h += '<div class="gh">Storage</div>'+usageLine();
+  h += '<div class="pf"><span></span><button class="tbtn" onclick="go(\'settings\')">Open Settings</button></div>';
+  return '<div class="pop rp" onclick="event.stopPropagation()">'+h+'</div>';
+}
+function statusBar(){
+  var rs = recState();
+  var ov = (variant!=='A' && rs==='not-ready') ? '<span class="si bad">'+I.err+'</span>' : '<span class="si ok">'+I.ok+'</span>';
+  var h = '<div class="sbar"><span>Status</span><button class="sbtn">'+ov+'</button>';
+  if(variant==='A'){
+    var icon = rs==='recording' ? '<span class="rdot"></span><span class="rec">'+LIVE.dungeon+' +'+LIVE.level+' · '+LIVE.elapsed+'</span>'
+      : rs==='not-ready' ? '<span class="si bad">'+I.err+'</span><span class="bad">Not ready</span>'
+      : '<span class="si ok">'+I.rec+'</span>';
+    h += '<span class="seg"><span>Recorder</span><button class="sbtn'+(recOpen?' on':'')+'" title="'+(rs==='ready'?'Ready · watching the combat log':'')+'" onclick="event.stopPropagation();recOpen=!recOpen;render()">'+icon+'</button></span>';
+  }
+  h += '<div class="sp"></div><span>Runwind 0.2.0</span>';
+  if(variant==='A' && recOpen) h += recorderPopover();
+  return h+'</div>';
+}
+
+// ---------- library ----------
+function visibleRuns(){ return RUNS.filter(function(r){ return originF==='all' || r.origin===originF }) }
+function count(){ return RUNS.length + (recState()==='recording' && variant==='B' ? 1 : 0) }
+function libBar(){
+  var h = '<div class="hdr"><div class="lhs"><span class="title">Library</span><span class="muted">'+count()+'</span></div>'
+   +'<input class="input pin" placeholder="Paste a Raider.IO run link"><button class="btn">Open</button><div class="sp"></div>';
+  if(variant==='B') h += '<span class="og">'+[['all','All'],['rec','Recorded'],['rio','Raider.IO']].map(function(o){return '<button class="tbtn'+(originF===o[0]?' on':'')+'" onclick="originF=\''+o[0]+'\';render()">'+o[1]+'</button>'}).join('')+'</span>';
+  h += '<input class="input flt" placeholder="Filter">';
+  if(variant==='C'){
+    var rs = recState();
+    var ic = rs==='recording' ? '<span class="si bad">'+I.rec+'</span>' : rs==='not-ready' ? '<span class="si bad">'+I.err+'</span>' : '<span class="si ok" style="color:var(--muted)">'+I.rec+'</span>';
+    h += '<button class="ib" title="Recorder · '+(rs==='recording'?'recording '+LIVE.dungeon+' +'+LIVE.level:rs==='not-ready'?'not ready':'ready')+'" onclick="page=\'recorder\';render()">'+ic+'</button>';
+  }
+  h += '<button class="ib" title="Settings" onclick="page=\'settings\';render()">'+I.gear+'</button></div>';
+  if(variant==='B') h += recStrip();
+  return h;
+}
+function recStrip(){
+  var rs = recState();
+  if(rs==='recording') return '<div class="rstrip"><span class="rdot"></span><span>Recording '+LIVE.dungeon+' +'+LIVE.level+'</span><span class="muted">· '+LIVE.elapsed+'</span></div>';
+  if(rs==='not-ready') return '<div class="rstrip"><span class="si bad">'+I.err+'</span><span class="bad">Not ready</span><span class="muted">·</span><span class="bad">gpu-screen-recorder not found</span><span class="muted">·</span><span class="warn">Combat logging is off</span><a class="link" style="margin-left:8px" onclick="page=\'settings\';render()">Recorder settings</a></div>';
+  return '<div class="rstrip"><span class="rdot m"></span><span class="muted">Ready · watching the combat log</span></div>';
+}
+function thead(){
+  var lockCol = variant==='A' ? '<th style="width:28px"></th>' : '';
+  return '<thead><tr><th class="s" style="width:200px">Dungeon</th><th style="width:56px">Region</th><th class="s" style="width:64px">Date<span class="arr">↓</span></th><th class="s" style="width:104px">Clear</th><th style="width:80px">Result</th><th style="width:112px">Healer</th><th>Party</th><th style="width:176px">Footage</th>'+lockCol+'<th style="width:64px">Log</th><th style="width:'+(variant==='A'?124:96)+'px"></th></tr></thead>';
+}
+function runRow(r){
+  var m = menuFor===r.id, rec = r.origin==='rec';
+  var lockCol = variant==='A' ? '<td style="padding:0 4px">'+(rec&&r.locked?'<span class="lk on" title="Locked: never deleted to make room">'+I.lock+'</span>':'')+'</td>' : '';
+  var acts = '<button class="tbtn">Open</button>';
+  if(variant==='A' && rec && r.video==='ok') acts = '<button class="ib" style="width:24px;height:24px" title="'+(r.locked?'Unlock':'Lock: never delete to make room')+'">'+(r.locked?I.unlock:I.lock)+'</button>'+acts;
+  acts += '<button class="ib" style="width:24px;height:24px" title="More" onclick="menuFor=menuFor===\''+r.id+'\'?null:\''+r.id+'\';render()">'+I.dots+'</button>';
+  var menu = '';
+  if(m){
+    menu = '<div class="menu">'+(variant==='B'&&rec&&r.video==='ok'?'<div>'+(r.locked?'Unlock recording':'Lock recording')+'</div>':'')+'<div class="d">Remove from Library</div></div>';
+  }
+  return '<tr class="run'+(hov===r.id?' hov':'')+'">'
+   +'<td>'+esc(r.dungeon)+' +'+r.level+'</td><td class="muted">'+(r.region||'')+'</td><td class="muted">'+r.date+'</td>'
+   +'<td>'+clearHtml(r)+'</td><td style="overflow:visible">'+resultHtml(r)+'</td><td>'+healerHtml(r)+'</td><td>'+partyHtml(r)+'</td>'
+   +'<td style="overflow:visible">'+footHtml(r, variant==='B')+'</td>'+lockCol
+   +'<td>'+(r.origin==='rio'&&r.log==='missing'?'<span class="warn">No Log</span>':'')+'</td>'
+   +'<td class="act"><span class="acts'+(m?' open':'')+'">'+acts+menu+'</span></td></tr>';
+}
+function liveRow(){
+  var cols = variant==='A'?11:10;
+  return '<tr class="run live" style="cursor:default"><td>'+LIVE.dungeon+' +'+LIVE.level+'</td><td></td><td class="muted">Today</td><td>'+LIVE.elapsed+'</td><td></td>'
+   +'<td>'+healerHtml(LIVE)+'</td><td>'+partyHtml(LIVE)+'</td><td><span style="display:inline-flex;align-items:center;gap:6px"><span class="rdot"></span>Recording</span></td><td></td><td></td></tr>';
+}
+function libraryPage(){
+  var rows = (variant==='B' && recState()==='recording') ? liveRow() : '';
+  rows += visibleRuns().map(runRow).join('');
+  return libBar()+'<div class="twrap"><table class="lib">'+thead()+'<tbody>'+rows+'</tbody></table></div>';
+}
+
+// ---------- settings ----------
+function fr(l,v,t){ return '<div class="fr2"><label'+(t?' title="'+esc(t)+'"':'')+'>'+l+'</label><div class="val">'+v+'</div></div>' }
+function numIn(v,u){ return '<input class="input num" value="'+v+'"><span class="unit">'+u+'</span>' }
+function storageRows(){
+  return fr('Recordings folder','<span class="mono">~/Videos/Runwind</span><a class="link">Open folder</a><button class="btn">Change…</button>')
+   +fr('Size cap', numIn(100,'GB')+'<span class="m">63 GB used</span>','Unlocked recordings over this size are deleted, oldest first')
+   +fr('Free-space floor', numIn(10,'GB')+'<span class="m">412 GB free</span>','Keep at least this much free on the recordings disk');
+}
+function stopRows(){
+  return fr('Tail after the end', numIn(5,'s'),'Keeps recording after a completed key. 0 to 60 s')
+   +fr('Grace after leaving', numIn(2,'min'),'Waits this long after you leave the dungeon before stopping')
+   +fr('Stop after silence', numIn(10,'min'),'Stops when the combat log is silent this long');
+}
+function videoPlaceholder(){ return '<div class="sec ph" id="s-va"><h2>Video and audio</h2>'+fr('','<span class="muted">Resolution, frame rate, codec, quality, audio sources: see #154</span>')+'</div>' }
+function settingsPage(){
+  var cats, secs;
+  var other = '<div class="sec"><h2>Warcraft Logs</h2>'+fr('Client id','<input class="input" value="9d1c…e44a">')+'</div>'
+    +'<div class="sec"><h2>Tools</h2>'+[['yt-dlp','/usr/bin/yt-dlp','2026.11.30'],['Deno','~/.local/bin/deno','2.6.1'],['libmpv','libmpv.so.2','0.40.0'],['gpu-screen-recorder','/usr/bin/gpu-screen-recorder','5.3.2'],['ffmpeg','/usr/bin/ffmpeg','7.1.1']].map(function(t){return '<div class="fr2"><label style="color:var(--ink)">'+t[0]+'</label><div class="val"><span class="mono" style="width:220px">'+t[1]+'</span><span class="muted" style="width:64px">'+t[2]+'</span><button class="btn">Change…</button></div></div>'}).join('')+'</div>';
+  if(variant==='A'){
+    cats = ['Recording','Warcraft Logs','Tools','Game data','Timeline','Hidden spells','Storage'];
+    secs = '<div class="sec"><h2>Recording</h2>'+storageRows()+'<div style="height:8px"></div>'+stopRows()+'</div>'+videoPlaceholder()+other;
+  } else {
+    cats = ['Recorder','Recordings storage','Warcraft Logs','Tools','Game data','Timeline','Hidden spells','Storage'];
+    secs = '<div class="sec"><h2>Recorder</h2>'
+      + fr('Logs folder','<span class="mono">/mnt/shared/World of Warcraft/_retail_/Logs</span><button class="btn">Change…</button>')
+      + fr('Combat logging','<span class="si ok">'+I.ok+'</span><span class="m">On</span>')
+      + stopRows()+'</div>'+videoPlaceholder()
+      + '<div class="sec"><h2>Recordings storage</h2>'+storageRows()+'</div>'+other;
+  }
+  var nav = cats.map(function(c,i){return '<div class="'+(i===0?'on':'')+'">'+c+'</div>'}).join('');
+  return '<div class="hdr"><button class="ib" title="Back to Library" onclick="page=\'library\';render()">'+I.back+'</button><span class="title">Settings</span><div class="sp"></div></div>'
+   +'<div class="set"><div class="cats">'+nav+'</div><div class="scroll">'+secs+'</div></div>';
+}
+
+// ---------- C: recorder page ----------
+function recorderPage(scrollSettings){
+  var rs = recState();
+  var st = rs==='recording' ? '<span class="rdot"></span><span>Recording '+LIVE.dungeon+' +'+LIVE.level+'</span><span class="muted">'+LIVE.elapsed+' · '+LIVE.size+'</span>'
+    : rs==='not-ready' ? '<span class="si bad">'+I.err+'</span><span class="bad">Not ready</span>'
+    : '<span class="rdot m"></span><span>Ready</span><span class="muted">watching the combat log</span>';
+  var ck = checks().map(function(c){ return '<div class="ck">'+sIcon(c[0])+'<span>'+c[1]+'</span><span class="m'+(c[3]?' '+c[3]:'')+'" style="'+(c[3]?'color:var(--'+(c[3]==='bad'?'death':'warn')+')':'')+'">'+c[2]+'</span></div>' }).join('');
+  var left = '<div class="state">'+st+'</div>'
+    + '<div class="sec"><h2>Checks</h2>'+ck+'</div>'
+    + '<div class="sec"><h2>Storage</h2>'+usageLine()+'</div>'
+    + '<div class="sec" id="c-set"><h2>Settings</h2>'
+      + '<div style="margin-left:-36px">'+fr('Recordings folder','<span class="mono">~/Videos/Runwind</span><a class="link">Open</a>')
+      + fr('Size cap', numIn(100,'GB'),'Unlocked recordings over this size are deleted, oldest first')
+      + fr('Free-space floor', numIn(10,'GB'))+stopRows()
+      + fr('Video and audio','<span class="muted ph">see #154</span>')+'</div></div>';
+  var rows = '';
+  if(rs==='recording') rows += '<tr class="live"><td><span style="display:inline-flex;align-items:center;gap:6px"><span class="rdot"></span>'+LIVE.dungeon+' +'+LIVE.level+'</span></td><td class="muted">Today</td><td class="muted">'+LIVE.size+'</td><td class="muted">Recording</td><td></td></tr>';
+  RUNS.filter(function(r){return r.origin==='rec'}).forEach(function(r){
+    var del = r.video==='deleted';
+    rows += '<tr class="run"><td>'+esc(r.dungeon)+' +'+r.level+'</td><td class="muted">'+r.date+'</td>'
+      + '<td style="overflow:visible">'+(del?'<span style="display:inline-flex;align-items:center;gap:6px"><span class="muted gone">'+r.size+'</span>'+tip('<span class="si bad">'+I.err+'</span>',['Recording deleted','Deleted to make room · '+r.deleted,'Replay runs from the Log'],delTip,'ftip')+'</span>':'<span class="muted">'+r.size+'</span>')+'</td>'
+      + '<td style="overflow:visible">'+resultHtml(r)+'</td>'
+      + '<td style="text-align:right;padding-right:0">'+(del?'':'<button class="lkb'+(r.locked?' on':'')+'" title="'+(r.locked?'Locked: never deleted to make room':'Lock')+'">'+(r.locked?I.lock:I.unlock)+'</button>')+'</td></tr>';
+  });
+  var right = '<h2>Recordings</h2><table class="recs lib"><thead><tr><th>Run</th><th style="width:72px">Date</th><th style="width:96px">Size</th><th style="width:96px">Outcome</th><th style="width:40px"></th></tr></thead><tbody>'+rows+'</tbody></table>';
+  return '<div class="hdr"><button class="ib" title="Back to Library" onclick="page=\'library\';render()">'+I.back+'</button><span class="title">Recorder</span><div class="sp"></div></div>'
+    + '<div class="rp-page"><div class="rp-l" id="rpl">'+left+'</div><div class="rp-r">'+right+'</div></div>';
+}
+
+// ---------- render ----------
+function render(){
+  var html = page==='settings' ? settingsPage() : page.indexOf('recorder')===0 ? recorderPage() : libraryPage();
+  html += statusBar();
+  if(confirmQuit) html += '<div class="scrim"><div class="dlg"><div>A key is recording. Stop it and quit?</div><div class="row"><button class="btn" onclick="confirmQuit=false;render()">Cancel</button><button class="btn danger">Stop and quit</button></div></div></div>';
+  if(!bare) html += switcher();
+  document.getElementById('app').innerHTML = html;
+  if(page==='recorder-settings'){ var l=document.getElementById('rpl'), s=document.getElementById('c-set'); if(l&&s) l.scrollTop = s.offsetTop - l.offsetTop - 16; }
+}
+function go(s){ if(s==='settings'){ page='settings'; recOpen=false; render(); } }
+function nav(v,s){ var u=new URL(location.href); u.searchParams.set('variant',v); u.searchParams.set('state',s); history.replaceState(null,'',u); variant=v; state=s; setup(); render(); }
+function cyc(arr,cur,d){ var i=arr.indexOf(cur); return arr[(i+d+arr.length)%arr.length] }
+function switcher(){
+  var vn = VARIANTS.filter(function(v){return v[0]===variant})[0];
+  var vk = VARIANTS.map(function(v){return v[0]});
+  return '<div id="pswitch"><button onclick="nav(cyc(['+vk.map(function(k){return "\'"+k+"\'"}).join(',')+'],variant,-1),state)">←</button><span class="l">'+vn[0]+' ('+vn[1]+')</span><button onclick="nav(cyc(['+vk.map(function(k){return "\'"+k+"\'"}).join(',')+'],variant,1),state)">→</button>'
+    +'<span class="div"></span><button onclick="nav(variant,cyc(STATES,state,-1))">‹</button><span class="s">'+state+'</span><button onclick="nav(variant,cyc(STATES,state,1))">›</button></div>';
+}
+document.addEventListener('keydown',function(e){
+  var t=e.target; if(t.closest && (t.closest('input,textarea,[contenteditable]'))) return;
+  var vk = VARIANTS.map(function(v){return v[0]});
+  if(e.key==='ArrowLeft') nav(cyc(vk,variant,-1),state);
+  if(e.key==='ArrowRight') nav(cyc(vk,variant,1),state);
+  if(e.key==='ArrowUp') nav(variant,cyc(STATES,state,-1));
+  if(e.key==='ArrowDown') nav(variant,cyc(STATES,state,1));
+});
+document.addEventListener('click',function(e){ if(recOpen && !e.target.closest('.pop')){ recOpen=false; render() } });
+// ======== round 2: variants D and E (A as the base, one status icon, auto-record switch, Temporary / Saved) ========
+VARIANTS.push(['D','One icon, switch in status bar'],['E','One icon, switch on Library bar'],['F','Round 3: the picks combined']);
+var STATES_DE = ['off','ready','recording','not-ready','library','deleted','settings','close-confirm'];
+function isDE(){ return variant==='D'||variant==='E'||variant==='F' }
+var STATES_F = ['off','ready','recording','recording-tooltip','not-ready','library','settings','close-confirm'];
+// F data: a deleted temporary recording takes its Run with it, so Blinding Vale +15 is gone; Den of Nalorakk +17 carries the Unknown '?'
+var RUNS_F = null;
+function runsF(){
+  if(!RUNS_F){ RUNS_F = JSON.parse(JSON.stringify(RUNS_DE)).filter(function(r){ return r.id!=='R4' });
+    RUNS_F.forEach(function(r){ if(r.id==='R3'){ r.outcome='Unknown'; r.reason='Log went silent for 10 min'; } }); }
+  return RUNS_F;
+}
+function runsData(){ return variant==='F' ? runsF() : RUNS_DE }
+function switchOnBar(){ return variant==='E'||variant==='F' }
+var recTip = false;
+// person column (E, F) and hourglass mark (D, F)
+function personCol(){ return variant==='E'||variant==='F' }
+function hourglass(){ return variant==='D'||variant==='F' }
+function statesFor(v){ return v==='F' ? STATES_F : (v==='D'||v==='E') ? STATES_DE : STATES }
+I.hourglass = '<svg viewBox="0 0 16 16"><path d="M4.5 2.5h7M4.5 13.5h7M5.5 2.5c0 3 5 3.5 5 5.5s-5 2.5-5 5.5M10.5 2.5c0 3-5 3.5-5 5.5s5 2.5 5 5.5"/></svg>';
+// D/E sample data: a copy, so A-C stay as drawn. The user plays Pookiexo (healer) and Brannox (DPS alt).
+var RUNS_DE = JSON.parse(JSON.stringify(RUNS)), LIVE_DE = JSON.parse(JSON.stringify(LIVE));
+function swapTank(ro){ ro.forEach(function(m){ if(m[0]==='Brannox') m[0]='Ostrand'; }) }
+swapTank(LIVE_DE.roster);
+RUNS_DE.forEach(function(r){
+  if(r.origin==='rec'){ r.saved = r.id==='R1'; r.mine='Pookiexo'; swapTank(r.roster); }
+  if(r.id==='01JEX4Q7'){ r.roster[1][0]='Pookiexo'; r.mine='Pookiexo'; }
+  if(r.id==='01JETZ2B'){ r.roster[2][0]='Brannox'; r.mine='Brannox'; }
+});
+var mineF = 'all';
+I.person = '<svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.5"/><path d="M3.5 13.5c.6-2.6 2.4-4 4.5-4s3.9 1.4 4.5 4"/></svg>';
+function nm(r,m){ return (variant==='D' && r.mine===m[0]) ? '<span style="color:var(--ink)">'+esc(m[0])+'</span>' : esc(m[0]) }
+function healerDE(r){ var h=healer(r); return '<i class="bar3" style="background:'+cc(h[2])+'"></i>'+(variant==='D'&&r.mine!==h[0]?'<span>'+esc(h[0])+'</span>':esc(h[0])) }
+function partyDE(r){ return '<span class="muted">'+r.roster.filter(function(m){return m[1]!=='Healer'}).map(function(m){return nm(r,m)}).join('  ')+'</span>' }
+var statusOpen = false;
+var TEMP_TIP = ['Temporary','Deleted first when space runs out'];
+
+var _setup = setup, _recState = recState, _statusBar = statusBar, _libBar = libBar, _thead = thead, _runRow = runRow, _liveRow = liveRow, _libraryPage = libraryPage, _settingsPage = settingsPage;
+setup = function(){
+  if(!isDE()) return _setup();
+  recOpen=false; menuFor=null; hov=null; page='library'; confirmQuit=false; delTip=false; statusOpen=false;
+  if(state==='off'||state==='ready'||state==='not-ready') statusOpen=true;
+  if(state==='library') hov='R3';
+  if(state==='deleted') delTip=true;
+  if(state==='settings') page='settings';
+  if(state==='close-confirm') confirmQuit=true;
+  recTip = state==='recording-tooltip';
+};
+recState = function(){ if(isDE() && state==='off') return 'off'; if(state==='recording-tooltip') return 'recording'; return _recState(); };
+function autoOn(){ return recState()!=='off' }
+function toggle(on, label){ return '<button class="tg'+(on?' on':'')+'" title="Auto-record '+(on?'on':'off')+'"><i></i>'+(label||'')+'</button>' }
+
+function dePopover(){
+  var rs = recState(), h = '';
+  if(switchOnBar()) h += '<div class="tgl"><span>Auto-record</span>'+toggle(autoOn())+'</div>';
+  if(rs==='recording') h += '<div class="pr"><span class="rdot blink" style="margin-left:4px"></span><span>Recording '+LIVE.dungeon+' +'+LIVE.level+'</span><span class="m">'+LIVE.elapsed+' · '+LIVE.size+'</span></div>';
+  if(autoOn()){
+    h += '<div class="gh">Recorder</div>';
+    checks().forEach(function(c){ h += prow(c[0],c[1],c[3]?'':c[2],c[3]?c[2]:'',c[3]) });
+    h += '<div style="margin-top:4px">'+usageLine().replace('Recordings 63 of 100 GB','Temporary recordings 63 of 100 GB')+'</div>';
+  }
+  h += statusPopover();
+  h += '<div class="pf"><button class="tbtn">Update game data</button><button class="tbtn" onclick="page=\'settings\';statusOpen=false;render()">Open Settings</button></div>';
+  return '<div class="pop" style="width:440px" onclick="event.stopPropagation()">'+h+'</div>';
+}
+statusBar = function(){
+  if(!isDE()) return _statusBar();
+  var rs = recState();
+  var tgl = 'event.stopPropagation();statusOpen=!statusOpen;render()';
+  var icon = (rs==='recording' && variant==='F')
+    ? '<span class="tip up'+(recTip?' open':'')+'"><button class="sbtn'+(statusOpen?' on':'')+'" aria-label="Status" onclick="'+tgl+'"><span class="rdot blink"></span></button><div class="tt l"><div>Recording · '+LIVE.dungeon+' +'+LIVE.level+'</div><div class="muted">'+LIVE.elapsed+'</div></div></span>'
+    : rs==='recording'
+    ? '<span class="live'+(statusOpen?' on':'')+'" onclick="'+tgl+'"><span class="rdot blink"></span>'+LIVE.dungeon+' +'+LIVE.level+' · '+LIVE.elapsed+'</span>'
+    : '<button class="sbtn'+(statusOpen?' on':'')+'" aria-label="Status" onclick="'+tgl+'">'+(rs==='not-ready'?'<span class="si bad">'+I.err+'</span>':'<span class="si ok">'+I.ok+'</span>')+'</button>';
+  var h = '<div class="sbar"><span>Status</span>'+icon;
+  if(variant==='D') h += '<span style="margin-left:12px">'+toggle(autoOn(),'Auto-record')+'</span>';
+  h += '<div class="sp"></div><span>Runwind 0.2.0</span>'+(statusOpen?dePopover():'')+'</div>';
+  return h;
+};
+libBar = function(){
+  if(!isDE()) return _libBar();
+  var n = runsData().length;
+  var h = '<div class="hdr"><div class="lhs"><span class="title">Library</span><span class="muted">'+n+'</span></div>'
+   +'<input class="input pin" placeholder="Paste a Raider.IO run link"><button class="btn">Open</button><div class="sp"></div>';
+  if(variant==='D') h += '<span class="og">'+[['all','All'],['mine','Mine']].map(function(o){return '<button class="tbtn'+(mineF===o[0]?' on':'')+'" onclick="mineF=\''+o[0]+'\';render()">'+o[1]+'</button>'}).join('')+'</span>';
+  h += '<input class="input flt" placeholder="Filter">';
+  if(switchOnBar()) h += '<button class="ib'+(autoOn()?' arm':'')+'" title="Auto-record '+(autoOn()?'on':'off')+'">'+I.rec+'</button>';
+  return h+'<button class="ib" title="Settings" onclick="page=\'settings\';render()">'+I.gear+'</button></div>';
+};
+thead = function(){
+  if(!isDE()) return _thead();
+  return '<thead><tr>'+(personCol()?'<th style="width:28px"></th>':'')+'<th class="s" style="width:200px">Dungeon</th><th class="s" style="width:64px">Date<span class="arr">↓</span></th><th class="s" style="width:104px">Clear</th><th style="width:80px">Result</th><th style="width:112px">Healer</th><th>Party</th><th style="width:176px">Footage</th>'
+   +(variant==='E'?'<th style="width:84px"></th>':'')+'<th style="width:64px">Log</th><th style="width:136px"></th></tr></thead>';
+};
+function isTemp(r){ return r.origin==='rec' && !r.saved && r.video==='ok' }
+runRow = function(r){
+  if(!isDE()) return _runRow(r);
+  var m = menuFor===r.id, rec = r.origin==='rec';
+  var foot = footHtml(r,false);
+  if(hourglass() && isTemp(r)) foot += ' '+tip('<span class="hg">'+I.hourglass+'</span>',variant==='F'?['Temporary · deleted with its Run when space runs out']:TEMP_TIP,false,'ftip');
+  var acts = (isTemp(r)?'<button class="tbtn muted" style="color:var(--muted)">Save</button>':'')+'<button class="tbtn">Open</button>'
+    +'<button class="ib" style="width:24px;height:24px" title="More" onclick="menuFor=menuFor===\''+r.id+'\'?null:\''+r.id+'\';render()">'+I.dots+'</button>';
+  var menu = m ? '<div class="menu">'+(rec&&r.saved?'<div>Make temporary</div>':'')+'<div class="d">Remove from Library</div></div>' : '';
+  var you = personCol() ? '<td style="padding:0 4px;overflow:visible">'+(r.mine?tip('<span class="hg">'+I.person+'</span>',['You played · '+r.mine],false,'ftip'):'')+'</td>' : '';
+  return '<tr class="run'+(hov===r.id?' hov':'')+'">'+you
+   +'<td>'+esc(r.dungeon)+' +'+r.level+'</td><td class="muted">'+r.date+'</td><td>'+clearHtml(r)+'</td><td style="overflow:visible">'+resultHtml(r)+'</td>'
+   +'<td>'+healerDE(r)+'</td><td>'+partyDE(r)+'</td><td style="overflow:visible">'+foot+'</td>'
+   +(variant==='E'?'<td style="overflow:visible">'+(isTemp(r)?tip('<span class="muted" style="cursor:default">Temporary</span>',TEMP_TIP,false,'ftip'):'')+'</td>':'')
+   +'<td>'+(r.origin==='rio'&&r.log==='missing'?'<span class="warn">No Log</span>':'')+'</td>'
+   +'<td class="act"><span class="acts'+(m?' open':'')+'">'+acts+menu+'</span></td></tr>';
+};
+liveRow = function(){
+  if(!isDE()) return _liveRow();
+  var L = Object.assign({mine:'Pookiexo'}, LIVE_DE);
+  return '<tr class="live" style="cursor:default">'+(personCol()?'<td style="padding:0 4px"><span class="hg" title="You play · Pookiexo">'+I.person+'</span></td>':'')+'<td>'+LIVE.dungeon+' +'+LIVE.level+'</td><td class="muted">Today</td><td>'+LIVE.elapsed+'</td><td></td>'
+   +'<td>'+healerDE(L)+'</td><td>'+partyDE(L)+'</td><td><span style="display:inline-flex;align-items:center;gap:6px"><span class="rdot blink"></span>Recording</span></td>'
+   +(variant==='E'?'<td></td>':'')+'<td></td><td></td></tr>';
+};
+libraryPage = function(){
+  if(!isDE()) return _libraryPage();
+  var rows = recState()==='recording' ? liveRow() : '';
+  rows += runsData().filter(function(r){ return mineF==='all' || r.mine }).map(runRow).join('');
+  return libBar()+'<div class="twrap"><table class="lib">'+thead()+'<tbody>'+rows+'</tbody></table></div>';
+};
+settingsPage = function(){
+  if(!isDE()) return _settingsPage();
+  var cats = ['Recording','Warcraft Logs','Tools','Game data','Timeline','Hidden spells','Storage'];
+  var rec = '<div class="sec wide"><h2>Recording</h2>'
+    + fr('Auto-record', toggle(autoOn()))
+    + fr('Recordings folder','<span class="mono">~/Videos/Runwind</span><a class="link">Open folder</a><button class="btn">Change…</button>')
+    + fr('Size cap for temporary recordings', numIn(100,'GB')+'<span class="m">63 GB used</span>','Temporary recordings over this size are deleted, oldest first')
+    + fr('Free-space floor', numIn(10,'GB')+'<span class="m">412 GB free</span>','Keep at least this much free on the recordings disk')
+    + stopRows()
+    + fr('Your characters','<span>Pookiexo, Brannox</span><button class="tbtn" style="color:var(--muted)">Add…</button>','Learned from recorded Runs. Marks the Runs you played')+'</div>'+videoPlaceholder();
+  var other = '<div class="sec"><h2>Warcraft Logs</h2>'+fr('Client id','<input class="input" value="9d1c…e44a">')+'</div>'
+    +'<div class="sec"><h2>Tools</h2>'+[['yt-dlp','/usr/bin/yt-dlp','2026.11.30'],['Deno','~/.local/bin/deno','2.6.1'],['libmpv','libmpv.so.2','0.40.0'],['gpu-screen-recorder','/usr/bin/gpu-screen-recorder','5.3.2'],['ffmpeg','/usr/bin/ffmpeg','7.1.1']].map(function(t){return '<div class="fr2"><label style="color:var(--ink)">'+t[0]+'</label><div class="val"><span class="mono" style="width:220px">'+t[1]+'</span><span class="muted" style="width:64px">'+t[2]+'</span><button class="btn">Change…</button></div></div>'}).join('')+'</div>';
+  var nav = cats.map(function(c,i){return '<div class="'+(i===0?'on':'')+'">'+c+'</div>'}).join('');
+  return '<div class="hdr"><button class="ib" title="Back to Library" onclick="page=\'library\';render()">'+I.back+'</button><span class="title">Settings</span><div class="sp"></div></div>'
+   +'<div class="set"><div class="cats">'+nav+'</div><div class="scroll">'+rec+other+'</div></div>';
+};
+// switcher and keys: per-variant state lists; a state the variant lacks falls back to 'ready'
+nav = function(v,s){ if(statesFor(v).indexOf(s)<0) s='ready'; var u=new URL(location.href); u.searchParams.set('variant',v); u.searchParams.set('state',s); history.replaceState(null,'',u); variant=v; state=s; setup(); render(); };
+switcher = function(){
+  var vn = VARIANTS.filter(function(v){return v[0]===variant})[0];
+  return '<div id="pswitch"><button onclick="nav(cyc(VK(),variant,-1),state)">←</button><span class="l">'+vn[0]+' ('+vn[1]+')</span><button onclick="nav(cyc(VK(),variant,1),state)">→</button>'
+    +'<span class="div"></span><button onclick="nav(variant,cyc(statesFor(variant),state,-1))">‹</button><span class="s">'+state+'</span><button onclick="nav(variant,cyc(statesFor(variant),state,1))">›</button></div>';
+};
+function VK(){ return VARIANTS.map(function(v){return v[0]}) }
+document.addEventListener('keydown',function(e){
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){ e.stopImmediatePropagation(); var t=e.target; if(t.closest && t.closest('input,textarea,[contenteditable]')) return; nav(variant,cyc(statesFor(variant),state,e.key==='ArrowUp'?-1:1)); }
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ e.stopImmediatePropagation(); var t2=e.target; if(t2.closest && t2.closest('input,textarea,[contenteditable]')) return; nav(cyc(VK(),variant,e.key==='ArrowLeft'?-1:1),state); }
+}, true);
+document.addEventListener('click',function(e){ if(statusOpen && !e.target.closest('.pop')){ statusOpen=false; render() } });
+if(bare) document.documentElement.className += ' bare';
+setup(); render();
+</script>
+</body>
+</html>
