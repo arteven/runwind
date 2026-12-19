@@ -73,12 +73,15 @@ A video recording of a **Run**. One **Run** can have several, for example differ
 _Avoid_: VOD, stream, clip
 
 **Recording**:
-**Footage** that Runwind itself captured of a **Run**. Only recordings are ever deleted by Runwind: when the space they may use runs out, the oldest unlocked ones go and the **Run** stays, its **Footage** gone.
+**Footage** that Runwind itself captured of a **Run**. A **Recording** is **Temporary** until you save it. Only recordings are ever deleted by Runwind: when the space they may use runs out, the oldest **Temporary** one goes, and its **Run** goes with it.
 _Avoid_: Capture, clip
 
-**Lock**:
-A flag on a **Run** that keeps its **Recording** from being deleted to make room. The video stays where it is, and a locked **Recording** doesn't count toward the space limit.
-_Avoid_: Pin, favourite, archive
+**Temporary**:
+A recorded **Run** you haven't saved. When space runs out, the oldest **Temporary** **Run** is deleted with its **Recording**, without notice. Every **Recording** starts **Temporary**.
+
+**Saved**:
+A recorded **Run** kept for good: never deleted to make room, and outside the space limit for **Temporary** recordings. The video stays where it is. Only you delete a **Saved** **Run**.
+_Avoid_: Lock, pin, favourite, archive
 
 **Availability check**:
 Asking whether a piece of **Footage** can still be played, without playing it. It runs in the background each time the **Run** opens, and only an answer about the video itself (it is there, or it is gone) is kept.
