@@ -49,7 +49,7 @@
 <p>The game's combat log marks boss Pulls (<i>encounter start/end</i>) but not trash. This page cuts a real key's trash into Pulls by a rule you choose,
 names each Pull, and finds the key's Spikes with or without damage that doesn't come from an enemy: what the log credits to a party member, to a
 friendly unit, to the environment, or to no source at all. Judge by eye which split reads right: the coloured lanes are every hostile unit the party fought, from first contact to its death.</p>
-<p class="muted">Rule A colours the lanes. Rule B is drawn under it for comparison. Hover anything for detail.</p>
+<p class="muted"><b style="color:var(--teal)">Verdict:</b> rule A as it opens (new pack or half dead, 15 s, 50%, Pulls under 5 s joined, named by most damage taken); Spikes count enemies, no source and environment. Rule A colours the lanes. Rule B is drawn under it for comparison. Hover anything for detail.</p>
 
 <h2>Walkthroughs</h2>
 <div class="tabs" id="tabs"></div>
@@ -284,9 +284,10 @@ const NAME_LABEL = { biggest: 'Biggest unit', biggestMore: 'Biggest unit +N', co
 
 const state = {
   key: 0, zoom: 2,
-  A: { method: 'lull', gap: 5, minLength: 0, minUnits: 1, minHpShare: 0, name: 'biggest', deadShare: 50 },
-  B: { method: 'pack', gap: 5, minLength: 0, minUnits: 1, minHpShare: 0, name: 'biggest', deadShare: 50, off: false },
-  kinds: new Set(['e']), threshold: 450,
+  // The verdict (ticket resolved): rule A is the chosen rule, rule B the in-game meters' rule for comparison.
+  A: { method: 'half', gap: 15, minLength: 5, minUnits: 1, minHpShare: 0, name: 'damage', deadShare: 50 },
+  B: { method: 'lull', gap: 1, minLength: 5, minUnits: 1, minHpShare: 0, name: 'damage', deadShare: 50, off: false },
+  kinds: new Set(['e', 'u', 'v']), threshold: 450,
 };
 let lastSummary = null;
 
