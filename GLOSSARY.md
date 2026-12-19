@@ -7,11 +7,15 @@ Runwind is a personal tool for reviewing World of Warcraft Mythic+ runs, healer-
 ### The run
 
 **Run**:
-One Mythic+ keystone attempt, as identified by Raider.IO.
+One Mythic+ keystone attempt, however it ended. Raider.IO need not know about it.
 _Avoid_: Key, dungeon, attempt
 
+**Outcome**:
+How a **Run** ended: **Timed**, **Over time** (completed past the timer), **Abandoned** (you left the dungeon and did not come back) or **Unknown** (the recording stopped without the game saying: the log went silent, the game closed, or the file was recovered after a crash). A **Run** you recorded has no upgrade count.
+_Avoid_: Result, status, depleted
+
 **Library**:
-The **Runs** you've opened, kept on this machine.
+The **Runs** you've opened or recorded, kept on this machine.
 _Avoid_: History, collection, saved runs
 
 **Pull**:
@@ -68,13 +72,28 @@ Someone else's **External** or **Raid cooldown** as it reached a player: once pe
 A video recording of a **Run**. One **Run** can have several, for example different players' points of view.
 _Avoid_: VOD, stream, clip
 
+**Recording**:
+**Footage** that Runwind itself captured of a **Run**. A **Recording** is **Temporary** until you save it. Only recordings are ever deleted by Runwind: when the space they may use runs out, the oldest **Temporary** one goes, and its **Run** goes with it.
+_Avoid_: Capture, clip
+
+**Temporary**:
+A recorded **Run** you haven't saved. When space runs out, the oldest **Temporary** **Run** is deleted with its **Recording**, without notice. Every **Recording** starts **Temporary**.
+
+**Saved**:
+A recorded **Run** kept for good: never deleted to make room, and outside the space limit for **Temporary** recordings. The video stays where it is. Only you delete a **Saved** **Run**.
+_Avoid_: Lock, pin, favourite, archive
+
 **Availability check**:
 Asking whether a piece of **Footage** can still be played, without playing it. It runs in the background each time the **Run** opens, and only an answer about the video itself (it is there, or it is gone) is kept.
 _Avoid_: Validation, health check
 
 **Log**:
-The Warcraft Logs report data that covers a **Run**.
+The combat log data that covers a **Run**, from Warcraft Logs or from your own game.
 _Avoid_: Report, combat log, parse
+
+**Runwind addon**:
+The small in-game addon Runwind installs into World of Warcraft so the game writes the combat log, with advanced detail, for every key. It is the only part of Runwind that runs inside the game.
+_Avoid_: Logger, SimpleCombatLogger, plugin
 
 **Log locator**:
 Where a **Log** lives: for Warcraft Logs, the report code and the fight in it (the one place the host's own words, _report_ and _fight_, are kept: see `docs/adr/0002-log-locator-names-the-warcraft-logs-fight.md`). A **Run** keeps the locator of the fight that matched it, which may not be the fight the pasted link named.
@@ -85,7 +104,7 @@ The line under a **Run**'s row while its **Log** downloads (a ring and how far i
 ### Watching
 
 **Sync**:
-The mapping between **Footage** time and **Log** time for one piece of **Footage**, fixed by an **Anchor**. Either estimated, or set by the user.
+The mapping between **Footage** time and **Log** time for one piece of **Footage**, fixed by an **Anchor**. Either estimated (from what a **Run**'s origin says, good to about a second), read from the clocks of a recording (good to about a fifth of a second), or set by the user.
 _Avoid_: Offset, alignment
 
 **Anchor**:
