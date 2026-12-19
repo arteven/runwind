@@ -10,6 +10,10 @@ Runwind is a personal tool for reviewing World of Warcraft Mythic+ runs, healer-
 One Mythic+ keystone attempt, however it ended. Raider.IO need not know about it.
 _Avoid_: Key, dungeon, attempt
 
+**Outcome**:
+How a **Run** ended: **Timed**, **Over time** (completed past the timer), **Abandoned** (you left the dungeon and did not come back) or **Unknown** (the recording stopped without the game saying: the log went silent, the game closed, or the file was recovered after a crash). A **Run** you recorded has no upgrade count.
+_Avoid_: Result, status, depleted
+
 **Library**:
 The **Runs** you've opened or recorded, kept on this machine.
 _Avoid_: History, collection, saved runs
