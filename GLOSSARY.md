@@ -72,6 +72,14 @@ Someone else's **External** or **Raid cooldown** as it reached a player: once pe
 A video recording of a **Run**. One **Run** can have several, for example different players' points of view.
 _Avoid_: VOD, stream, clip
 
+**Recording**:
+**Footage** that Runwind itself captured of a **Run**. Only recordings are ever deleted by Runwind: when the space they may use runs out, the oldest unlocked ones go and the **Run** stays, its **Footage** gone.
+_Avoid_: Capture, clip
+
+**Lock**:
+A flag on a **Run** that keeps its **Recording** from being deleted to make room. The video stays where it is, and a locked **Recording** doesn't count toward the space limit.
+_Avoid_: Pin, favourite, archive
+
 **Availability check**:
 Asking whether a piece of **Footage** can still be played, without playing it. It runs in the background each time the **Run** opens, and only an answer about the video itself (it is there, or it is gone) is kept.
 _Avoid_: Validation, health check
