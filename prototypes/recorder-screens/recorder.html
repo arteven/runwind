@@ -569,7 +569,7 @@ function toggle(on, label){ return '<button class="tg'+(on?' on':'')+'" title="A
 
 function dePopover(){
   var rs = recState(), h = '';
-  if(switchOnBar()) h += '<div class="tgl"><span>Auto-record</span>'+toggle(autoOn())+'</div>';
+  if(variant==='E') h += '<div class="tgl"><span>Auto-record</span>'+toggle(autoOn())+'</div>';
   if(rs==='recording') h += '<div class="pr"><span class="rdot blink" style="margin-left:4px"></span><span>Recording '+LIVE.dungeon+' +'+LIVE.level+'</span><span class="m">'+LIVE.elapsed+' · '+LIVE.size+'</span></div>';
   if(autoOn()){
     h += '<div class="gh">Recorder</div>';
