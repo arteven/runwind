@@ -89,7 +89,7 @@ The line under a **Run**'s row while its **Log** downloads (a ring and how far i
 ### Watching
 
 **Sync**:
-The mapping between **Footage** time and **Log** time for one piece of **Footage**, fixed by an **Anchor**. Either estimated, or set by the user.
+The mapping between **Footage** time and **Log** time for one piece of **Footage**, fixed by an **Anchor**. Either estimated (from what a **Run**'s origin says, good to about a second), read from the clocks of a recording (good to about a fifth of a second), or set by the user.
 _Avoid_: Offset, alignment
 
 **Anchor**:
