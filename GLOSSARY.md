@@ -91,6 +91,10 @@ _Avoid_: Validation, health check
 The combat log data that covers a **Run**, from Warcraft Logs or from your own game.
 _Avoid_: Report, combat log, parse
 
+**Runwind addon**:
+The small in-game addon Runwind installs into World of Warcraft so the game writes the combat log, with advanced detail, for every key. It is the only part of Runwind that runs inside the game.
+_Avoid_: Logger, SimpleCombatLogger, plugin
+
 **Log locator**:
 Where a **Log** lives: for Warcraft Logs, the report code and the fight in it (the one place the host's own words, _report_ and _fight_, are kept: see `docs/adr/0002-log-locator-names-the-warcraft-logs-fight.md`). A **Run** keeps the locator of the fight that matched it, which may not be the fight the pasted link named.
 
