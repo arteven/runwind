@@ -14,6 +14,8 @@ namespace Runwind.Core.Recording;
 /// <item>Leaving the dungeon starts <see cref="RecordingRulesSettings.Grace"/>; coming back continues, otherwise Abandoned.</item>
 /// <item>A silent log or a gone game stops it with an unknown Outcome.</item>
 /// </list>
+/// After a game crash the rules go idle, so a start line they are then told of is recorded: keeping a key that was
+/// re-entered after the crash out is the log tailer's job, by following the log from its end.
 /// Not thread-safe: the host feeds it from one place.
 /// </summary>
 public sealed class RecordingRules
@@ -23,7 +25,7 @@ public sealed class RecordingRules
 
     private RecordingStatus _status = new RecordingStatus.Idle();
     private RecordingStatus _reported = new RecordingStatus.Idle();
-    private int _warningMapId;
+    private int _warningInstanceId;
 
     // Set while a Recording is open.
     private RecordingKey? _key;
@@ -38,9 +40,10 @@ public sealed class RecordingRules
         _time = time;
         _settings = settings ?? new RecordingRulesSettings();
         ArgumentOutOfRangeException.ThrowIfLessThan(_settings.Tail, TimeSpan.Zero, nameof(settings));
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(_settings.Tail, TimeSpan.FromSeconds(60), nameof(settings));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(_settings.Tail, RecordingRulesSettings.MaxTail, nameof(settings));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_settings.Grace, TimeSpan.Zero, nameof(settings));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_settings.Silence, TimeSpan.Zero, nameof(settings));
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(_settings.Grace, _settings.Silence, nameof(settings)); // else silence would always win
     }
 
     /// <summary>What the rules are doing now.</summary>
@@ -100,7 +103,7 @@ public sealed class RecordingRules
         }
         else if (_completed is { } completed)
         {
-            Stop(completed.Outcome, completed.At, null, actions);
+            StopCompleted(completed, actions);
         }
 
         Begin(start, actions);
@@ -108,7 +111,7 @@ public sealed class RecordingRules
 
     private void OnEnd(RecordingInput.EndLine end, ImmutableArray<RecordingAction>.Builder actions)
     {
-        if (!IsRecording || _completed is not null)
+        if (_key is not { } key || _completed is not null)
         {
             return; // nothing to end, or already completed
         }
@@ -118,6 +121,11 @@ public sealed class RecordingRules
         {
             StopAbandoned(end.At, actions);
             return;
+        }
+
+        if (end.InstanceId != key.InstanceId || end.Level != key.Level)
+        {
+            return; // another key's end
         }
 
         Outcome outcome = end.Success ? new Outcome.Timed() : new Outcome.OverTime();
@@ -135,7 +143,7 @@ public sealed class RecordingRules
             }
 
             Touch(zone.At);
-            if (zone.MapId == key.MapId)
+            if (zone.InstanceId == key.InstanceId)
             {
                 _left = null; // came back
             }
@@ -144,7 +152,7 @@ public sealed class RecordingRules
                 _left = (zone.At, _time.GetUtcNow() + _settings.Grace);
             }
         }
-        else if (_status is RecordingStatus.Idle { Warning: not null } && zone.MapId != _warningMapId)
+        else if (_status is RecordingStatus.Idle { Warning: not null } && zone.InstanceId != _warningInstanceId)
         {
             _status = new RecordingStatus.Idle(); // the running key was left
         }
@@ -154,7 +162,7 @@ public sealed class RecordingRules
     {
         if (_completed is { } completed)
         {
-            Stop(completed.Outcome, completed.At, null, actions);
+            StopCompleted(completed, actions);
         }
         else if (IsRecording)
         {
@@ -171,9 +179,12 @@ public sealed class RecordingRules
         if (!IsRecording)
         {
             _status = new RecordingStatus.Idle(running.Warning);
-            _warningMapId = running.MapId;
+            _warningInstanceId = running.InstanceId;
         }
     }
+
+    private void StopCompleted((Outcome Outcome, DateTimeOffset At, DateTimeOffset Deadline) completed, ImmutableArray<RecordingAction>.Builder actions) =>
+        Stop(completed.Outcome, completed.At, null, actions);
 
     private void StopIfDue(ImmutableArray<RecordingAction>.Builder actions)
     {
@@ -182,7 +193,7 @@ public sealed class RecordingRules
         {
             if (now >= completed.Deadline)
             {
-                Stop(completed.Outcome, completed.At, null, actions);
+                StopCompleted(completed, actions);
             }
         }
         else if (_left is { } left && now >= left.Deadline)

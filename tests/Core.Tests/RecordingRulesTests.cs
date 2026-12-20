@@ -43,7 +43,10 @@ public class RecordingRulesTests
 
     private IReadOnlyList<RecordingAction> Start(RecordingKey? key = null) => Send(new RecordingInput.StartLine(key ?? Key, Now));
 
-    private IReadOnlyList<RecordingAction> End(bool success = true) => Send(new RecordingInput.EndLine(Key.MapId, Key.Level, success, Now));
+    private IReadOnlyList<RecordingAction> End(bool success = true) => Send(new RecordingInput.EndLine(Key.InstanceId, Key.Level, success, 1_500_000, Now));
+
+    // The line the game writes for a key that was left: the instance id kept, everything else zero.
+    private IReadOnlyList<RecordingAction> ZeroedEnd() => Send(new RecordingInput.EndLine(Key.InstanceId, 0, false, 0, Now));
 
     private IReadOnlyList<RecordingAction> Zone(int mapId) => Send(new RecordingInput.ZoneChange(mapId, Now));
 
@@ -70,7 +73,7 @@ public class RecordingRulesTests
     public void Nothing_starts_without_a_start_line()
     {
         Line().ShouldBeEmpty();
-        Zone(Key.MapId).ShouldBeEmpty();
+        Zone(Key.InstanceId).ShouldBeEmpty();
         End().ShouldBeEmpty();
         Tick().ShouldBeEmpty();
         _rules.Status.ShouldBe(new RecordingStatus.Idle());
@@ -94,7 +97,7 @@ public class RecordingRulesTests
         Zone(City);
         Wait(Seconds(60));
         Start().ShouldBeEmpty();
-        Zone(Key.MapId);
+        Zone(Key.InstanceId);
         Wait(Seconds(120));
 
         ShouldNotStop(Tick());
@@ -146,7 +149,7 @@ public class RecordingRulesTests
         Start();
         Wait(Seconds(200));
 
-        var actions = Send(new RecordingInput.EndLine(0, 0, false, Now));
+        var actions = ZeroedEnd();
 
         OnlyStop(actions).ShouldBe(new RecordingAction.Stop(new Outcome.Abandoned(), Now, Now));
         _rules.Status.ShouldBe(new RecordingStatus.Idle());
@@ -155,7 +158,45 @@ public class RecordingRulesTests
     [Fact]
     public void A_zeroed_end_line_while_idle_is_ignored()
     {
-        Send(new RecordingInput.EndLine(0, 0, false, Now)).ShouldBeEmpty();
+        ZeroedEnd().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_zeroed_end_line_after_leaving_the_dungeon_stops_as_Abandoned_at_the_exit()
+    {
+        Start();
+        Wait(Seconds(100));
+        var exit = Now;
+        Zone(City);
+        Wait(Seconds(4));
+
+        OnlyStop(ZeroedEnd()).ShouldBe(new RecordingAction.Stop(new Outcome.Abandoned(), exit, Now));
+    }
+
+    [Fact]
+    public void A_zeroed_end_line_right_before_a_start_line_closes_the_previous_Recording()
+    {
+        Start();
+        Wait(Seconds(100));
+        ZeroedEnd();
+
+        var actions = Start(OtherLevel);
+
+        ShouldNotStop(actions);
+        actions.OfType<RecordingAction.Start>().ShouldHaveSingleItem().Key.ShouldBe(OtherLevel);
+    }
+
+    [Fact]
+    public void An_end_line_for_another_key_is_ignored()
+    {
+        Start();
+        Play(300);
+
+        ShouldNotStop(Send(new RecordingInput.EndLine(OtherDungeon.InstanceId, OtherDungeon.Level, true, 1_500_000, Now)));
+        ShouldNotStop(Send(new RecordingInput.EndLine(Key.InstanceId, OtherLevel.Level, true, 1_500_000, Now)));
+        Wait(Seconds(10));
+        ShouldNotStop(Tick());
+        _rules.Status.ShouldBe(new RecordingStatus.Recording(Key));
     }
 
     // --- Completed ---
@@ -185,7 +226,7 @@ public class RecordingRulesTests
         var rules = new RecordingRules(_time, new RecordingRulesSettings { Tail = TimeSpan.Zero });
         rules.Handle(new RecordingInput.StartLine(Key, Now));
 
-        var actions = rules.Handle(new RecordingInput.EndLine(Key.MapId, Key.Level, true, Now));
+        var actions = rules.Handle(new RecordingInput.EndLine(Key.InstanceId, Key.Level, true, 1_500_000, Now));
 
         OnlyStop(actions).Outcome.ShouldBe(new Outcome.Timed());
     }
@@ -199,6 +240,19 @@ public class RecordingRulesTests
     }
 
     [Fact]
+    public void A_grace_or_silence_that_is_not_positive_is_refused()
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => new RecordingRules(_time, new RecordingRulesSettings { Grace = TimeSpan.Zero }));
+        Should.Throw<ArgumentOutOfRangeException>(() => new RecordingRules(_time, new RecordingRulesSettings { Silence = TimeSpan.Zero }));
+    }
+
+    [Fact]
+    public void A_grace_that_is_not_shorter_than_the_silence_is_refused()
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => new RecordingRules(_time, new RecordingRulesSettings { Grace = Seconds(60), Silence = Seconds(60) }));
+    }
+
+    [Fact]
     public void Lines_after_the_end_line_do_not_change_a_completed_Recording()
     {
         Start();
@@ -207,7 +261,7 @@ public class RecordingRulesTests
         End();
         Wait(Seconds(1));
         Zone(City);
-        Send(new RecordingInput.EndLine(0, 0, false, Now)).ShouldBeEmpty();
+        ZeroedEnd().ShouldBeEmpty();
         Wait(Seconds(4));
 
         OnlyStop(Tick()).ShouldBe(new RecordingAction.Stop(new Outcome.Timed(), endedAt, null));
@@ -274,7 +328,7 @@ public class RecordingRulesTests
         Play(600);
         Zone(City);
         Wait(Seconds(100));
-        ShouldNotStop(Zone(Key.MapId));
+        ShouldNotStop(Zone(Key.InstanceId));
 
         Play(600);
         ShouldNotStop(Tick());
@@ -287,7 +341,7 @@ public class RecordingRulesTests
         Start();
         Zone(City);
         Wait(Seconds(100));
-        Zone(Key.MapId);
+        Zone(Key.InstanceId);
         Wait(Seconds(100));
         var secondExit = Now;
         Zone(City);
@@ -330,7 +384,7 @@ public class RecordingRulesTests
         Zone(City);
         Wait(Seconds(150)); // no tick arrived in time
 
-        OnlyStop(Zone(Key.MapId)).Outcome.ShouldBe(new Outcome.Abandoned());
+        OnlyStop(Zone(Key.InstanceId)).Outcome.ShouldBe(new Outcome.Abandoned());
     }
 
     // --- Silence ---
@@ -367,7 +421,7 @@ public class RecordingRulesTests
     [Fact]
     public void The_silence_limit_is_a_setting()
     {
-        var rules = new RecordingRules(_time, new RecordingRulesSettings { Silence = Seconds(60) });
+        var rules = new RecordingRules(_time, new RecordingRulesSettings { Grace = Seconds(30), Silence = Seconds(60) });
         rules.Handle(new RecordingInput.StartLine(Key, Now));
         Wait(Seconds(60));
 
@@ -411,6 +465,18 @@ public class RecordingRulesTests
 
         stop.ShouldBe(new RecordingAction.Stop(new Outcome.Unknown(UnknownReason.GameClosed), lastLine, null));
         _rules.Status.ShouldBe(new RecordingStatus.Idle());
+    }
+
+    [Fact]
+    public void A_start_line_after_a_game_crash_is_recorded_so_the_tailer_must_not_replay_it()
+    {
+        // The rules only know what they are told: a key re-entered after a crash is kept out by the tailer
+        // following the log from its end, not by the rules.
+        Start();
+        Play(300);
+        Send(new RecordingInput.GameGone());
+
+        Start().OfType<RecordingAction.Start>().ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -463,7 +529,7 @@ public class RecordingRulesTests
     [InlineData(RecordingWarning.KeyRunningWhenLoggingStarted)]
     public void A_key_already_running_raises_its_warning(RecordingWarning warning)
     {
-        var actions = Send(new RecordingInput.KeyAlreadyRunning(warning, Key.MapId));
+        var actions = Send(new RecordingInput.KeyAlreadyRunning(warning, Key.InstanceId));
 
         actions.ShouldBe([new RecordingAction.StatusChanged(new RecordingStatus.Idle(warning))]);
         _rules.Status.ShouldBe(new RecordingStatus.Idle(warning));
@@ -474,7 +540,7 @@ public class RecordingRulesTests
     [InlineData(RecordingWarning.KeyRunningWhenLoggingStarted)]
     public void A_warning_clears_at_the_next_start_line(RecordingWarning warning)
     {
-        Send(new RecordingInput.KeyAlreadyRunning(warning, Key.MapId));
+        Send(new RecordingInput.KeyAlreadyRunning(warning, Key.InstanceId));
 
         var actions = Start(OtherDungeon);
 
@@ -486,8 +552,8 @@ public class RecordingRulesTests
     [InlineData(RecordingWarning.KeyRunningWhenLoggingStarted)]
     public void A_warning_clears_on_leaving_the_dungeon(RecordingWarning warning)
     {
-        Send(new RecordingInput.KeyAlreadyRunning(warning, Key.MapId));
-        Zone(Key.MapId).ShouldBeEmpty(); // still in it
+        Send(new RecordingInput.KeyAlreadyRunning(warning, Key.InstanceId));
+        Zone(Key.InstanceId).ShouldBeEmpty(); // still in it
 
         var actions = Zone(City);
 
@@ -497,7 +563,7 @@ public class RecordingRulesTests
     [Fact]
     public void A_warning_clears_when_the_game_closes()
     {
-        Send(new RecordingInput.KeyAlreadyRunning(RecordingWarning.KeyRunningWhenRunwindOpened, Key.MapId));
+        Send(new RecordingInput.KeyAlreadyRunning(RecordingWarning.KeyRunningWhenRunwindOpened, Key.InstanceId));
 
         Send(new RecordingInput.GameGone()).ShouldBe([new RecordingAction.StatusChanged(new RecordingStatus.Idle())]);
     }
@@ -507,7 +573,7 @@ public class RecordingRulesTests
     {
         Start();
 
-        Send(new RecordingInput.KeyAlreadyRunning(RecordingWarning.KeyRunningWhenLoggingStarted, OtherDungeon.MapId)).ShouldBeEmpty();
+        Send(new RecordingInput.KeyAlreadyRunning(RecordingWarning.KeyRunningWhenLoggingStarted, OtherDungeon.InstanceId)).ShouldBeEmpty();
 
         _rules.Status.ShouldBe(new RecordingStatus.Recording(Key));
     }
@@ -515,7 +581,7 @@ public class RecordingRulesTests
     [Fact]
     public void The_warning_stays_through_silence_and_other_lines()
     {
-        Send(new RecordingInput.KeyAlreadyRunning(RecordingWarning.KeyRunningWhenRunwindOpened, Key.MapId));
+        Send(new RecordingInput.KeyAlreadyRunning(RecordingWarning.KeyRunningWhenRunwindOpened, Key.InstanceId));
 
         Line().ShouldBeEmpty();
         Wait(Seconds(3600));

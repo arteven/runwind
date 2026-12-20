@@ -13,17 +13,22 @@ public abstract record RecordingInput
     public sealed record StartLine(RecordingKey Key, DateTimeOffset At) : RecordingInput;
 
     /// <summary>
-    /// A <c>CHALLENGE_MODE_END</c> line. The game also writes one with every field zero when a key was left, at the
-    /// next keystone or reset (<see cref="IsZeroed"/>). <paramref name="Success"/> is the line's success flag.
+    /// A <c>CHALLENGE_MODE_END</c> line, e.g. <c>CHALLENGE_MODE_END,1762,1,13,2151736,...</c>. When a key was left the
+    /// game writes one at the next keystone or reset that keeps the instance id and zeroes the rest
+    /// (<c>1762,0,0,0</c>; see <see cref="IsZeroed"/>).
     /// </summary>
-    public sealed record EndLine(int MapId, int Level, bool Success, DateTimeOffset At) : RecordingInput
+    /// <param name="InstanceId">The line's first field: the instance of the key it ends.</param>
+    /// <param name="Level">The keystone level, 0 on a zeroed line.</param>
+    /// <param name="Success">The line's success flag.</param>
+    /// <param name="TotalMs">The key's time in milliseconds, 0 on a zeroed line.</param>
+    public sealed record EndLine(int InstanceId, int Level, bool Success, long TotalMs, DateTimeOffset At) : RecordingInput
     {
-        /// <summary>Whether this is the zeroed line of a key that was left, not a completion.</summary>
-        public bool IsZeroed => MapId == 0 && Level == 0;
+        /// <summary>Whether this is the zeroed line of a key that was left: no level, no time, not a success.</summary>
+        public bool IsZeroed => Level == 0 && TotalMs == 0 && !Success;
     }
 
-    /// <summary>A <c>ZONE_CHANGE</c> line: the player entered the zone of instance <paramref name="MapId"/>.</summary>
-    public sealed record ZoneChange(int MapId, DateTimeOffset At) : RecordingInput;
+    /// <summary>A <c>ZONE_CHANGE</c> line: the player entered the zone of instance <paramref name="InstanceId"/>.</summary>
+    public sealed record ZoneChange(int InstanceId, DateTimeOffset At) : RecordingInput;
 
     /// <summary>Any other line of the log. It only shows that the log is alive.</summary>
     public sealed record OtherLine(DateTimeOffset At) : RecordingInput;
@@ -35,8 +40,8 @@ public abstract record RecordingInput
     public sealed record GameGone : RecordingInput;
 
     /// <summary>
-    /// The tailer found that the key of <paramref name="MapId"/> was already running when it began following the log,
+    /// The tailer found that the key of instance <paramref name="InstanceId"/> was already running when it began following the log,
     /// and says why that key has no start line to record from.
     /// </summary>
-    public sealed record KeyAlreadyRunning(RecordingWarning Warning, int MapId) : RecordingInput;
+    public sealed record KeyAlreadyRunning(RecordingWarning Warning, int InstanceId) : RecordingInput;
 }
