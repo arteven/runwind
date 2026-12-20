@@ -33,7 +33,7 @@ All boards are 1280×720 at 1×, dark, except `StatusIcons.png` (1000×430). Eve
 - The Settings gear sits only on the Library bar.
 - Settings is a full page with a back arrow. The Replay's sliders icon stays View settings.
 
-**The Library bar.** Title and count, the Raider.IO paste field and Open, the filter, the gear. The optional Warcraft Logs strip appears once a link is typed.
+**The Library bar.** Title and count, the Raider.IO paste field and Open, the filter, the Auto-record dot (muted when off, teal when on; see [`../148_recorder-screens`](../148_recorder-screens/README.md)), the gear. The optional Warcraft Logs strip appears once a link is typed.
 
 **Status bar.** On every screen, a 24 px bar at the very bottom of the window. At the left, the muted label "Status" and one overall icon: muted when all is well, amber when something needs attention, red on an error, a teal ring while something downloads. Clicking it (not hover) opens a popover above it, with one line per component: Warcraft Logs, each game-data source, and the tools (yt-dlp, Deno, libmpv). Only problems get a state in words. Its footer has "Update game data" and "Open Settings". At the right, the app version. The content above shrinks by the bar's height.
 
