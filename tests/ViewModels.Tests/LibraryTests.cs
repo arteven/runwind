@@ -171,7 +171,7 @@ public class LibraryTests
     [Theory]
     [InlineData("eu")]
     [InlineData("us")]
-    public async Task The_filter_ignores_the_Region_which_the_table_no_longer_shows(string filter)
+    public async Task The_filter_does_not_search_the_Region(string filter)
     {
         await ConnectedAsync();
         await OpenAsync(Depleted.Link);
