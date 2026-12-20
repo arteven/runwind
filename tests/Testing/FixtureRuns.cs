@@ -30,6 +30,9 @@ public static class FixtureRuns
     /// <summary>The folder that holds the fixtures: <c>fixtures/</c> next to the test binaries.</summary>
     public static string Root => Path.Combine(AppContext.BaseDirectory, "fixtures");
 
+    /// <summary>The committed 2 s clip (<c>footage/clip-30fps-2s.mp4</c>), which a test copies into a recordings folder as a sample Run's Recording.</summary>
+    public static string Clip => Path.Combine(Root, "footage", "clip-30fps-2s.mp4");
+
     /// <summary>The fixture Library: one folder per Run.</summary>
     public static string RunsFolder => Path.Combine(Root, "runs");
 
