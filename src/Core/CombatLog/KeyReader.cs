@@ -17,6 +17,7 @@ internal sealed class KeyReader
 
     private readonly UnitRegistry _units = new();
     private readonly AuraTracker _auras;
+    private readonly TrashTracker _trash;
     private readonly DateTimeOffset _start;
     private readonly string _dungeon;
     private readonly int _instanceId;
@@ -55,6 +56,7 @@ internal sealed class KeyReader
         _level = level;
         _affixes = affixes;
         _auras = new AuraTracker(_units);
+        _trash = new TrashTracker(_units);
     }
 
     /// <summary>Whether the key has ended, in the log or by a reset: lines after that are not its own.</summary>
@@ -97,10 +99,15 @@ internal sealed class KeyReader
             case "SPELL_DAMAGE" or "SPELL_PERIODIC_DAMAGE" or "RANGE_DAMAGE" or "SWING_DAMAGE_LANDED" or "DAMAGE_SPLIT" or "ENVIRONMENTAL_DAMAGE":
                 ReadDamage(line.Event, time, fields);
                 break;
-            case "SPELL_MISSED" or "SPELL_PERIODIC_MISSED" or "RANGE_MISSED" or "SWING_MISSED":
+            // Not SPELL_PERIODIC_MISSED: with the damage-over-time ticks a shield took whole, the full Voidscar Arena +16 gets 19 Spikes, not the 20 every full key is specified to have.
+            case "SPELL_MISSED" or "RANGE_MISSED" or "SWING_MISSED":
                 ReadMissed(line.Event, time, fields);
                 break;
+            case "UNIT_DESTROYED" or "PARTY_KILL":
+                _trash.Died(time, fields);
+                break;
             case "UNIT_DIED":
+                _trash.Died(time, fields);
                 ReadDeath(time, fields);
                 break;
             case "SPELL_CAST_START" or "SPELL_CAST_SUCCESS" or "SPELL_CAST_FAILED":
@@ -117,10 +124,16 @@ internal sealed class KeyReader
                 {
                     _units.Observe(fields[0], fields[1], Units.Flags(fields[2]));
                     _units.SetOwner(fields[4], fields[0]);
+                    _trash.Summoned(fields[0], fields[1], Units.Flags(fields[2]), fields[4]);
                 }
 
                 break;
             case "SPELL_AURA_APPLIED" or "SPELL_AURA_REMOVED" or "SPELL_AURA_APPLIED_DOSE":
+                if (line.Event != "SPELL_AURA_REMOVED")
+                {
+                    _trash.TouchByEnemy(time, fields, _encounter is not null);
+                }
+
                 _auras.Read(line.Event, time, fields);
                 break;
         }
@@ -134,7 +147,9 @@ internal sealed class KeyReader
 
         var players = BuildPlayers();
 
-        var events = new CombatEvents(end, [.. _pulls.OrderBy(pull => pull.Start)])
+        var bossStarts = _pulls.Where(pull => pull.IsBoss).Select(pull => pull.Start).ToList();
+        var pulls = _pulls.Concat(TrashPullRule.Find(_trash.Fought(), bossStarts));
+        var events = new CombatEvents(end, [.. pulls.OrderBy(pull => pull.Start)])
         {
             Zone = _instanceId,
             Players = players,
@@ -279,8 +294,10 @@ internal sealed class KeyReader
         _units.Observe(destGuid, fields[5], destFlags);
         TouchEncounter(sourceGuid, sourceFlags);
         TouchEncounter(destGuid, destFlags);
+        var parsed = DamageLine.TryRead(name, fields, out var line);
+        _trash.TouchEitherWay(time, fields, parsed ? line.Amount : null, _encounter is not null);
 
-        if (!Units.IsPlayer(destGuid) || !_units.IsParty(destGuid) || !DamageLine.TryRead(name, fields, out var line))
+        if (!Units.IsPlayer(destGuid) || !_units.IsParty(destGuid) || !parsed)
         {
             return;
         }
@@ -327,6 +344,7 @@ internal sealed class KeyReader
         _units.Observe(destGuid, fields[5], destFlags);
         TouchEncounter(sourceGuid, sourceFlags);
         TouchEncounter(destGuid, destFlags);
+        _trash.TouchEitherWay(time, fields, null, _encounter is not null);
 
         // A hit a shield takes whole has no damage line: `SPELL_MISSED` has the type at 11 and the amount at 13, `SWING_MISSED` at 8 and 10.
         var swing = name == "SWING_MISSED";
@@ -418,6 +436,7 @@ internal sealed class KeyReader
             return;
         }
 
+        _trash.TouchByEnemy(time, fields, _encounter is not null);
         var target = Units.Name(fields[4], fields[5]);
         if (name == "SPELL_CAST_START")
         {

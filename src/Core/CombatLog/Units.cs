@@ -14,6 +14,9 @@ internal static class Units
     private const uint Hostile = 0x40;
     private const uint PlayerControlled = 0x100;
     private const uint PlayerType = 0x400;
+    private const uint NpcType = 0x800;
+    private const uint PetType = 0x1000;
+    private const uint GuardianType = 0x2000;
 
     public static bool IsPlayer(string guid) => guid.StartsWith("Player-", StringComparison.Ordinal);
 
@@ -48,6 +51,10 @@ internal static class Units
     public static bool InParty(uint flags) => (flags & (Mine | Party | Raid)) != 0;
 
     public static bool IsHostile(uint flags) => (flags & Hostile) != 0;
+
+    /// <summary>A hostile creature of its own: not a player, and not another unit's pet or guardian (a totem, an add it summoned to fight beside it).</summary>
+    public static bool IsHostileNpc(string guid, uint flags) =>
+        IsCreature(guid) && IsHostile(flags) && (flags & NpcType) != 0 && (flags & (PetType | GuardianType)) == 0;
 
     /// <summary>The unit of the player whose game wrote the log: mine, friendly, player-controlled and a player (<c>0x511</c>).</summary>
     public static bool IsMine(uint flags) => (flags & (Mine | Friendly | PlayerControlled | PlayerType)) == (Mine | Friendly | PlayerControlled | PlayerType);

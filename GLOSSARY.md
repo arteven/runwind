@@ -22,7 +22,7 @@ The **Runs** you've opened or recorded, kept on this machine.
 _Avoid_: History, collection, saved runs
 
 **Pull**:
-One combat segment within a **Run**, either a boss or trash.
+One combat segment within a **Run**, either a boss or trash. A recorded Run's log doesn't mark trash, so its trash Pulls are cut by "new unit or half dead": a unit first touched long after the last new one, or once half the Pull's units have died, starts the next, and the Pull is named after the unit that took the most party damage.
 _Avoid_: Fight, encounter, pack
 
 **Enemy ability**:
