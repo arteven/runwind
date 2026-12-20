@@ -7,8 +7,8 @@ namespace Runwind.Core.Logs;
 
 /// <summary>
 /// Picks the finder for a <see cref="LogSearch"/> and the source for a <see cref="LogLocator"/>,
-/// knows how each kind of Log is downloaded, and how a locator is written to and read from
-/// <c>run.json</c>. The one place that switches on the locator type.
+/// knows how a downloaded kind of Log is downloaded (only Warcraft Logs so far), and how a locator is written to and read from
+/// <c>run.json</c>. The one place that switches on the locator type. No kind of Log other than Warcraft Logs is handled yet.
 /// </summary>
 public sealed class LogRegistry(
     IEnumerable<ILogFinder> finders,
@@ -26,13 +26,7 @@ public sealed class LogRegistry(
         _finders.FirstOrDefault(finder => finder.Handles(search))
         ?? throw new InvalidOperationException($"No Log finder for {search.GetType().Name}.");
 
-    /// <summary>
-    /// True when this kind of Log is downloaded from a host, which means it has a source and a download.
-    /// A Log that isn't (one cut from a file on this machine) is kept, matched and read like any other, and has neither.
-    /// </summary>
-    public static bool IsDownloaded(LogLocator locator) => locator is LogLocator.WarcraftLogs;
-
-    /// <exception cref="InvalidOperationException">No adapter fetches this kind of Log, or it is not downloaded.</exception>
+    /// <exception cref="InvalidOperationException">No adapter fetches this kind of Log.</exception>
     public IWarcraftLogsLogSource SourceFor(LogLocator locator) =>
         _sources.FirstOrDefault(source => source.Handles(locator))
         ?? throw new InvalidOperationException($"No Log source for {locator.GetType().Name} ({locator}).");

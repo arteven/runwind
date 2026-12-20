@@ -30,7 +30,7 @@ public class OpenRunWithLogWorkflowTests
 
     private readonly InMemoryRunOriginSource _origin = new();
     private readonly InMemoryLibraryStore _store = new();
-    private readonly InMemoryLogSource _logSource = new();
+    private readonly InMemoryWarcraftLogsLogSource _logSource = new();
     private readonly FakeLoggerProvider _loggers = new();
     private readonly OpenRunWithLogWorkflow _workflow;
     private readonly RunLibrary _library;

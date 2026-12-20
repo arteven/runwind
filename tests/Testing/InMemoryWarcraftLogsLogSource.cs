@@ -5,11 +5,11 @@ using Runwind.Core.WarcraftLogs;
 namespace Runwind.Testing;
 
 /// <summary>
-/// A Log source that lives in memory: it answers for the reports added with <see cref="Add"/> and
+/// A Warcraft Logs Log source that lives in memory: it answers for the reports added with <see cref="Add"/> and
 /// says a report it doesn't know doesn't exist. Set <see cref="Forced"/> to make every request
 /// answer the same.
 /// </summary>
-public sealed class InMemoryLogSource : IWarcraftLogsLogSource
+public sealed class InMemoryWarcraftLogsLogSource : IWarcraftLogsLogSource
 {
     private readonly Dictionary<string, WarcraftLogsReportJson> _reports = [];
     private readonly HashSet<string> _private = [];

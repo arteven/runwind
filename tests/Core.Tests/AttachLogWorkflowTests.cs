@@ -30,7 +30,7 @@ public class AttachLogWorkflowTests : IAsyncLifetime
     };
 
     private readonly InMemoryLibraryStore _store = new();
-    private readonly InMemoryLogSource _logSource = new();
+    private readonly InMemoryWarcraftLogsLogSource _logSource = new();
     private readonly FakeLoggerProvider _loggers = new();
     private readonly RunLibrary _library;
     private readonly AttachLogWorkflow _attach;
