@@ -271,9 +271,9 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryIconSource IconSource { get; }
 
-    /// <summary>The game data the scene's app goes by.</summary>
     public RunLibrary RunLibrary => _services.GetRequiredService<RunLibrary>();
 
+    /// <summary>The game data the scene's app goes by.</summary>
     public GameDataSession GameData => _services.GetRequiredService<GameDataSession>();
 
     public InMemoryGameDataStore GameDataStore { get; }

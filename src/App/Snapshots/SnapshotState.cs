@@ -1915,7 +1915,8 @@ public sealed record SnapshotState(
         replay.ResyncCommand.Execute(null);
     }
 
-    // The design Run's Replay, its healer's Footage in a Sync read from the recording's clock.
+    // The design Run's Replay, its healer's Footage in a Sync read from the recording's clock. The design Run's Footage is Twitch,
+    // which the Recorder can't produce; the status UI is the same for any Footage, so the board shows it there.
     private static async Task RecordedSyncReplayAsync(SnapshotScene scene)
     {
         scene.SaveValidClient();

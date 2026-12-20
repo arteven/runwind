@@ -13,7 +13,7 @@ using Shouldly;
 namespace Runwind.ViewModels.Tests;
 
 // The recorded sample Runs through the ViewModels over the real Core: the Library lists them, the Replay opens them from their
-// Log slice, and the Footage, which Runwind can't play yet, is unavailable while the Replay runs along the Log.
+// Log slice, and the Footage is a file in the recordings folder: found and played when it is there, unavailable when it is not.
 public sealed class RecordedRunTests : IDisposable
 {
     private readonly Harness _harness;
@@ -198,6 +198,19 @@ public sealed class RecordedRunTests : IDisposable
         replay.Position.ShouldBe(LogTime.KeyStart);
         var sync = _harness.RunLibrary.Runs.Single().Footage.Single().Sync.ShouldNotBeNull();
         sync.Anchor.ShouldBe(new Anchor(new FootageTime(-7_000), LogTime.Zero));
+    }
+
+    [Fact]
+    public async Task A_Log_time_before_the_late_Recording_began_puts_the_playhead_where_the_video_starts()
+    {
+        // Log time 3 s is 4 s before the video, which began 7 s after the key's start stamp.
+        var replay = await ReplayWithRecordingAsync(new FootageTime(-7_000));
+
+        replay.SeekTo(LogTime.FromSeconds(3));
+
+        // The playhead comes to the Log time the video begins at: 7 s into the Log.
+        replay.Position.ShouldBe(LogTime.FromSeconds(7));
+        _harness.Player.Position.ShouldBe(new FootageTime(0));
     }
 
     [Fact]
