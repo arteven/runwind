@@ -395,6 +395,94 @@ public class LocalLogParserTests
         key.Events.Encounters().ShouldBe([2124]);
     }
 
+    // ---- trash Pulls
+
+    private static string Dies(int seconds, string guid, string name, string flags = "0xa48") =>
+        $"{At(seconds)}  UNIT_DIED,{Nobody},nil,0x80000000,0x80000000,{guid},\"{name}\",{flags},0x0,0";
+
+    private static string HealerHits(int seconds, string target, string name, long amount) =>
+        $"{At(seconds)}  SPELL_DAMAGE,{Healer},\"Aelira-Draenor-EU\",0x511,0x0,{target},\"{name}\",0xa48,0x0,8921,\"Moonfire\",0x40,{Block(target, 1000, 90000)},{Damaged(amount)}";
+
+    private static string Mob(int number) => $"Creature-0-3776-1762-9559-129517-{number:0000000000}";
+
+    [Fact]
+    public void Trash_is_cut_into_Pulls_by_new_pack_or_half_dead_and_named_after_the_unit_that_took_the_most_party_damage()
+    {
+        var key = ReadKey(
+            HealerHits(10, Mob(1), "Reanimated Raptor", 500),
+            HealerHits(12, Mob(2), "Reanimated Raptor", 9000),
+            Dies(20, Mob(1), "Reanimated Raptor"),
+            Dies(21, Mob(2), "Reanimated Raptor"),
+            HealerHits(60, Warden, "Shadowguard Warden", 700),
+            Dies(80, Warden, "Shadowguard Warden"));
+
+        key.Events.Pulls.Select(pull => (pull.Name, pull.IsBoss, pull.Start, pull.End)).ShouldBe(
+        [
+            ("Reanimated Raptor", false, new LogTime(10_000), new LogTime(21_000)),
+            ("Shadowguard Warden", false, new LogTime(60_000), new LogTime(80_000)),
+        ]);
+        key.Events.Pulls[0].Actors.ShouldBe([new EnemyActor(key.Events.Pulls[0].Actors[0].Id, 129517)]);
+    }
+
+    [Fact]
+    public void An_enemy_hitting_the_party_a_miss_either_way_a_cast_at_the_party_and_an_aura_on_it_each_touch_a_unit()
+    {
+        var key = ReadKey(
+            RaptorHitsHealer(10, 1000, 80000),
+            Dies(30, Raptor, "Reanimated Raptor"),
+            $"{At(40)}  SPELL_MISSED,{Healer},\"Aelira-Draenor-EU\",0x511,0x0,{Warden},\"Shadowguard Warden\",0xa48,0x0,8921,\"Moonfire\",0x40,IMMUNE,false",
+            Dies(55, Warden, "Shadowguard Warden"),
+            $"{At(70)}  SPELL_CAST_SUCCESS,{Mob(3)},\"Reanimated Raptor\",0xa48,0x0,{Tank},\"Brann-Draenor-EU\",0x512,0x0,260016,\"Maul\",0x1,{Block(Mob(3), 100, 100)}",
+            $"{At(100)}  SPELL_AURA_APPLIED,{Mob(4)},\"Reanimated Raptor\",0xa48,0x0,{Tank},\"Brann-Draenor-EU\",0x512,0x0,260016,\"Maul\",0x1,DEBUFF",
+            Dies(105, Mob(3), "Reanimated Raptor"),
+            Dies(110, Mob(4), "Reanimated Raptor"));
+
+        key.Events.Pulls.Select(pull => pull.Start).ShouldBe([new LogTime(10_000), new LogTime(40_000), new LogTime(70_000), new LogTime(100_000)]);
+    }
+
+    [Fact]
+    public void Casts_and_auras_the_party_puts_on_an_enemy_and_hostile_units_that_never_touch_the_party_are_not_contact()
+    {
+        var key = ReadKey(
+            $"{At(10)}  SPELL_CAST_SUCCESS,{Healer},\"Aelira-Draenor-EU\",0x511,0x0,{Raptor},\"Reanimated Raptor\",0xa48,0x0,8921,\"Moonfire\",0x40,{Block(Healer, 100, 100)}",
+            $"{At(20)}  SPELL_AURA_APPLIED,{Healer},\"Aelira-Draenor-EU\",0x511,0x0,{Raptor},\"Reanimated Raptor\",0xa48,0x0,164812,\"Moonfire\",0x40,DEBUFF",
+            $"{At(30)}  SPELL_DAMAGE,{Warden},\"Shadowguard Warden\",0xa48,0x0,{Raptor},\"Reanimated Raptor\",0xa48,0x0,260016,\"Maul\",0x1,{Block(Raptor, 1, 100)},{Damaged(5)}");
+
+        key.Events.Pulls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_unit_an_enemy_summoned_does_not_name_a_Pull_while_another_unit_took_damage()
+    {
+        var totem = "Creature-0-3776-1762-9559-129999-0000000001";
+        var key = ReadKey(
+            $"{At(10)}  SPELL_SUMMON,{Warden},\"Shadowguard Warden\",0xa48,0x0,{totem},\"Magma Totem\",0xa48,0x0,5000,\"Totem\",0x1",
+            HealerHits(11, totem, "Magma Totem", 90000),
+            HealerHits(12, Warden, "Shadowguard Warden", 100),
+            Dies(30, totem, "Magma Totem"),
+            Dies(31, Warden, "Shadowguard Warden"));
+
+        key.Events.Pulls.ShouldHaveSingleItem().Name.ShouldBe("Shadowguard Warden");
+    }
+
+    [Fact]
+    public void Contact_during_a_boss_encounter_is_not_trash_and_the_boss_is_the_only_Pull_it_makes()
+    {
+        var key = ReadKey(
+            HealerHits(10, Mob(1), "Reanimated Raptor", 500),
+            HealerHits(90, Mob(1), "Reanimated Raptor", 500),
+            $"{At(100)}  ENCOUNTER_START,2124,\"Overseer Kar'gath\",8,5,1762",
+            HealerHits(101, Warden, "Overseer Kar'gath", 5000),
+            HealerHits(105, Mob(1), "Reanimated Raptor", 500),
+            $"{At(160)}  ENCOUNTER_END,2124,\"Overseer Kar'gath\",8,5,1,60000");
+
+        key.Events.Pulls.Select(pull => (pull.Name, pull.IsBoss, pull.Start, pull.End)).ShouldBe(
+        [
+            ("Reanimated Raptor", false, new LogTime(10_000), new LogTime(90_000)),
+            ("Overseer Kar'gath", true, new LogTime(100_000), new LogTime(160_000)),
+        ]);
+    }
+
     // ---- the real thing
 
     [Local]
