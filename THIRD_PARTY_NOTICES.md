@@ -16,6 +16,10 @@ Where a Twitch or YouTube video streams from is found by running [yt-dlp](https:
 
 For YouTube, yt-dlp needs [Deno](https://github.com/denoland/deno) as its JavaScript runtime. Runwind runs `deno --version` to see that it is there and works (`src/Sources/Footage/YtDlpFootageResolver.cs`), and yt-dlp runs it from then on. It is not bundled, vendored or linked: it is the user's to install, and [`mise.toml`](mise.toml) pins the version used in development. Deno is licensed under [the MIT licence](https://github.com/denoland/deno/blob/main/LICENSE.md), copyright the Deno authors, which is compatible with GPL-3.0-or-later.
 
+## SimpleCombatLogger (trimmed copy, shipped as the Runwind addon)
+
+The Runwind addon under [`addon/Runwind/`](addon/Runwind/), which Runwind installs into the game's `Interface/AddOns`, is a trimmed copy of [SimpleCombatLogger](https://github.com/csutcliff/SimpleCombatLogger/tree/d699b51d79c42f83db36a4db566cc7292f69d2c7) by Chris Sutcliff, taken at commit `d699b51d79c42f83db36a4db566cc7292f69d2c7` (version 1.6.16). One Lua file and a TOC remain: the Ace3 libraries and the in-game options are gone, and the instance rules are Runwind's own. SimpleCombatLogger is released into the public domain under [the Unlicense](https://github.com/csutcliff/SimpleCombatLogger/blob/d699b51d79c42f83db36a4db566cc7292f69d2c7/LICENSE), which is compatible with GPL-3.0-or-later. The addon's own notes and the head of `Runwind.lua` credit it.
+
 ## Vendored agent skills
 
 The skills under [`.agents/skills/`](.agents/skills/) (symlinked into `.claude/skills/`) come from [`mattpocock/skills`](https://github.com/mattpocock/skills). They are licensed under the MIT licence, which is reproduced in full below. [`skills-lock.json`](skills-lock.json) records the upstream commit and path of each skill.
