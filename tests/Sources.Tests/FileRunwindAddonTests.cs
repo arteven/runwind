@@ -228,8 +228,11 @@ public sealed class FileRunwindAddonTests : IDisposable
     [Fact]
     public void The_addon_folder_is_next_to_the_Logs_folder()
     {
-        RunwindAddonFacts.AddonsFolderOf("/mnt/shared/World of Warcraft/_retail_/Logs").ShouldBe(Path.Combine("/mnt/shared/World of Warcraft/_retail_", "Interface", "AddOns"));
-        RunwindAddonFacts.AddonsFolderOf("/mnt/shared/World of Warcraft/_retail_/Logs/").ShouldBe(Path.Combine("/mnt/shared/World of Warcraft/_retail_", "Interface", "AddOns"));
+        // The path comes back in the platform's own separators, so the expectation is spelt in them too.
+        var addons = "/mnt/shared/World of Warcraft/_retail_/Interface/AddOns".Replace('/', Path.DirectorySeparatorChar);
+
+        RunwindAddonFacts.AddonsFolderOf("/mnt/shared/World of Warcraft/_retail_/Logs").ShouldBe(addons);
+        RunwindAddonFacts.AddonsFolderOf("/mnt/shared/World of Warcraft/_retail_/Logs/").ShouldBe(addons);
     }
 
     [Theory]
