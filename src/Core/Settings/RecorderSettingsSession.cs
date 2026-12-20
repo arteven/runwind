@@ -1,0 +1,158 @@
+using Microsoft.Extensions.Logging;
+using Runwind.Core.Locations;
+using Runwind.Core.Recording;
+
+namespace Runwind.Core.Settings;
+
+/// <summary>What changing a recorder setting came to.</summary>
+/// <param name="Problem">Why the new value was refused, in a line for the screen; null when it was taken.</param>
+/// <param name="Saved">False when it was taken but could not be saved: it then lasts until the app closes.</param>
+public readonly record struct SettingChange(string? Problem, bool Saved)
+{
+    public static SettingChange Refused(string problem) => new(problem, true);
+}
+
+/// <summary>
+/// The recorder settings the running app goes by: read once at start, changed from Settings or the Library bar and
+/// saved as they change. A change applies at once, whether or not it can be saved. Used from one thread, the UI's, and
+/// its events are raised on it.
+/// </summary>
+public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLocations locations, ILogger<RecorderSettingsSession> logger)
+{
+    // One save at a time: each writes the whole file.
+    private readonly SemaphoreSlim _saving = new(1, 1);
+
+    private RecorderSettings _settings = new();
+
+    /// <summary>Whether Runwind records every key it sees start.</summary>
+    public bool AutoRecord => _settings.AutoRecord ?? false;
+
+    /// <summary>Where recordings go: the folder the user chose, else <see cref="DefaultRecordingsFolder"/>.</summary>
+    public string RecordingsFolder => _settings.RecordingsFolder ?? DefaultRecordingsFolder;
+
+    public string DefaultRecordingsFolder => locations.DefaultRecordingsDir;
+
+    /// <summary>The times the start/stop rules wait.</summary>
+    public RecordingRulesSettings Rules { get; private set; } = new();
+
+    /// <summary>Raised when any recorder setting takes a new value.</summary>
+    public event EventHandler? Changed;
+
+    public async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        var saved = await store.LoadAsync(cancellationToken);
+        var folder = saved.RecordingsFolder;
+        if (folder is not null && !Path.IsPathRooted(folder))
+        {
+            logger.LogWarning("The saved recordings folder is not a full path, using the default");
+            folder = null;
+        }
+
+        var rules = RulesOf(saved);
+        if (rules.Problem() is { } problem)
+        {
+            logger.LogWarning("The saved recording times are not usable ({Problem}), using the defaults", problem);
+            rules = new RecordingRulesSettings();
+            saved = saved with { TailSeconds = null, GraceMinutes = null, SilenceMinutes = null };
+        }
+
+        _settings = saved with { RecordingsFolder = folder };
+        Rules = rules;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Turns Auto-record on or off and saves it.</summary>
+    /// <returns>False when it could not be saved.</returns>
+    public async Task<bool> SetAutoRecordAsync(bool on, CancellationToken cancellationToken)
+    {
+        if (on == AutoRecord)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Auto-record turned {State}", on ? "on" : "off");
+        _settings = _settings with { AutoRecord = on };
+        Changed?.Invoke(this, EventArgs.Empty);
+        return await SaveAsync(cancellationToken);
+    }
+
+    /// <summary>Points recordings at <paramref name="folder"/> (the default one clears the choice) and saves it.</summary>
+    /// <returns>False when it could not be saved.</returns>
+    public async Task<bool> SetRecordingsFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        if (folder == RecordingsFolder)
+        {
+            return true;
+        }
+
+        logger.LogInformation("Recordings folder set to {Folder}", folder);
+        _settings = _settings with { RecordingsFolder = folder == DefaultRecordingsFolder ? null : folder };
+        Changed?.Invoke(this, EventArgs.Empty);
+        return await SaveAsync(cancellationToken);
+    }
+
+    public Task<SettingChange> SetTailAsync(TimeSpan tail, CancellationToken cancellationToken) =>
+        SetRulesAsync(Rules with { Tail = tail }, cancellationToken);
+
+    public Task<SettingChange> SetGraceAsync(TimeSpan grace, CancellationToken cancellationToken) =>
+        SetRulesAsync(Rules with { Grace = grace }, cancellationToken);
+
+    public Task<SettingChange> SetSilenceAsync(TimeSpan silence, CancellationToken cancellationToken) =>
+        SetRulesAsync(Rules with { Silence = silence }, cancellationToken);
+
+    private async Task<SettingChange> SetRulesAsync(RecordingRulesSettings rules, CancellationToken cancellationToken)
+    {
+        if (rules.Problem() is { } problem)
+        {
+            return SettingChange.Refused(problem);
+        }
+
+        if (rules == Rules)
+        {
+            return new SettingChange(null, true);
+        }
+
+        logger.LogInformation("Recording times set to tail {Tail} s, grace {Grace} min, silence {Silence} min", rules.Tail.TotalSeconds, rules.Grace.TotalMinutes, rules.Silence.TotalMinutes);
+        Rules = rules;
+        var defaults = new RecordingRulesSettings();
+        _settings = _settings with
+        {
+            TailSeconds = rules.Tail == defaults.Tail ? null : (int)rules.Tail.TotalSeconds,
+            GraceMinutes = rules.Grace == defaults.Grace ? null : (int)rules.Grace.TotalMinutes,
+            SilenceMinutes = rules.Silence == defaults.Silence ? null : (int)rules.Silence.TotalMinutes,
+        };
+        Changed?.Invoke(this, EventArgs.Empty);
+        return new SettingChange(null, await SaveAsync(cancellationToken));
+    }
+
+    private static RecordingRulesSettings RulesOf(RecorderSettings saved)
+    {
+        var defaults = new RecordingRulesSettings();
+        return new RecordingRulesSettings
+        {
+            Tail = saved.TailSeconds is { } tail ? TimeSpan.FromSeconds(tail) : defaults.Tail,
+            Grace = saved.GraceMinutes is { } grace ? TimeSpan.FromMinutes(grace) : defaults.Grace,
+            Silence = saved.SilenceMinutes is { } silence ? TimeSpan.FromMinutes(silence) : defaults.Silence,
+        };
+    }
+
+    // Each save writes every setting as it is by then, so one that succeeds leaves nothing unsaved.
+    private async Task<bool> SaveAsync(CancellationToken cancellationToken)
+    {
+        await _saving.WaitAsync(cancellationToken);
+        try
+        {
+            await store.SaveAsync(_settings, cancellationToken);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "The recorder settings can't be saved");
+            return false;
+        }
+        finally
+        {
+            _saving.Release();
+        }
+    }
+}
