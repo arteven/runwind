@@ -7,6 +7,8 @@ namespace Runwind;
 //
 //   [Live]         Category=Live    Hits Raider.IO, WCL or yt-dlp. Only `mise run test:live`; never in CI.
 //   [Native]       Native=true      Needs a native library or tool (libmpv, ffmpeg). Excluded on Windows.
+//   [Desktop]      Category=Desktop Drives the real gpu-screen-recorder on the owner's desktop, with a window picker and a person
+//                                   at the keyboard. Only `mise run test:desktop`; never in CI or the sandbox.
 //   [Local]        Category=Local   Reads files only this machine has (the gitignored `artifacts/`). Skips itself when they're
 //                                   absent, which they always are in CI.
 //   [GoldenImage]  Category=Golden  Compares rendered images. Linux only. Failing tests write expected,
@@ -42,4 +44,11 @@ public sealed class LocalAttribute : Attribute, ITraitAttribute
 {
     public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() =>
         [new("Category", "Local")];
+}
+
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class DesktopAttribute : Attribute, ITraitAttribute
+{
+    public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() =>
+        [new("Category", "Desktop")];
 }

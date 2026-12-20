@@ -357,7 +357,7 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
     private static string? FindNewVideo(string folder, HashSet<string> before) =>
         ListVideos(folder).Where(file => !before.Contains(file)).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
 
-    [GeneratedRegex(@"\bfps\b\D*\d", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\bfps\b\D*(?<rate>\d+(?:\.\d+)?)", RegexOptions.IgnoreCase)]
     private static partial Regex FrameRateLine();
 
     private sealed record OpenRecording(RunId Run, string? Path, HashSet<string> Before);
@@ -395,13 +395,14 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 if (line.Contains("retrying without restore_token", StringComparison.OrdinalIgnoreCase) && !PickerExpected)
                 {
                     PickerExpected = true;
-                    logger.LogInformation("gpu-screen-recorder lost its saved permission: the picker is expected");
+                    logger.LogInformation("gpu-screen-recorder said it is retrying without restore_token: the picker is expected");
                     PickerExpectedChanged.TrySetResult();
                 }
 
-                if (!_frames.Task.IsCompleted && FrameRateLine().IsMatch(line))
+                if (FrameRateLine().Match(line) is { Success: true } frame)
                 {
-                    logger.LogDebug("Capture frame rate: {Line}", line);
+                    // Every one is logged: the smoke run reads their gaps to tell whether capture kept going while the game was hidden.
+                    logger.LogDebug("Capture frame rate: {FrameRate}", frame.Groups["rate"].Value);
                     _frames.TrySetResult();
                 }
             }

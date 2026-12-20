@@ -19,7 +19,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ILogTail>(provider => new FileLogTail(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<FileLogTail>>()));
         services.TryAddSingleton<IChildProcessHost, SystemChildProcessHost>();
         services.TryAddSingleton<ICaptureEngine, GpuScreenRecorderEngine>();
-        services.TryAddSingleton<IGameProcessWatcher, ProcGameProcessWatcher>();
+        services.TryAddSingleton<IGameProcessWatcher>(provider => new ProcGameProcessWatcher(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<ProcGameProcessWatcher>>()));
         services.TryAddSingleton<IFootageTrimmer, FfmpegFootageTrimmer>();
         services.AddSingleton<RunRecorder>();
         services.AddSingleton<IRecorderStatusSource>(provider => provider.GetRequiredService<RunRecorder>());

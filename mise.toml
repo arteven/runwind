@@ -10,11 +10,11 @@ deno = "2.9.8"
 "pipx:yt-dlp" = "2026.12.6"
 
 [env]
-# Trait filter for `mise run test`: `Live` tests (network) never run here. Where libmpv and
-# golden images can't work (Windows), `Native` and golden-image tests are excluded too.
-# Tests tag themselves with [Live], [Native] and [GoldenImage]. The trait strings are defined in
+# Trait filter for `mise run test`: `Live` tests (network) and `Desktop` tests (the owner's own desktop) never run here.
+# Where libmpv and golden images can't work (Windows), `Native` and golden-image tests are excluded too.
+# Tests tag themselves with [Live], [Desktop], [Native] and [GoldenImage]. The trait strings are defined in
 # tests/TestTraits.cs: change them in both places.
-RUNWIND_TEST_FILTER = "{% if os() == 'windows' %}--filter-not-trait Category=Live --filter-not-trait Category=Golden --filter-not-trait Native=true{% else %}--filter-not-trait Category=Live{% endif %}"
+RUNWIND_TEST_FILTER = "{% if os() == 'windows' %}--filter-not-trait Category=Live --filter-not-trait Category=Desktop --filter-not-trait Category=Golden --filter-not-trait Native=true{% else %}--filter-not-trait Category=Live --filter-not-trait Category=Desktop{% endif %}"
 
 [tasks.run]
 description = "Launch the app"
@@ -74,6 +74,12 @@ description = "Run only the Live tests (network; local use only, never in CI)"
 depends = ["build"]
 # Exit code 8 is "zero tests ran", which each test project without a `Live` test reports.
 run = "dotnet test --solution Runwind.slnx --no-build --filter-trait Category=Live --ignore-exit-code 8"
+
+[tasks."test:desktop"]
+description = "Drive the real gpu-screen-recorder against any window, with its own token file (the owner's machine only: never CI or the sandbox; no game needed). A KDE picker opens: choose a window when asked, and cancel it when asked. `RUNWIND_REFRESH_TRANSCRIPTS=1` rewrites the stand-in's transcripts in tests/fixtures/gpu-screen-recorder. See docs/dev/recorder-smoke.md"
+depends = ["build"]
+# Exit code 8 is "zero tests ran", which each test project without a `Desktop` test reports.
+run = "dotnet test --solution Runwind.slnx --no-build --filter-trait Category=Desktop --ignore-exit-code 8"
 
 [tasks.ci]
 description = "Everything CI checks: locked restore, format check, build, tests excluding Live"
