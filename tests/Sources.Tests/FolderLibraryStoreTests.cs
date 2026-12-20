@@ -46,7 +46,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         a.Origin.ShouldBe(FixtureRuns.A.Origin);
         a.Summary.Roster.Single(member => member.Role == PartyRole.Healer).Name.ShouldBe("Healer1");
         a.Footage.Select(offer => offer.Platform).ShouldBe([FootagePlatform.YouTube, FootagePlatform.YouTube]);
-        runs.Single(run => run.Id == FixtureRuns.B.Id).Summary.Result.ShouldBeOfType<RunResult.Depleted>();
+        runs.Single(run => run.Id == FixtureRuns.B.Id).Summary.Outcome.ShouldBeOfType<Outcome.OverTime>();
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
             stored is not null && fromSnapshot is not null
             && stored.Dungeon == facts.Dungeon && stored.Level == facts.Level && stored.Region == facts.Region
             && stored.CompletedAt == facts.CompletedAt && stored.ClearTime == facts.ClearTime && stored.Timer == facts.Timer
-            && stored.Result == facts.Result && stored.Roster.SequenceEqual(facts.Roster);
+            && stored.Outcome == facts.Outcome && stored.Roster.SequenceEqual(facts.Roster);
 
         public int GetHashCode(RunSummary obj) => 0;
     }

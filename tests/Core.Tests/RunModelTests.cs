@@ -95,7 +95,7 @@ public class RunModelTests
 
         model.Dungeon.ShouldBe(Facts.Dungeon);
         model.Level.ShouldBe(Facts.Level);
-        model.Result.ShouldBe(Facts.Result);
+        model.Outcome.ShouldBe(Facts.Outcome);
         model.End.ShouldBe(new LogTime(600_000));
         model.Duration.ShouldBe(TimeSpan.FromMilliseconds(591_000));
     }

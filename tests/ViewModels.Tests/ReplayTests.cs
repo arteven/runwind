@@ -99,7 +99,7 @@ public partial class ReplayTests
         var replay = await ReplayOfRunAAsync();
 
         replay.Title.ShouldBe("Den of Nalorakk +24");
-        replay.ResultText.ShouldBe("Timed");
+        replay.OutcomeText.ShouldBe("Timed");
         replay.ShowsTimeline.ShouldBeTrue();
         replay.Position.ShouldBe(LogTime.KeyStart);
         replay.PositionText.ShouldBe("0:00.0");

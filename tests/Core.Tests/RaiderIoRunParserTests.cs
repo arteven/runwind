@@ -38,7 +38,7 @@ public class RaiderIoRunParserTests
         facts.CompletedAt.ShouldBe(new DateTimeOffset(2025, 1, 18, 20, 29, 29, TimeSpan.Zero));
         facts.ClearTime.ShouldBe(TimeSpan.FromMilliseconds(1_605_877));
         facts.Timer.ShouldBe(TimeSpan.FromMilliseconds(1_800_999));
-        facts.Result.ShouldBe(new RunResult.Timed(2));
+        facts.Outcome.ShouldBe(new Outcome.Timed(2));
         facts.Loggers.ShouldBe(["Healer1", "Tank1"]);
     }
 
@@ -59,7 +59,7 @@ public class RaiderIoRunParserTests
     [Fact]
     public void A_Run_with_no_chests_is_depleted()
     {
-        Facts(new RaiderIoRunJson { Chests = 0 }).Result.ShouldBeOfType<RunResult.Depleted>();
+        Facts(new RaiderIoRunJson { Chests = 0 }).Outcome.ShouldBeOfType<Outcome.OverTime>();
     }
 
     [Fact]

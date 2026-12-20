@@ -32,7 +32,7 @@ public sealed record BuildWarning(string Message, int Count);
 public sealed record RunModel(
     string Dungeon,
     int Level,
-    RunResult Result,
+    Outcome Outcome,
     LogTime End,
     ImmutableArray<Pull> Pulls,
     ImmutableArray<PartyLane> Party,
@@ -140,7 +140,7 @@ public sealed record RunModel(
             .Select(cast => new EnemyAbilityCast(cast, PullOf(pulls, cast), dangers.ReasonsFor(cast)) { Details = DetailsOf(catalog, dangers.IdsOf(cast), facts.MapId) })
             .ToImmutableArray();
 
-        return new RunModel(facts.Dungeon, facts.Level, facts.Result, events.End, pulls, party, SpikeRule.Find(events), threshold, [.. warnings])
+        return new RunModel(facts.Dungeon, facts.Level, facts.Outcome, events.End, pulls, party, SpikeRule.Find(events), threshold, [.. warnings])
         {
             EnemyCasts = casts,
             LustWindows = LustRule.Find(events, catalog),

@@ -186,8 +186,9 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(Date))]
     [NotifyPropertyChangedFor(nameof(Clear))]
     [NotifyPropertyChangedFor(nameof(Timer))]
-    [NotifyPropertyChangedFor(nameof(Result))]
-    [NotifyPropertyChangedFor(nameof(IsDepleted))]
+    [NotifyPropertyChangedFor(nameof(OutcomeText))]
+    [NotifyPropertyChangedFor(nameof(IsOutcomeMuted))]
+    [NotifyPropertyChangedFor(nameof(OutcomeTooltip))]
     [NotifyPropertyChangedFor(nameof(HealerName))]
     [NotifyPropertyChangedFor(nameof(HealerClassSlug))]
     [NotifyPropertyChangedFor(nameof(HealerTooltip))]
@@ -213,16 +214,14 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>"33:00".</summary>
     public string Timer => Duration(Run.Summary.Timer);
 
-    /// <summary>"+1" to "+3" when timed, "Depleted" when not.</summary>
-    public string Result => Run.Summary.Result switch
-    {
-        RunResult.Timed timed => $"+{timed.Upgrades}",
-        RunResult.Depleted => "Depleted",
-        var other => throw new InvalidOperationException($"Unhandled result {other.GetType().Name}"),
-    };
+    /// <summary>"+1" to "+3" when timed with upgrades, "Timed" without, "Depleted", "Abandoned", or "?" when unknown.</summary>
+    public string OutcomeText => OutcomeDisplay.Cell(Run.Summary.Outcome);
 
-    /// <summary>True when the Run ran over the timer: its result shows muted.</summary>
-    public bool IsDepleted => Run.Summary.Result is RunResult.Depleted;
+    /// <summary>True unless the Run was timed: its Outcome shows muted.</summary>
+    public bool IsOutcomeMuted => OutcomeDisplay.IsMuted(Run.Summary.Outcome);
+
+    /// <summary>Why the Outcome is unknown; null for the other Outcomes, which have no tooltip.</summary>
+    public string? OutcomeTooltip => OutcomeDisplay.Tooltip(Run.Summary.Outcome);
 
     public string HealerName => Healer?.Name ?? string.Empty;
 
@@ -318,7 +317,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// The text of the row's cells in one string, as they read on screen, for the filter to search.
     /// Computed, because a Log attaching changes the Log cell.
     /// </summary>
-    public string SearchText => string.Join(' ', DungeonLevel, Region, Date, Result, HealerName, Party, Run.Footage.Length == 0 ? string.Empty : FootagePlatforms, ShowsNoLog ? "No Log" : string.Empty);
+    public string SearchText => string.Join(' ', DungeonLevel, Region, Date, OutcomeText, HealerName, Party, Run.Footage.Length == 0 ? string.Empty : FootagePlatforms, ShowsNoLog ? "No Log" : string.Empty);
 
     /// <summary>True when every word of <paramref name="terms"/> is in the row's text, ignoring case.</summary>
     public bool Matches(IReadOnlyList<string> terms)

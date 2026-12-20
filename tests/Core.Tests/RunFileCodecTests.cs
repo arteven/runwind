@@ -146,12 +146,68 @@ public class RunFileCodecTests
         RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(root.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
     }
 
-    [Fact]
-    public void A_depleted_Run_survives_too()
+    public static TheoryData<Outcome> Outcomes => new()
     {
-        var run = Record(new RaiderIoRunJson { Chests = 0 });
+        new Outcome.Timed(2),
+        new Outcome.Timed(),
+        new Outcome.OverTime(),
+        new Outcome.Abandoned(),
+        new Outcome.Unknown(UnknownReason.LogWentSilent),
+        new Outcome.Unknown(UnknownReason.GameClosed),
+        new Outcome.Unknown(UnknownReason.RecoveredAfterCrash),
+    };
 
-        RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>().Run.Summary.Result.ShouldBeOfType<RunResult.Depleted>();
+    [Theory]
+    [MemberData(nameof(Outcomes))]
+    public void Every_Outcome_survives_being_written_and_read(Outcome outcome)
+    {
+        var run = Record(new RaiderIoRunJson());
+        run = run with { Summary = run.Summary with { Outcome = outcome } };
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Upgraded.ShouldBeFalse();
+        read.Run.Summary.Outcome.ShouldBe(outcome);
+    }
+
+    [Fact]
+    public void A_Timed_without_an_upgrade_count_is_written_without_one()
+    {
+        var run = Record(new RaiderIoRunJson());
+        run = run with { Summary = run.Summary with { Outcome = new Outcome.Timed() } };
+
+        var outcome = JsonNode.Parse(RunFileCodec.Current.Encode(run))!["summary"]!["outcome"]!.AsObject();
+
+        outcome["kind"]!.GetValue<string>().ShouldBe("timed");
+        outcome.ContainsKey("upgrades").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("""{ "kind": "timed", "upgrades": 3 }""", 3)]
+    [InlineData("""{ "kind": "depleted" }""", null)]
+    public void A_file_from_before_the_Outcome_still_reads(string result, int? upgrades)
+    {
+        // The old file keeps it under "result", with the kinds "timed" and "depleted".
+        var root = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!.AsObject();
+        var summary = root["summary"]!.AsObject();
+        summary.Remove("outcome");
+        summary["result"] = JsonNode.Parse(result);
+
+        var read = RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(root.ToJsonString())).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Run.Summary.Outcome.ShouldBe(upgrades is { } count ? new Outcome.Timed(count) : new Outcome.OverTime());
+    }
+
+    [Theory]
+    [InlineData("""{ "kind": "sunk" }""")]
+    [InlineData("""{ "kind": "unknown", "reason": "aliens" }""")]
+    [InlineData("""{ "kind": "unknown" }""")]
+    public void An_Outcome_of_an_unknown_kind_or_reason_makes_the_file_unreadable(string outcome)
+    {
+        var root = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!.AsObject();
+        root["summary"]!["outcome"] = JsonNode.Parse(outcome);
+
+        RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(root.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
     }
 
     [Theory]
@@ -276,7 +332,7 @@ public class RunFileCodecTests
             && x.Id == y.Id && x.Origin == y.Origin
             && x.Summary.Dungeon == y.Summary.Dungeon && x.Summary.Level == y.Summary.Level && x.Summary.Region == y.Summary.Region
             && x.Summary.CompletedAt == y.Summary.CompletedAt && x.Summary.ClearTime == y.Summary.ClearTime && x.Summary.Timer == y.Summary.Timer
-            && x.Summary.Result == y.Summary.Result && x.Summary.HasLog == y.Summary.HasLog
+            && x.Summary.Outcome == y.Summary.Outcome && x.Summary.HasLog == y.Summary.HasLog
             && x.Summary.Roster.SequenceEqual(y.Summary.Roster);
 
         public int GetHashCode(RunRecord obj) => obj.Id.GetHashCode();

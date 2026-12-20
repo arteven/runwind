@@ -13,7 +13,7 @@ public sealed record RunFacts(
     ImmutableArray<RosterMember> Roster,
     TimeSpan ClearTime,
     TimeSpan Timer,
-    RunResult Result,
+    Outcome Outcome,
     ImmutableArray<string> Loggers,
     ImmutableArray<FootageOffer> Footage,
     ImmutableArray<RunCharacter> Characters)
@@ -54,15 +54,37 @@ public sealed record RosterMember(string Name, PartyRole Role, string Spec, stri
 }
 
 /// <summary>How a Run ended. A closed type.</summary>
-public abstract record RunResult
+public abstract record Outcome
 {
-    private RunResult() { }
+    private Outcome() { }
 
-    /// <summary>Finished in time, upgrading the key by <paramref name="Upgrades"/> levels (+1 to +3).</summary>
-    public sealed record Timed(int Upgrades) : RunResult;
+    /// <summary>
+    /// Finished in time. <paramref name="Upgrades"/> is how many levels it upgraded the key (+1 to +3), or null when the
+    /// origin doesn't say: a Raider.IO Run has it, a recorded Run has none.
+    /// </summary>
+    public sealed record Timed(int? Upgrades = null) : Outcome;
 
     /// <summary>Finished, but over the timer.</summary>
-    public sealed record Depleted : RunResult;
+    public sealed record OverTime : Outcome;
+
+    /// <summary>Left before the key was finished.</summary>
+    public sealed record Abandoned : Outcome;
+
+    /// <summary>It is not known how the key ended; <paramref name="Reason"/> says why.</summary>
+    public sealed record Unknown(UnknownReason Reason) : Outcome;
+}
+
+/// <summary>Why the <see cref="Outcome.Unknown"/> Outcome is not known.</summary>
+public enum UnknownReason
+{
+    /// <summary>The log stopped growing and never said how the key ended.</summary>
+    LogWentSilent,
+
+    /// <summary>The game closed during the key.</summary>
+    GameClosed,
+
+    /// <summary>Runwind found the Recording left behind by a crash.</summary>
+    RecoveredAfterCrash,
 }
 
 public enum FootagePlatform

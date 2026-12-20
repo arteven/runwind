@@ -77,10 +77,10 @@ public sealed record RunSummary(
     DateTimeOffset CompletedAt,
     TimeSpan ClearTime,
     TimeSpan Timer,
-    RunResult Result,
+    Outcome Outcome,
     ImmutableArray<RosterMember> Roster,
     bool HasLog)
 {
     public static RunSummary From(RunFacts facts) =>
-        new(facts.Dungeon, facts.Level, facts.Region, facts.CompletedAt, facts.ClearTime, facts.Timer, facts.Result, facts.Roster, HasLog: false);
+        new(facts.Dungeon, facts.Level, facts.Region, facts.CompletedAt, facts.ClearTime, facts.Timer, facts.Outcome, facts.Roster, HasLog: false);
 }

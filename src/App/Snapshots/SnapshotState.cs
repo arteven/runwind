@@ -74,6 +74,16 @@ public sealed record SnapshotState(
                 await scene.OpenDesignRunsAsync();
             }),
 
+        // Outcomes a Raider.IO Run never has: Abandoned and Unknown show muted, Unknown as a "?" with its reason in a tooltip.
+        new("library-outcomes",
+            "The Library with an Abandoned Run and a Run of Unknown Outcome (a grey ?) below the three Raider.IO Runs",
+            LibraryWithOtherOutcomesAsync),
+
+        new("library-outcome-unknown-hover",
+            "The pointer on the ? of a Run of Unknown Outcome: its tooltip gives the reason",
+            LibraryWithOtherOutcomesAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "?"))),
+
         new("library-filtered",
             "The Library with \"blinding\" typed in the filter: only the matching Run, and the count in the title follows",
             async scene =>
@@ -1766,6 +1776,28 @@ public sealed record SnapshotState(
         SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name));
 
     // The Library with three Runs, the top one with its Log.
+    // The three design Runs, and two more kept by an earlier session that ended otherwise.
+    private static async Task LibraryWithOtherOutcomesAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        await scene.OpenDesignRunsAsync();
+        var kept = scene.LibraryStore.Runs.First();
+        var others = new (string Id, Outcome Outcome, int Day)[]
+        {
+            ("01J0KEYAAAAAAAAAAAAAAAAAAB", new Outcome.Abandoned(), 7),
+            ("01J0KEYAAAAAAAAAAAAAAAAAAC", new Outcome.Unknown(UnknownReason.LogWentSilent), 8),
+        };
+        foreach (var (id, outcome, day) in others)
+        {
+            scene.LibraryStore.Seed(
+                kept with { Id = RunId.Parse(id), Summary = kept.Summary with { Outcome = outcome, CompletedAt = new DateTimeOffset(2026, 12, day, 21, 0, 0, TimeSpan.Zero) } },
+                []);
+        }
+
+        await scene.Shell.Library.LoadAsync(CancellationToken.None);
+    }
+
     private static async Task LibraryWithLogAsync(SnapshotScene scene)
     {
         scene.SaveValidClient();
