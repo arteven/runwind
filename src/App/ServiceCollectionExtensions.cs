@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IFilePicker, AvaloniaFilePicker>();
+        services.TryAddSingleton<IFolderPicker, AvaloniaFolderPicker>();
         services.AddSingleton<IRunFactsReader, RaiderIoRunFactsReader>();
         services.AddSingleton<ILogFinder, PastedLinkLogFinder>();
         services.AddSingleton<ILogParser, WarcraftLogsLogParser>();
@@ -47,6 +48,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPlayheadClockFactory, InternalPlayheadClockFactory>();
         return services
             .AddSingleton<ViewSettingsSession>()
+            .AddSingleton<RecorderSettingsSession>()
             .AddSingleton<ToolsSession>()
             .AddSingleton<IToolPrograms>(provider => provider.GetRequiredService<ToolsSession>())
             .AddSingleton<WarcraftLogsSession>()

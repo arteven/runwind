@@ -79,6 +79,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await _viewSettings.LoadAsync(cancellationToken);
+        await Settings.Recording.LoadAsync(cancellationToken);
         // The tools are looked for in the background: what needs one waits for its own.
         _ = _tools.CheckAllAsync(cancellationToken);
         await Library.LoadAsync(cancellationToken);
