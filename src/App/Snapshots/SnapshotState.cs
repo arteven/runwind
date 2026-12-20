@@ -1597,6 +1597,46 @@ public sealed record SnapshotState(
             },
             OpenStatus),
 
+        new("status-popover-combat-logging-ok",
+            "The status popover with the Runwind addon installed and a log with advanced lines: a green Combat logging row",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true)),
+            OpenStatus),
+
+        new("status-popover-combat-logging-not-installed",
+            "The status popover with the Runwind addon not installed: an amber row with \"Install addon\"",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.NotInstalled, []), null),
+            OpenStatus),
+
+        new("status-popover-combat-logging-conflict",
+            "The status popover with SimpleCombatLogger in the AddOns folder and Runwind's addon not installed: an amber row, no \"Install addon\"",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.NotInstalled, ["SimpleCombatLogger"]), null),
+            OpenStatus),
+
+        new("status-popover-combat-logging-conflict-after-install",
+            "The status popover with AutoCombatLogger and AutoInstanceLog turned up after Runwind's addon: an amber warning, the addon left in place",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, ["AutoCombatLogger", "AutoInstanceLog"]), new CombatLogFacts("12.1.7", true)),
+            OpenStatus),
+
+        new("status-popover-combat-logging-out-of-date",
+            "The status popover with a log from a game build newer than the addon's interface: \"Runwind's addon is out of date for 12.2.0, update Runwind\"",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.2.0", true)),
+            OpenStatus),
+
+        new("status-popover-combat-logging-no-advanced",
+            "The status popover with a log that has no advanced lines: an amber row naming System → Network → Advanced Combat Logging",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", false)),
+            OpenStatus),
+
+        new("status-popover-combat-logging-restart",
+            "The status popover after the addon was updated while the game was running: the row says to restart WoW",
+            async scene =>
+            {
+                scene.Addon.State = new AddonState(AddonInstall.Older, []);
+                scene.Game.Running = true;
+                await ArrangeCombatLoggingAsync(scene, scene.Addon.State, new CombatLogFacts("12.1.7", true));
+            },
+            OpenStatus),
+
         new("status-popover",
             "The Library with the status popover open: Warcraft Logs is fine",
             async scene =>
@@ -1861,6 +1901,17 @@ public sealed record SnapshotState(
         await SnapshotInput.HoverAsync(
             scene.Window,
             window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is Runwind.ViewModels.Tools.ToolViewModel { State: StatusState.Missing }));
+    }
+
+    private static async Task ArrangeCombatLoggingAsync(SnapshotScene scene, AddonState addon, CombatLogFacts? log)
+    {
+        scene.SaveValidClient();
+        scene.Addon.State = addon;
+        scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+        await scene.Shell.StartAsync(CancellationToken.None);
+        scene.RecorderStatus.Current = new RecorderStatus.Following();
+        scene.RecorderStatus.Log = log;
+        await scene.AddonSession.RefreshAsync(CancellationToken.None);
     }
 
     private static Task OpenStatus(SnapshotScene scene)

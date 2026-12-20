@@ -39,6 +39,20 @@
                   <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Detail}" TextWrapping="Wrap"
                              Classes="small muted" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </Grid>
+                <!-- Combat logging: the Runwind addon, and what is wrong with the log it reads, with its fix on the row. -->
+                <Grid x:Name="CombatLoggingRow" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8"
+                      DataContext="{Binding Recorder.CombatLogging}" x:DataType="vm:CombatLoggingViewModel" IsVisible="{Binding IsVisible}">
+                  <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="Combat logging" />
+                  <TextBlock Grid.Column="2" Text="{Binding Summary}" HorizontalAlignment="Right" TextAlignment="Right" Classes="muted"
+                             IsVisible="{Binding !IsWarning}" />
+                  <Button Grid.Column="3" Classes="link" Content="Install addon" Command="{Binding InstallCommand}"
+                          IsVisible="{Binding CanInstall}" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Summary}" TextWrapping="Wrap"
+                             Classes="small warning" IsVisible="{Binding IsWarning}" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Detail}" TextWrapping="Wrap"
+                             Classes="small muted" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </Grid>
               </StackPanel>
               <ItemsControl ItemsSource="{Binding Components}">
                 <ItemsControl.ItemTemplate>

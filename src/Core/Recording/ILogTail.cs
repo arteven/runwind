@@ -1,3 +1,5 @@
+using Runwind.Core.CombatLog;
+
 namespace Runwind.Core.Recording;
 
 /// <summary>
@@ -36,6 +38,12 @@ public abstract record LogTailItem
 
     /// <summary>A log file is being followed. <paramref name="Existing"/> is true for a file that was there when following began.</summary>
     public sealed record Opened(string File, bool Existing) : LogTailItem;
+
+    /// <summary>
+    /// The version header of a file that was there when following began, which is followed from its end and so never gives its first line.
+    /// A file that appears later gives its header as its first line.
+    /// </summary>
+    public sealed record Header(LocalLogHeader Value) : LogTailItem;
 
     /// <summary>One complete line. <paramref name="Backlog"/> marks a line of the key running when following began.</summary>
     public sealed record Line(string Text, LogPosition Start, LogPosition End, bool Backlog = false) : LogTailItem;

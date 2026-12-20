@@ -136,6 +136,9 @@ public sealed class SnapshotScene : IDisposable
         RecordingsFolder = new InMemoryRecordingsFolder();
         RecorderStatus = new InMemoryRecorderStatusSource();
         WowLogs = new InMemoryWowLogsLocator();
+        // Installed and current with no other addon, so that the recorder states are calm unless one says otherwise.
+        Addon = new InMemoryRunwindAddon { State = new AddonState(AddonInstall.Current, []) };
+        Game = new InMemoryWowProcess();
         FolderPicker = new InMemoryFolderPicker();
         YtDlp = new InMemoryToolProbe(Tool.YtDlp);
         Deno = new InMemoryToolProbe(Tool.Deno);
@@ -200,6 +203,8 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IRecordingsFolder>(RecordingsFolder)
             .AddSingleton<IRecorderStatusSource>(RecorderStatus)
             .AddSingleton<IWowLogsLocator>(WowLogs)
+            .AddSingleton<IRunwindAddon>(Addon)
+            .AddSingleton<IWowProcess>(Game)
             .AddSingleton<IFootagePlayer>(Player)
             .AddSingleton<IFootageResolver>(Resolver)
             .AddRunwindViewModels()
@@ -244,6 +249,12 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>What the WoW folder finder knows: no folder, until a state says otherwise.</summary>
     public InMemoryWowLogsLocator WowLogs { get; }
 
+    /// <summary>The Runwind addon in a made-up game folder: installed and current, with no other combat logging addon, until a state says otherwise.</summary>
+    public InMemoryRunwindAddon Addon { get; }
+
+    /// <summary>The game's process: not running until a state says otherwise.</summary>
+    public InMemoryWowProcess Game { get; }
+
     /// <summary>The default recordings folder of the made-up user.</summary>
     public static string DefaultRecordingsFolder => DesignLocations.DefaultRecordingsDir;
 
@@ -281,6 +292,8 @@ public sealed class SnapshotScene : IDisposable
     public ScriptedFootagePlayer Player { get; }
 
     public ScriptedFootageResolver Resolver { get; }
+
+    public RunwindAddonSession AddonSession => _services.GetRequiredService<RunwindAddonSession>();
 
     public ShellViewModel Shell { get; }
 

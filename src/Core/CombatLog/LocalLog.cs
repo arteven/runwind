@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Runwind.Core.Replay;
 
 namespace Runwind.Core.CombatLog;
@@ -23,7 +24,33 @@ public sealed record LocalLog(ImmutableArray<LocalKey> Keys, int ConsumedBytes, 
 /// The version header a combat log file starts with: <c>COMBAT_LOG_VERSION,22,ADVANCED_LOG_ENABLED,1,BUILD_VERSION,12.1.7,PROJECT_ID,1</c>.
 /// <paramref name="Advanced"/> only says what the game meant to write: the parser looks at each line for the extra fields.
 /// </summary>
-public sealed record LocalLogHeader(int Version, bool Advanced, string Build);
+public sealed record LocalLogHeader(int Version, bool Advanced, string Build)
+{
+    /// <summary>The header a whole line is, such as <c>12/20/2026 10:00:00.000-5  COMBAT_LOG_VERSION,22,…</c>; null for any other line.</summary>
+    public static LocalLogHeader? TryRead(string line) =>
+        CombatLogLine.Parse(line) is { Event: "COMBAT_LOG_VERSION" } header ? FromFields(header.Fields) : null;
+
+    /// <summary>The header from the fields after the event's name: <c>22,ADVANCED_LOG_ENABLED,1,BUILD_VERSION,12.1.7,PROJECT_ID,1</c>.</summary>
+    public static LocalLogHeader? FromFields(IReadOnlyList<string> fields)
+    {
+        string? Value(string name)
+        {
+            for (var i = 0; i + 1 < fields.Count; i++)
+            {
+                if (fields[i] == name)
+                {
+                    return fields[i + 1];
+                }
+            }
+
+            return null;
+        }
+
+        return fields.Count > 0 && int.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out var version)
+            ? new LocalLogHeader(version, Value("ADVANCED_LOG_ENABLED") == "1", Value("BUILD_VERSION") ?? string.Empty)
+            : null;
+    }
+}
 
 /// <summary>
 /// One Mythic+ key in the log, from its <c>CHALLENGE_MODE_START</c> line. <see cref="Events"/> is in <see cref="LogTime"/>
