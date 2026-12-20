@@ -1,0 +1,303 @@
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
+using Runwind.Core.Recording;
+using Runwind.Core.Runs;
+using Runwind.Recorder.Capture;
+using Shouldly;
+
+namespace Runwind.Recorder.Tests;
+
+// The gpu-screen-recorder driver against a stand-in launched in place of the binary (tests/fixtures/gpu-screen-recorder/stub.py):
+// real process host, real socket, real files. What the stub prints comes from the transcripts kept beside it.
+public sealed class GpuScreenRecorderEngineTests : IDisposable
+{
+    private static readonly string Fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures");
+    private readonly string _work = Path.Combine(Path.GetTempPath(), "runwind-gsr-" + Guid.NewGuid().ToString("N")[..8]);
+    private readonly FakeTimeProvider _time = new();
+    private readonly FakeLogger<GpuScreenRecorderEngine> _log = new();
+
+    public GpuScreenRecorderEngineTests()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The stand-in is a Unix program");
+        Directory.CreateDirectory(_work);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_work, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Left for the system's temp cleaning.
+        }
+    }
+
+    [Fact]
+    public async Task It_runs_with_the_fixed_settings_and_Runwinds_own_token_file_and_counts_as_running_only_after_a_frame_rate_line()
+    {
+        var stub = Stub(Lines(0.05, Transcript("frames.txt")));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+
+        var start = await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+
+        start.ShouldBeOfType<CaptureStart.Running>();
+        engine.Value.IsRunning.ShouldBeTrue();
+        var arguments = File.ReadAllLines(Path.Combine(stub.Folder, "argv.txt"));
+        Pair(arguments, "-w").ShouldBe("portal");
+        Pair(arguments, "-restore-portal-session").ShouldBe("yes");
+        Pair(arguments, "-portal-session-token-filepath").ShouldBe(stub.Token);
+        Pair(arguments, "-c").ShouldBe("mp4");
+        Pair(arguments, "-bm").ShouldBe("qp");
+        Pair(arguments, "-a").ShouldBe("default_output");
+        Pair(arguments, "-cursor").ShouldBe("yes");
+        Pair(arguments, "-ro").ShouldBe(stub.Recordings);
+        Pair(arguments, "-ipc").ShouldBe(stub.Socket);
+        Pair(arguments, "-write-first-frame-ts").ShouldBe("yes");
+        arguments.ShouldNotContain("-fm", "the engine's own frame-rate mode");
+        arguments.ShouldNotContain("-cr", "the engine's own colour range");
+    }
+
+    [Fact]
+    public async Task A_recording_is_started_and_stopped_over_the_socket_and_its_file_is_named_by_the_Run()
+    {
+        var stub = Stub(Lines(0.05, Transcript("frames.txt")));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+        await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+        var run = RunId.New(TimeProvider.System);
+        var before = DateTimeOffset.UtcNow;
+
+        var started = (await engine.Value.StartRecordingAsync(run, TestContext.Current.CancellationToken)).ShouldBeOfType<CaptureRecordingStart.Started>();
+        var ended = (await engine.Value.StopRecordingAsync(run, TestContext.Current.CancellationToken)).ShouldBeOfType<CaptureRecordingEnd.Saved>();
+
+        started.FirstFrameAt.ShouldNotBeNull().ShouldBeInRange(before, DateTimeOffset.UtcNow.AddSeconds(1));
+        ended.FileName.ShouldBe(run.Value + ".mp4");
+        ended.FirstFrameAt.ShouldBe(started.FirstFrameAt);
+        ended.EndedEarly.ShouldBeNull();
+        File.Exists(Path.Combine(stub.Recordings, ended.FileName)).ShouldBeTrue();
+        Directory.GetFiles(stub.Recordings).ShouldBe([Path.Combine(stub.Recordings, ended.FileName)], "no engine-named file and no first-frame file is left");
+        File.ReadAllLines(Path.Combine(stub.Folder, "commands.txt")).ShouldBe(["start-replay-recording", "stop-replay-recording"]);
+    }
+
+    [Fact]
+    public async Task A_start_answer_without_the_file_is_found_by_what_the_engine_wrote()
+    {
+        var stub = Stub(Lines(0.05, Transcript("frames.txt")), ("start_reply_path", false));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+        await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+        var run = RunId.New(TimeProvider.System);
+
+        (await engine.Value.StartRecordingAsync(run, TestContext.Current.CancellationToken)).ShouldBeOfType<CaptureRecordingStart.Started>();
+        var ended = (await engine.Value.StopRecordingAsync(run, TestContext.Current.CancellationToken)).ShouldBeOfType<CaptureRecordingEnd.Saved>();
+
+        ended.FileName.ShouldBe(run.Value + ".mp4");
+        ended.FirstFrameAt.ShouldNotBeNull("the first-frame file is read at the end when it wasn't at the start");
+    }
+
+    [Fact]
+    public async Task Stopping_the_engine_asks_it_over_the_socket_and_it_ends()
+    {
+        var stub = Stub(Lines(0.05, Transcript("frames.txt")));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+        await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+
+        await engine.Value.StopAsync(TestContext.Current.CancellationToken);
+
+        engine.Value.IsRunning.ShouldBeFalse();
+        File.ReadAllLines(Path.Combine(stub.Folder, "commands.txt")).ShouldBe(["stop"]);
+    }
+
+    [Fact]
+    public async Task An_engine_that_never_shows_a_frame_fails_after_10_seconds_and_is_ended()
+    {
+        var stub = Stub(Lines());
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+
+        var start = await StartWhileAdvancingAsync(engine.Value, stub.Settings, TimeSpan.FromSeconds(1));
+
+        start.ShouldBeOfType<CaptureStart.Failed>().Reason.ShouldContain("no frame within 10 s");
+        engine.Value.IsRunning.ShouldBeFalse();
+        _log.Collector.GetSnapshot().ShouldContain(record => record.Message.Contains("showed no frame-rate line within 10 s", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_engine_that_ends_before_a_frame_fails_with_its_exit_code()
+    {
+        var stub = Stub(Lines(0.05, "gsr error: something went wrong"), ("exit_code", 1));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+
+        var start = await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+
+        start.ShouldBeOfType<CaptureStart.Failed>().Reason.ShouldContain("exit code 1");
+        engine.Value.IsRunning.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_cancelled_picker_is_an_engine_that_ended_before_a_frame_and_waits_for_no_limit_until_it_does()
+    {
+        var stub = Stub(Lines(1.0, "gsr warning: the portal request was cancelled"), ("exit_code", 60));
+        await using var engine = new Engine(this); // no token file: the picker is expected, so there is no 10 s limit
+
+        var starting = engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        var start = await starting;
+
+        start.ShouldBeOfType<CaptureStart.Failed>().Reason.ShouldContain("exit code 60");
+    }
+
+    [Fact]
+    public async Task While_the_picker_is_expected_there_is_no_10_second_limit()
+    {
+        var stub = Stub(Lines(1.0, Transcript("frames.txt")));
+        await using var engine = new Engine(this); // no token file
+
+        var starting = engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        starting.IsCompleted.ShouldBeFalse("the picker can wait for the user as long as it takes");
+
+        (await starting).ShouldBeOfType<CaptureStart.Running>();
+    }
+
+    [Fact]
+    public async Task A_refused_saved_permission_lifts_the_limit_when_the_engine_says_it_is_retrying_without_it()
+    {
+        var stub = Stub(Lines(0.05, Transcript("picker-retry.txt")).Concat(Lines(1.5, Transcript("frames.txt"))).ToArray());
+        await using var engine = new Engine(this);
+        SaveToken(stub, "stale");
+
+        var starting = engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+        await HarnessUntilAsync(() => _log.Collector.GetSnapshot().Any(record => record.Message.Contains("picker is expected", StringComparison.Ordinal)));
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        starting.IsCompleted.ShouldBeFalse();
+
+        (await starting).ShouldBeOfType<CaptureStart.Running>();
+    }
+
+    [Fact]
+    public async Task An_engine_that_dies_during_a_recording_leaves_the_file_marked_as_ended_early()
+    {
+        var stub = Stub(Lines(0.05, Transcript("frames.txt")), ("die_after_start_recording", 139));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+        await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+        var run = RunId.New(TimeProvider.System);
+        await engine.Value.StartRecordingAsync(run, TestContext.Current.CancellationToken);
+        await HarnessUntilAsync(() => !engine.Value.IsRunning);
+
+        var ended = (await engine.Value.StopRecordingAsync(run, TestContext.Current.CancellationToken)).ShouldBeOfType<CaptureRecordingEnd.Saved>();
+
+        ended.EndedEarly.ShouldNotBeNull().ShouldContain("exit code 139");
+        File.Exists(Path.Combine(stub.Recordings, run.Value + ".mp4")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_recording_cannot_begin_while_the_engine_is_not_running()
+    {
+        var stub = Stub(Lines());
+        await using var engine = new Engine(this);
+
+        var started = await engine.Value.StartRecordingAsync(RunId.New(TimeProvider.System), TestContext.Current.CancellationToken);
+
+        started.ShouldBeOfType<CaptureRecordingStart.Failed>();
+        _ = stub;
+    }
+
+    [Fact]
+    public async Task A_program_that_is_not_there_is_a_failed_start()
+    {
+        var stub = Stub(Lines());
+        await using var engine = new Engine(this);
+
+        var start = await engine.Value.StartAsync(stub.Settings with { Program = Path.Combine(_work, "missing") }, TestContext.Current.CancellationToken);
+
+        start.ShouldBeOfType<CaptureStart.Failed>();
+    }
+
+    private async Task<CaptureStart> StartWhileAdvancingAsync(GpuScreenRecorderEngine engine, CaptureSettings settings, TimeSpan step)
+    {
+        var starting = engine.StartAsync(settings, TestContext.Current.CancellationToken);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!starting.IsCompleted && DateTime.UtcNow < deadline)
+        {
+            _time.Advance(step);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        return await starting;
+    }
+
+    private static async Task HarnessUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("Gave up waiting.");
+            }
+
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+    }
+
+    private static void SaveToken(StubRun stub, string token)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(stub.Token)!);
+        File.WriteAllText(stub.Token, token);
+    }
+
+    private static string Pair(string[] arguments, string name) => arguments[Array.IndexOf(arguments, name) + 1];
+
+    private static string[] Transcript(string name) => File.ReadAllLines(Path.Combine(Fixtures, "gpu-screen-recorder", name));
+
+    private static object[] Lines(double delay, params string[] texts) => [.. texts.Select(text => new { delay, text, stream = "stderr" })];
+
+    private static object[] Lines() => [];
+
+    // A copy of the stand-in in its own folder, with the scenario beside it, and the settings that run it.
+    private StubRun Stub(object[] lines, params (string Key, object Value)[] more)
+    {
+        var folder = Path.Combine(_work, "stub");
+        Directory.CreateDirectory(folder);
+        var program = Path.Combine(folder, "stub.py");
+        File.Copy(Path.Combine(Fixtures, "gpu-screen-recorder", "stub.py"), program, overwrite: true);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var scenario = new Dictionary<string, object> { ["lines"] = lines, ["clip"] = Path.Combine(Fixtures, "footage", "clip-30fps-2s-sound.mp4") };
+        foreach (var (key, value) in more)
+        {
+            scenario[key] = value;
+        }
+
+        File.WriteAllText(Path.Combine(folder, "scenario.json"), JsonSerializer.Serialize(scenario));
+        var recordings = Path.Combine(_work, "recordings");
+        var token = Path.Combine(_work, "data", "capture", "portal-token");
+        var socket = Path.Combine(_work, "gsr.sock");
+        return new StubRun(folder, recordings, token, socket, new CaptureSettings(program, recordings, token, socket));
+    }
+
+    private sealed record StubRun(string Folder, string Recordings, string Token, string Socket, CaptureSettings Settings);
+
+    private sealed class Engine : IAsyncDisposable
+    {
+        public Engine(GpuScreenRecorderEngineTests owner) =>
+            Value = new GpuScreenRecorderEngine(new SystemChildProcessHost(), owner._time, owner._log);
+
+        public GpuScreenRecorderEngine Value { get; }
+
+        public async ValueTask DisposeAsync() => await Value.StopAsync(CancellationToken.None);
+    }
+}
