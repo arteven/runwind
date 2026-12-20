@@ -11,18 +11,20 @@ namespace Runwind.Core.CombatLog;
 /// <remarks>
 /// <see cref="FirstTouched"/> is the first damage or miss either way, enemy cast at the party or aura it put on the party.
 /// <see cref="LastTouched"/> is the last of those, and <see cref="Died"/> when it died, null when the Log never says.
-/// <see cref="PartyDamage"/> is what the party did to it, and <see cref="Summoned"/> says an enemy summoned it.
+/// <see cref="PartyDamage"/> is what the party did to it, and <see cref="SummonedBy"/> names the enemy that summoned it, if one did.
 /// </remarks>
 public sealed record TrashUnit(int Id, int GameId, string Name, LogTime FirstTouched, LogTime LastTouched)
 {
     public LogTime? Died { get; init; }
 
-    public bool Summoned { get; init; }
+    public string? SummonedBy { get; init; }
+
+    internal bool Summoned => SummonedBy is not null;
 
     public long PartyDamage { get; init; }
 
     /// <summary>The last moment the unit is known to have been in the fight.</summary>
-    internal LogTime LastActive => Died is { } died ? LogTime.Max(died, LastTouched) : LastTouched;
+    internal LogTime LastActive => Died ?? LastTouched;
 }
 
 /// <summary>
@@ -31,8 +33,8 @@ public sealed record TrashUnit(int Id, int GameId, string Name, LogTime FirstTou
 /// touched more than <see cref="NewPackGap"/> after the last new unit starts a new Pull, and so does any new unit once half
 /// of the current Pull's units have died. Otherwise it joins the current Pull. A Pull ends where the next begins, or at its
 /// last unit's death or last contact, and where a boss encounter starts at the latest. A Pull shorter than
-/// <see cref="Shortest"/> joins the one before. A Pull is named after the unit that took the most party damage, not after a unit an
-/// enemy summoned unless only summoned units took damage. Pure, in <see cref="LogTime"/>.
+/// <see cref="Shortest"/> joins the one before. A Pull is named after the unit that took the most party damage, but not after a unit an
+/// enemy summoned (a totem, a spawn): when only summoned units took damage, after the enemy that summoned the one that took most. Pure, in <see cref="LogTime"/>.
 /// </summary>
 public static class TrashPullRule
 {
@@ -49,18 +51,21 @@ public static class TrashPullRule
     public static ImmutableArray<CombatPull> Find(IEnumerable<TrashUnit> units, IEnumerable<LogTime> bossStarts)
     {
         var bosses = bossStarts.Order().ToList();
-        var groups = Group([.. units.OrderBy(unit => unit.FirstTouched)], bosses);
-        JoinShortOnes(groups, bosses);
+        var pulls = JoinShortOnes(Group([.. units.OrderBy(unit => unit.FirstTouched)], bosses));
 
         return
         [
-            .. groups.Select((group, index) => (Group: group, End: EndOf(groups, index, bosses)))
-                .Where(pull => pull.End > pull.Group[0].FirstTouched)
-                .Select(pull => new CombatPull(NameOf(pull.Group), false, pull.Group[0].FirstTouched, pull.End, ActorsOf(pull.Group))),
+            .. pulls
+                .Select(pull => pull with { End = EndAtBoss(pull, bosses) })
+                .Where(pull => pull.End > pull.Start)
+                .Select(pull => new CombatPull(NameOf(pull.Units), false, pull.Start, pull.End, ActorsOf(pull.Units))),
         ];
     }
 
-    private static List<List<TrashUnit>> Group(List<TrashUnit> ordered, List<LogTime> bosses)
+    /// <summary>A group of units as one Pull: it starts at its first unit's first touch and ends at its last unit's death or last contact, or where the next Pull begins.</summary>
+    private sealed record Span(LogTime Start, LogTime End, List<TrashUnit> Units);
+
+    private static List<Span> Group(List<TrashUnit> ordered, List<LogTime> bosses)
     {
         var groups = new List<List<TrashUnit>>();
         var lastNew = LogTime.Zero;
@@ -83,55 +88,56 @@ public static class TrashPullRule
             lastNew = unit.FirstTouched;
         }
 
-        return groups;
+        return
+        [
+            .. groups.Select((group, index) =>
+            {
+                var end = group.Max(unit => unit.LastActive);
+                return new Span(group[0].FirstTouched, index + 1 < groups.Count ? LogTime.Min(end, groups[index + 1][0].FirstTouched) : end, group);
+            }),
+        ];
     }
 
-    // A Pull that lasts under Shortest, up to the start of the next, joins the one before. The first Pull has none to join.
-    private static void JoinShortOnes(List<List<TrashUnit>> groups, List<LogTime> bosses)
+    // A Pull that lasts under Shortest joins the one before it, which then runs to the later of the two ends. The first has none to join.
+    private static List<Span> JoinShortOnes(List<Span> pulls)
     {
-        for (var index = 1; index < groups.Count;)
+        var joined = new List<Span>();
+        foreach (var pull in pulls)
         {
-            var group = groups[index];
-            if (EndOf(groups, index, bosses) - group[0].FirstTouched < Shortest)
+            if (joined.Count > 0 && pull.End - pull.Start < Shortest)
             {
-                groups[index - 1].AddRange(group);
-                groups.RemoveAt(index);
+                var before = joined[^1];
+                before.Units.AddRange(pull.Units);
+                joined[^1] = before with { End = LogTime.Max(before.End, pull.End) };
             }
             else
             {
-                index++;
+                joined.Add(pull);
             }
         }
+
+        return joined;
     }
 
-    // Where the Pull ends: at its last unit's death or contact, but not past the start of the next Pull or of a boss.
-    private static LogTime EndOf(List<List<TrashUnit>> groups, int index, List<LogTime> bosses)
-    {
-        var start = groups[index][0].FirstTouched;
-        var end = groups[index].Max(unit => unit.LastActive);
-        if (index + 1 < groups.Count)
-        {
-            end = LogTime.Min(end, groups[index + 1][0].FirstTouched);
-        }
-
-        foreach (var boss in bosses.Where(boss => boss > start))
-        {
-            return LogTime.Min(end, boss);
-        }
-
-        return end;
-    }
+    // Trash still running when a boss starts ends there.
+    private static LogTime EndAtBoss(Span pull, List<LogTime> bosses) =>
+        bosses.Where(boss => boss > pull.Start).Select(boss => LogTime.Min(pull.End, boss)).DefaultIfEmpty(pull.End).First();
 
     private static string NameOf(List<TrashUnit> group)
     {
         var damaged = group.Where(unit => unit.PartyDamage > 0).ToList();
-        var pool = damaged.Where(unit => !unit.Summoned).ToList() is { Count: > 0 } own ? own : damaged;
-        if (pool.Count == 0)
+        if (damaged.Where(unit => !unit.Summoned).ToList() is { Count: > 0 } own)
         {
-            pool = group.Where(unit => !unit.Summoned).ToList() is { Count: > 0 } unsummoned ? unsummoned : group;
+            return own.MaxBy(unit => unit.PartyDamage)!.Name;
         }
 
-        return pool.MaxBy(unit => unit.PartyDamage)!.Name;
+        if (damaged.Count > 0)
+        {
+            var top = damaged.MaxBy(unit => unit.PartyDamage)!;
+            return top.SummonedBy is { Length: > 0 } summoner ? summoner : top.Name;
+        }
+
+        return (group.FirstOrDefault(unit => !unit.Summoned) ?? group[0]).Name;
     }
 
     private static ImmutableArray<EnemyActor> ActorsOf(List<TrashUnit> group) =>

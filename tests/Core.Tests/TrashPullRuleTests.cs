@@ -10,12 +10,12 @@ public class TrashPullRuleTests
 {
     private static LogTime S(int seconds) => new(seconds * 1000L);
 
-    private static TrashUnit Unit(int id, int touched, int? lastTouched = null, int? died = null, long damage = 0, bool summoned = false, string? name = null) =>
+    private static TrashUnit Unit(int id, int touched, int? lastTouched = null, int? died = null, long damage = 0, bool summoned = false, string? name = null, string? summoner = null) =>
         new(id, 1000 + id, name ?? $"Unit {id}", S(touched), S(lastTouched ?? died ?? touched))
         {
             Died = died is { } at ? S(at) : null,
             PartyDamage = damage,
-            Summoned = summoned,
+            SummonedBy = summoner ?? (summoned ? "Shaman" : null),
         };
 
     private static CombatPull[] Pulls(IEnumerable<TrashUnit> units, params int[] bossStarts) =>
@@ -133,11 +133,11 @@ public class TrashPullRuleTests
     }
 
     [Fact]
-    public void A_Pull_is_named_after_a_summoned_unit_when_only_summoned_units_took_damage()
+    public void A_Pull_is_named_after_the_summoner_of_the_summoned_unit_that_took_the_most_damage_when_only_summoned_units_took_damage()
     {
-        var pulls = Pulls([Unit(1, 0, died: 30, name: "Raptor"), Unit(2, 1, died: 30, damage: 900, summoned: true, name: "Magma Totem"), Unit(3, 2, died: 30, damage: 50, summoned: true, name: "Spark")]);
+        var pulls = Pulls([Unit(1, 0, died: 30, name: "Raptor"), Unit(2, 1, died: 30, damage: 900, name: "Magma Totem", summoner: "Enthralled Shaman"), Unit(3, 2, died: 30, damage: 50, name: "Spark", summoner: "Warden")]);
 
-        pulls.ShouldHaveSingleItem().Name.ShouldBe("Magma Totem");
+        pulls.ShouldHaveSingleItem().Name.ShouldBe("Enthralled Shaman");
     }
 
     [Fact]
