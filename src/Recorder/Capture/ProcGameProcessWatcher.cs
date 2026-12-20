@@ -95,7 +95,7 @@ public sealed class ProcGameProcessWatcher(string procRoot, TimeSpan every, Time
 
     private static string LastSegment(string path) => path.Split('/', '\\')[^1];
 
-    private static string[] ReadArguments(string directory)
+    private string[] ReadArguments(string directory)
     {
         try
         {
@@ -103,12 +103,13 @@ public sealed class ProcGameProcessWatcher(string procRoot, TimeSpan every, Time
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return []; // the process ended, or is not ours to read
+            logger.LogDebug(ex, "The command line in {Directory} can't be read: the process ended, or is not ours", directory);
+            return [];
         }
     }
 
     // The folder Wow.exe is in. A Windows path on the command line (Z:\games\wow\_retail_\Wow.exe) is read the way Wine maps it.
-    private static string? FolderOf(string directory, string command)
+    private string? FolderOf(string directory, string command)
     {
         try
         {
@@ -123,7 +124,7 @@ public sealed class ProcGameProcessWatcher(string procRoot, TimeSpan every, Time
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Try the next place.
+            logger.LogDebug(ex, "The folder of the game can't be read from {Directory}: trying the next place", directory);
         }
 
         var current = TryLink(Path.Combine(directory, "cwd"));
@@ -141,7 +142,7 @@ public sealed class ProcGameProcessWatcher(string procRoot, TimeSpan every, Time
         return Path.GetDirectoryName(normalised) is { Length: > 0 } fromCommand ? fromCommand : current;
     }
 
-    private static string? TryLink(string path)
+    private string? TryLink(string path)
     {
         try
         {
@@ -149,6 +150,7 @@ public sealed class ProcGameProcessWatcher(string procRoot, TimeSpan every, Time
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            logger.LogDebug(ex, "The link {Path} can't be read", path);
             return null;
         }
     }

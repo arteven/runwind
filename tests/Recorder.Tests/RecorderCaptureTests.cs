@@ -247,7 +247,7 @@ public class RecorderCaptureTests
         var run = harness.Capture.Begun.Single().Run;
         folder.ShouldBe(harness.Settings.RecordingsFolder);
         name.ShouldBe(run.Value + ".recording.json");
-        var sidecar = RecordingSidecar.Decode(bytes).ShouldNotBeNull();
+        var sidecar = RecordingSidecar.Decode(bytes, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance).ShouldNotBeNull();
         sidecar.RunId.ShouldBe(run.Value);
         sidecar.LogFile.ShouldBe(RecorderHarness.LogFile);
         sidecar.StartOffset.ShouldBe(Encoding.UTF8.GetByteCount(lines[0] + "\n"));

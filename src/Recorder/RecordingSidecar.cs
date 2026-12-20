@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
 
 namespace Runwind.Recorder;
 
@@ -29,14 +30,15 @@ public sealed record RecordingSidecar(string RunId, DateTimeOffset StartedAt, st
 
     public byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, Options);
 
-    public static RecordingSidecar? Decode(byte[] bytes)
+    public static RecordingSidecar? Decode(byte[] bytes, ILogger logger)
     {
         try
         {
             return JsonSerializer.Deserialize<RecordingSidecar>(bytes, Options);
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            logger.LogWarning(ex, "A recording sidecar could not be read");
             return null;
         }
     }

@@ -312,7 +312,7 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 text.Append(Encoding.UTF8.GetString(buffer, 0, read));
             }
 
-            var reply = Reply.Parse(text.ToString());
+            var reply = Reply.Parse(text.ToString(), logger);
             logger.LogDebug("gpu-screen-recorder answered {Name}: {Reply}", name, reply?.Describe() ?? "(nothing readable)");
             return reply;
         }
@@ -424,7 +424,7 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
     {
         public string Describe() => Result ?? "(no result)";
 
-        public static Reply? Parse(string text)
+        public static Reply? Parse(string text, ILogger logger)
         {
             try
             {
@@ -434,8 +434,9 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 var data = root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
                 return new Reply(result == "ok", data, result);
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
+                logger.LogWarning(ex, "gpu-screen-recorder's answer could not be read: {Text}", text.Trim());
                 return null;
             }
         }

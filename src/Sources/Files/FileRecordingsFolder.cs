@@ -40,6 +40,7 @@ public sealed class FileRecordingsFolder(ILogger<FileRecordingsFolder> logger) :
 
     public Task DeleteFileAsync(string folder, string fileName, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         File.Delete(Path.Combine(folder, fileName));
         logger.LogDebug("Deleted {File} from the recordings folder", fileName);
         return Task.CompletedTask;

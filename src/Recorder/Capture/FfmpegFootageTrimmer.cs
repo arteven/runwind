@@ -46,6 +46,7 @@ public sealed partial class FfmpegFootageTrimmer(IProcessRunner processes, ITool
     {
         if (tools.LocationOf(Tool.Ffmpeg) is not { } ffmpeg)
         {
+            logger.LogWarning("{File} is not trimmed: ffmpeg was not found", Path.GetFileName(file));
             return new TrimResult.Failed("ffmpeg was not found");
         }
 
