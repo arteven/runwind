@@ -26,7 +26,7 @@ public class RunLibraryTests
         var facts = RaiderIoRunParser.Parse(json.Origin, json.ToBytes()).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
         var run = RunRecord.From(RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"), facts);
         var library = new RunLibrary(_store, _logger);
-        await library.AddAsync(run, json.ToBytes(), Cancel);
+        await library.AddAsync(run, json.ToFiles(), Cancel);
         return (library, run);
     }
 

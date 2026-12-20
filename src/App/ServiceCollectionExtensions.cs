@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IFilePicker, AvaloniaFilePicker>();
+        services.AddSingleton<IRunFactsReader, RaiderIoRunFactsReader>();
         services.AddSingleton<ILogFinder, PastedLinkLogFinder>();
         services.AddSingleton<ILogParser, WarcraftLogsLogParser>();
         services.AddSingleton<IDangerRule, LogPromotionRule>();
@@ -64,6 +65,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<RedownloadLogWorkflow>()
             .AddSingleton<RefreshRunWorkflow>()
             .AddSingleton<RunOriginRegistry>()
+            .AddSingleton<RunFactsReaderRegistry>()
             .AddSingleton<RunLibrary>()
             .AddSingleton<OpenRunWorkflow>()
             .AddSingleton<OpenRunWithLogWorkflow>()

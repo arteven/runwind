@@ -31,7 +31,7 @@ Every extension point follows one pattern:
 - a registry that picks the adapter by type and fails with a clear "no adapter for X" error.
 
 The current extension points:
-- Run origin and its parser into Run facts;
+- Run origin (`IRunOriginSource`, fetching a Run) and `IRunFactsReader` (a Run's raw files into Run facts, picked by `RunFactsReaderRegistry` on `Handles(RunOrigin)`);
 - Log parser into the normalized combat event model;
 - `ILogFinder` (a search, such as a pasted link, to a Log locator);
 - `IWarcraftLogsLogSource` (a Warcraft Logs report's raw responses; `LogRegistry` knows how each downloaded kind of Log is fetched, and which kinds are not);
@@ -40,7 +40,7 @@ The current extension points:
 - playhead clock;
 - danger rules;
 - `IGameDataSource` (a source's raw files) with `IGameDataReader` (their check, and the copy the cache keeps);
-- Library store;
+- Library store (it keeps a Run's raw files by name and doesn't know what they are);
 - Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`), view-settings store (`IViewSettingsStore`), spell-icon host (`IIconSource`), game-data cache (`IGameDataStore`), folder opener (`IFolderOpener`), file dialog (`IFilePicker`) and which copy of a tool to use (`IToolPrograms`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
 
 Timeline providers and Run attachments are planned extension points with no interface yet: the timelines are concrete classes and a Run has no attachments. Each gets its interface in the change that first needs a second one, and joins the list then.

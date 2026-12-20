@@ -57,6 +57,9 @@ public sealed class RaiderIoRunJson
 
     public byte[] ToBytes() => Encoding.UTF8.GetBytes(ToNode().ToJsonString());
 
+    /// <summary>The raw files of a Run opened from this response: its Raider.IO snapshot.</summary>
+    public IReadOnlyList<RawFile> ToFiles() => [new RawFile(RaiderIoRunFactsReader.SnapshotFileName, ToBytes())];
+
     public JsonObject ToNode() => new()
     {
         ["season"] = Season,

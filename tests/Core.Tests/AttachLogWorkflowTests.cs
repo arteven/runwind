@@ -48,9 +48,9 @@ public class AttachLogWorkflowTests : IAsyncLifetime
         _library = new RunLibrary(_store, NullLogger<RunLibrary>.Instance);
         var loggerFactory = new LoggerFactory([_loggers]);
         var logs = new LogRegistry([new PastedLinkLogFinder()], [_logSource], new WarcraftLogsBudget(TimeProvider.System, NullLogger<WarcraftLogsBudget>.Instance), TimeProvider.System, loggerFactory);
-        _attach = new AttachLogWorkflow(_library, logs, new LoadReplayWorkflow(_store, new RunOriginRegistry([origin]), new LogParserRegistry([_parser]), [new LogPromotionRule()], TimeProvider.System, NullLogger<LoadReplayWorkflow>.Instance), loggerFactory.CreateLogger<AttachLogWorkflow>());
+        _attach = new AttachLogWorkflow(_library, logs, new LoadReplayWorkflow(_store, new RunFactsReaderRegistry([new RaiderIoRunFactsReader()]), new LogParserRegistry([_parser]), [new LogPromotionRule()], TimeProvider.System, NullLogger<LoadReplayWorkflow>.Instance), loggerFactory.CreateLogger<AttachLogWorkflow>());
         _redownload = new RedownloadLogWorkflow(_attach, loggerFactory.CreateLogger<RedownloadLogWorkflow>());
-        var open = new OpenRunWorkflow(new RunOriginRegistry([origin]), _library, new FakeTimeProvider(), NullLogger<OpenRunWorkflow>.Instance);
+        var open = new OpenRunWorkflow(new RunOriginRegistry([origin]), new RunFactsReaderRegistry([new RaiderIoRunFactsReader()]), _library, new FakeTimeProvider(), NullLogger<OpenRunWorkflow>.Instance);
         _open = new OpenRunWithLogWorkflow(open, _attach);
     }
 

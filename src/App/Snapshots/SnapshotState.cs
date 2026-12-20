@@ -1791,8 +1791,7 @@ public sealed record SnapshotState(
         foreach (var (id, outcome, day) in others)
         {
             scene.LibraryStore.Seed(
-                kept with { Id = RunId.Parse(id), Summary = kept.Summary with { Outcome = outcome, CompletedAt = new DateTimeOffset(2026, 12, day, 21, 0, 0, TimeSpan.Zero) } },
-                []);
+                kept with { Id = RunId.Parse(id), Summary = kept.Summary with { Outcome = outcome, CompletedAt = new DateTimeOffset(2026, 12, day, 21, 0, 0, TimeSpan.Zero) } });
         }
 
         await scene.Shell.Library.LoadAsync(CancellationToken.None);

@@ -58,7 +58,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
 
         foreach (var run in await store.ScanAsync(TestContext.Current.CancellationToken))
         {
-            var snapshot = await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken);
+            var snapshot = await store.ReadFileAsync(run.Id, RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken);
             var facts = RaiderIoRunParser.Parse((RunOrigin.RaiderIo)run.Origin, snapshot).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
             RunRecord.From(run.Id, facts).Summary.ShouldBe(run.Summary with { Roster = run.Summary.Roster }, new SummaryComparer(facts));
         }
@@ -70,7 +70,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         var json = new RaiderIoRunJson();
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
 
-        await CreateStore().AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await CreateStore().AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
 
         Directory.GetFiles(FolderOf(run.Id)).Select(Path.GetFileName).Order().ShouldBe(["rio.json.gz", "run.json"]);
         await using var gzip = new GZipStream(File.OpenRead(Path.Combine(FolderOf(run.Id), "rio.json.gz")), CompressionMode.Decompress);
@@ -85,7 +85,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         var json = new RaiderIoRunJson();
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
 
-        await CreateStore().AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await CreateStore().AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
 
         Directory.GetFiles(_library, "*.tmp", SearchOption.AllDirectories).ShouldBeEmpty();
     }
@@ -99,7 +99,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
-        await Should.ThrowAsync<OperationCanceledException>(() => CreateStore().AddAsync(run, json.ToBytes(), cancelled.Token));
+        await Should.ThrowAsync<OperationCanceledException>(() => CreateStore().AddAsync(run, json.ToFiles(), cancelled.Token));
 
         Directory.Exists(FolderOf(run.Id)).ShouldBeFalse();
         (await CreateStore().ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
@@ -111,9 +111,9 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         var json = new RaiderIoRunJson();
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
         var store = CreateStore();
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
 
-        await Should.ThrowAsync<IOException>(() => store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<IOException>(() => store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         var store = CreateStore();
         var before = new RaiderIoRunJson();
         var run = NewRun(before, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
-        await store.AddAsync(run, before.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, before.ToFiles(), TestContext.Current.CancellationToken);
         var runFile = Path.Combine(FolderOf(run.Id), "run.json");
         File.Delete(runFile);
         Directory.CreateDirectory(runFile);
@@ -130,9 +130,77 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         var now = new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] };
 
         // Moving a file onto a folder is an IOException on Linux and an UnauthorizedAccessException on Windows.
-        await Should.ThrowAsync<Exception>(() => store.ReplaceSnapshotAsync(run, now.ToBytes(), TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<Exception>(() => store.ReplaceFilesAsync(run, now.ToFiles(), TestContext.Current.CancellationToken));
 
-        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(before.ToBytes());
+        (await store.ReadFileAsync(run.Id, RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken)).ShouldBe(before.ToBytes());
+    }
+
+    [Fact]
+    public async Task Raw_files_are_gzipped_beside_the_run_file_under_their_own_names()
+    {
+        var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+
+        await CreateStore().AddAsync(run, [new RawFile("first.json", [1, 2, 3]), new RawFile("second.bin", [9])], TestContext.Current.CancellationToken);
+
+        Directory.GetFiles(FolderOf(run.Id)).Select(Path.GetFileName).Order().ShouldBe(["first.json.gz", "run.json", "second.bin.gz"]);
+        Gunzip(Path.Combine(FolderOf(run.Id), "first.json.gz")).ShouldBe([1, 2, 3]);
+    }
+
+    [Fact]
+    public async Task The_run_file_is_written_after_every_raw_file()
+    {
+        var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        var files = Enumerable.Range(0, 5).Select(i => new RawFile($"file{i}.bin", new byte[100_000])).ToArray();
+
+        await CreateStore().AddAsync(run, files, TestContext.Current.CancellationToken);
+
+        // Each file is renamed into place with the time it was written, so the last one written is the newest.
+        var runFile = File.GetLastWriteTimeUtc(Path.Combine(FolderOf(run.Id), "run.json"));
+        foreach (var file in files)
+        {
+            File.GetLastWriteTimeUtc(Path.Combine(FolderOf(run.Id), file.Name + ".gz")).ShouldBeLessThanOrEqualTo(runFile);
+        }
+    }
+
+    [Fact]
+    public async Task A_Run_whose_second_raw_file_fails_to_write_is_not_kept_with_a_run_file_or_anything_else()
+    {
+        var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        // A file name too long for the disk fails its write, after the first file was in.
+        var files = new[] { new RawFile("first.json", [1]), new RawFile(new string('x', 300), [2]) };
+
+        await Should.ThrowAsync<IOException>(() => CreateStore().AddAsync(run, files, TestContext.Current.CancellationToken));
+
+        Directory.Exists(FolderOf(run.Id)).ShouldBeFalse();
+        (await CreateStore().ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_folder_with_raw_files_and_no_run_file_is_not_a_Run()
+    {
+        // What a crash before the last write leaves: the run file is written last, so the folder is not taken for a Run.
+        var id = RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA");
+        Directory.CreateDirectory(FolderOf(id));
+        await File.WriteAllBytesAsync(Path.Combine(FolderOf(id), "first.json.gz"), [1], TestContext.Current.CancellationToken);
+
+        (await CreateStore().ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Replaced_raw_files_whose_Run_file_cannot_be_rewritten_leave_every_file_as_it_was()
+    {
+        var store = CreateStore();
+        var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, [new RawFile("a.json", [1])], TestContext.Current.CancellationToken);
+        var runFile = Path.Combine(FolderOf(run.Id), "run.json");
+        File.Delete(runFile);
+        Directory.CreateDirectory(runFile);
+        await File.WriteAllTextAsync(Path.Combine(runFile, "blocker"), "x", TestContext.Current.CancellationToken);
+
+        await Should.ThrowAsync<Exception>(() => store.ReplaceFilesAsync(run, [new RawFile("a.json", [2]), new RawFile("new.json", [3])], TestContext.Current.CancellationToken));
+
+        (await store.ReadFileAsync(run.Id, "a.json", TestContext.Current.CancellationToken)).ShouldBe([1]);
+        File.Exists(Path.Combine(FolderOf(run.Id), "new.json.gz")).ShouldBeFalse();
     }
 
     [Fact]
@@ -141,7 +209,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         var store = CreateStore();
         var json = new RaiderIoRunJson();
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
 
         await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
 
@@ -155,14 +223,14 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         var store = CreateStore();
         var json = new RaiderIoRunJson();
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
         // A file where the folder would be renamed to stops the rename.
         await File.WriteAllTextAsync(FolderOf(run.Id) + FolderLibraryStore.RemovedSuffix, string.Empty, TestContext.Current.CancellationToken);
 
         await Should.ThrowAsync<IOException>(() => store.RemoveAsync(run.Id, TestContext.Current.CancellationToken));
 
         (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Id.ShouldBe(run.Id);
-        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(json.ToBytes());
+        (await store.ReadFileAsync(run.Id, RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken)).ShouldBe(json.ToBytes());
     }
 
     [Fact]
@@ -269,7 +337,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
     {
         var json = new RaiderIoRunJson { Id = 5 };
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
-        await CreateStore().AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await CreateStore().AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
         return run with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3), Summary = run.Summary with { HasLog = true } };
     }
 
