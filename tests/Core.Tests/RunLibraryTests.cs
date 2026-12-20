@@ -103,6 +103,30 @@ public class RunLibraryTests
         announcedOn.ShouldBe([context]);
     }
 
+    [Fact]
+    public async Task A_Run_added_while_the_thread_it_would_be_announced_on_is_gone_is_still_kept()
+    {
+        var library = new RunLibrary(_store, _logger);
+        SynchronizationContext.SetSynchronizationContext(new QueueContext()); // never run: the UI loop has ended
+        try
+        {
+            await library.LoadAsync(Cancel);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(null);
+        }
+
+        var json = new RaiderIoRunJson();
+        var facts = RaiderIoRunParser.Parse(json.Origin, json.ToBytes()).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
+        var run = RunRecord.From(RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"), facts);
+
+        await Task.Run(() => library.AddAsync(run, json.ToFiles(), Cancel), Cancel);
+
+        library.Runs.ShouldHaveSingleItem();
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Warning);
+    }
+
     // A context that runs what is posted to it when the test says, on the test's thread: a stand-in for the UI thread.
     private sealed class QueueContext : SynchronizationContext
     {

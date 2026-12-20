@@ -18,6 +18,8 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
 {
     private readonly List<RunRecord> _runs = [];
 
+    private static readonly TimeSpan ContextWait = TimeSpan.FromSeconds(2);
+
     // One write of a Run at a time, so that a change can't be overwritten by one begun before it.
     private readonly SemaphoreSlim _writes = new(1, 1);
 
@@ -90,18 +92,26 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     }
 
     // Runs `action` on the context the Library was loaded on, and waits for it; at once when that is where this already is.
-    private Task OnLoadContextAsync(Action action)
+    // A context that doesn't run it within a few seconds (the UI loop has ended: Runwind is closing) is not waited for:
+    // the action then runs here, once, whichever of the two gets to it first.
+    private async Task OnLoadContextAsync(Action action)
     {
         if (_context is null || SynchronizationContext.Current == _context)
         {
             action();
-            return Task.CompletedTask;
+            return;
         }
 
+        var claimed = 0;
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _context.Post(
             _ =>
             {
+                if (Interlocked.Exchange(ref claimed, 1) != 0)
+                {
+                    return;
+                }
+
                 try
                 {
                     action();
@@ -113,7 +123,15 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
                 }
             },
             null);
-        return done.Task;
+
+        if (await Task.WhenAny(done.Task, Task.Delay(ContextWait)) != done.Task && Interlocked.Exchange(ref claimed, 1) == 0)
+        {
+            logger.LogWarning("The thread the Library was loaded on did not answer within {Seconds} s: updating the Library here", ContextWait.TotalSeconds);
+            action();
+            return;
+        }
+
+        await done.Task;
     }
 
     /// <summary>
