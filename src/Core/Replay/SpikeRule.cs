@@ -14,20 +14,19 @@ public sealed record SpikeSpan(LogTime Start, LogTime End);
 
 /// <summary>
 /// The rule that finds the Spikes of a Run: the party's damage, each player's as a part of their own health,
-/// over a sliding window of <see cref="Window"/>, at or above <see cref="Threshold"/>. Spikes that overlap or
-/// come within <see cref="MergeGap"/> of each other are one. Pure, in <see cref="LogTime"/>.
+/// summed over a window of <see cref="Window"/>. A window is a Spike when it reaches the 95th percentile of the
+/// Run's own windows (<see cref="Percentile"/>), so every key, calm or brutal, has Spikes at its hardest moments,
+/// whether its Log came from Warcraft Logs or from the player's own game. The percentile is taken over every
+/// whole-second window end, from the first second with damage to <see cref="Window"/> after the last, whose sum is
+/// above zero. Spikes that overlap or come within <see cref="MergeGap"/> of each other are one. Pure, in <see cref="LogTime"/>.
 /// </summary>
 public static class SpikeRule
 {
     /// <summary>How long the sliding window is.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromSeconds(5);
 
-    /// <summary>
-    /// What the party's damage in a window must reach: the sum, over the party, of each player's damage as a
-    /// percent of their own maximum health. 450 is four and a half players' worth of health in 5 s. It is
-    /// the threshold of the lanes prototype; on its sample Run A it finds 27 Spikes that merge into 20.
-    /// </summary>
-    public const double Threshold = 450;
+    /// <summary>Which percentile of a Run's windows a Spike must reach: the 95th, so about one window in twenty that has any damage in it.</summary>
+    public const double Percentile = 0.95;
 
     /// <summary>Spikes closer together than this, or overlapping, are one.</summary>
     public static readonly TimeSpan MergeGap = TimeSpan.FromSeconds(3);
@@ -39,24 +38,22 @@ public static class SpikeRule
         [.. Merge(Detect(events)).Select(span => new Spike(span.Start, span.End, TopAbilities(events.Damage, span)))];
 
     /// <summary>
-    /// Every stretch where a window of the party's damage reaches the threshold, before any are merged. Damage
+    /// What a window of the party's damage must reach to be a Spike in this Run: the sum, over the party, of each
+    /// player's damage as a percent of their own maximum health, at the 95th percentile of the Run's windows
+    /// (the nearest rank, so always the sum of a real window). Null when the Run has no damage.
+    /// </summary>
+    public static double? ThresholdOf(CombatEvents events) => ThresholdOf(WindowSums(PerSecond(events)));
+
+    /// <summary>
+    /// Every stretch where a window of the party's damage reaches <see cref="ThresholdOf"/>, before any are merged. Damage
     /// is counted a whole second at a time, each second from Log time zero, and a stretch runs from its
     /// first second of damage to the end of its last.
     /// </summary>
     public static ImmutableArray<SpikeSpan> Detect(CombatEvents events)
     {
-        var health = events.Players.Where(player => player.MaxHitPoints > 0).ToDictionary(player => player.Id, player => player.MaxHitPoints);
-        var perSecond = new SortedDictionary<long, double>();
-        foreach (var hit in events.Damage)
-        {
-            if (hit.Time >= LogTime.Zero && health.TryGetValue(hit.PlayerId, out var max))
-            {
-                var second = hit.Time.Milliseconds / 1000;
-                perSecond[second] = perSecond.GetValueOrDefault(second) + (100.0 * hit.Amount / max);
-            }
-        }
-
-        if (perSecond.Count == 0)
+        var perSecond = PerSecond(events);
+        var windows = WindowSums(perSecond);
+        if (ThresholdOf(windows) is not { } threshold)
         {
             return [];
         }
@@ -65,15 +62,9 @@ public static class SpikeRule
         var found = ImmutableArray.CreateBuilder<SpikeSpan>();
         long? first = null;
         long last = 0;
-        for (var end = perSecond.Keys.First(); end <= perSecond.Keys.Last() + windowSeconds; end++)
+        foreach (var (end, sum) in windows)
         {
-            var sum = 0.0;
-            for (var second = end - windowSeconds + 1; second <= end; second++)
-            {
-                sum += perSecond.GetValueOrDefault(second);
-            }
-
-            if (sum >= Threshold)
+            if (sum >= threshold)
             {
                 first ??= end;
                 last = end;
@@ -110,6 +101,54 @@ public static class SpikeRule
         }
 
         return [.. merged];
+    }
+
+    // Each player's damage as a part of their own health, summed by the whole second it falls in. Players whose health is not known are left out.
+    private static SortedDictionary<long, double> PerSecond(CombatEvents events)
+    {
+        var health = events.Players.Where(player => player.MaxHitPoints > 0).ToDictionary(player => player.Id, player => player.MaxHitPoints);
+        var perSecond = new SortedDictionary<long, double>();
+        foreach (var hit in events.Damage)
+        {
+            if (hit.Time >= LogTime.Zero && health.TryGetValue(hit.PlayerId, out var max))
+            {
+                var second = hit.Time.Milliseconds / 1000;
+                perSecond[second] = perSecond.GetValueOrDefault(second) + (100.0 * hit.Amount / max);
+            }
+        }
+
+        return perSecond;
+    }
+
+    // The sum of the window ending at each whole second, from the first second with damage to one window after the last, in time order.
+    private static List<(long End, double Sum)> WindowSums(SortedDictionary<long, double> perSecond)
+    {
+        var windows = new List<(long End, double Sum)>();
+        if (perSecond.Count == 0)
+        {
+            return windows;
+        }
+
+        var windowSeconds = (long)Window.TotalSeconds;
+        for (var end = perSecond.Keys.First(); end <= perSecond.Keys.Last() + windowSeconds; end++)
+        {
+            var sum = 0.0;
+            for (var second = end - windowSeconds + 1; second <= end; second++)
+            {
+                sum += perSecond.GetValueOrDefault(second);
+            }
+
+            windows.Add((end, sum));
+        }
+
+        return windows;
+    }
+
+    // The nearest-rank percentile of the windows that have damage in them.
+    private static double? ThresholdOf(List<(long End, double Sum)> windows)
+    {
+        var sums = windows.Select(window => window.Sum).Where(sum => sum > 0).Order().ToList();
+        return sums.Count == 0 ? null : sums[(int)Math.Ceiling(Percentile * sums.Count) - 1];
     }
 
     // The seconds with damage in them, from the first second a stretch's windows reach to the last.

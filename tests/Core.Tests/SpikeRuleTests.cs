@@ -5,7 +5,7 @@ using Shouldly;
 
 namespace Runwind.Core.Tests;
 
-// The Spike rule: party damage over a sliding 5 s window above a threshold, near ones merged.
+// The Spike rule: party damage over a sliding 5 s window that reaches the 95th percentile of the Run's own windows, near ones merged.
 public class SpikeRuleTests
 {
     private const long MaxHealth = 1_000_000;
@@ -23,10 +23,12 @@ public class SpikeRuleTests
     private static CombatEvents Events(params IEnumerable<PlayerDamage>[] damage) =>
         new(new LogTime(1_700_000), []) { Players = Party, Damage = [.. damage.SelectMany(group => group)] };
 
+    // Each burst is one second of `percent` of health to every player, so five windows of 5 × percent each, ending that second and the four after.
+    private static IEnumerable<PlayerDamage> Bursts(IEnumerable<(double At, int Percent)> bursts) => bursts.SelectMany(burst => PartyDamage(burst.At, 1, burst.Percent));
+
     [Fact]
-    public void Party_damage_above_the_threshold_is_one_Spike_from_its_first_second_to_the_end_of_its_last()
+    public void A_burst_of_party_damage_is_one_Spike_from_its_first_second_to_the_end_of_its_last()
     {
-        // 5 s of 100% a second: 500 in a window, over the 450.
         var spikes = SpikeRule.Find(Events(PartyDamage(100, 5, 20)));
 
         var spike = spikes.ShouldHaveSingleItem();
@@ -35,26 +37,57 @@ public class SpikeRuleTests
     }
 
     [Fact]
-    public void Damage_under_the_threshold_in_every_window_is_no_Spike()
+    public void The_threshold_is_the_95th_percentile_of_the_windows_that_have_damage_in_them()
     {
-        // 5 s of 80% a second: 400 in a window.
-        SpikeRule.Find(Events(PartyDamage(100, 5, 16))).ShouldBeEmpty();
+        // 5 s of 100% a second: windows of 100, 200, 300, 400, 500, 400, 300, 200 and 100. The 95th is the highest.
+        SpikeRule.ThresholdOf(Events(PartyDamage(100, 5, 20))).ShouldBe(500);
     }
 
     [Fact]
-    public void Damage_spread_over_more_than_the_window_is_no_Spike()
+    public void A_Log_with_no_damage_has_no_threshold()
     {
-        // The same 500 in all, but over 10 s: 250 in any 5 s.
-        SpikeRule.Find(Events(PartyDamage(100, 10, 10))).ShouldBeEmpty();
+        SpikeRule.ThresholdOf(new CombatEvents(new LogTime(600_000), [])).ShouldBeNull();
     }
 
     [Fact]
-    public void A_window_that_reaches_the_threshold_exactly_is_a_Spike()
+    public void Only_the_hardest_one_window_in_twenty_is_a_Spike()
     {
-        // 5 players at 90% each, all in one second: 450 in the window.
-        var hits = Party.Select(player => new PlayerDamage(Seconds(100.5), player.Id, "Crushing Smash", MaxHealth * 90 / 100));
+        // Nineteen bursts of growing size, 20 s apart: 95 windows, of which the top five are the biggest burst's.
+        var events = Events(Bursts(Enumerable.Range(0, 19).Select(index => (100.0 + (20 * index), index + 1))));
 
-        SpikeRule.Find(Events(hits)).ShouldHaveSingleItem();
+        var spike = SpikeRule.Find(events).ShouldHaveSingleItem();
+
+        spike.Start.ShouldBe(Seconds(100 + (20 * 18)));
+        spike.End.ShouldBe(Seconds(100 + (20 * 18) + 1));
+    }
+
+    [Theory]
+    [InlineData(1, 3)] // a calm key: 5 a second, then 15
+    [InlineData(10, 30)] // a brutal one
+    public void A_key_gets_Spikes_at_its_hardest_moments_however_calm_or_brutal_it_is(int usual, int hardest)
+    {
+        // Nineteen bursts, 100 s apart: the silence between them does not count in the percentile, or the usual ones would be Spikes too.
+        var events = Events(Bursts(Enumerable.Range(0, 19).Select(index => (100.0 + (100 * index), index == 7 ? hardest : usual))));
+
+        SpikeRule.Find(events).ShouldHaveSingleItem().Start.ShouldBe(Seconds(100 + (100 * 7)));
+    }
+
+    [Fact]
+    public void Windows_as_hard_as_the_threshold_are_Spikes_and_softer_ones_are_not()
+    {
+        var events = Events(Bursts([(100, 20), (200, 20), (300, 10)]));
+
+        SpikeRule.Find(events).Select(spike => spike.Start).ShouldBe([Seconds(100), Seconds(200)]);
+    }
+
+    [Fact]
+    public void Damage_spread_over_more_than_the_window_is_a_Spike_where_it_is_thickest()
+    {
+        // 10 s of 50% a second: every window that holds 5 of those seconds is as hard as any, so the Spike is all of it.
+        var spike = SpikeRule.Find(Events(PartyDamage(100, 10, 10))).ShouldHaveSingleItem();
+
+        spike.Start.ShouldBe(Seconds(100));
+        spike.End.ShouldBe(Seconds(110));
     }
 
     [Fact]
@@ -114,17 +147,17 @@ public class SpikeRuleTests
         SpikeRule.Find(events).Select(spike => spike.Start).ShouldBe([Seconds(100), Seconds(200), Seconds(300)]);
     }
 
-    [Theory]
-    [InlineData(2, 1)] // 4 × 20 + 10 = 90 a second, 450 in a window: just a Spike
-    [InlineData(4, 0)] // 4 × 20 + 5 = 85 a second, 425 in a window
-    public void Each_player_counts_as_a_part_of_their_own_health(int tankHealthTimes, int expected)
+    [Fact]
+    public void Each_player_counts_as_a_part_of_their_own_health()
     {
-        // The tank has more health, so the same damage is a smaller part of it.
-        ImmutableArray<LogPlayer> party = [.. Party.Select(player => player.Id == 1 ? player with { MaxHitPoints = tankHealthTimes * MaxHealth } : player)];
+        // The tank has four times the health. Their 5 s of 3 000 000 a second is more damage than the other player's 5 s of
+        // 1 000 000, but a smaller part of the tank's health (75% against 100% a second), so the other is the Spike.
+        ImmutableArray<LogPlayer> party = [Party[0] with { MaxHitPoints = 4 * MaxHealth }, Party[1]];
+        var tankHits = Enumerable.Range(0, 5).Select(second => new PlayerDamage(Seconds(100.5 + second), 1, "Crushing Smash", 3 * MaxHealth));
+        var otherHits = Enumerable.Range(0, 5).Select(second => new PlayerDamage(Seconds(200.5 + second), 2, "Primal Roar", MaxHealth));
+        var events = new CombatEvents(new LogTime(1_700_000), []) { Players = party, Damage = [.. tankHits, .. otherHits] };
 
-        var events = Events(PartyDamage(100, 5, 20)) with { Players = party };
-
-        SpikeRule.Find(events).Length.ShouldBe(expected);
+        SpikeRule.Find(events).ShouldHaveSingleItem().Start.ShouldBe(Seconds(200));
     }
 
     [Fact]
