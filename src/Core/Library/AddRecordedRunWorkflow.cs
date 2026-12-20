@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
 using Runwind.Core.Logs;
@@ -29,7 +30,7 @@ public sealed class AddRecordedRunWorkflow(
         }
 
         var summary = RunSummary.From(facts) with { HasLog = true, Outcome = recording.Outcome ?? facts.Outcome };
-        System.Collections.Immutable.ImmutableArray<RunFootage> footage = recording.FootageFile is { } file
+        ImmutableArray<RunFootage> footage = recording.FootageFile is { } file
             ? [new RunFootage(new FootageLocator.Local(file), null, facts.PointOfView ?? string.Empty, null)]
             : [];
         var run = new RunRecord(id, origin, summary, footage, log) { Video = recording.Video };

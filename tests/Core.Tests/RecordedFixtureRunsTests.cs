@@ -125,7 +125,7 @@ public class RecordedFixtureRunsTests
     }
 
     [Fact]
-    public void Voidscar_has_Lust_windows_and_Cooldowns_from_the_game_data()
+    public void Voidscar_has_Lust_windows_from_the_game_data()
     {
         var parsed = Read(FixtureRuns.Voidscar);
         var reader = new Runwind.Core.GameData.Db2.Db2GameDataReader(Runwind.Core.GameData.Db2.Db2Expectations.None);

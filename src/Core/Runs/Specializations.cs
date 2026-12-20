@@ -6,6 +6,11 @@ namespace Runwind.Core.Runs;
 /// The game's specialization ids, which a combat log's <c>COMBATANT_INFO</c> line gives for each player, and what follows
 /// from one: the class, the spec's name and the role.
 /// </summary>
+/// <remarks>
+/// A hand-kept table of ChrSpecialization rows (the id, class, name and role), not the game-data cache's DB2 download: a
+/// recorded Run must read before any game data has been downloaded, and spec ids never change once the game has given them.
+/// A new spec is a new row here. This is a decision for the owner to confirm (CODING_STANDARDS, "Assets and third-party data").
+/// </remarks>
 public static class Specializations
 {
     private static readonly FrozenDictionary<int, Specialization> ById = new Specialization[]

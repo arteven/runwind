@@ -115,6 +115,7 @@ public class RecordedRunTests
         model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.Death)).ShouldBe(8);
         replay.Footage.Items.Single().Pov.ShouldBe("Healer1");
         replay.Footage.Items.Single().Platform.ShouldBe("Recorded");
+        replay.Footage.Items.Single().IsUnavailable.ShouldBeTrue();
     }
 
     [Fact]
@@ -127,8 +128,9 @@ public class RecordedRunTests
         var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
         await replay.LoadTask;
 
-        replay.Model.ShouldNotBeNull().Party.Length.ShouldBe(5);
-        TrackedPlayers.IsTracked(_harness.RunLibrary.Runs.Single(), _harness.RunLibrary.Runs.Single().Summary.Roster.Single(member => member.Role == PartyRole.Healer)).ShouldBeTrue();
-        TrackedPlayers.IsTracked(_harness.RunLibrary.Runs.Single(), _harness.RunLibrary.Runs.Single().Summary.Roster.Single(member => member.Role == PartyRole.Tank)).ShouldBeFalse();
+        var model = replay.Model.ShouldNotBeNull();
+        model.Party.Length.ShouldBe(5);
+        var expanded = replay.Layout.Rows.Where(row => row.Row == TimelineRow.Lane && row.IsExpanded).Select(row => replay.Party.Lanes[row.Lane].Member.Role);
+        expanded.ShouldBe([PartyRole.Healer]);
     }
 }

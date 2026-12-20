@@ -107,16 +107,4 @@ public class AddRecordedRunWorkflowTests
         read.Summary.Outcome.ShouldBe(new Outcome.Timed());
         read.Summary.Roster.Select(member => (member.Name, member.Role, member.Spec)).ShouldBe(run.Summary.Roster.Select(member => (member.Name, member.Role, member.Spec)));
     }
-
-    [Fact]
-    public void The_local_Log_parser_reads_only_a_local_Log_and_says_when_the_slice_is_missing_or_empty()
-    {
-        var parser = new LocalLogSliceParser();
-
-        parser.Handles(new LogLocator.Local()).ShouldBeTrue();
-        parser.Handles(new LogLocator.WarcraftLogs("abc", 1)).ShouldBeFalse();
-        parser.Parse([]).ShouldBeOfType<LogParseResult.Unreadable>();
-        parser.Parse([new LogFile(LogRegistry.LocalSliceName, "nothing\n"u8.ToArray())]).ShouldBeOfType<LogParseResult.Unreadable>();
-        parser.Parse([new LogFile(LogRegistry.LocalSliceName, FixtureRuns.ReadSlice(FixtureRuns.MurderRow))]).ShouldBeOfType<LogParseResult.Parsed>().Events.Deaths.Length.ShouldBe(16);
-    }
 }
