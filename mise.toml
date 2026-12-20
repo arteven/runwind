@@ -46,6 +46,10 @@ run = "dotnet run --project src/App/App.csproj -- --snapshot-all --out tests/App
 description = "Download the sample Runs from Raider.IO, pseudonymise them and write them to tests/fixtures (needs the network). With `-- --log <combat log> --key \"Murder Row +18\" --key \"Voidscar Arena +16\"` it writes the recorded sample Runs from your own combat log instead (no network)"
 run = "dotnet run --project tools/Fixtures/Fixtures.csproj"
 
+[tasks."recorder-report"]
+description = "Read the Recorder's diagnostic log and the new Runs of a smoke session, print pass/fail per check and save the frames around Key start as PNGs: `mise run recorder-report -- --countdown-zero 9.4`. Writes nothing into the repo. See docs/dev/recorder-smoke.md"
+run = "dotnet run --project tools/RecorderReport/RecorderReport.csproj --"
+
 [tasks.restore]
 description = "Restore NuGet packages in locked mode (fails if a lock file is out of date)"
 run = "dotnet restore Runwind.slnx --locked-mode"

@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 2,
+  "id": "01J0KEYSSSSSSSSSSSSSSSSSSS",
+  "origin": {
+    "type": "recorded",
+    "id": "01J0KEYSSSSSSSSSSSSSSSSSSS"
+  },
+  "summary": {
+    "dungeon": "Voidscar Arena",
+    "level": 16,
+    "region": "",
+    "completedAt": "2026-12-20T20:08:20.0000000+01:00",
+    "clearTimeMs": 15000,
+    "outcome": {
+      "kind": "abandoned"
+    },
+    "roster": [
+      {
+        "name": "Healer1",
+        "role": "healer",
+        "spec": "Restoration",
+        "className": "Shaman",
+        "classSlug": "shaman"
+      }
+    ],
+    "hasLog": false
+  },
+  "footage": [
+    {
+      "locator": {
+        "type": "local",
+        "file": "clip-30fps-2s.mp4"
+      },
+      "pov": "Healer1",
+      "sync": {
+        "origin": "recorded",
+        "anchors": [
+          {
+            "footageMs": -8200,
+            "logMs": 0
+          }
+        ]
+      }
+    }
+  ],
+  "video": {
+    "kind": "recorded"
+  }
+}
