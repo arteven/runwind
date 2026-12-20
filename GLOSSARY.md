@@ -35,7 +35,7 @@ A moment in a **Run** when a player's health fell to a sliver (10% by default) a
 _Avoid_: Close call, low health
 
 **Spike**:
-A short stretch of a **Run** when the whole party takes heavy damage at once. Spikes that overlap or nearly touch count as one.
+A short stretch of a **Run** when the whole party takes heavy damage at once: a 5 s window of the party's damage that reaches the 95th percentile of that Run's own windows, so every Run has Spikes at its hardest moments. Spikes that overlap or nearly touch count as one.
 _Avoid_: Burst, damage window, big pull
 
 **Lust window**:
