@@ -182,14 +182,14 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     /// Gives one of a Run's Footage a new Sync. It applies at once, and is then written to the store.
     /// </summary>
     /// <returns>False when it could not be written: it then lasts only until Runwind closes.</returns>
-    public async Task<bool> SetSyncAsync(RunId id, FootagePlatform platform, string videoId, Sync sync, CancellationToken cancellationToken)
+    public async Task<bool> SetSyncAsync(RunId id, FootageLocator locator, Sync sync, CancellationToken cancellationToken)
     {
-        var saved = await ChangeFootageAsync(id, platform, videoId, footage => footage with { Sync = sync }, "Sync", cancellationToken);
+        var saved = await ChangeFootageAsync(id, locator, footage => footage with { Sync = sync }, "Sync", cancellationToken);
         if (saved)
         {
             logger.LogInformation(
                 "Kept the Sync of {Platform} Footage {VideoId} in Run {RunId}: video {FootageMs} ms is {LogMs} ms in the Log",
-                platform, videoId, id, sync.Anchor.Footage.Milliseconds, sync.Anchor.Log.Milliseconds);
+                locator.Platform, locator.Id, id, sync.Anchor.Footage.Milliseconds, sync.Anchor.Log.Milliseconds);
         }
 
         return saved;
@@ -200,12 +200,12 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     /// then written to the store.
     /// </summary>
     /// <returns>False when it could not be written: it then lasts only until Runwind closes.</returns>
-    public async Task<bool> SetCheckAsync(RunId id, FootagePlatform platform, string videoId, FootageCheck check, CancellationToken cancellationToken)
+    public async Task<bool> SetCheckAsync(RunId id, FootageLocator locator, FootageCheck check, CancellationToken cancellationToken)
     {
-        var saved = await ChangeFootageAsync(id, platform, videoId, footage => footage with { Check = check }, "availability", cancellationToken);
+        var saved = await ChangeFootageAsync(id, locator, footage => footage with { Check = check }, "availability", cancellationToken);
         if (saved)
         {
-            logger.LogDebug("Kept the availability of {Platform} Footage {VideoId} in Run {RunId}", platform, videoId, id);
+            logger.LogDebug("Kept the availability of {Platform} Footage {VideoId} in Run {RunId}", locator.Platform, locator.Id, id);
         }
 
         return saved;
@@ -229,15 +229,14 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
 
     private Task<bool> ChangeFootageAsync(
         RunId id,
-        FootagePlatform platform,
-        string videoId,
+        FootageLocator locator,
         Func<RunFootage, RunFootage> change,
         string what,
         CancellationToken cancellationToken) =>
         ChangeAsync(
             id,
-            run => run with { Footage = [.. run.Footage.Select(footage => footage.Platform == platform && footage.VideoId == videoId ? change(footage) : footage)] },
-            $"{what} of {platform} Footage {videoId}",
+            run => run with { Footage = [.. run.Footage.Select(footage => footage.Locator == locator ? change(footage) : footage)] },
+            $"{what} of {locator.Platform} Footage {locator.Id}",
             cancellationToken);
 
     // One change of a Run the Library has: in memory at once, then written to the store.

@@ -47,19 +47,19 @@ public partial class ReplayTests
 
     private RunRecord Kept() => _harness.Store.Runs.Single();
 
-    private RunFootage KeptFootage(string videoId) => Kept().Footage.Single(footage => footage.VideoId == videoId);
+    private RunFootage KeptFootage(string videoId) => Kept().Footage.Single(footage => footage.Locator.Id == videoId);
 
     [Fact]
     public async Task Refresh_adds_new_Footage_with_its_Sync_state_keeps_existing_Syncs_and_checks_the_new_ones()
     {
         var row = await RowBeforeRefreshAsync(Listing(HealersTwitch, DpsTwitch, TanksYouTube));
         var set = Sync.Here(new FootageTime(200_000), new LogTime(30_000), _harness.Time.GetUtcNow());
-        await _harness.RunLibrary.SetSyncAsync(row.Id, FootagePlatform.Twitch, FirstVideo, set, Cancel);
+        await _harness.RunLibrary.SetSyncAsync(row.Id, new FootageLocator.Twitch(FirstVideo), set, Cancel);
         _harness.Resolver.Checked.Clear();
 
         await row.RefreshCommand.ExecuteAsync(null);
 
-        Kept().Footage.Select(footage => footage.VideoId).ShouldBe([FirstVideo, NewTwitchVideo, NewYouTubeVideo]);
+        Kept().Footage.Select(footage => footage.Locator.Id).ShouldBe([FirstVideo, NewTwitchVideo, NewYouTubeVideo]);
         KeptFootage(FirstVideo).Sync.ShouldBe(set);
         KeptFootage(NewTwitchVideo).Sync.ShouldBe(Sync.EstimateTwitch(FootageTime.FromSeconds(40)));
         KeptFootage(NewYouTubeVideo).Sync.ShouldBeNull();
@@ -79,7 +79,7 @@ public partial class ReplayTests
 
         await row.RefreshCommand.ExecuteAsync(null);
 
-        Kept().Footage.Select(footage => footage.VideoId).ShouldBe([FirstVideo, NewTwitchVideo]);
+        Kept().Footage.Select(footage => footage.Locator.Id).ShouldBe([FirstVideo, NewTwitchVideo]);
         KeptFootage(FirstVideo).Sync.ShouldBe(sync);
     }
 
@@ -285,7 +285,7 @@ public partial class ReplayTests
         row.ShowsLogIcon.ShouldBeFalse();
         row.ShowsRefreshIcon.ShouldBeFalse();
         KeptFiles().ShouldNotBeSameAs(filesBefore);
-        Kept().Footage.Select(footage => footage.VideoId).ShouldBe([FirstVideo, NewTwitchVideo]);
+        Kept().Footage.Select(footage => footage.Locator.Id).ShouldBe([FirstVideo, NewTwitchVideo]);
         Kept().Log.ShouldNotBeNull();
         row.HasLog.ShouldBeTrue();
     }

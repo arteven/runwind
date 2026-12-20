@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
+using Runwind.Core.Footage;
 using Runwind.Core.Time;
 
 namespace Runwind.Core.Runs;
@@ -158,7 +159,7 @@ public static class RaiderIoRunParser
             FootageTime? twitchStart = platform == FootagePlatform.Twitch && Double(video, "startVideoTimeSeconds") is { } seconds
                 ? FootageTime.FromSeconds(seconds)
                 : null;
-            offers.Add(new FootageOffer(platform.Value, videoId, twitchStart, Text(video, "character", "name") ?? string.Empty));
+            offers.Add(new FootageOffer(FootageLocator.For(platform.Value, videoId), twitchStart, Text(video, "character", "name") ?? string.Empty));
         }
 
         return offers.ToImmutable();

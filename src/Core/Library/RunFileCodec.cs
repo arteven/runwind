@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Runwind.Core.Footage;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
@@ -20,10 +21,12 @@ public sealed record RunFileUpgrade(int From, Func<JsonObject, JsonObject> Apply
 public sealed class RunFileCodec
 {
     /// <summary>The schema this build writes.</summary>
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
-    /// <summary>The codec the app uses. Version 1 is the first schema, so it has nothing to upgrade yet.</summary>
-    public static RunFileCodec Current { get; } = new(CurrentVersion, []);
+    /// <summary>
+    /// The codec the app uses. Version 2 names each Footage by a locator, where version 1 had its platform and video id apart.
+    /// </summary>
+    public static RunFileCodec Current { get; } = new(CurrentVersion, [new RunFileUpgrade(1, FootageLocatorFirst)]);
 
     private readonly int _currentVersion;
     private readonly Dictionary<int, RunFileUpgrade> _upgrades;
@@ -34,6 +37,21 @@ public sealed class RunFileCodec
     {
         _currentVersion = currentVersion;
         _upgrades = upgrades.ToDictionary(upgrade => upgrade.From);
+    }
+
+    // Version 1 to 2: each Footage's "platform" and "videoId" become its "locator".
+    private static JsonObject FootageLocatorFirst(JsonObject file)
+    {
+        foreach (var footage in Array(file, "footage"))
+        {
+            var platform = footage["platform"] ?? throw new FormatException("a Footage with no platform");
+            var videoId = footage["videoId"] ?? throw new FormatException("a Footage with no video id");
+            footage.Remove("platform");
+            footage.Remove("videoId");
+            footage["locator"] = new JsonObject { ["type"] = platform.DeepClone(), ["videoId"] = videoId.DeepClone() };
+        }
+
+        return file;
     }
 
     public byte[] Encode(RunRecord run)
@@ -232,8 +250,7 @@ public sealed class RunFileCodec
     {
         var node = new JsonObject
         {
-            ["platform"] = footage.Platform.ToString().ToLowerInvariant(),
-            ["videoId"] = footage.VideoId,
+            ["locator"] = FootageResolverRegistry.Encode(footage.Locator),
             ["pov"] = footage.Pov,
         };
         if (footage.TwitchStart is { } start)
@@ -257,13 +274,7 @@ public sealed class RunFileCodec
     private static RunFootage DecodeFootage(JsonObject footage)
     {
         var read = RunFootage.From(new FootageOffer(
-            Str(footage, "platform") switch
-            {
-                "twitch" => FootagePlatform.Twitch,
-                "youtube" => FootagePlatform.YouTube,
-                var platform => throw new FormatException($"unknown platform '{platform}'"),
-            },
-            Str(footage, "videoId"),
+            FootageResolverRegistry.Decode(Object(footage, "locator")),
             footage["twitchStartMs"] is { } start ? new FootageTime(start.GetValue<long>()) : null,
             Str(footage, "pov")));
 

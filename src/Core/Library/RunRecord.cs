@@ -24,13 +24,13 @@ public sealed record RunRecord(RunId Id, RunOrigin Origin, RunSummary Summary, I
 
     /// <summary>
     /// The Run with what its origin says now. The summary is the new one, and what the user and Runwind added stays:
-    /// the Log, the Tracked players, and each Footage's Sync and last check. Footage is matched by platform and video id;
+    /// the Log, the Tracked players, and each Footage's Sync and last check. Footage is matched by locator;
     /// new Footage is added at the end as <see cref="RunFootage.From"/> first keeps it, and Footage the origin no longer
     /// lists is kept. Doing it twice with the same facts changes nothing the second time.
     /// </summary>
     public RunRecord Refreshed(RunFacts facts)
     {
-        var listed = facts.Footage.Select(RunFootage.From).DistinctBy(footage => (footage.Platform, footage.VideoId)).ToList();
+        var listed = facts.Footage.Select(RunFootage.From).DistinctBy(footage => footage.Locator).ToList();
         var known = Footage.Select(footage => listed.FirstOrDefault(footage.IsSameVideo) is { } now
             ? footage with { Pov = now.Pov, TwitchStart = now.TwitchStart, Sync = footage.Sync ?? now.Sync }
             : footage);
@@ -43,25 +43,24 @@ public sealed record RunRecord(RunId Id, RunOrigin Origin, RunSummary Summary, I
 }
 
 /// <summary>
-/// One piece of a Run's Footage as the Library keeps it: what its origin listed, and its Sync.
+/// One piece of a Run's Footage as the Library keeps it: its locator, what its origin listed, and its Sync.
 /// </summary>
 /// <param name="Sync">How its time maps onto the Run's; null while nothing says, so it can't be played in step.</param>
 /// <param name="Check">The last answer about whether the video can still be played; null before the first.</param>
-public sealed record RunFootage(FootagePlatform Platform, string VideoId, FootageTime? TwitchStart, string Pov, Sync? Sync, FootageCheck? Check = null)
+public sealed record RunFootage(FootageLocator Locator, FootageTime? TwitchStart, string Pov, Sync? Sync, FootageCheck? Check = null)
 {
-    /// <summary>Where the video lives.</summary>
-    public FootageLocator Locator => FootageLocator.For(Platform, VideoId);
+    /// <summary>The platform the video is on, derived from <see cref="Locator"/>.</summary>
+    public FootagePlatform Platform => Locator.Platform;
 
-    /// <summary>True when both are the same video on the same platform.</summary>
-    public bool IsSameVideo(RunFootage other) => Platform == other.Platform && VideoId == other.VideoId;
+    /// <summary>True when both name the same video.</summary>
+    public bool IsSameVideo(RunFootage other) => Locator == other.Locator;
 
     /// <summary>Footage as first kept: Twitch Footage with a start time has its estimated Sync at once.</summary>
     public static RunFootage From(FootageOffer offer) => new(
-        offer.Platform,
-        offer.VideoId,
+        offer.Locator,
         offer.TwitchStart,
         offer.Pov,
-        offer is { Platform: FootagePlatform.Twitch, TwitchStart: { } start } ? Sync.EstimateTwitch(start) : null);
+        offer is { Locator.Platform: FootagePlatform.Twitch, TwitchStart: { } start } ? Sync.EstimateTwitch(start) : null);
 }
 
 /// <summary>What the last availability check of a Footage found about its video.</summary>

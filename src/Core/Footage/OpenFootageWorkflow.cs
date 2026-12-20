@@ -25,7 +25,7 @@ public sealed class OpenFootageWorkflow(
     /// <param name="reason">What the player said of the video that stopped.</param>
     public async Task<FootageOpenOutcome> ReconnectAsync(RunFootage footage, string reason, CancellationToken cancellationToken)
     {
-        logger.LogInformation("Reconnecting {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.VideoId, StreamAddresses.Redact(reason));
+        logger.LogInformation("Reconnecting {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.Locator.Id, StreamAddresses.Redact(reason));
         FootageOpenOutcome outcome;
         try
         {
@@ -33,7 +33,7 @@ public sealed class OpenFootageWorkflow(
         }
         catch (OperationCanceledException)
         {
-            logger.LogInformation("Reconnecting {Platform} Footage {VideoId} was dropped", footage.Platform, footage.VideoId);
+            logger.LogInformation("Reconnecting {Platform} Footage {VideoId} was dropped", footage.Platform, footage.Locator.Id);
             throw;
         }
 
@@ -48,11 +48,11 @@ public sealed class OpenFootageWorkflow(
 
         if (failure is null)
         {
-            logger.LogInformation("Reconnected {Platform} Footage {VideoId}", footage.Platform, footage.VideoId);
+            logger.LogInformation("Reconnected {Platform} Footage {VideoId}", footage.Platform, footage.Locator.Id);
         }
         else
         {
-            logger.LogWarning("Reconnecting {Platform} Footage {VideoId} failed: {Reason}", footage.Platform, footage.VideoId, StreamAddresses.Redact(failure));
+            logger.LogWarning("Reconnecting {Platform} Footage {VideoId} failed: {Reason}", footage.Platform, footage.Locator.Id, StreamAddresses.Redact(failure));
         }
 
         return outcome;
@@ -65,7 +65,7 @@ public sealed class OpenFootageWorkflow(
             // Without a player there is no use resolving. The resolver's own tools are the registry's to check.
             if (await tools.RequireAsync([Tool.Libmpv], cancellationToken) is { } problem)
             {
-                logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Tool} is missing or too old", footage.Platform, footage.VideoId, problem.Tool.Name());
+                logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Tool} is missing or too old", footage.Platform, footage.Locator.Id, problem.Tool.Name());
                 return new FootageOpenOutcome.ToolMissing(problem);
             }
 
@@ -74,11 +74,11 @@ public sealed class OpenFootageWorkflow(
             switch (resolution)
             {
                 case FootageResolution.ToolMissing missing:
-                    logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Tool} is missing or too old", footage.Platform, footage.VideoId, missing.Problem.Tool.Name());
+                    logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Tool} is missing or too old", footage.Platform, footage.Locator.Id, missing.Problem.Tool.Name());
                     return new FootageOpenOutcome.ToolMissing(missing.Problem);
 
                 case FootageResolution.Unavailable unavailable:
-                    logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.VideoId, unavailable.Reason);
+                    logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.Locator.Id, unavailable.Reason);
                     return new FootageOpenOutcome.Unavailable(unavailable.Reason);
 
                 case FootageResolution.Resolved resolved:
@@ -95,26 +95,26 @@ public sealed class OpenFootageWorkflow(
         catch (Exception ex)
         {
             // The edge of the workflow: whatever went wrong ends as an icon, not a crash.
-            logger.LogError(ex, "Opening {Platform} Footage {VideoId} failed", footage.Platform, footage.VideoId);
+            logger.LogError(ex, "Opening {Platform} Footage {VideoId} failed", footage.Platform, footage.Locator.Id);
             return new FootageOpenOutcome.Unavailable("something went wrong (details are in the log)");
         }
     }
 
     private async Task<FootageOpenOutcome> OpenStreamAsync(RunFootage footage, FootageResolution.Resolved resolved, CancellationToken cancellationToken)
     {
-        var result = await player.OpenAsync(new FootageSource.Remote(resolved.Stream, footage.VideoId, resolved.Audio), cancellationToken);
+        var result = await player.OpenAsync(new FootageSource.Remote(resolved.Stream, footage.Locator.Id, resolved.Audio), cancellationToken);
         switch (result)
         {
             case FootagePlayerResult.Done:
-                logger.LogInformation("{Platform} Footage {VideoId} is ready", footage.Platform, footage.VideoId);
+                logger.LogInformation("{Platform} Footage {VideoId} is ready", footage.Platform, footage.Locator.Id);
                 return new FootageOpenOutcome.Ready();
 
             case FootagePlayerResult.PlayerUnavailable unavailable:
-                logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.VideoId, unavailable.Reason);
+                logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.Locator.Id, unavailable.Reason);
                 return new FootageOpenOutcome.PlayerUnavailable(unavailable.Reason);
 
             case FootagePlayerResult.Failed failed:
-                logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.VideoId, failed.Reason);
+                logger.LogWarning("Can't play {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.Locator.Id, failed.Reason);
                 return new FootageOpenOutcome.Unavailable(failed.Reason);
 
             default:

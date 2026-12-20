@@ -34,21 +34,21 @@ public sealed class CheckFootageWorkflow(
             switch (availability)
             {
                 case FootageAvailability.Available:
-                    logger.LogInformation("{Platform} Footage {VideoId} is available", footage.Platform, footage.VideoId);
+                    logger.LogInformation("{Platform} Footage {VideoId} is available", footage.Platform, footage.Locator.Id);
                     await KeepAsync(run, footage, problem: null, cancellationToken);
                     break;
 
                 case FootageAvailability.Gone gone:
-                    logger.LogWarning("{Platform} Footage {VideoId} is unavailable: {Reason}", footage.Platform, footage.VideoId, gone.Reason);
+                    logger.LogWarning("{Platform} Footage {VideoId} is unavailable: {Reason}", footage.Platform, footage.Locator.Id, gone.Reason);
                     await KeepAsync(run, footage, gone.Reason, cancellationToken);
                     break;
 
                 case FootageAvailability.ToolMissing missing:
-                    logger.LogWarning("Can't check {Platform} Footage {VideoId}: {Tool} is missing or too old", footage.Platform, footage.VideoId, missing.Problem.Tool.Name());
+                    logger.LogWarning("Can't check {Platform} Footage {VideoId}: {Tool} is missing or too old", footage.Platform, footage.Locator.Id, missing.Problem.Tool.Name());
                     break;
 
                 case FootageAvailability.Unknown unknown:
-                    logger.LogWarning("Can't check {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.VideoId, unknown.Reason);
+                    logger.LogWarning("Can't check {Platform} Footage {VideoId}: {Reason}", footage.Platform, footage.Locator.Id, unknown.Reason);
                     break;
 
                 default:
@@ -64,11 +64,11 @@ public sealed class CheckFootageWorkflow(
         catch (Exception ex)
         {
             // The edge of the workflow: whatever went wrong ends as an icon, not a crash.
-            logger.LogWarning(ex, "Checking {Platform} Footage {VideoId} failed", footage.Platform, footage.VideoId);
+            logger.LogWarning(ex, "Checking {Platform} Footage {VideoId} failed", footage.Platform, footage.Locator.Id);
             return new FootageAvailability.Unknown("something went wrong (details are in the log)");
         }
     }
 
     private Task KeepAsync(RunId run, RunFootage footage, string? problem, CancellationToken cancellationToken) =>
-        library.SetCheckAsync(run, footage.Platform, footage.VideoId, new FootageCheck(timeProvider.GetUtcNow(), problem), cancellationToken);
+        library.SetCheckAsync(run, footage.Locator, new FootageCheck(timeProvider.GetUtcNow(), problem), cancellationToken);
 }

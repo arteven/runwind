@@ -223,7 +223,7 @@ public sealed partial class ReplayViewModel
         bool saved;
         try
         {
-            saved = await _library.SetSyncAsync(_run.Id, footage.Platform, footage.VideoId, sync, CancellationToken.None);
+            saved = await _library.SetSyncAsync(_run.Id, footage.Locator, sync, CancellationToken.None);
         }
         catch (Exception ex)
         {

@@ -34,7 +34,7 @@ public class RunLibraryTests
     public async Task A_Log_that_arrives_after_a_Sync_was_set_does_not_put_the_old_Sync_back()
     {
         var (library, asItWas) = await LibraryWithARunAsync();
-        await library.SetSyncAsync(asItWas.Id, FootagePlatform.Twitch, "2100000001", Set, Cancel);
+        await library.SetSyncAsync(asItWas.Id, new FootageLocator.Twitch("2100000001"), Set, Cancel);
 
         // The download was begun with the Run as it was before.
         var attached = await library.AttachLogAsync(asItWas, new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3), [], Cancel);
@@ -51,7 +51,7 @@ public class RunLibraryTests
         var (library, run) = await LibraryWithARunAsync();
         _store.SaveFailure = new UnauthorizedAccessException("read-only");
 
-        var saved = await library.SetSyncAsync(run.Id, FootagePlatform.Twitch, "2100000001", Set, Cancel);
+        var saved = await library.SetSyncAsync(run.Id, new FootageLocator.Twitch("2100000001"), Set, Cancel);
 
         saved.ShouldBeFalse();
         library.Runs.ShouldHaveSingleItem().Footage[0].Sync.ShouldBe(Set);

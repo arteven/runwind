@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
