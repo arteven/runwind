@@ -12,6 +12,9 @@ public sealed class ScriptedFootageTrimmer : IFootageTrimmer
     /// <summary>Makes every trim fail with this reason.</summary>
     public string? FailTrim { get; set; }
 
+    /// <summary>Makes every trim throw this, as a locked file does.</summary>
+    public Exception? ThrowOnTrim { get; set; }
+
     /// <summary>The trims asked for: the file and how much of it to keep.</summary>
     public List<(string File, FootageTime Keep)> Trims { get; } = [];
 
@@ -19,6 +22,11 @@ public sealed class ScriptedFootageTrimmer : IFootageTrimmer
 
     public Task<TrimResult> TrimAsync(string file, FootageTime keep, CancellationToken cancellationToken)
     {
+        if (ThrowOnTrim is { } thrown)
+        {
+            throw thrown;
+        }
+
         if (FailTrim is { } reason)
         {
             return Task.FromResult<TrimResult>(new TrimResult.Failed(reason));

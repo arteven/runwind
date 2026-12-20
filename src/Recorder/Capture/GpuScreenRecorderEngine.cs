@@ -157,21 +157,34 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
 
             _session = null;
             session.StopRequested = true;
-            if (!session.HasEnded)
+            try
             {
-                // Asked politely first: a recording being made is finished by the engine itself.
-                await CallAsync(session, "stop", cancellationToken);
-                await Task.WhenAny(session.Process.Exited, Task.Delay(StopTimeout, time, CancellationToken.None));
                 if (!session.HasEnded)
                 {
-                    logger.LogWarning("gpu-screen-recorder did not stop when asked: ending it");
-                    session.Process.Kill();
-                    await session.Process.Exited;
+                    // Asked politely first: a recording being made is finished by the engine itself.
+                    await CallAsync(session, "stop", cancellationToken);
+                    await Task.WhenAny(session.Process.Exited, Task.Delay(StopTimeout, time, CancellationToken.None));
+                    if (!session.HasEnded)
+                    {
+                        logger.LogWarning("gpu-screen-recorder did not stop when asked: ending it");
+                        session.Process.Kill();
+                        await session.Process.Exited;
+                    }
                 }
-            }
 
-            logger.LogInformation("The capture engine stopped");
-            session.Dispose();
+                logger.LogInformation("The capture engine stopped");
+            }
+            finally
+            {
+                // Even when the stop was cancelled: nothing tracks the program any more.
+                if (!session.HasEnded)
+                {
+                    logger.LogWarning("The stop of gpu-screen-recorder did not finish: ending it");
+                    session.Process.Kill();
+                }
+
+                session.Dispose();
+            }
         }
         finally
         {
@@ -244,25 +257,21 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
             var finished = await Task.WhenAny(session.Frames, session.Process.Exited, session.PickerExpectedChanged.Task, limit);
             await wait.CancelAsync();
             cancellationToken.ThrowIfCancellationRequested();
-            if (finished == session.Frames)
+            if (finished == session.Frames && !session.HasEnded)
             {
                 logger.LogInformation("Capture is running: the first frame-rate line came {Seconds:0.0} s after launch", time.GetElapsedTime(began).TotalSeconds);
                 return new CaptureStart.Running(session.Process.Id);
             }
 
-            if (finished == session.Process.Exited)
+            if (session.HasEnded)
             {
+                // Frames or not, a program that has ended is not running.
                 var code = await session.Process.Exited;
                 await session.Pump!;
-                if (session.Frames.IsCompletedSuccessfully)
-                {
-                    continue;
-                }
-
-                logger.LogWarning("gpu-screen-recorder ended with exit code {ExitCode} before it captured a frame", code);
+                logger.LogWarning("gpu-screen-recorder ended with exit code {ExitCode} {When}", code, session.Frames.IsCompletedSuccessfully ? "right after its first frame" : "before it captured a frame");
                 _session = null;
                 session.Dispose();
-                return new CaptureStart.Failed($"gpu-screen-recorder ended before it captured a frame (exit code {code})");
+                return new CaptureStart.Failed($"gpu-screen-recorder ended {(session.Frames.IsCompletedSuccessfully ? "right after its first frame" : "before it captured a frame")} (exit code {code})");
             }
 
             if (finished == session.PickerExpectedChanged.Task)

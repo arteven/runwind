@@ -567,7 +567,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             var logger = _owner._logger;
             var end = open.EndFor(trimTo);
             logger.LogInformation("Recording {RunId} stopped as {Outcome} after {LineCount} lines, trimmed to {TrimTo}", open.Id, outcome?.GetType().Name ?? "(read from the Log)", open.LineCount, trimTo);
-            var video = await FinishVideoAsync(open, trimTo);
+            var video = await FinishVideoSafelyAsync(open, trimTo);
             var slice = await _owner._tail.ReadSliceAsync(open.Start, end, CancellationToken.None);
             if (slice is null)
             {
@@ -709,6 +709,21 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             }
         }
 
+        // The Run is kept whatever the video step does: a failure there is a Run with no video, and a logged reason.
+        private async Task<FinishedVideo> FinishVideoSafelyAsync(OpenRecording open, DateTimeOffset? trimTo)
+        {
+            try
+            {
+                return await FinishVideoAsync(open, trimTo);
+            }
+            catch (Exception ex)
+            {
+                // The edge of the workflow: whatever the capture engine or the trimmer throws must not lose the Run.
+                _owner._logger.LogError(ex, "The video of Recording {RunId} could not be finished", open.Id);
+                return new FinishedVideo(null, new VideoState.NoVideo("The video could not be finished"), null);
+            }
+        }
+
         // Ends the recording and makes what the Run needs of it: the file, trimmed to where the key ended, and the video time of the start line.
         private async Task<FinishedVideo> FinishVideoAsync(OpenRecording open, DateTimeOffset? trimTo)
         {
@@ -721,7 +736,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             var end = await _owner._capture.StopRecordingAsync(open.Id, CancellationToken.None);
             if (end is not CaptureRecordingEnd.Saved saved)
             {
-                var reason = ((CaptureRecordingEnd.Failed)end).Reason;
+                var reason = end is CaptureRecordingEnd.Failed failed ? failed.Reason : "The recording did not end";
                 logger.LogError("Recording {RunId} has no video: {Reason}", open.Id, reason);
                 return new FinishedVideo(null, new VideoState.NoVideo(reason), null);
             }
@@ -741,9 +756,14 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                 var keep = FootageTime.FromSeconds((cut - begun).TotalSeconds);
                 if (keep.Milliseconds >= MinimumKept.TotalMilliseconds && keep.Milliseconds < total.Milliseconds - MinimumTrim.TotalMilliseconds)
                 {
-                    if (await _owner._trimmer.TrimAsync(path, keep, CancellationToken.None) is TrimResult.Trimmed)
+                    switch (await _owner._trimmer.TrimAsync(path, keep, CancellationToken.None))
                     {
-                        length = keep;
+                        case TrimResult.Trimmed:
+                            length = keep;
+                            break;
+                        case TrimResult.Failed failed:
+                            logger.LogWarning("The video of Recording {RunId} could not be trimmed, so it is kept whole: {Reason}", open.Id, failed.Reason);
+                            break;
                     }
                 }
             }

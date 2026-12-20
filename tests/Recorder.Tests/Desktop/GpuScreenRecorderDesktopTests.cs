@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Runwind.Core.Recording;
 using Runwind.Core.Runs;
@@ -230,7 +231,7 @@ public sealed class GpuScreenRecorderDesktopTests : IDisposable
 
     private sealed class Engine(FakeLogger<GpuScreenRecorderEngine> log) : IAsyncDisposable
     {
-        public GpuScreenRecorderEngine Value { get; } = new(new SystemChildProcessHost(), TimeProvider.System, log);
+        public GpuScreenRecorderEngine Value { get; } = new(new SystemChildProcessHost(NullLogger<SystemChildProcessHost>.Instance), TimeProvider.System, log);
 
         public async ValueTask DisposeAsync() => await Value.StopAsync(CancellationToken.None);
     }

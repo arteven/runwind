@@ -1,4 +1,6 @@
+using System.Net.Sockets;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Recording;
@@ -201,6 +203,51 @@ public sealed class GpuScreenRecorderEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task An_engine_that_ends_just_after_its_first_frame_is_not_reported_as_running()
+    {
+        var stub = Stub(Lines());
+        var host = new ScriptedChildProcessHost
+        {
+            OnStart = process =>
+            {
+                process.Print(Transcript("frames.txt")[2]);
+                process.Exit(5);
+            },
+        };
+        var engine = new GpuScreenRecorderEngine(host, _time, _log);
+        SaveToken(stub, "saved");
+
+        var start = await engine.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+
+        start.ShouldBeOfType<CaptureStart.Failed>().Reason.ShouldContain("exit code 5");
+        engine.IsRunning.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_stop_that_is_cancelled_still_ends_the_engine()
+    {
+        var stub = Stub(Lines());
+        var host = new ScriptedChildProcessHost { OnStart = process => process.Print(Transcript("frames.txt")[2]) };
+        var engine = new GpuScreenRecorderEngine(host, _time, _log);
+        SaveToken(stub, "saved");
+        (await engine.StartAsync(stub.Settings, TestContext.Current.CancellationToken)).ShouldBeOfType<CaptureStart.Running>();
+
+        // The socket accepts and never answers, so the stop is waiting for an answer when it is cancelled.
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(stub.Socket));
+        listener.Listen(1);
+        using var cancel = new CancellationTokenSource();
+        var stopping = engine.StopAsync(cancel.Token);
+        using var accepted = await listener.AcceptAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await cancel.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(stopping.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        var process = host.Processes.ShouldHaveSingleItem();
+        process.Killed.ShouldBeTrue("a stop that was cancelled must not leave the program running with nothing tracking it");
+        process.Disposed.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task A_recording_cannot_begin_while_the_engine_is_not_running()
     {
         var stub = Stub(Lines());
@@ -294,7 +341,7 @@ public sealed class GpuScreenRecorderEngineTests : IDisposable
     private sealed class Engine : IAsyncDisposable
     {
         public Engine(GpuScreenRecorderEngineTests owner) =>
-            Value = new GpuScreenRecorderEngine(new SystemChildProcessHost(), owner._time, owner._log);
+            Value = new GpuScreenRecorderEngine(new SystemChildProcessHost(NullLogger<SystemChildProcessHost>.Instance), owner._time, owner._log);
 
         public GpuScreenRecorderEngine Value { get; }
 

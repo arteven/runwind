@@ -57,6 +57,9 @@ public class RecorderCaptureTests
         var (file, keep) = harness.Trimmer.Trims.ShouldHaveSingleItem();
         file.ShouldEndWith(run.Id.Value + ".mp4");
         keep.ShouldBe(FootageTime.FromSeconds((exit + TimeSpan.FromSeconds(10) - firstFrame).TotalSeconds));
+        var sync = run.Footage.ShouldHaveSingleItem().Sync.ShouldNotBeNull();
+        sync.Origin.ShouldBe(SyncOrigin.Recorded);
+        sync.Anchor.ShouldBe(new Anchor(new FootageTime(-100), LogTime.Zero));
     }
 
     [Fact]
@@ -86,6 +89,22 @@ public class RecorderCaptureTests
         var run = harness.Library.Runs.Single();
         run.Video.ShouldBeOfType<VideoState.Recorded>();
         run.Footage.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_video_step_that_throws_still_keeps_the_Run_with_no_video()
+    {
+        await using var harness = await RecorderHarness.StartedWithCaptureAsync();
+        harness.Trimmer.ThrowOnTrim = new IOException("the file is locked");
+
+        await harness.PlayAsync(RecorderHarness.LinesOf(FixtureRuns.MurderRow));
+        harness.Time.Advance(TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(2));
+        await RecorderHarness.UntilAsync(() => harness.Library.Runs.Count == 1, "the Run");
+
+        var run = harness.Library.Runs.Single();
+        run.Summary.Outcome.ShouldBeOfType<Outcome.Abandoned>();
+        run.Video.ShouldBeOfType<VideoState.NoVideo>();
+        run.Footage.ShouldBeEmpty();
     }
 
     [Fact]
