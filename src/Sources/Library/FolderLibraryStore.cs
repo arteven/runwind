@@ -65,9 +65,16 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         return runs;
     }
 
-    public async Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken)
+    public Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken) => AddAsync(run, files, [], cancellationToken);
+
+    public async Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, IReadOnlyList<LogFile> logFiles, CancellationToken cancellationToken)
     {
         CheckNames(files);
+        if (logFiles.Count > 0 && run.Log is null)
+        {
+            throw new ArgumentException("The Run names no Log for these Log files.", nameof(run));
+        }
+
         var folder = FolderOf(run.Id);
         if (Directory.Exists(folder))
         {
@@ -82,6 +89,16 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
                 await WriteAtomicallyAsync(PathOf(run.Id, file.Name), Gzip(file.Body), cancellationToken);
             }
 
+            if (run.Log is { } log && logFiles.Count > 0)
+            {
+                var logFolder = Path.Combine(folder, LogFolderName, LogRegistry.FolderName(log));
+                Directory.CreateDirectory(logFolder);
+                foreach (var file in logFiles)
+                {
+                    await WriteAtomicallyAsync(Path.Combine(logFolder, file.Name + LogRegistry.FileExtension(log) + RawFileSuffix), Gzip(file.Body), cancellationToken);
+                }
+            }
+
             // Last, so that a folder without it is not a Run.
             await WriteAtomicallyAsync(Path.Combine(folder, RunFileName), codec.Encode(run), cancellationToken);
         }
@@ -92,7 +109,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
             throw;
         }
 
-        logger.LogInformation("Kept Run {RunId} ({Origin}) in the Library with {FileCount} raw files", run.Id, run.Origin, files.Count);
+        logger.LogInformation("Kept Run {RunId} ({Origin}) in the Library with {FileCount} raw files and {LogFileCount} Log files", run.Id, run.Origin, files.Count, logFiles.Count);
     }
 
     public async Task SaveAsync(RunRecord run, CancellationToken cancellationToken)
@@ -228,7 +245,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
             Directory.CreateDirectory(staging);
             foreach (var file in files)
             {
-                await WriteAtomicallyAsync(Path.Combine(staging, file.Name + ".json.gz"), Gzip(file.Body), cancellationToken);
+                await WriteAtomicallyAsync(Path.Combine(staging, file.Name + LogRegistry.FileExtension(log) + RawFileSuffix), Gzip(file.Body), cancellationToken);
             }
 
             if (Directory.Exists(replaced))
@@ -306,9 +323,10 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
 
         var files = new List<LogFile>();
-        foreach (var path in Directory.EnumerateFiles(folder, "*.json.gz").Order(StringComparer.Ordinal))
+        var suffix = LogRegistry.FileExtension(log) + RawFileSuffix;
+        foreach (var path in Directory.EnumerateFiles(folder, "*" + suffix).Order(StringComparer.Ordinal))
         {
-            files.Add(new LogFile(Path.GetFileName(path)[..^".json.gz".Length], await ReadGzipAsync(path, cancellationToken)));
+            files.Add(new LogFile(Path.GetFileName(path)[..^suffix.Length], await ReadGzipAsync(path, cancellationToken)));
         }
 
         logger.LogDebug("Read the Log of Run {RunId}: {FileCount} responses", run.Id, files.Count);

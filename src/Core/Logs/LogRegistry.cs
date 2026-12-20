@@ -42,6 +42,9 @@ public sealed class LogRegistry(
             _ => throw new InvalidOperationException($"No Log download for {locator.GetType().Name} ({locator})."),
         };
 
+    /// <summary>True when this kind of Log can be downloaded: a local Log has nothing to download it from.</summary>
+    public static bool CanDownload(LogLocator locator) => locator is LogLocator.WarcraftLogs;
+
     /// <summary>
     /// How a kept Log differs from <paramref name="run"/>, from its raw responses alone: empty when it is still this Run's,
     /// null when they can't say.
@@ -56,6 +59,7 @@ public sealed class LogRegistry(
     public static JsonObject Encode(LogLocator locator) => locator switch
     {
         LogLocator.WarcraftLogs { Fight: { } fight } warcraftLogs => new JsonObject { ["type"] = "warcraftlogs", ["report"] = warcraftLogs.ReportCode, ["fight"] = fight },
+        LogLocator.Local => new JsonObject { ["type"] = "local" },
         _ => throw new InvalidOperationException($"Cannot save a Log of locator {locator}."),
     };
 
@@ -63,6 +67,7 @@ public sealed class LogRegistry(
     public static LogLocator Decode(JsonObject locator) => Str(locator, "type") switch
     {
         "warcraftlogs" => new LogLocator.WarcraftLogs(Str(locator, "report"), Int(locator, "fight")),
+        "local" => new LogLocator.Local(),
         var type => throw new FormatException($"unknown Log type '{type}'"),
     };
 
@@ -70,6 +75,18 @@ public sealed class LogRegistry(
     public static string FolderName(LogLocator locator) => locator switch
     {
         LogLocator.WarcraftLogs { Fight: { } fight } warcraftLogs => $"{warcraftLogs.ReportCode}-{fight}",
+        LogLocator.Local => "local",
         _ => throw new InvalidOperationException($"Cannot keep a Log of locator {locator}."),
     };
+
+    /// <summary>The extension a kept Log's files have before the <c>.gz</c>: a Warcraft Logs response is JSON, a slice of the game's combat log is text.</summary>
+    public static string FileExtension(LogLocator locator) => locator switch
+    {
+        LogLocator.WarcraftLogs => ".json",
+        LogLocator.Local => ".txt",
+        _ => throw new InvalidOperationException($"Cannot keep a Log of locator {locator}."),
+    };
+
+    /// <summary>What the slice of a recorded Run's combat log is called in its <see cref="LogFile"/>s (<c>slice.txt.gz</c> on disk).</summary>
+    public const string LocalSliceName = "slice";
 }

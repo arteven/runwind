@@ -32,7 +32,7 @@ public sealed partial class FootageItem : ObservableObject
     /// <summary>The character whose point of view it is.</summary>
     public string Pov => Footage.Pov;
 
-    public string Platform => Footage.Platform.ToString();
+    public string Platform => FootagePlatformName.Of(Footage.Platform);
 
     /// <summary>The class of the POV character, for the bar beside the name; null when it isn't in the roster.</summary>
     public string? ClassSlug { get; private set; }

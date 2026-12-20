@@ -52,6 +52,19 @@ internal static class Units
     /// <summary>The unit of the player whose game wrote the log: mine, friendly, player-controlled and a player (<c>0x511</c>).</summary>
     public static bool IsMine(uint flags) => (flags & (Mine | Friendly | PlayerControlled | PlayerType)) == (Mine | Friendly | PlayerControlled | PlayerType);
 
+    /// <summary>The realm name in a player's <c>Name-Realm</c>, or empty when the line gives none.</summary>
+    public static string Realm(string guid, string raw)
+    {
+        if (!IsPlayer(guid))
+        {
+            return string.Empty;
+        }
+
+        // Name-Realm, which a log may follow with a region (Name-Realm-EU).
+        var parts = raw.Split('-');
+        return parts.Length > 1 && parts[0].Length > 0 ? parts[1] : string.Empty;
+    }
+
     /// <summary>A unit's name as the Replay knows it: a player's without their realm, and empty for no unit.</summary>
     public static string Name(string guid, string raw)
     {

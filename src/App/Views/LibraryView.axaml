@@ -190,7 +190,7 @@
                 <TextBlock Grid.Column="1" Text="{Binding Date}" Classes="muted" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Clear}" />
-                  <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" />
+                  <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" IsVisible="{Binding HasTimer}" />
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{Binding OutcomeText}" Background="Transparent"
                            Classes.muted="{Binding IsOutcomeMuted}"
@@ -232,7 +232,7 @@
                     <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu" Opened="OnMenuOpened">
                       <StackPanel Width="160">
                         <Button Classes="plain menu-item" Content="Refresh from Raider.IO" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
-                                Command="{Binding RefreshCommand}" Click="OnMenuChosen" />
+                                Command="{Binding RefreshCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsRefresh}" />
                         <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                                 Command="{Binding RedownloadLogCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsLogItems}" />
                         <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False" VerticalContentAlignment="Center"

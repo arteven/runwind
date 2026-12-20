@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
+using Runwind.Core.CombatLog;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.BossMods;
@@ -196,10 +197,10 @@ internal sealed class Harness
     private LibraryViewModel Build()
     {
         var library = RunLibrary = new RunLibrary(Store, LibraryLogger);
-        var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), new RunFactsReaderRegistry([new RaiderIoRunFactsReader()]), library, Time, OpenLogger);
+        var workflow = new OpenRunWorkflow(new RunOriginRegistry([Origin]), new RunFactsReaderRegistry([new RaiderIoRunFactsReader(), new RecordedRunFactsReader()]), library, Time, OpenLogger);
         var logs = new LogRegistry([new PastedLinkLogFinder()], [LogSource], Budget, Time, NullLoggerFactory.Instance);
         var origins = new RunOriginRegistry([Origin]);
-        var load = new LoadReplayWorkflow(Store, new RunFactsReaderRegistry([new RaiderIoRunFactsReader()]), new LogParserRegistry([_parser]), [new LogPromotionRule(), new BossModDangerRule(), new EncounterJournalDangerRule(), new BossTimelineDangerRule(), new MdtDangerRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
+        var load = new LoadReplayWorkflow(Store, new RunFactsReaderRegistry([new RaiderIoRunFactsReader(), new RecordedRunFactsReader()]), new LogParserRegistry([_parser, new LocalLogSliceParser()]), [new LogPromotionRule(), new BossModDangerRule(), new EncounterJournalDangerRule(), new BossTimelineDangerRule(), new MdtDangerRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
         var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
         RecorderSettings = new RecorderSettingsSession(RecorderSettingsStore, Locations, NullLogger<RecorderSettingsSession>.Instance);
@@ -228,7 +229,7 @@ internal sealed class Harness
         var logStatuses = new LogStatuses(Time);
         var logActions = new LogActions(logStatuses, attach, new RedownloadLogWorkflow(attach, NullLogger<RedownloadLogWorkflow>.Instance), NullLogger<LogActions>.Instance);
         var refreshStatuses = new RefreshStatuses(Time);
-        var refreshActions = new RefreshActions(refreshStatuses, new RefreshRunWorkflow(origins, new RunFactsReaderRegistry([new RaiderIoRunFactsReader()]), library, Store, load, Time, RefreshLogger), footageStatuses, NullLogger<RefreshActions>.Instance);
+        var refreshActions = new RefreshActions(refreshStatuses, new RefreshRunWorkflow(origins, new RunFactsReaderRegistry([new RaiderIoRunFactsReader(), new RecordedRunFactsReader()]), library, Store, load, Time, RefreshLogger), footageStatuses, NullLogger<RefreshActions>.Instance);
         Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, refreshActions, refreshStatuses, Session, playheads, ViewSettings, GameData, SpellIcons, Time, ReplayLogger);
         return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, refreshStatuses, refreshActions, Recording, Time, NullLogger<LibraryViewModel>.Instance);
     }

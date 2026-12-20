@@ -43,7 +43,7 @@ description = "Regenerate every golden image from the design-data states (local 
 run = "dotnet run --project src/App/App.csproj -- --snapshot-all --out tests/App.Tests/Goldens"
 
 [tasks.fixtures]
-description = "Download the sample Runs from Raider.IO, pseudonymise them and write them to tests/fixtures (needs the network)"
+description = "Download the sample Runs from Raider.IO, pseudonymise them and write them to tests/fixtures (needs the network). With `-- --log <combat log> --key \"Murder Row +18\" --key \"Voidscar Arena +16\"` it writes the recorded sample Runs from your own combat log instead (no network)"
 run = "dotnet run --project tools/Fixtures/Fixtures.csproj"
 
 [tasks.restore]

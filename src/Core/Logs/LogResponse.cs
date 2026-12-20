@@ -38,5 +38,8 @@ public abstract record LogResponse
     public sealed record Unavailable(string Reason) : LogResponse;
 }
 
-/// <summary>One raw response kept with a Run: <paramref name="Name"/> becomes <c>log/&lt;report&gt;-&lt;fight&gt;/&lt;Name&gt;.json.gz</c>.</summary>
+/// <summary>
+/// One raw response kept with a Run: <paramref name="Name"/> becomes <c>log/&lt;report&gt;-&lt;fight&gt;/&lt;Name&gt;.json.gz</c>,
+/// or, for a recorded Run's slice of the combat log, <c>log/local/slice.txt.gz</c>.
+/// </summary>
 public sealed record LogFile(string Name, byte[] Body);

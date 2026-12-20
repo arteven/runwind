@@ -55,14 +55,26 @@ public sealed class InMemoryLibraryStore : ILibraryStore
             ? Task.FromException<IReadOnlyList<RunRecord>>(ScanFailure)
             : Task.FromResult<IReadOnlyList<RunRecord>>([.. _runs.Values.Select(entry => entry.Run)]);
 
-    public Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken)
+    public Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken) => AddAsync(run, files, [], cancellationToken);
+
+    public Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, IReadOnlyList<LogFile> logFiles, CancellationToken cancellationToken)
     {
         if (AddFailure is not null)
         {
             return Task.FromException(AddFailure);
         }
 
+        if (logFiles.Count > 0 && run.Log is null)
+        {
+            return Task.FromException(new ArgumentException("The Run names no Log for these Log files.", nameof(run)));
+        }
+
         _runs[run.Id] = (run, ByName(files));
+        if (logFiles.Count > 0)
+        {
+            LogFiles[run.Id] = logFiles;
+        }
+
         return Task.CompletedTask;
     }
 

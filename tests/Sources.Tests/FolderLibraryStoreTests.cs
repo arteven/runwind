@@ -42,7 +42,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
 
         var runs = await CreateStore().ScanAsync(TestContext.Current.CancellationToken);
 
-        runs.Select(run => run.Id).ShouldBe([FixtureRuns.A.Id, FixtureRuns.B.Id], ignoreOrder: true);
+        runs.Select(run => run.Id).ShouldBe([FixtureRuns.A.Id, FixtureRuns.B.Id, FixtureRuns.MurderRow.Id, FixtureRuns.Voidscar.Id], ignoreOrder: true);
         var a = runs.Single(run => run.Id == FixtureRuns.A.Id);
         a.Origin.ShouldBe(FixtureRuns.A.Origin);
         a.Summary.Roster.Single(member => member.Role == PartyRole.Healer).Name.ShouldBe("Healer1");
@@ -56,7 +56,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         FixtureRuns.CopyTo(_library);
         var store = CreateStore();
 
-        foreach (var run in await store.ScanAsync(TestContext.Current.CancellationToken))
+        foreach (var run in (await store.ScanAsync(TestContext.Current.CancellationToken)).Where(run => run.Origin is RunOrigin.RaiderIo))
         {
             var snapshot = await store.ReadFileAsync(run.Id, RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken);
             var facts = RaiderIoRunParser.Parse((RunOrigin.RaiderIo)run.Origin, snapshot).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
@@ -253,7 +253,8 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
 
         var runs = await Store(codec).ScanAsync(TestContext.Current.CancellationToken);
 
-        runs.Select(run => run.Summary.Dungeon).ShouldBe(["Upgraded", "Upgraded"]);
+        runs.Select(run => run.Summary.Dungeon).ShouldAllBe(dungeon => dungeon == "Upgraded");
+        runs.Count.ShouldBe(FixtureRuns.All.Count + FixtureRuns.Recorded.Count);
         var onDisk = JsonNode.Parse(await File.ReadAllBytesAsync(Path.Combine(FolderOf(FixtureRuns.A.Id), "run.json"), TestContext.Current.CancellationToken))!;
         ((int)onDisk["schemaVersion"]!).ShouldBe(3);
         onDisk["summary"]!["dungeon"]!.GetValue<string>().ShouldBe("Upgraded");
@@ -295,7 +296,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
     {
         FixtureRuns.CopyTo(_library);
         Directory.CreateDirectory(Path.Combine(_library, "not-a-run"));
-        Directory.CreateDirectory(FolderOf(RunId.Parse("01J0KEYDDDDDDDDDDDDDDDDDDD")));
+        Directory.CreateDirectory(FolderOf(RunId.Parse("01J0KEYMMMMMMMMMMMMMMMMMMM")));
         var garbled = FolderOf(RunId.Parse("01J0KEYEEEEEEEEEEEEEEEEEEE"));
         Directory.CreateDirectory(garbled);
         await File.WriteAllTextAsync(Path.Combine(garbled, "run.json"), "{ not json", TestContext.Current.CancellationToken);
@@ -307,7 +308,7 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
 
         var runs = await CreateStore().ScanAsync(TestContext.Current.CancellationToken);
 
-        runs.Select(run => run.Id).ShouldBe([FixtureRuns.A.Id, FixtureRuns.B.Id], ignoreOrder: true);
+        runs.Select(run => run.Id).ShouldBe([FixtureRuns.A.Id, FixtureRuns.B.Id, FixtureRuns.MurderRow.Id, FixtureRuns.Voidscar.Id], ignoreOrder: true);
         _logger.Collector.GetSnapshot().Count(record => record.Level == LogLevel.Warning).ShouldBe(4);
     }
 

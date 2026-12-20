@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.Footage;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 
 namespace Runwind.ViewModels;
@@ -21,6 +22,7 @@ public sealed record FootageCell(string Platform, bool IsUnavailable);
 public sealed partial class RunRowViewModel : ObservableObject
 {
     private const string NoFootageText = "—";
+    private const string NoVideoText = "No video";
 
     private readonly Action<RunRecord> _open;
     private readonly Action<RunRecord> _remove;
@@ -72,8 +74,11 @@ public sealed partial class RunRowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private Task RefreshAsync(CancellationToken cancellationToken) => _refreshActions.RefreshAsync(Run, cancellationToken);
 
-    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a Log.</summary>
-    public bool ShowsLogItems => HasLog;
+    /// <summary>True when the ⋯ menu holds Refresh from Raider.IO: a recorded Run has no Raider.IO to ask.</summary>
+    public bool ShowsRefresh => _refreshActions.CanRefresh(Run);
+
+    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a downloaded Log, not a local one.</summary>
+    public bool ShowsLogItems => LogActions.CanChange(Run);
 
     /// <summary>True unless a Log action or a refresh is running for this Run: Remove from Library is then disabled.</summary>
     public bool CanRemove => !LogStatus.IsUnderWay && !RefreshStatus.IsUnderWay;
@@ -196,6 +201,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FootageCells))]
     [NotifyPropertyChangedFor(nameof(FootagePlatforms))]
     [NotifyPropertyChangedFor(nameof(FootageTooltip))]
+    [NotifyPropertyChangedFor(nameof(HasTimer))]
     public partial RunRecord Run { get; private set; }
 
     public RunId Id => Run.Id;
@@ -209,8 +215,11 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>"28:27".</summary>
     public string Clear => Duration(Run.Summary.ClearTime);
 
-    /// <summary>"33:00".</summary>
-    public string Timer => Duration(Run.Summary.Timer);
+    /// <summary>"33:00"; empty for a Run with no par time (a recorded Run).</summary>
+    public string Timer => Run.Summary.Timer is { } timer ? Duration(timer) : string.Empty;
+
+    /// <summary>True when the Run has a timer to show beside its Clear time.</summary>
+    public bool HasTimer => Run.Summary.Timer is not null;
 
     /// <summary>"+1" to "+3" when timed with upgrades, "Timed" without, "Depleted", "Abandoned", or "?" when unknown.</summary>
     public string OutcomeText => OutcomeDisplay.Cell(Run.Summary.Outcome);
@@ -237,22 +246,24 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// The Footage column, none for a Run without: each platform once, or twice when some of its Footage
     /// can't play and some can, so that a struck name is never cut off the end of a long list.
     /// </summary>
-    public IReadOnlyList<FootageCell> FootageCells =>
-    [
-        .. Run.Footage
-            .Select(footage => new FootageCell(PlatformName(footage.Platform), footage.Check?.Problem is not null))
-            .GroupBy(cell => cell.Platform)
-            .SelectMany(platform => platform.Distinct()),
-    ];
+    public IReadOnlyList<FootageCell> FootageCells => Run.Video is VideoState.NoVideo
+        ? [new FootageCell(NoVideoText, false)]
+        :
+        [
+            .. Run.Footage
+                .Select(footage => new FootageCell(FootagePlatformName.Of(footage.Platform), footage.Check?.Problem is not null))
+                .GroupBy(cell => cell.Platform)
+                .SelectMany(platform => platform.Distinct()),
+        ];
 
     /// <summary>The Footage column as text, for the filter: "Twitch, YouTube", or "—" for none.</summary>
-    public string FootagePlatforms => Run.Footage.Length == 0 ? NoFootageText : string.Join(", ", FootageCells.Select(cell => cell.Platform));
+    public string FootagePlatforms => FootageCells.Count == 0 ? NoFootageText : string.Join(", ", FootageCells.Select(cell => cell.Platform));
 
     /// <summary>One line per Footage: "Healer1 · Twitch", with why and when for one that can't play.</summary>
     public string FootageTooltip => string.Join(Environment.NewLine, Run.Footage.Select(footage =>
-        FootageProblemText.Kept(PlatformName(footage.Platform), footage.Check, _timeProvider) is { } problem
+        FootageProblemText.Kept(FootagePlatformName.Of(footage.Platform), footage.Check, _timeProvider) is { } problem
             ? $"{footage.Pov} · {problem}"
-            : $"{footage.Pov} · {PlatformName(footage.Platform)}"));
+            : $"{footage.Pov} · {FootagePlatformName.Of(footage.Platform)}"));
 
     /// <summary>The Footage lines under a Run being opened: each goes once its Footage checks out.</summary>
     public ObservableCollection<FootageStatus> FootageLines { get; } = [];
@@ -388,13 +399,6 @@ public sealed partial class RunRowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowsOpenWithoutHover));
         OnPropertyChanged(nameof(ShowsOpenButton));
     }
-
-    private static string PlatformName(FootagePlatform platform) => platform switch
-    {
-        FootagePlatform.Twitch => "Twitch",
-        FootagePlatform.YouTube => "YouTube",
-        _ => throw new InvalidOperationException($"Unhandled platform {platform}"),
-    };
 
     private static string Duration(TimeSpan time) => $"{(int)time.TotalMinutes}:{time.Seconds:00}";
 }

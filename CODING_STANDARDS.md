@@ -31,11 +31,11 @@ Every extension point follows one pattern:
 - a registry that picks the adapter by type and fails with a clear "no adapter for X" error.
 
 The current extension points:
-- Run origin (`IRunOriginSource`, fetching a Run) and `IRunFactsReader` (a Run's raw files into Run facts, picked by `RunFactsReaderRegistry` on `Handles(RunOrigin)`);
-- Log parser into the normalized combat event model;
+- Run origin (`IRunOriginSource`, fetching a Run) and `IRunFactsReader` (a Run's raw files into Run facts, picked by `RunFactsReaderRegistry` on `Handles(RunOrigin)`). The cases are `RunOrigin.RaiderIo` and `RunOrigin.Recorded` (a key the Recorder recorded: it carries its own id, so it is never deduplicated against a Raider.IO Run). The recorded reader reads the facts and the combat events together from the Run's Log slice on every open;
+- Log parser into the normalized combat event model. The cases are `LogLocator.WarcraftLogs` (downloaded) and `LogLocator.Local` (the slice of your own combat log kept in `log/local/slice.txt.gz`, read by `LocalLogSliceParser` and never downloaded);
 - `ILogFinder` (a search, such as a pasted link, to a Log locator);
 - `IWarcraftLogsLogSource` (a Warcraft Logs report's raw responses; `LogRegistry` knows how each downloaded kind of Log is fetched, and which kinds are not);
-- `IFootageResolver`, which names the tools it needs (`ToolsFor`);
+- `IFootageResolver`, which names the tools it needs (`ToolsFor`). The cases are `FootageLocator.Twitch`, `YouTube` and `Local` (a file in the recordings folder, by file name; `LocalFootageResolver` has nothing to play yet);
 - `IToolProbe` (looking for one tool and asking its version: yt-dlp and Deno through a process, libmpv by loading it), with `ToolsSession` holding what was found and the paths the user set;
 - playhead clock;
 - danger rules;
@@ -105,8 +105,9 @@ Rules:
   - `FakeTimeProvider` for time and `FakeLogger` (`Microsoft.Extensions.Diagnostics.Testing`) for log assertions.
 - **Fixtures:** parsers, `Build` and the folder Library store are tested against the committed sample Runs in `tests/fixtures/runs/`, which use the real Library folder format.
   - The repo is public, so fixtures are **pseudonymised** by `mise run fixtures`. Character names become stable fake names (`Healer1`, `Tank1`, …), and Battle.net tags, guild names and Twitch channel and video ids are replaced. Structure, timings and spell ids stay untouched. Never commit a raw response by hand.
+  - A recorded sample Run is a key cut out of your own combat log: `mise run fixtures -- --log <WoWCombatLog….txt> --key "Murder Row +18" --key "Voidscar Arena +16"` writes it, with no network. Players become `Healer1`, `Tank1`, …, realms become `Realm1`, …, and player and pet-owner GUIDs become stable fakes. Time stamps and spell ids stay.
   - Roster `recentReports` responses are never committed.
-  - A test fails if any fixture contains a name from the deny-list.
+  - A test fails if any fixture contains a name from the deny-list, the Log slices of the recorded Runs included.
   - Small game-data excerpts (DB2 rows, MDT or OmniCD snippets) may be committed, each with its source and download date noted beside it.
 - **No network in unit tests.** Tests that hit Raider.IO, WCL or yt-dlp are in the `Live` category, skipped by default and run only locally (`mise run test:live`), never in CI.
 - **UI checks:** golden-image tests use the project's own image comparer, not Verify. Every screen state is a named design-data state built from the real ViewModels over the in-memory adapters, rendered by `runwind --snapshot <state>`, and committed as a golden image in `tests/App.Tests/Goldens/`. How to add a state and regenerate its golden: [`docs/dev/snapshots.md`](docs/dev/snapshots.md). `App` references `tests/Testing` for this reason, and for nothing else.

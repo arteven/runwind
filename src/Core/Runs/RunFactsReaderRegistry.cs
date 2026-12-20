@@ -1,3 +1,5 @@
+using Runwind.Core.Logs;
+
 namespace Runwind.Core.Runs;
 
 /// <summary>
@@ -21,4 +23,7 @@ public sealed class RunFactsReaderRegistry(IEnumerable<IRunFactsReader> readers)
     public IReadOnlyList<RawFile> RawFilesFrom(RunOrigin origin, byte[] response) => ReaderFor(origin).RawFilesFrom(origin, response);
 
     public RunFactsResult Read(RunOrigin origin, IReadOnlyList<RawFile> files) => ReaderFor(origin).Read(origin, files);
+
+    /// <summary>Reads the facts of a Run whose Log may hold them (see <see cref="IRunFactsReader"/>).</summary>
+    public RunFactsResult Read(RunOrigin origin, IReadOnlyList<RawFile> files, IReadOnlyList<LogFile> log) => ReaderFor(origin).Read(origin, files, log);
 }

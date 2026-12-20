@@ -17,6 +17,12 @@ public interface ILibraryStore
     Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Keeps a new Run with its raw files and its Log files in one go: a recorded Run arrives with the slice of the
+    /// combat log it is made of, which is its Log. <paramref name="run"/> names that Log. All or nothing, as the other overload.
+    /// </summary>
+    Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, IReadOnlyList<LogFile> logFiles, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Keeps a change to a Run the store already has, such as a Footage's Sync. All or nothing: if this
     /// throws, the Run is as it was.
     /// </summary>

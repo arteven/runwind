@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwind.App.Platform;
+using Runwind.Core.CombatLog;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.BossMods;
@@ -30,8 +31,10 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IFilePicker, AvaloniaFilePicker>();
         services.TryAddSingleton<IFolderPicker, AvaloniaFolderPicker>();
         services.AddSingleton<IRunFactsReader, RaiderIoRunFactsReader>();
+        services.AddSingleton<IRunFactsReader, RecordedRunFactsReader>();
         services.AddSingleton<ILogFinder, PastedLinkLogFinder>();
         services.AddSingleton<ILogParser, WarcraftLogsLogParser>();
+        services.AddSingleton<ILogParser, LocalLogSliceParser>();
         services.AddSingleton<IDangerRule, LogPromotionRule>();
         services.AddSingleton<IDangerRule, BossModDangerRule>();
         services.AddSingleton<IDangerRule, EncounterJournalDangerRule>();
@@ -71,6 +74,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<RunLibrary>()
             .AddSingleton<OpenRunWorkflow>()
             .AddSingleton<OpenRunWithLogWorkflow>()
+            .AddSingleton<AddRecordedRunWorkflow>()
             .AddSingleton<MainWindow>();
     }
 }

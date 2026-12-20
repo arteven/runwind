@@ -18,6 +18,15 @@ public static class FixtureRuns
 
     public static IReadOnlyList<FixtureRun> All { get; } = [A, B];
 
+    /// <summary>A recorded Murder Row +18 that was abandoned, its slice of the combat log in full.</summary>
+    public static readonly RecordedFixtureRun MurderRow = new(RunId.Parse("01J0KEYHHHHHHHHHHHHHHHHHHH"));
+
+    /// <summary>A recorded Voidscar Arena +16 that was timed, its slice cut to the start, the first trash Pulls, the bosses and the end.</summary>
+    public static readonly RecordedFixtureRun Voidscar = new(RunId.Parse("01J0KEYJJJJJJJJJJJJJJJJJJJ"));
+
+    /// <summary>The recorded sample Runs: Runs of the Recorder, whose Log is a slice of a combat log.</summary>
+    public static IReadOnlyList<RecordedFixtureRun> Recorded { get; } = [MurderRow, Voidscar];
+
     /// <summary>The folder that holds the fixtures: <c>fixtures/</c> next to the test binaries.</summary>
     public static string Root => Path.Combine(AppContext.BaseDirectory, "fixtures");
 
@@ -52,6 +61,15 @@ public static class FixtureRuns
         return output.ToArray();
     }
 
+    /// <summary>The slice of the combat log that is the Log of a recorded sample Run, decompressed: <c>log/local/slice.txt.gz</c>.</summary>
+    public static byte[] ReadSlice(RecordedFixtureRun run)
+    {
+        using var input = new GZipStream(File.OpenRead(Path.Combine(RunsFolder, run.Id.Value, "log", "local", "slice.txt.gz")), CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        input.CopyTo(output);
+        return output.ToArray();
+    }
+
     /// <summary>Copies the fixture Library to <paramref name="destination"/>, so a test can write to it freely.</summary>
     public static void CopyTo(string destination)
     {
@@ -65,3 +83,12 @@ public static class FixtureRuns
 }
 
 public sealed record FixtureRun(RunId Id, RunOrigin.RaiderIo Origin);
+
+/// <summary>A recorded sample Run: its origin is its own id.</summary>
+public sealed record RecordedFixtureRun(RunId Id)
+{
+    public RunOrigin.Recorded Origin => new(Id);
+
+    /// <summary>The name of the recording's file, in the recordings folder, which the sample Run names but the fixtures don't hold.</summary>
+    public string FootageFile => Id.Value + ".mp4";
+}

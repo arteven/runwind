@@ -62,6 +62,7 @@ public sealed class FootageResolverRegistry(IEnumerable<IFootageResolver> resolv
     {
         FootageLocator.Twitch twitch => new JsonObject { ["type"] = "twitch", ["videoId"] = twitch.VideoId },
         FootageLocator.YouTube youTube => new JsonObject { ["type"] = "youtube", ["videoId"] = youTube.VideoId },
+        FootageLocator.Local local => new JsonObject { ["type"] = "local", ["file"] = local.FileName },
         _ => throw new InvalidOperationException($"Cannot save Footage located by {locator.GetType().Name}."),
     };
 
@@ -70,6 +71,7 @@ public sealed class FootageResolverRegistry(IEnumerable<IFootageResolver> resolv
     {
         "twitch" => new FootageLocator.Twitch(Str(locator, "videoId")),
         "youtube" => new FootageLocator.YouTube(Str(locator, "videoId")),
+        "local" => new FootageLocator.Local(Str(locator, "file")),
         var type => throw new FormatException($"unknown Footage type '{type}'"),
     };
 

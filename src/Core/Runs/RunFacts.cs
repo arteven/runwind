@@ -4,7 +4,10 @@ using Runwind.Core.Time;
 
 namespace Runwind.Core.Runs;
 
-/// <summary>What a Run is, as its origin says: parsed from the raw response, never stored.</summary>
+/// <summary>
+/// What a Run is, as its origin says: parsed from the raw response, never stored. <c>Timer</c> is null when the origin has no par
+/// time (a recorded Run), and <c>Region</c> is empty when it has no region.
+/// </summary>
 public sealed record RunFacts(
     RunOrigin Origin,
     string Dungeon,
@@ -13,7 +16,7 @@ public sealed record RunFacts(
     string Region,
     ImmutableArray<RosterMember> Roster,
     TimeSpan ClearTime,
-    TimeSpan Timer,
+    TimeSpan? Timer,
     Outcome Outcome,
     ImmutableArray<string> Loggers,
     ImmutableArray<FootageOffer> Footage,
@@ -21,6 +24,12 @@ public sealed record RunFacts(
 {
     /// <summary>The game's map id of the dungeon (its challenge-mode map), or 0 when the origin doesn't say.</summary>
     public int MapId { get; init; }
+
+    /// <summary>
+    /// The character whose point of view the Footage is, when the origin knows it: a recorded Run's is the player whose game wrote the Log
+    /// (the unit flagged as mine). Null when it doesn't say.
+    /// </summary>
+    public string? PointOfView { get; init; }
 
     /// <summary>
     /// The characters whose pages may list this Run's Log: those who logged the Run, else everyone in it.
