@@ -8,7 +8,7 @@ namespace Runwind.Sources.Library;
 
 /// <summary>
 /// The Library as folders on disk (ADR 0001): one folder per Run, named by its ULID, holding
-/// <c>run.json</c>, the gzipped Raider.IO snapshot <c>rio.json.gz</c> and, once attached, the gzipped
+/// <c>run.json</c>, its raw files gzipped (<c>rio.json.gz</c>, the Raider.IO snapshot, is one) and, once attached, the gzipped
 /// responses of its Log in <c>log/&lt;report&gt;-&lt;fight&gt;/</c>. Every file is written to a
 /// temporary file and renamed into place, <c>run.json</c> last, so a crash leaves either a whole
 /// Run or a folder the scan ignores.
@@ -16,7 +16,9 @@ namespace Runwind.Sources.Library;
 public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec codec, ILogger<FolderLibraryStore> logger) : ILibraryStore
 {
     public const string RunFileName = "run.json";
-    public const string SnapshotFileName = "rio.json.gz";
+
+    /// <summary>What a raw file's name gets on disk: raw files are kept gzipped.</summary>
+    public const string RawFileSuffix = ".gz";
 
     /// <summary>The folder of a Run that holds its Logs, one folder per report and fight.</summary>
     public const string LogFolderName = "log";
@@ -63,8 +65,9 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         return runs;
     }
 
-    public async Task AddAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
+    public async Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken)
     {
+        CheckNames(files);
         var folder = FolderOf(run.Id);
         if (Directory.Exists(folder))
         {
@@ -74,7 +77,12 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         Directory.CreateDirectory(folder);
         try
         {
-            await WriteAtomicallyAsync(Path.Combine(folder, SnapshotFileName), Gzip(raiderIoSnapshot), cancellationToken);
+            foreach (var file in files)
+            {
+                await WriteAtomicallyAsync(PathOf(run.Id, file.Name), Gzip(file.Body), cancellationToken);
+            }
+
+            // Last, so that a folder without it is not a Run.
             await WriteAtomicallyAsync(Path.Combine(folder, RunFileName), codec.Encode(run), cancellationToken);
         }
         catch
@@ -84,7 +92,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
             throw;
         }
 
-        logger.LogInformation("Kept Run {RunId} ({Origin}) in the Library", run.Id, run.Origin);
+        logger.LogInformation("Kept Run {RunId} ({Origin}) in the Library with {FileCount} raw files", run.Id, run.Origin, files.Count);
     }
 
     public async Task SaveAsync(RunRecord run, CancellationToken cancellationToken)
@@ -99,44 +107,84 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         logger.LogDebug("Saved Run {RunId}", run.Id);
     }
 
-    public async Task ReplaceSnapshotAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
+    public async Task ReplaceFilesAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken)
     {
+        CheckNames(files);
         var folder = FolderOf(run.Id);
         if (!Directory.Exists(folder))
         {
             throw new DirectoryNotFoundException($"The Library has no folder for {run.Id}.");
         }
 
-        var snapshot = Path.Combine(folder, SnapshotFileName);
-        var old = await File.ReadAllBytesAsync(snapshot, cancellationToken);
+        // What each file was, to put back: null for a file the Run didn't have.
+        var before = new List<(RawFile File, byte[]? Compressed)>();
+        foreach (var file in files)
+        {
+            var path = PathOf(run.Id, file.Name);
+            before.Add((file, File.Exists(path) ? await File.ReadAllBytesAsync(path, cancellationToken) : null));
+        }
 
-        // The new snapshot takes the old one's place in one rename, then the Run is rewritten. A crash between the two
+        // Each new file takes the old one's place in one rename, then the Run is rewritten. A crash between the two
         // leaves a whole Run that lists less Footage than its snapshot does, which the next refresh adds.
-        await WriteAtomicallyAsync(snapshot, Gzip(raiderIoSnapshot), cancellationToken);
+        var written = 0;
         try
         {
+            foreach (var file in files)
+            {
+                await WriteAtomicallyAsync(PathOf(run.Id, file.Name), Gzip(file.Body), cancellationToken);
+                written++;
+            }
+
             await WriteAtomicallyAsync(Path.Combine(folder, RunFileName), codec.Encode(run), cancellationToken);
         }
         catch
         {
-            try
+            foreach (var (file, compressed) in before.Take(written))
             {
-                await WriteAtomicallyAsync(snapshot, old, CancellationToken.None);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                logger.LogError(ex, "Could not put back the Raider.IO snapshot of Run {RunId} after a refresh failed", run.Id);
+                await PutBackAsync(run.Id, file.Name, compressed);
             }
 
             throw;
         }
 
-        logger.LogInformation("Kept a new Raider.IO snapshot of Run {RunId}", run.Id);
+        logger.LogInformation("Kept new copies of {FileCount} raw files of Run {RunId}", files.Count, run.Id);
     }
 
-    public async Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken)
+    private async Task PutBackAsync(RunId id, string name, byte[]? compressed)
     {
-        return await ReadGzipAsync(Path.Combine(FolderOf(id), SnapshotFileName), cancellationToken);
+        var path = PathOf(id, name);
+        try
+        {
+            if (compressed is null)
+            {
+                File.Delete(path);
+            }
+            else
+            {
+                await WriteAtomicallyAsync(path, compressed, CancellationToken.None);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "Could not put back the raw file {File} of Run {RunId} after a replacement failed", name, id);
+        }
+    }
+
+    public async Task<byte[]> ReadFileAsync(RunId id, string name, CancellationToken cancellationToken)
+    {
+        return await ReadGzipAsync(PathOf(id, name), cancellationToken);
+    }
+
+    // A raw file is kept gzipped, under its own name and ".gz".
+    private string PathOf(RunId id, string name) => Path.Combine(FolderOf(id), name + RawFileSuffix);
+
+    private static void CheckNames(IReadOnlyList<RawFile> files)
+    {
+        var duplicate = files.GroupBy(file => file.Name, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1);
+        if (duplicate is not null)
+        {
+            throw new ArgumentException($"Two raw files are named '{duplicate.Key}'.", nameof(files));
+        }
     }
 
     private static async Task<byte[]> ReadGzipAsync(string path, CancellationToken cancellationToken)

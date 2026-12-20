@@ -31,7 +31,7 @@ public abstract class LibraryStoreContract
         var json = new RaiderIoRunJson { Id = 5, Videos = [new("youtube", "abcDEF12345", "Healer1")], Loggers = ["Tank1"] };
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
 
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
 
         var scanned = (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
         scanned.Id.ShouldBe(run.Id);
@@ -39,7 +39,7 @@ public abstract class LibraryStoreContract
         scanned.Summary.Dungeon.ShouldBe(run.Summary.Dungeon);
         scanned.Summary.Roster.ShouldBe(run.Summary.Roster);
         scanned.Footage.ShouldBe(run.Footage);
-        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(json.ToBytes());
+        (await store.ReadFileAsync(run.Id, RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken)).ShouldBe(json.ToBytes());
     }
 
     [Fact]
@@ -48,8 +48,8 @@ public abstract class LibraryStoreContract
         var store = CreateStore();
         var first = new RaiderIoRunJson { Id = 1 };
         var second = new RaiderIoRunJson { Id = 2 };
-        await store.AddAsync(NewRun(first, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")), first.ToBytes(), TestContext.Current.CancellationToken);
-        await store.AddAsync(NewRun(second, RunId.Parse("01J0KEYBBBBBBBBBBBBBBBBBBB")), second.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(NewRun(first, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")), first.ToFiles(), TestContext.Current.CancellationToken);
+        await store.AddAsync(NewRun(second, RunId.Parse("01J0KEYBBBBBBBBBBBBBBBBBBB")), second.ToFiles(), TestContext.Current.CancellationToken);
 
         (await store.ScanAsync(TestContext.Current.CancellationToken)).Select(run => run.Origin).ShouldBe(
             [first.Origin, second.Origin], ignoreOrder: true);
@@ -58,7 +58,7 @@ public abstract class LibraryStoreContract
     [Fact]
     public async Task The_snapshot_of_a_Run_that_was_never_added_is_an_error()
     {
-        await Should.ThrowAsync<IOException>(() => CreateStore().ReadSnapshotAsync(RunId.Parse("01J0KEYCCCCCCCCCCCCCCCCCCC"), TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<IOException>(() => CreateStore().ReadFileAsync(RunId.Parse("01J0KEYCCCCCCCCCCCCCCCCCCC"), RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public abstract class LibraryStoreContract
         var store = CreateStore();
         var json = new RaiderIoRunJson { Id = 5 };
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
         var withLog = run with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3), Summary = run.Summary with { HasLog = true } };
 
         await store.AttachLogAsync(withLog, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken);
@@ -96,7 +96,7 @@ public abstract class LibraryStoreContract
         var store = CreateStore();
         var json = new RaiderIoRunJson { Id = 5 };
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
         var withLog = run with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3), Summary = run.Summary with { HasLog = true } };
         await store.AttachLogAsync(withLog, [new LogFile("fight", "{\"a\":1}"u8.ToArray()), new LogFile("events-deaths-1", "[]"u8.ToArray())], TestContext.Current.CancellationToken);
 
@@ -112,7 +112,7 @@ public abstract class LibraryStoreContract
         var store = CreateStore();
         var json = new RaiderIoRunJson { Id = 5 };
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")) with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
 
         await Should.ThrowAsync<IOException>(() => store.ReadLogAsync(run, TestContext.Current.CancellationToken));
     }
@@ -123,13 +123,13 @@ public abstract class LibraryStoreContract
         var store = CreateStore();
         var json = new RaiderIoRunJson { Id = 5, Videos = [new("twitch", "2100000001", "Healer1", 95)] };
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
         var sync = Sync.Here(new FootageTime(500_000), new LogTime(60_000), new DateTimeOffset(2026, 12, 9, 18, 30, 0, TimeSpan.Zero));
 
         await store.SaveAsync(run with { Footage = [run.Footage[0] with { Sync = sync }] }, TestContext.Current.CancellationToken);
 
         (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Footage[0].Sync.ShouldBe(sync);
-        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(json.ToBytes());
+        (await store.ReadFileAsync(run.Id, RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken)).ShouldBe(json.ToBytes());
     }
 
     [Fact]
@@ -150,17 +150,17 @@ public abstract class LibraryStoreContract
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
         var other = new RaiderIoRunJson { Id = 6 };
         var kept = NewRun(other, RunId.Parse("01J0KEYBBBBBBBBBBBBBBBBBBB"));
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
-        await store.AddAsync(kept, other.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
+        await store.AddAsync(kept, other.ToFiles(), TestContext.Current.CancellationToken);
         var withLog = run with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3), Summary = run.Summary with { HasLog = true } };
         await store.AttachLogAsync(withLog, [new LogFile("report", "{}"u8.ToArray())], TestContext.Current.CancellationToken);
 
         await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
 
         (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Id.ShouldBe(kept.Id);
-        await Should.ThrowAsync<IOException>(() => store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<IOException>(() => store.ReadFileAsync(run.Id, RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken));
         await Should.ThrowAsync<IOException>(() => store.ReadLogAsync(withLog, TestContext.Current.CancellationToken));
-        (await store.ReadSnapshotAsync(kept.Id, TestContext.Current.CancellationToken)).ShouldBe(other.ToBytes());
+        (await store.ReadFileAsync(kept.Id, RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken)).ShouldBe(other.ToBytes());
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public abstract class LibraryStoreContract
         var store = CreateStore();
         var json = new RaiderIoRunJson { Id = 5 };
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
 
         await store.RemoveAsync(RunId.Parse("01J0KEYCCCCCCCCCCCCCCCCCCC"), TestContext.Current.CancellationToken);
 
@@ -182,7 +182,7 @@ public abstract class LibraryStoreContract
         var store = CreateStore();
         var json = new RaiderIoRunJson { Id = 5 };
         var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
-        await store.AddAsync(run, json.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
         await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
         var withLog = run with { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };
 
@@ -198,13 +198,13 @@ public abstract class LibraryStoreContract
         var store = CreateStore();
         var before = new RaiderIoRunJson { Id = 5 };
         var run = NewRun(before, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
-        await store.AddAsync(run, before.ToBytes(), TestContext.Current.CancellationToken);
+        await store.AddAsync(run, before.ToFiles(), TestContext.Current.CancellationToken);
         var now = new RaiderIoRunJson { Id = 5, Videos = [new("twitch", "2100000001", "Healer1", 95)] };
 
-        await store.ReplaceSnapshotAsync(NewRun(now, run.Id), now.ToBytes(), TestContext.Current.CancellationToken);
+        await store.ReplaceFilesAsync(NewRun(now, run.Id), now.ToFiles(), TestContext.Current.CancellationToken);
 
         (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Footage.ShouldBe(NewRun(now, run.Id).Footage);
-        (await store.ReadSnapshotAsync(run.Id, TestContext.Current.CancellationToken)).ShouldBe(now.ToBytes());
+        (await store.ReadFileAsync(run.Id, RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken)).ShouldBe(now.ToBytes());
     }
 
     [Fact]
@@ -213,8 +213,72 @@ public abstract class LibraryStoreContract
         var store = CreateStore();
         var json = new RaiderIoRunJson { Id = 5 };
 
-        await Should.ThrowAsync<IOException>(() => store.ReplaceSnapshotAsync(NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")), json.ToBytes(), TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<IOException>(() => store.ReplaceFilesAsync(NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")), json.ToFiles(), TestContext.Current.CancellationToken));
 
         (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_Run_is_added_with_several_raw_files_that_read_back_by_name()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        var files = new[] { new RawFile("first.json", [1, 2, 3]), new RawFile("second.bin", [9]), new RawFile("empty", []) };
+
+        await store.AddAsync(run, files, TestContext.Current.CancellationToken);
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Id.ShouldBe(run.Id);
+        foreach (var file in files)
+        {
+            (await store.ReadFileAsync(run.Id, file.Name, TestContext.Current.CancellationToken)).ShouldBe(file.Body);
+        }
+    }
+
+    [Fact]
+    public async Task A_Run_can_be_added_with_no_raw_files()
+    {
+        var store = CreateStore();
+        var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+
+        await store.AddAsync(run, [], TestContext.Current.CancellationToken);
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Id.ShouldBe(run.Id);
+    }
+
+    [Fact]
+    public async Task A_raw_file_the_Run_does_not_have_is_an_error()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
+
+        await Should.ThrowAsync<IOException>(() => store.ReadFileAsync(run.Id, "other.json", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Two_raw_files_of_one_name_are_refused_and_add_no_Run()
+    {
+        var store = CreateStore();
+        var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+
+        await Should.ThrowAsync<ArgumentException>(() => store.AddAsync(run, [new RawFile("a.json", [1]), new RawFile("a.json", [2])], TestContext.Current.CancellationToken));
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Replaced_raw_files_read_back_new_and_the_others_stay()
+    {
+        var store = CreateStore();
+        var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, [new RawFile("a.json", [1]), new RawFile("b.json", [2])], TestContext.Current.CancellationToken);
+
+        await store.ReplaceFilesAsync(run, [new RawFile("a.json", [7, 7]), new RawFile("c.json", [3])], TestContext.Current.CancellationToken);
+
+        (await store.ReadFileAsync(run.Id, "a.json", TestContext.Current.CancellationToken)).ShouldBe([7, 7]);
+        (await store.ReadFileAsync(run.Id, "b.json", TestContext.Current.CancellationToken)).ShouldBe([2]);
+        (await store.ReadFileAsync(run.Id, "c.json", TestContext.Current.CancellationToken)).ShouldBe([3]);
     }
 }

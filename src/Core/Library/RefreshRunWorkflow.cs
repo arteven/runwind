@@ -18,6 +18,7 @@ namespace Runwind.Core.Library;
 /// </remarks>
 public sealed class RefreshRunWorkflow(
     RunOriginRegistry origins,
+    RunFactsReaderRegistry readers,
     RunLibrary library,
     ILibraryStore store,
     LoadReplayWorkflow replays,
@@ -78,8 +79,8 @@ public sealed class RefreshRunWorkflow(
                 throw new InvalidOperationException($"Unhandled origin response {response.GetType().Name}");
         }
 
-        var body = ((RunOriginResponse.Fetched)response).Body;
-        var parsed = origins.Parse(run.Origin, body);
+        var rawFiles = readers.RawFilesFrom(run.Origin, ((RunOriginResponse.Fetched)response).Body);
+        var parsed = readers.Read(run.Origin, rawFiles);
         if (parsed is not RunFactsResult.Parsed { Facts: var facts })
         {
             logger.LogError("The response for {Origin} could not be read: {Reason}", run.Origin, ((RunFactsResult.Unreadable)parsed).Reason);
@@ -90,7 +91,7 @@ public sealed class RefreshRunWorkflow(
         var current = library.Find(run.Origin) ?? run;
         while (true)
         {
-            if (current.Log is { } log && await CheckLogAsync(current, log, facts, body, cancellationToken) is { } refused)
+            if (current.Log is { } log && await CheckLogAsync(current, log, facts, rawFiles, cancellationToken) is { } refused)
             {
                 return refused;
             }
@@ -98,7 +99,7 @@ public sealed class RefreshRunWorkflow(
             SnapshotReplacement replacement;
             try
             {
-                replacement = await library.ReplaceSnapshotAsync(current.Id, facts, body, current.Log, cancellationToken);
+                replacement = await library.ReplaceSnapshotAsync(current.Id, facts, rawFiles, current.Log, cancellationToken);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -123,7 +124,7 @@ public sealed class RefreshRunWorkflow(
     }
 
     // Why the new facts can't go with the Run's Log, or null when they can: it is still this Run's, and the model builds.
-    private async Task<RefreshRunOutcome?> CheckLogAsync(RunRecord run, LogLocator log, RunFacts facts, byte[] snapshot, CancellationToken cancellationToken)
+    private async Task<RefreshRunOutcome?> CheckLogAsync(RunRecord run, LogLocator log, RunFacts facts, IReadOnlyList<RawFile> rawFiles, CancellationToken cancellationToken)
     {
         IReadOnlyList<LogFile> files;
         try
@@ -149,7 +150,7 @@ public sealed class RefreshRunWorkflow(
             return new RefreshRunOutcome.Mismatched(differences);
         }
 
-        var built = await replays.BuildAsync(run, log, snapshot, files, NearDeathThreshold.Default, CooldownThreshold.Default, catalog: null, cancellationToken);
+        var built = await replays.BuildAsync(run, log, rawFiles, files, NearDeathThreshold.Default, CooldownThreshold.Default, catalog: null, cancellationToken);
         return built is ReplayLoadOutcome.Loaded ? null : new RefreshRunOutcome.NotBuilt();
     }
 

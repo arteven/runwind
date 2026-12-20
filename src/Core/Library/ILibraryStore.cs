@@ -9,8 +9,12 @@ public interface ILibraryStore
     /// <summary>Every Run in the store. A Run that can't be read is left out and logged, never fatal.</summary>
     Task<IReadOnlyList<RunRecord>> ScanAsync(CancellationToken cancellationToken);
 
-    /// <summary>Keeps a new Run and its Raider.IO snapshot (the raw response body).</summary>
-    Task AddAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken);
+    /// <summary>
+    /// Keeps a new Run and its raw files, by name. The files are written first and the Run last, so that a failure
+    /// leaves no Run. All or nothing: if this throws, the store has nothing of it. The store doesn't know what the
+    /// files are; the Run's <see cref="IRunFactsReader"/> does.
+    /// </summary>
+    Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken);
 
     /// <summary>
     /// Keeps a change to a Run the store already has, such as a Footage's Sync. All or nothing: if this
@@ -19,13 +23,13 @@ public interface ILibraryStore
     Task SaveAsync(RunRecord run, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Keeps a Run's new Raider.IO snapshot in place of the one it has, and the Run itself as <paramref name="run"/>.
-    /// All or nothing: if this throws, the Run and its snapshot are as they were.
+    /// Keeps new copies of raw files the Run already has, and the Run itself as <paramref name="run"/>. All or
+    /// nothing: if this throws, the Run and its files are as they were.
     /// </summary>
-    Task ReplaceSnapshotAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken);
+    Task ReplaceFilesAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken);
 
-    /// <summary>The Raider.IO snapshot kept with a Run.</summary>
-    Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken);
+    /// <summary>The bytes of the raw file <paramref name="name"/> kept with a Run. Throws an <see cref="IOException"/> when there is none.</summary>
+    Task<byte[]> ReadFileAsync(RunId id, string name, CancellationToken cancellationToken);
 
     /// <summary>
     /// Keeps a Run's Log: every raw response under the Run's folder, then the Run itself as
