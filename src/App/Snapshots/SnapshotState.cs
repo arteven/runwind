@@ -9,6 +9,7 @@ using Runwind.App.Controls.Timeline;
 using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
+using Runwind.Core.Recording;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
@@ -1539,6 +1540,50 @@ public sealed record SnapshotState(
             "The grey broken link's tooltip during a Resync",
             async scene => await ResyncAsync(scene),
             scene => HoverSyncIconAsync(scene, "SyncUnlinked")),
+
+        // The Recorder group of the popover: first in it, listed only while Auto-record is on.
+        new("status-popover-recorder-no-folder",
+            "The status popover with Auto-record on and no WoW folder yet: an amber \"Not found · start WoW, or choose it\" with Choose folder…",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-following",
+            "The status popover with the combat log being followed: a green \"Following the combat log\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Following();
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-mid-key",
+            "The status popover when a key was already running as Runwind opened: an amber warning that it isn't recorded",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Following(RecordingWarning.KeyRunningWhenRunwindOpened);
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-recording",
+            "The status popover while a key is being recorded: a green \"Recording Voidscar Arena +16\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16));
+            },
+            OpenStatus),
 
         new("status-popover",
             "The Library with the status popover open: Warcraft Logs is fine",

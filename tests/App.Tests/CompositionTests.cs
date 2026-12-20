@@ -1,13 +1,16 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
+using Runwind.Core.Recording;
 using Runwind.Core.Runs;
 using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Playback;
 using Runwind.Playback.Mpv;
+using Runwind.Recorder;
 using Runwind.Sources;
 using Runwind.ViewModels;
 using Shouldly;
@@ -26,11 +29,14 @@ public class CompositionTests
             .AddRunwindSources()
             .AddRunwindPlayback()
             .AddRunwindViewModels()
-            .AddRunwindApp();
+            .AddRunwindApp()
+            .AddRunwindRecorder();
 
         await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = false, ValidateScopes = true });
 
         provider.GetRequiredService<ShellViewModel>().ShouldNotBeNull();
+        provider.GetRequiredService<RunRecorder>().ShouldBeSameAs(provider.GetRequiredService<IRecorderStatusSource>());
+        provider.GetServices<IHostedService>().ShouldHaveSingleItem().ShouldBeOfType<RecorderService>();
         provider.GetRequiredService<WarcraftLogsSession>().ShouldBeSameAs(provider.GetRequiredService<WarcraftLogsSession>());
         provider.GetRequiredService<IWarcraftLogsAuthSource>().ShouldNotBeNull();
         provider.GetRequiredService<ICredentialsStore>().ShouldNotBeNull();
