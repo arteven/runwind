@@ -106,7 +106,7 @@ public class RecordingViewTests
         });
 
         shown.IsEffectivelyVisible.ShouldBeTrue();
-        shown.Text.ShouldBe("Can't write to ~/Videos/Runwind");
+        shown.Text.ShouldBe($"Can't write to ~{Path.DirectorySeparatorChar}Videos{Path.DirectorySeparatorChar}Runwind");
         hidden.ShouldBeFalse();
     }
 }
