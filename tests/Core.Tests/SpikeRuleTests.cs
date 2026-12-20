@@ -23,11 +23,11 @@ public class SpikeRuleTests
     private static CombatEvents Events(params IEnumerable<PlayerDamage>[] damage) =>
         new(new LogTime(1_700_000), []) { Players = Party, Damage = [.. damage.SelectMany(group => group)] };
 
-    // Each burst is one second of `percent` of health to every player, so five windows of 5 × percent each, ending that second and the four after.
-    private static IEnumerable<PlayerDamage> Bursts(IEnumerable<(double At, int Percent)> bursts) => bursts.SelectMany(burst => PartyDamage(burst.At, 1, burst.Percent));
+    // Each of these is one second of `percent` of health to every player, so five windows of 5 × percent each, ending that second and the four after.
+    private static IEnumerable<PlayerDamage> DamageSeconds(IEnumerable<(double At, int Percent)> seconds) => seconds.SelectMany(second => PartyDamage(second.At, 1, second.Percent));
 
     [Fact]
-    public void A_burst_of_party_damage_is_one_Spike_from_its_first_second_to_the_end_of_its_last()
+    public void A_stretch_of_party_damage_is_one_Spike_from_its_first_second_to_the_end_of_its_last()
     {
         var spikes = SpikeRule.Find(Events(PartyDamage(100, 5, 20)));
 
@@ -52,8 +52,8 @@ public class SpikeRuleTests
     [Fact]
     public void Only_the_hardest_one_window_in_twenty_is_a_Spike()
     {
-        // Nineteen bursts of growing size, 20 s apart: 95 windows, of which the top five are the biggest burst's.
-        var events = Events(Bursts(Enumerable.Range(0, 19).Select(index => (100.0 + (20 * index), index + 1))));
+        // Nineteen seconds of growing damage, 20 s apart: 95 windows, of which the top five are the hardest second's.
+        var events = Events(DamageSeconds(Enumerable.Range(0, 19).Select(index => (100.0 + (20 * index), index + 1))));
 
         var spike = SpikeRule.Find(events).ShouldHaveSingleItem();
 
@@ -62,12 +62,12 @@ public class SpikeRuleTests
     }
 
     [Theory]
-    [InlineData(1, 3)] // a calm key: 5 a second, then 15
-    [InlineData(10, 30)] // a brutal one
-    public void A_key_gets_Spikes_at_its_hardest_moments_however_calm_or_brutal_it_is(int usual, int hardest)
+    [InlineData(1, 3)] // a calm Run: 5 a second, then 15
+    [InlineData(10, 30)] // a brutal Run
+    public void A_Run_gets_Spikes_at_its_hardest_moments_however_calm_or_brutal_it_is(int usual, int hardest)
     {
-        // Nineteen bursts, 100 s apart: the silence between them does not count in the percentile, or the usual ones would be Spikes too.
-        var events = Events(Bursts(Enumerable.Range(0, 19).Select(index => (100.0 + (100 * index), index == 7 ? hardest : usual))));
+        // Nineteen seconds of damage, 100 s apart: the silence between them does not count in the percentile, or the usual ones would be Spikes too.
+        var events = Events(DamageSeconds(Enumerable.Range(0, 19).Select(index => (100.0 + (100 * index), index == 7 ? hardest : usual))));
 
         SpikeRule.Find(events).ShouldHaveSingleItem().Start.ShouldBe(Seconds(100 + (100 * 7)));
     }
@@ -75,7 +75,7 @@ public class SpikeRuleTests
     [Fact]
     public void Windows_as_hard_as_the_threshold_are_Spikes_and_softer_ones_are_not()
     {
-        var events = Events(Bursts([(100, 20), (200, 20), (300, 10)]));
+        var events = Events(DamageSeconds([(100, 20), (200, 20), (300, 10)]));
 
         SpikeRule.Find(events).Select(spike => spike.Start).ShouldBe([Seconds(100), Seconds(200)]);
     }
