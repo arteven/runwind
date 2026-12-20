@@ -34,20 +34,23 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
         {
             if (current is null)
             {
-                if (Newest(logsFolder) is { } found)
+                var found = Newest(logsFolder);
+                var existing = firstLook;
+
+                // A file there at the first look is read to its end, so what it holds must be known: when it can't be, look again at the next poll.
+                long? length = found is null || !existing ? 0 : LengthOf(found);
+                if (found is not null && length is { } size)
                 {
                     current = found;
-                    var existing = firstLook;
                     logger.LogInformation("Following {File}{Where}", found, existing ? " from its end" : " from its start");
                     yield return new LogTailItem.Opened(found, existing);
                     if (existing)
                     {
-                        var length = LengthOf(found);
-                        var from = await FindLastKeyStartAsync(found, length, cancellationToken);
-                        position = from < length ? from : await EndOfLastLineAsync(found, length, cancellationToken);
-                        while (position < length)
+                        var from = await FindLastKeyStartAsync(found, size, cancellationToken);
+                        position = from < size ? from : await EndOfLastLineAsync(found, size, cancellationToken);
+                        while (position < size)
                         {
-                            var read = await ReadLinesAsync(found, position, length, cancellationToken);
+                            var read = await ReadLinesAsync(found, position, size, cancellationToken);
                             position = read.Position;
                             if (read.Lines.Count == 0)
                             {
@@ -68,13 +71,20 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
                     }
                 }
 
-                firstLook = false;
+                if (length is not null)
+                {
+                    firstLook = false;
+                }
             }
             else
             {
                 while (true)
                 {
-                    var length = LengthOf(current);
+                    if (LengthOf(current) is not { } length)
+                    {
+                        break; // can't be told now: not a reason to start over, look again at the next poll
+                    }
+
                     if (length < position)
                     {
                         logger.LogWarning("{File} got shorter, following it from its start", current);
@@ -173,7 +183,8 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
         }
     }
 
-    private static long LengthOf(string file)
+    // Null when the length can't be read: it is logged, and not taken for an empty file.
+    private long? LengthOf(string file)
     {
         try
         {
@@ -181,7 +192,8 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return 0;
+            logger.LogWarning(ex, "The length of {File} can't be read", file);
+            return null;
         }
     }
 

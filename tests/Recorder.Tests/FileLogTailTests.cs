@@ -223,4 +223,43 @@ public sealed class FileLogTailTests : IDisposable
 
         slice.ShouldBeNull();
     }
+
+    [Fact]
+    public async Task A_file_whose_length_cannot_be_read_is_logged_and_not_taken_for_a_file_that_got_shorter()
+    {
+        var file = PathOf("WoWCombatLog-121526_220000.txt");
+        await File.WriteAllTextAsync(file, Header + "\n" + Start + "\n", TestContext.Current.CancellationToken);
+        var log = new FakeLogger<FileLogTail>();
+        var tail = new FileLogTail(TimeProvider.System, log, TimeSpan.FromMilliseconds(10));
+        var caughtUp = false;
+        var reading = Task.Run(async () =>
+        {
+            await foreach (var item in tail.FollowAsync(_folder, _stop.Token))
+            {
+                caughtUp |= item is LogTailItem.CaughtUp;
+            }
+        }, TestContext.Current.CancellationToken);
+        await Until(() => caughtUp);
+
+        File.Delete(file); // the length of a file that is gone can't be read
+
+        await Until(() => log.Collector.GetSnapshot().Any(record => record.Message.Contains("length", StringComparison.Ordinal)));
+        log.Collector.GetSnapshot().ShouldNotContain(record => record.Message.Contains("got shorter", StringComparison.Ordinal));
+        await _stop.CancelAsync();
+        await reading.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    private static async Task Until(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("Gave up waiting.");
+            }
+
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+    }
 }
