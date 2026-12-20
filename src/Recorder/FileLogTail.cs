@@ -80,6 +80,14 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
             {
                 while (true)
                 {
+                    if (!File.Exists(current))
+                    {
+                        // Deleted, say by a user clearing old logs: let go of it, and the next file the game writes is followed from its start.
+                        logger.LogInformation("{File} is gone", current);
+                        current = null;
+                        break;
+                    }
+
                     if (LengthOf(current) is not { } length)
                     {
                         break; // can't be told now: not a reason to start over, look again at the next poll
@@ -110,7 +118,7 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
                 }
 
                 // The game started a new file: what was left of the old one is read, so move on.
-                if (Newest(logsFolder) is { } newest && !string.Equals(newest, current, StringComparison.Ordinal))
+                if (current is not null && Newest(logsFolder) is { } newest && !string.Equals(newest, current, StringComparison.Ordinal))
                 {
                     logger.LogInformation("The combat log moved on from {Old} to {New}", current, newest);
                     current = null;

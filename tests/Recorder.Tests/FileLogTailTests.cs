@@ -225,26 +225,36 @@ public sealed class FileLogTailTests : IDisposable
     }
 
     [Fact]
-    public async Task A_file_whose_length_cannot_be_read_is_logged_and_not_taken_for_a_file_that_got_shorter()
+    public async Task A_file_that_is_deleted_while_followed_is_let_go_once_and_the_next_file_is_followed_from_its_start()
     {
         var file = PathOf("WoWCombatLog-121526_220000.txt");
         await File.WriteAllTextAsync(file, Header + "\n" + Start + "\n", TestContext.Current.CancellationToken);
         var log = new FakeLogger<FileLogTail>();
         var tail = new FileLogTail(TimeProvider.System, log, TimeSpan.FromMilliseconds(10));
         var caughtUp = false;
+        var lines = new List<string>();
         var reading = Task.Run(async () =>
         {
             await foreach (var item in tail.FollowAsync(_folder, _stop.Token))
             {
                 caughtUp |= item is LogTailItem.CaughtUp;
+                if (item is LogTailItem.Line line)
+                {
+                    lines.Add(line.Text);
+                }
             }
         }, TestContext.Current.CancellationToken);
         await Until(() => caughtUp);
 
-        File.Delete(file); // the length of a file that is gone can't be read
+        File.Delete(file);
+        await Until(() => log.Collector.GetSnapshot().Any(record => record.Message.Contains("is gone", StringComparison.Ordinal)));
+        await Task.Delay(200, TestContext.Current.CancellationToken); // many polls with nothing to follow
 
-        await Until(() => log.Collector.GetSnapshot().Any(record => record.Message.Contains("length", StringComparison.Ordinal)));
-        log.Collector.GetSnapshot().ShouldNotContain(record => record.Message.Contains("got shorter", StringComparison.Ordinal));
+        log.Collector.GetSnapshot().Where(record => record.Level >= Microsoft.Extensions.Logging.LogLevel.Warning).ShouldBeEmpty();
+        log.Collector.GetSnapshot().Count(record => record.Message.Contains("is gone", StringComparison.Ordinal)).ShouldBe(1);
+
+        await File.WriteAllTextAsync(PathOf("WoWCombatLog-121526_230000.txt"), Header + "\n" + Zone + "\n", TestContext.Current.CancellationToken);
+        await Until(() => lines.Contains(Zone));
         await _stop.CancelAsync();
         await reading.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
