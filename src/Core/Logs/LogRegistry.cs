@@ -7,19 +7,19 @@ namespace Runwind.Core.Logs;
 
 /// <summary>
 /// Picks the finder for a <see cref="LogSearch"/> and the source for a <see cref="LogLocator"/>,
-/// knows how each kind of Log is downloaded, and how a locator is written to and read from
-/// <c>run.json</c>. The one place that switches on the locator type.
+/// knows how a downloaded kind of Log is downloaded (only Warcraft Logs so far), and how a locator is written to and read from
+/// <c>run.json</c>. The one place that switches on the locator type. No kind of Log other than Warcraft Logs is handled yet.
 /// </summary>
 public sealed class LogRegistry(
     IEnumerable<ILogFinder> finders,
-    IEnumerable<ILogSource> sources,
+    IEnumerable<IWarcraftLogsLogSource> sources,
     WarcraftLogsBudget budget,
     TimeProvider timeProvider,
     ILoggerFactory loggerFactory)
 {
     private readonly WarcraftLogsDownload _warcraftLogsDownload = new(budget, timeProvider, loggerFactory.CreateLogger<WarcraftLogsDownload>());
     private readonly ILogFinder[] _finders = [.. finders];
-    private readonly ILogSource[] _sources = [.. sources];
+    private readonly IWarcraftLogsLogSource[] _sources = [.. sources];
 
     /// <exception cref="InvalidOperationException">No adapter finds Logs from this kind of search.</exception>
     public ILogFinder FinderFor(LogSearch search) =>
@@ -27,7 +27,7 @@ public sealed class LogRegistry(
         ?? throw new InvalidOperationException($"No Log finder for {search.GetType().Name}.");
 
     /// <exception cref="InvalidOperationException">No adapter fetches this kind of Log.</exception>
-    public ILogSource SourceFor(LogLocator locator) =>
+    public IWarcraftLogsLogSource SourceFor(LogLocator locator) =>
         _sources.FirstOrDefault(source => source.Handles(locator))
         ?? throw new InvalidOperationException($"No Log source for {locator.GetType().Name} ({locator}).");
 

@@ -51,7 +51,7 @@ internal sealed class Harness
         Budget = new WarcraftLogsBudget(Time, NullLogger<WarcraftLogsBudget>.Instance);
         Origin = new InMemoryRunOriginSource();
         Store = new InMemoryLibraryStore();
-        LogSource = new InMemoryLogSource();
+        LogSource = new InMemoryWarcraftLogsLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
         DangerRule = new InMemoryDangerRule();
         Player = new ScriptedFootagePlayer();
@@ -126,7 +126,7 @@ internal sealed class Harness
 
     public InMemoryLibraryStore Store { get; }
 
-    public InMemoryLogSource LogSource { get; }
+    public InMemoryWarcraftLogsLogSource LogSource { get; }
 
     /// <summary>A danger rule beside the Log's own promotion, flagging nothing until a test says so.</summary>
     public InMemoryDangerRule DangerRule { get; }

@@ -47,7 +47,7 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<TimeProvider>(),
             UserAgent(),
             provider.GetRequiredService<ILogger<HttpRaiderIoRunOriginSource>>()));
-        services.AddSingleton<ILogSource>(provider => new HttpWarcraftLogsLogSource(
+        services.AddSingleton<IWarcraftLogsLogSource>(provider => new HttpWarcraftLogsLogSource(
             new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
             provider.GetRequiredService<WarcraftLogsSession>(),
             provider.GetRequiredService<TimeProvider>(),

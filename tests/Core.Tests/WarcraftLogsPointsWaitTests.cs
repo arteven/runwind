@@ -16,7 +16,7 @@ public class WarcraftLogsPointsWaitTests
     private const string Code = "aBcDeFgH12345678";
 
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero));
-    private readonly InMemoryLogSource _source = new();
+    private readonly InMemoryWarcraftLogsLogSource _source = new();
     private readonly FakeLoggerProvider _loggers = new();
     private readonly WarcraftLogsBudget _budget;
     private readonly LogRegistry _logs;

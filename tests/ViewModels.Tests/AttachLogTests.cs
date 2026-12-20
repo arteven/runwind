@@ -195,7 +195,7 @@ public class AttachLogTests
         var files = _harness.Store.LogFiles[Library.Runs.Single().Id].Select(file => file.Name).ToList();
         files.Count(name => name.StartsWith("events-buffs-", StringComparison.Ordinal)).ShouldBe(3);
         files.Count.ShouldBe(3 + 8 * 3);
-        _harness.LogSource.Requests.OfType<LogRequest.Events>().Where(request => request.Stream == LogStream.Buffs).Select(request => request.From)
+        _harness.LogSource.Requests.OfType<WarcraftLogsRequest.Events>().Where(request => request.Stream == LogStream.Buffs).Select(request => request.From)
             .ShouldBe([60000, 120000, 180000]);
     }
 
@@ -206,7 +206,7 @@ public class AttachLogTests
 
         await OpenAsync(LinkTo(Code));
 
-        _harness.LogSource.Requests.OfType<LogRequest.Events>().Select(request => request.Stream).Distinct().ShouldBe(Enum.GetValues<LogStream>());
+        _harness.LogSource.Requests.OfType<WarcraftLogsRequest.Events>().Select(request => request.Stream).Distinct().ShouldBe(Enum.GetValues<LogStream>());
         Enum.GetNames<LogStream>().ShouldNotContain("Healing");
     }
 

@@ -49,7 +49,7 @@ public class HttpWarcraftLogsLogSourceTests
     {
         var source = Source(_ => Status(HttpStatusCode.OK, """{"data":{}}"""), out var handler);
 
-        var response = await source.FetchAsync(new LogRequest.FightHeader(Code, 3), TestContext.Current.CancellationToken);
+        var response = await source.FetchAsync(new WarcraftLogsRequest.FightHeader(Code, 3), TestContext.Current.CancellationToken);
 
         response.ShouldBeOfType<LogResponse.Fetched>().Body.ShouldBe("""{"data":{}}"""u8.ToArray());
         var request = handler.Requests.Single();
@@ -69,7 +69,7 @@ public class HttpWarcraftLogsLogSourceTests
     {
         var source = Source(_ => Status(HttpStatusCode.OK), out var handler);
 
-        await source.FetchAsync(new LogRequest.Abilities(Code), TestContext.Current.CancellationToken);
+        await source.FetchAsync(new WarcraftLogsRequest.Abilities(Code), TestContext.Current.CancellationToken);
 
         Query(handler)["query"]!.GetValue<string>().ShouldContain("masterData { abilities { gameID name icon");
     }
@@ -87,7 +87,7 @@ public class HttpWarcraftLogsLogSourceTests
     {
         var source = Source(_ => Status(HttpStatusCode.OK), out var handler);
 
-        await source.FetchAsync(new LogRequest.Events(Code, 3, stream, 1000, 900000), TestContext.Current.CancellationToken);
+        await source.FetchAsync(new WarcraftLogsRequest.Events(Code, 3, stream, 1000, 900000), TestContext.Current.CancellationToken);
 
         var query = Query(handler);
         var text = query["query"]!.GetValue<string>();
@@ -107,7 +107,7 @@ public class HttpWarcraftLogsLogSourceTests
 
         foreach (var stream in Enum.GetValues<LogStream>())
         {
-            await source.FetchAsync(new LogRequest.Events(Code, 3, stream, 0, 1), TestContext.Current.CancellationToken);
+            await source.FetchAsync(new WarcraftLogsRequest.Events(Code, 3, stream, 0, 1), TestContext.Current.CancellationToken);
         }
 
         var queries = handler.Requests.Select((_, i) => Query(handler, i)["query"]!.GetValue<string>()).ToList();
@@ -123,7 +123,7 @@ public class HttpWarcraftLogsLogSourceTests
         var source = Source(_ => Status(HttpStatusCode.OK, body), out var handler);
         handler.Duration = TimeSpan.FromMilliseconds(250);
 
-        await source.FetchAsync(new LogRequest.ReportFights(Code), TestContext.Current.CancellationToken);
+        await source.FetchAsync(new WarcraftLogsRequest.ReportFights(Code), TestContext.Current.CancellationToken);
 
         var entry = _logger.Collector.GetSnapshot().Single(record => record.Level == LogLevel.Debug);
         entry.Message.ShouldBe("WarcraftLogs api/v2/client fights answered 200 in 250 ms, 12.5 of 3600 points spent this hour");
@@ -134,7 +134,7 @@ public class HttpWarcraftLogsLogSourceTests
     {
         var source = Source(_ => Status(HttpStatusCode.OK), out _);
 
-        await source.FetchAsync(new LogRequest.Abilities(Code), TestContext.Current.CancellationToken);
+        await source.FetchAsync(new WarcraftLogsRequest.Abilities(Code), TestContext.Current.CancellationToken);
 
         _logger.Collector.GetSnapshot().Single(record => record.Level == LogLevel.Debug).Message.ShouldBe("WarcraftLogs api/v2/client abilities answered 200 in 0 ms");
     }
@@ -144,8 +144,8 @@ public class HttpWarcraftLogsLogSourceTests
     {
         var source = Source(_ => Status(HttpStatusCode.OK), out var handler);
 
-        await source.FetchAsync(new LogRequest.ReportFights(Code), TestContext.Current.CancellationToken);
-        await source.FetchAsync(new LogRequest.Events(Code, 3, LogStream.Buffs, 0, 1), TestContext.Current.CancellationToken);
+        await source.FetchAsync(new WarcraftLogsRequest.ReportFights(Code), TestContext.Current.CancellationToken);
+        await source.FetchAsync(new WarcraftLogsRequest.Events(Code, 3, LogStream.Buffs, 0, 1), TestContext.Current.CancellationToken);
 
         var token = handler.Requests[0].Authorization!["Bearer ".Length..];
         foreach (var record in _logger.Collector.GetSnapshot())
@@ -164,7 +164,7 @@ public class HttpWarcraftLogsLogSourceTests
     {
         var source = Source(call => call == 1 ? Status(HttpStatusCode.Unauthorized) : Status(HttpStatusCode.OK, """{"data":{}}"""), out var handler);
 
-        var response = await source.FetchAsync(new LogRequest.ReportFights(Code), TestContext.Current.CancellationToken);
+        var response = await source.FetchAsync(new WarcraftLogsRequest.ReportFights(Code), TestContext.Current.CancellationToken);
 
         response.ShouldBeOfType<LogResponse.Fetched>();
         handler.Requests.Count.ShouldBe(2);
@@ -176,7 +176,7 @@ public class HttpWarcraftLogsLogSourceTests
     {
         var source = Source(_ => Status(HttpStatusCode.Forbidden), out var handler);
 
-        var response = await source.FetchAsync(new LogRequest.ReportFights(Code), TestContext.Current.CancellationToken);
+        var response = await source.FetchAsync(new WarcraftLogsRequest.ReportFights(Code), TestContext.Current.CancellationToken);
 
         response.ShouldBeOfType<LogResponse.CredentialsRejected>();
         handler.Requests.Count.ShouldBe(2);
@@ -189,7 +189,7 @@ public class HttpWarcraftLogsLogSourceTests
         var handler = new StubHandler(_time, _ => Status(HttpStatusCode.OK));
         var source = new HttpWarcraftLogsLogSource(new HttpClient(handler), session, _time, UserAgent, _logger);
 
-        var response = await source.FetchAsync(new LogRequest.ReportFights(Code), TestContext.Current.CancellationToken);
+        var response = await source.FetchAsync(new WarcraftLogsRequest.ReportFights(Code), TestContext.Current.CancellationToken);
 
         response.ShouldBeOfType<LogResponse.CredentialsRejected>();
         handler.Requests.ShouldBeEmpty();
@@ -205,7 +205,7 @@ public class HttpWarcraftLogsLogSourceTests
             return response;
         }, out _);
 
-        var response = await source.FetchAsync(new LogRequest.ReportFights(Code), TestContext.Current.CancellationToken);
+        var response = await source.FetchAsync(new WarcraftLogsRequest.ReportFights(Code), TestContext.Current.CancellationToken);
 
         response.ShouldBeOfType<LogResponse.RateLimited>().ResetsIn.ShouldBe(TimeSpan.FromMinutes(20));
     }
@@ -215,7 +215,7 @@ public class HttpWarcraftLogsLogSourceTests
     {
         var source = Source(_ => Status(HttpStatusCode.BadGateway), out _);
 
-        var response = await source.FetchAsync(new LogRequest.ReportFights(Code), TestContext.Current.CancellationToken);
+        var response = await source.FetchAsync(new WarcraftLogsRequest.ReportFights(Code), TestContext.Current.CancellationToken);
 
         response.ShouldBeOfType<LogResponse.Unavailable>().Reason.ShouldBe("Warcraft Logs answered 502");
     }
@@ -225,7 +225,7 @@ public class HttpWarcraftLogsLogSourceTests
     {
         var source = Source(_ => throw new HttpRequestException("offline"), out _);
 
-        var response = await source.FetchAsync(new LogRequest.ReportFights(Code), TestContext.Current.CancellationToken);
+        var response = await source.FetchAsync(new WarcraftLogsRequest.ReportFights(Code), TestContext.Current.CancellationToken);
 
         response.ShouldBeOfType<LogResponse.Unavailable>().Reason.ShouldBe("Can't reach Warcraft Logs");
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Warning && record.Exception is HttpRequestException);
@@ -236,7 +236,7 @@ public class HttpWarcraftLogsLogSourceTests
     {
         var source = Source(_ => throw new TaskCanceledException("timeout"), out _);
 
-        var response = await source.FetchAsync(new LogRequest.ReportFights(Code), TestContext.Current.CancellationToken);
+        var response = await source.FetchAsync(new WarcraftLogsRequest.ReportFights(Code), TestContext.Current.CancellationToken);
 
         response.ShouldBeOfType<LogResponse.Unavailable>().Reason.ShouldBe("Warcraft Logs timed out");
     }

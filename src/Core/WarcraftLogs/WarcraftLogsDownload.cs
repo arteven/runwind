@@ -47,7 +47,7 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
     public async Task<LogDownloadResult> RunAsync(
         LogLocator.WarcraftLogs locator,
         LogRunKey run,
-        ILogSource source,
+        IWarcraftLogsLogSource source,
         IProgress<LogProgress>? progress,
         CancellationToken cancellationToken)
     {
@@ -63,7 +63,7 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
 
         progress?.Report(new LogProgress(0, Steps));
 
-        var fights = await FetchAsync(new LogRequest.ReportFights(code), cancellationToken);
+        var fights = await FetchAsync(new WarcraftLogsRequest.ReportFights(code), cancellationToken);
         if (fights.Failure is not null)
         {
             return fights.Failure;
@@ -93,7 +93,7 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
         files.Add(new LogFile(ReportFileName, fights.Body));
         Step();
 
-        var header = await FetchAsync(new LogRequest.FightHeader(code, fight.Id), cancellationToken);
+        var header = await FetchAsync(new WarcraftLogsRequest.FightHeader(code, fight.Id), cancellationToken);
         if (header.Failure is not null)
         {
             return header.Failure;
@@ -102,7 +102,7 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
         files.Add(new LogFile(WarcraftLogsLogParser.FightFileName, header.Body));
         Step();
 
-        var abilities = await FetchAsync(new LogRequest.Abilities(code), cancellationToken);
+        var abilities = await FetchAsync(new WarcraftLogsRequest.Abilities(code), cancellationToken);
         if (abilities.Failure is not null)
         {
             return abilities.Failure;
@@ -116,7 +116,7 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
             var from = fight.Start;
             for (var page = 1; ; page++)
             {
-                var events = await FetchAsync(new LogRequest.Events(code, fight.Id, stream, from, fight.End), cancellationToken);
+                var events = await FetchAsync(new WarcraftLogsRequest.Events(code, fight.Id, stream, from, fight.End), cancellationToken);
                 if (events.Failure is not null)
                 {
                     return events.Failure;
@@ -156,7 +156,7 @@ internal sealed class WarcraftLogsDownload(WarcraftLogsBudget budget, TimeProvid
             fight.Id, code, files.Count, points?.Spent, points?.Limit);
         return new LogDownloadResult.Downloaded(new LogLocator.WarcraftLogs(code, fight.Id), files);
 
-        async Task<Answer> FetchAsync(LogRequest request, CancellationToken token)
+        async Task<Answer> FetchAsync(WarcraftLogsRequest request, CancellationToken token)
         {
             for (var waits = 0; ; waits++)
             {
