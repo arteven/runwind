@@ -75,6 +75,19 @@ public class RecordedFixtureRunsTests
         roster.Where(member => member.Name != "Dps1").ShouldAllBe(member => member.Realm.Length == 0);
     }
 
+    [Fact]
+    public void An_end_line_that_is_not_a_success_reads_as_over_time_with_the_clear_time_the_line_gives()
+    {
+        // The end line's success flag (the 1 in ",2923,1,16,") turned to 0. How the game words an over-time key is not verified.
+        var text = System.Text.Encoding.UTF8.GetString(FixtureRuns.ReadSlice(FixtureRuns.Voidscar)).Replace("CHALLENGE_MODE_END,2923,1,16,", "CHALLENGE_MODE_END,2923,0,16,");
+        var slice = new LogFile(LogRegistry.LocalSliceName, System.Text.Encoding.UTF8.GetBytes(text));
+
+        var facts = new RecordedRunFactsReader().Read(FixtureRuns.Voidscar.Origin, [], [slice]).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
+
+        facts.Outcome.ShouldBeOfType<Outcome.OverTime>();
+        facts.ClearTime.ShouldBe(TimeSpan.FromMilliseconds(1_673_391));
+    }
+
     [Theory]
     [InlineData("MurderRow", 16)]
     [InlineData("Voidscar", 8)]
