@@ -1762,7 +1762,7 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 scene.Shell.Library.OpenSettingsCommand.Execute(null);
             },
-            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => ToolTip.GetTip(icon) is not null))),
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.IsEffectivelyVisible && ToolTip.GetTip(icon) is not null))),
     ];
 
     private static Task OpenStatus(SnapshotScene scene)
