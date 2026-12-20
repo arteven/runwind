@@ -120,7 +120,7 @@ public static class SampleLogs
 
     /// <summary>
     /// The damage behind <see cref="RunASpikePlaces"/>: at each place every player loses 20% of their health a second for 5 s,
-    /// which is 500 in a window against the threshold's 450. It leaves them at 90%, so it makes no Near-death.
+    /// which is 500 in a window, the hardest the Run has, and the windows at 500 are over 5% of those with damage, so it is the 95th percentile. It leaves them at 90%, so it makes no Near-death.
     /// </summary>
     public static IReadOnlyList<WarcraftLogsReportJson.DamageTaken> RunASpikeDamage { get; } =
     [
