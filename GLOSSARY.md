@@ -7,7 +7,7 @@ Runwind is a personal tool for reviewing World of Warcraft Mythic+ runs, healer-
 ### The run
 
 **Run**:
-One Mythic+ keystone attempt, as identified by Raider.IO.
+One Mythic+ keystone attempt, as identified by Raider.IO or, for one the **Recorder** kept, by the id Runwind gave it.
 _Avoid_: Key, dungeon, attempt
 
 **Origin**:
@@ -70,6 +70,10 @@ Someone else's **External** or **Raid cooldown** as it reached a player: once pe
 **Recorder**:
 The part of Runwind that records keys automatically.
 
+**Recording**:
+What the **Recorder** makes of one key: its video file and the part of your own game's combat log written during the key. Once it is finished it becomes a **Run** of **Origin** recorded, with that video as its **Footage** and that part of the log as its **Log**.
+_Avoid_: Capture, clip
+
 **Footage**:
 A video recording of a **Run**. One **Run** can have several, for example different players' points of view.
 _Avoid_: VOD, stream, clip
@@ -82,8 +86,8 @@ Asking whether a piece of **Footage** can still be played, without playing it. I
 _Avoid_: Validation, health check
 
 **Log**:
-The Warcraft Logs report data that covers a **Run**.
-_Avoid_: Report, combat log, parse
+What a **Run**'s events are read from: the Warcraft Logs report data that covers it or, for a recorded **Run**, the part of your own game's combat log written during its key.
+_Avoid_: Report, parse, and "combat log" for anything but that own file
 
 **Log locator**:
 Where a **Log** lives: for Warcraft Logs, the report code and the fight in it (the one place the host's own words, _report_ and _fight_, are kept: see `docs/adr/0002-log-locator-names-the-warcraft-logs-fight.md`). A **Run** keeps the locator of the fight that matched it, which may not be the fight the pasted link named. A recorded **Run**'s locator names the slice of your own combat log kept with it, which is never downloaded.

@@ -88,7 +88,7 @@ public sealed record SnapshotState(
 
         // A recorded Run has no Region, no timer and no upgrades: Clear stands alone, the Outcome is plain text, and its Footage reads "Recorded".
         new("library-recorded-runs",
-            "The Library with two recorded Runs, a timed Voidscar Arena and an abandoned Murder Row, above the three Raider.IO Runs: no timer beside Clear, Outcome as plain text, Footage \"Recorded\"",
+            "The Library with two recorded Runs, a timed Voidscar Arena and an abandoned Murder Row, below the three Raider.IO Runs: no timer beside Clear, Outcome as plain text, Footage \"Recorded\"",
             LibraryWithRecordedRunsAsync),
 
         new("library-filtered",
