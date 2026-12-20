@@ -52,7 +52,7 @@ public sealed class RunFileCodec
                 ["completedAt"] = summary.CompletedAt.ToString("O", CultureInfo.InvariantCulture),
                 ["clearTimeMs"] = (long)summary.ClearTime.TotalMilliseconds,
                 ["timerMs"] = (long)summary.Timer.TotalMilliseconds,
-                ["result"] = EncodeResult(summary.Result),
+                ["outcome"] = EncodeOutcome(summary.Outcome),
                 ["roster"] = new JsonArray([.. summary.Roster.Select(EncodeMember)]),
                 ["hasLog"] = summary.HasLog,
             },
@@ -136,7 +136,7 @@ public sealed class RunFileCodec
                 DateTimeOffset.Parse(Str(summary, "completedAt"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
                 TimeSpan.FromMilliseconds(Long(summary, "clearTimeMs")),
                 TimeSpan.FromMilliseconds(Long(summary, "timerMs")),
-                DecodeResult(Object(summary, "result")),
+                DecodeOutcome(summary["outcome"] as JsonObject ?? Object(summary, "result")),
                 [.. Array(summary, "roster").Select(DecodeMember)],
                 Bool(summary, "hasLog")),
             [.. Array(root, "footage").Select(DecodeFootage)],
@@ -156,18 +156,41 @@ public sealed class RunFileCodec
 
     private static TrackedChange DecodeTrackedChange(JsonObject change) => new(Str(change, "name"), Str(change, "realm"), Bool(change, "tracked"));
 
-    private static JsonObject EncodeResult(RunResult result) => result switch
+    private static JsonObject EncodeOutcome(Outcome outcome) => outcome switch
     {
-        RunResult.Timed timed => new JsonObject { ["kind"] = "timed", ["upgrades"] = timed.Upgrades },
-        RunResult.Depleted => new JsonObject { ["kind"] = "depleted" },
-        _ => throw new InvalidOperationException($"Cannot save a result of {result.GetType().Name}."),
+        // A Timed without upgrades has no "upgrades" field.
+        Outcome.Timed { Upgrades: { } upgrades } => new JsonObject { ["kind"] = "timed", ["upgrades"] = upgrades },
+        Outcome.Timed => new JsonObject { ["kind"] = "timed" },
+        Outcome.OverTime => new JsonObject { ["kind"] = "overTime" },
+        Outcome.Abandoned => new JsonObject { ["kind"] = "abandoned" },
+        Outcome.Unknown unknown => new JsonObject { ["kind"] = "unknown", ["reason"] = EncodeReason(unknown.Reason) },
+        _ => throw new InvalidOperationException($"Cannot save an Outcome of {outcome.GetType().Name}."),
     };
 
-    private static RunResult DecodeResult(JsonObject result) => Str(result, "kind") switch
+    // A file from before the Outcome keeps it under "result", where Over time is called "depleted" and Timed always has its upgrades.
+    private static Outcome DecodeOutcome(JsonObject outcome) => Str(outcome, "kind") switch
     {
-        "timed" => new RunResult.Timed(Int(result, "upgrades")),
-        "depleted" => new RunResult.Depleted(),
-        var kind => throw new FormatException($"unknown result '{kind}'"),
+        "timed" => new Outcome.Timed(outcome["upgrades"] is null ? null : Int(outcome, "upgrades")),
+        "overTime" or "depleted" => new Outcome.OverTime(),
+        "abandoned" => new Outcome.Abandoned(),
+        "unknown" => new Outcome.Unknown(DecodeReason(Str(outcome, "reason"))),
+        var kind => throw new FormatException($"unknown Outcome '{kind}'"),
+    };
+
+    private static string EncodeReason(UnknownReason reason) => reason switch
+    {
+        UnknownReason.LogWentSilent => "logWentSilent",
+        UnknownReason.GameClosed => "gameClosed",
+        UnknownReason.RecoveredAfterCrash => "recoveredAfterCrash",
+        _ => throw new InvalidOperationException($"Cannot save an Unknown reason {reason}."),
+    };
+
+    private static UnknownReason DecodeReason(string reason) => reason switch
+    {
+        "logWentSilent" => UnknownReason.LogWentSilent,
+        "gameClosed" => UnknownReason.GameClosed,
+        "recoveredAfterCrash" => UnknownReason.RecoveredAfterCrash,
+        _ => throw new FormatException($"unknown Unknown reason '{reason}'"),
     };
 
     private static JsonObject EncodeMember(RosterMember member)

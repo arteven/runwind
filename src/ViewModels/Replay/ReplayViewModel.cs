@@ -194,15 +194,14 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     public string Subtitle =>
         $"{_run.Summary.Region} · {TimeZoneInfo.ConvertTime(_run.Summary.CompletedAt, _timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture)} · Clear {(int)_run.Summary.ClearTime.TotalMinutes}:{_run.Summary.ClearTime.Seconds:00}";
 
-    /// <summary>"Timed" or "Depleted".</summary>
-    public string ResultText => _run.Summary.Result switch
-    {
-        RunResult.Timed => "Timed",
-        RunResult.Depleted => "Depleted",
-        var other => throw new InvalidOperationException($"Unhandled result {other.GetType().Name}"),
-    };
+    /// <summary>"Timed", "Depleted", "Abandoned" or "Unknown".</summary>
+    public string OutcomeText => OutcomeDisplay.Name(_run.Summary.Outcome);
 
-    public bool IsDepleted => _run.Summary.Result is RunResult.Depleted;
+    /// <summary>True unless the Run was timed: the chip shows muted.</summary>
+    public bool IsOutcomeMuted => OutcomeDisplay.IsMuted(_run.Summary.Outcome);
+
+    /// <summary>Why the Outcome is unknown; null for the other Outcomes, which have no tooltip.</summary>
+    public string? OutcomeTooltip => OutcomeDisplay.Tooltip(_run.Summary.Outcome);
 
     /// <summary>The Run's model, once built. Replaced whole, never changed.</summary>
     [ObservableProperty]
@@ -1326,8 +1325,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _run = refreshed;
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Subtitle));
-        OnPropertyChanged(nameof(ResultText));
-        OnPropertyChanged(nameof(IsDepleted));
+        OnPropertyChanged(nameof(OutcomeText));
+        OnPropertyChanged(nameof(IsOutcomeMuted));
         Footage.Update(refreshed.Footage.Where(_openFootage.CanOpen), refreshed.Summary.Roster);
         OnPropertyChanged(nameof(ShowsFootagePicker));
         OnPropertyChanged(nameof(ShowsFootageBar));

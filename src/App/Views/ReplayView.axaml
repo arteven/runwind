@@ -16,14 +16,14 @@
       <Setter Property="Padding" Value="8,1" />
       <Setter Property="Background" Value="#12302b" />
     </Style>
-    <Style Selector="Border.chip.depleted">
+    <Style Selector="Border.chip.muted">
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
     </Style>
     <Style Selector="Border.chip > TextBlock">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
-    <Style Selector="Border.chip.depleted > TextBlock">
+    <Style Selector="Border.chip.muted > TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="Button.play">
@@ -243,8 +243,9 @@
           </Button>
           <TextBlock Text="{Binding Title}" Classes="title" VerticalAlignment="Center" />
           <TextBlock Text="{Binding Subtitle}" Classes="muted small" VerticalAlignment="Center" />
-          <Border Classes="chip" Classes.depleted="{Binding IsDepleted}" VerticalAlignment="Center">
-            <TextBlock Text="{Binding ResultText}" />
+          <Border Classes="chip" Classes.muted="{Binding IsOutcomeMuted}" VerticalAlignment="Center"
+                  ToolTip.Tip="{Binding OutcomeTooltip}">
+            <TextBlock Text="{Binding OutcomeText}" />
           </Border>
           <TextBlock x:Name="NoLog" Text="No Log" Classes="small" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center"
                      IsVisible="{Binding IsAwaitingLog}" />

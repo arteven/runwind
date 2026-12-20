@@ -149,12 +149,12 @@
     <!-- The table. Every row shares the column widths of the header. -->
     <DockPanel IsVisible="{Binding HasLibraryRuns}" Margin="0,8,0,0">
       <Border DockPanel.Dock="Top" Height="28" BorderThickness="0,0,0,1" Classes="hairline" Padding="16,0,16,0">
-        <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60,64,28" Classes="row">
+        <Grid ColumnDefinitions="200,56,64,104,84,112,*,176,60,64,28" Classes="row">
           <TextBlock Grid.Column="0" Text="Dungeon" Classes="muted small" />
           <TextBlock Grid.Column="1" Text="Region" Classes="muted small" />
           <TextBlock Grid.Column="2" Text="Date" Classes="muted small" />
           <TextBlock Grid.Column="3" Text="Clear" Classes="muted small" />
-          <TextBlock Grid.Column="4" Text="Result" Classes="muted small" />
+          <TextBlock Grid.Column="4" Text="Outcome" Classes="muted small" />
           <TextBlock Grid.Column="5" Text="Healer" Classes="muted small" />
           <TextBlock Grid.Column="6" Text="Party" Classes="muted small" />
           <TextBlock Grid.Column="7" Text="Footage" Classes="muted small" />
@@ -168,7 +168,7 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:RunRowViewModel">
             <StackPanel>
-              <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60,64,28" Classes="row" Margin="16,0,16,0" Height="30">
+              <Grid ColumnDefinitions="200,56,64,104,84,112,*,176,60,64,28" Classes="row" Margin="16,0,16,0" Height="30">
                 <TextBlock Grid.Column="0" Text="{Binding DungeonLevel}" />
                 <TextBlock Grid.Column="1" Text="{Binding Region}" Classes="muted" />
                 <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
@@ -176,8 +176,9 @@
                   <TextBlock Text="{Binding Clear}" />
                   <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" />
                 </StackPanel>
-                <TextBlock Grid.Column="4" Text="{Binding Result}"
-                           Classes.muted="{Binding IsDepleted}" />
+                <TextBlock Grid.Column="4" Text="{Binding OutcomeText}" Background="Transparent"
+                           Classes.muted="{Binding IsOutcomeMuted}"
+                           ToolTip.Tip="{Binding OutcomeTooltip}" />
                 <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
                             ToolTip.Tip="{Binding HealerTooltip}">
                   <Border Width="3" Height="12" Background="{Binding HealerClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
