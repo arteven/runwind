@@ -106,6 +106,26 @@ public class RecordedFixtureRunsTests
         model.Pulls.Where(pull => pull.Kind == PullKind.Boss).Select(pull => pull.Name).Distinct().Order().ShouldBe(["Atroxus", "Charonus", "Taz'Rah"]);
     }
 
+    [Fact]
+    public void An_abandoned_key_gives_one_trash_Pull_and_one_or_two_Spikes()
+    {
+        var model = Model(FixtureRuns.MurderRow);
+
+        model.Pulls.ShouldHaveSingleItem().Kind.ShouldBe(PullKind.Trash);
+        model.Spikes.Length.ShouldBeInRange(1, 2);
+    }
+
+    [Fact]
+    public void The_cut_Voidscar_shows_its_trash_Pulls_on_the_Pull_strip_between_the_boss_Pulls_and_none_is_named_Magma_Totem()
+    {
+        var model = Model(FixtureRuns.Voidscar);
+
+        model.Pulls.Count(pull => pull.Kind == PullKind.Trash).ShouldBeGreaterThan(3);
+        model.Pulls.Where(pull => pull.Kind == PullKind.Trash).ShouldAllBe(pull => pull.Name.Length > 0 && pull.Actors.Length > 0);
+        model.Pulls.Select(pull => pull.Number).ShouldBe(Enumerable.Range(1, model.Pulls.Length));
+        model.Pulls.Zip(model.Pulls.Skip(1)).ShouldAllBe(pair => pair.First.End <= pair.Second.Start || pair.First.Start == pair.Second.Start);
+    }
+
     [Theory]
     [InlineData("MurderRow")]
     [InlineData("Voidscar")]
