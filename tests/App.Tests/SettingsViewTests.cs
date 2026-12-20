@@ -32,7 +32,7 @@ public class SettingsViewTests
         scene.Window.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
 
     private static Button Reading(SnapshotScene scene, string content) =>
-        scene.Window.GetVisualDescendants().OfType<Button>().First(button => button.Content as string == content);
+        scene.Window.GetVisualDescendants().OfType<Button>().First(button => button.IsEffectivelyVisible && button.Content as string == content);
 
     private static void Click(SnapshotScene scene, Control control)
     {
@@ -63,11 +63,11 @@ public class SettingsViewTests
             return (first, chosen, scrolled, section, Lit(scene));
         });
 
-        first.ShouldBe("Warcraft Logs");
+        first.ShouldBe("Recording");
         chosen.ShouldBe("Hidden spells");
         scrolled.ShouldBeGreaterThan(0);
         section.ShouldBeInRange(0, 500);
-        back.ShouldBe("Warcraft Logs");
+        back.ShouldBe("Recording");
     }
 
     [Fact]

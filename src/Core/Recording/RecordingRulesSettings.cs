@@ -12,6 +12,15 @@ public sealed record RecordingRulesSettings
     /// <summary>How long the log may stay silent before the Recording stops with an unknown Outcome.</summary>
     public TimeSpan Silence { get; init; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>Why these times can't be used, in a line for the screen; null when they can.</summary>
+    public string? Problem() => this switch
+    {
+        { Tail: var tail } when tail < TimeSpan.Zero || tail > MaxTail => $"Tail after the end is 0 to {MaxTail.TotalSeconds:0} s.",
+        { Grace: var grace } when grace <= TimeSpan.Zero => "Grace after leaving is at least 1 min.",
+        { Grace: var grace, Silence: var silence } when grace >= silence => "Grace after leaving must be shorter than Stop after silence.",
+        _ => null,
+    };
+
     /// <summary>The longest <see cref="Tail"/> allowed.</summary>
     internal static TimeSpan MaxTail { get; } = TimeSpan.FromSeconds(60);
 

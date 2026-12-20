@@ -1,0 +1,112 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using Runwind.App.Snapshots;
+using Runwind.Core.Settings;
+using Shouldly;
+
+namespace Runwind.App.Tests;
+
+// The Auto-record switch on the Library bar and Settings → Recording, in a real (headless) window.
+public class RecordingViewTests
+{
+    private static Task<T> InWindowAsync<T>(RecorderSettings? saved, Func<SnapshotScene, T> body) => TestApp.OnUiThread(async () =>
+    {
+        using var scene = SnapshotScene.Create();
+        scene.SaveValidClient();
+        scene.RecorderSettingsStore.Saved = saved ?? new RecorderSettings();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        scene.Window.Width = SnapshotRenderer.Width;
+        scene.Window.Height = SnapshotRenderer.Height;
+        scene.Window.Show();
+        SnapshotInput.Settle();
+        return body(scene);
+    });
+
+    private static T Named<T>(SnapshotScene scene, string name)
+        where T : Control =>
+        scene.Window.GetVisualDescendants().OfType<T>().Single(control => control.Name == name);
+
+    private static void Click(SnapshotScene scene, Control control)
+    {
+        var middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), scene.Window)!.Value;
+        scene.Window.MouseMove(middle);
+        SnapshotInput.Settle();
+        scene.Window.MouseDown(middle, MouseButton.Left);
+        scene.Window.MouseUp(middle, MouseButton.Left);
+        SnapshotInput.Settle();
+    }
+
+    [Fact]
+    public async Task The_switch_is_muted_when_off_teal_when_on_and_clicking_it_flips_the_setting()
+    {
+        var (before, after, saved) = await InWindowAsync(null, scene =>
+        {
+            var button = Named<Button>(scene, "AutoRecord");
+            var before = button.Classes.Contains("on");
+            Click(scene, button);
+            return (before, button.Classes.Contains("on"), scene.Shell.Library.Recording.AutoRecord);
+        });
+
+        before.ShouldBeFalse();
+        after.ShouldBeTrue();
+        saved.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task The_switch_tooltip_says_whether_Auto_record_is_on_or_off()
+    {
+        var (off, on) = await InWindowAsync(null, scene =>
+        {
+            var button = Named<Button>(scene, "AutoRecord");
+            var off = ToolTip.GetTip(button);
+            Click(scene, button);
+            return (off, ToolTip.GetTip(button));
+        });
+
+        off.ShouldBe("Auto-record off");
+        on.ShouldBe("Auto-record on");
+    }
+
+    [Fact]
+    public async Task The_Settings_line_is_the_same_setting_and_with_it_off_only_that_line_shows()
+    {
+        var (offDetails, onDetails, switched) = await InWindowAsync(null, scene =>
+        {
+            scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            SnapshotInput.Settle();
+            var details = Named<StackPanel>(scene, "RecordingDetails");
+            var offDetails = details.IsEffectivelyVisible;
+            scene.Shell.Library.Recording.ToggleAutoRecordCommand.Execute(null);
+            SnapshotInput.Settle();
+            return (offDetails, details.IsEffectivelyVisible, Named<ToggleSwitch>(scene, "AutoRecordSwitch").IsChecked);
+        });
+
+        offDetails.ShouldBeFalse();
+        onDetails.ShouldBeTrue();
+        switched.ShouldBe(true);
+    }
+
+    [Fact]
+    public async Task The_folder_problem_shows_under_the_folder_line_only_while_Auto_record_is_on()
+    {
+        var (shown, hidden) = await InWindowAsync(new RecorderSettings(AutoRecord: true), scene =>
+        {
+            scene.RecordingsFolder.Unwritable.Add(SnapshotScene.DefaultRecordingsFolder);
+            scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            scene.Shell.Settings.Recording.CheckTask.GetAwaiter().GetResult();
+            SnapshotInput.Settle();
+            var error = Named<TextBlock>(scene, "RecordingsFolderError");
+            var shown = (error.IsEffectivelyVisible, error.Text);
+            scene.Shell.Library.Recording.ToggleAutoRecordCommand.Execute(null);
+            SnapshotInput.Settle();
+            return (shown, error.IsEffectivelyVisible);
+        });
+
+        shown.IsEffectivelyVisible.ShouldBeTrue();
+        shown.Text.ShouldBe($"Can't write to ~{Path.DirectorySeparatorChar}Videos{Path.DirectorySeparatorChar}Runwind");
+        hidden.ShouldBeFalse();
+    }
+}

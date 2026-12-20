@@ -1,0 +1,174 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
+using Runwind.Core.Locations;
+using Runwind.Core.Recording;
+using Runwind.Core.Settings;
+using Runwind.Testing;
+using Shouldly;
+
+namespace Runwind.Core.Tests;
+
+public class RecorderSettingsTests
+{
+    private static readonly AppLocations Locations = AppLocations.Resolve(isWindows: false, _ => null, "/home/ada");
+    private readonly InMemoryRecorderSettingsStore _store = new();
+    private readonly FakeLogger<RecorderSettingsSession> _logger = new();
+
+    private RecorderSettingsSession NewSession() => new(_store, Locations, _logger);
+
+    [Fact]
+    public void Settings_survive_a_round_trip_through_JSON()
+    {
+        var settings = new RecorderSettings(true, "/mnt/video", 8, 3, 12);
+
+        RecorderSettings.TryParse(settings.ToJson()).ShouldBe(settings);
+        RecorderSettings.TryParse("not json"u8).ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_default_recordings_folder_is_Videos_Runwind_under_home()
+    {
+        Locations.DefaultRecordingsDir.ShouldBe(Path.Combine("/home/ada", "Videos", "Runwind"));
+    }
+
+    [Fact]
+    public async Task Nothing_saved_means_auto_record_off_the_default_folder_and_the_default_times()
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+
+        session.AutoRecord.ShouldBeFalse();
+        session.RecordingsFolder.ShouldBe(Locations.DefaultRecordingsDir);
+        session.Rules.ShouldBe(new RecordingRulesSettings());
+    }
+
+    [Fact]
+    public async Task Every_setting_is_saved_and_a_new_session_over_the_same_store_has_it_back()
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+
+        (await session.SetAutoRecordAsync(true, CancellationToken.None)).ShouldBeTrue();
+        (await session.SetRecordingsFolderAsync("/mnt/video", CancellationToken.None)).ShouldBeTrue();
+        (await session.SetTailAsync(TimeSpan.FromSeconds(9), CancellationToken.None)).Saved.ShouldBeTrue();
+        (await session.SetSilenceAsync(TimeSpan.FromMinutes(15), CancellationToken.None)).Saved.ShouldBeTrue();
+        (await session.SetGraceAsync(TimeSpan.FromMinutes(4), CancellationToken.None)).Saved.ShouldBeTrue();
+
+        var restarted = NewSession();
+        await restarted.LoadAsync(CancellationToken.None);
+        restarted.AutoRecord.ShouldBeTrue();
+        restarted.RecordingsFolder.ShouldBe("/mnt/video");
+        restarted.Rules.ShouldBe(new RecordingRulesSettings { Tail = TimeSpan.FromSeconds(9), Grace = TimeSpan.FromMinutes(4), Silence = TimeSpan.FromMinutes(15) });
+    }
+
+    [Fact]
+    public async Task Choosing_the_default_folder_goes_back_to_following_the_default()
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+        await session.SetRecordingsFolderAsync("/mnt/video", CancellationToken.None);
+
+        await session.SetRecordingsFolderAsync(Locations.DefaultRecordingsDir, CancellationToken.None);
+
+        _store.Saved.RecordingsFolder.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_setting_changed_raises_Changed()
+    {
+        var session = NewSession();
+        var raised = 0;
+        session.Changed += (_, _) => raised++;
+
+        await session.SetAutoRecordAsync(true, CancellationToken.None);
+        await session.SetAutoRecordAsync(true, CancellationToken.None);
+
+        raised.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_setting_that_cannot_be_saved_applies_and_says_so_and_the_next_save_writes_it()
+    {
+        var session = NewSession();
+        _store.SaveFailure = new IOException("disk full");
+
+        (await session.SetAutoRecordAsync(true, CancellationToken.None)).ShouldBeFalse();
+        session.AutoRecord.ShouldBeTrue();
+
+        _store.SaveFailure = null;
+        (await session.SetTailAsync(TimeSpan.FromSeconds(7), CancellationToken.None)).Saved.ShouldBeTrue();
+        _store.Saved.AutoRecord.ShouldBe(true);
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == Microsoft.Extensions.Logging.LogLevel.Error);
+    }
+
+    [Theory]
+    [InlineData(-1, 2, 10)]
+    [InlineData(61, 2, 10)]
+    [InlineData(5, 0, 10)]
+    [InlineData(5, 10, 10)]
+    [InlineData(5, 11, 10)]
+    public void Times_that_cannot_work_together_have_a_problem(int tailSeconds, int graceMinutes, int silenceMinutes)
+    {
+        var rules = new RecordingRulesSettings { Tail = TimeSpan.FromSeconds(tailSeconds), Grace = TimeSpan.FromMinutes(graceMinutes), Silence = TimeSpan.FromMinutes(silenceMinutes) };
+
+        rules.Problem().ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void The_default_times_have_no_problem()
+    {
+        new RecordingRulesSettings().Problem().ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_refused_time_changes_nothing_and_saves_nothing()
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+
+        var change = await session.SetGraceAsync(TimeSpan.FromMinutes(10), CancellationToken.None);
+
+        change.Problem.ShouldNotBeNull();
+        session.Rules.Grace.ShouldBe(new RecordingRulesSettings().Grace);
+        _store.Writes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Saved_times_that_cannot_work_together_fall_back_to_the_defaults_with_a_warning()
+    {
+        _store.Saved = new RecorderSettings(GraceMinutes: 30, SilenceMinutes: 5);
+        var session = NewSession();
+
+        await session.LoadAsync(CancellationToken.None);
+
+        session.Rules.ShouldBe(new RecordingRulesSettings());
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task A_saved_folder_that_is_not_a_full_path_falls_back_to_the_default()
+    {
+        _store.Saved = new RecorderSettings(RecordingsFolder: "relative/dir");
+        var session = NewSession();
+
+        await session.LoadAsync(CancellationToken.None);
+
+        session.RecordingsFolder.ShouldBe(Locations.DefaultRecordingsDir);
+    }
+
+    [Fact]
+    public async Task The_recorder_settings_are_not_in_the_view_settings_and_a_view_reset_leaves_them_be()
+    {
+        var recorder = NewSession();
+        await recorder.SetAutoRecordAsync(true, CancellationToken.None);
+        var viewStore = new InMemoryViewSettingsStore();
+        var view = new ViewSettingsSession(viewStore, NullLogger<ViewSettingsSession>.Instance);
+
+        await view.ResetAsync(CancellationToken.None);
+
+        recorder.AutoRecord.ShouldBeTrue();
+        _store.Saved.AutoRecord.ShouldBe(true);
+        Locations.RecorderSettingsFile.ShouldNotBe(Locations.ViewSettingsFile);
+        System.Text.Encoding.UTF8.GetString(viewStore.Saved.ToJson()).ShouldNotContain("autoRecord");
+    }
+}

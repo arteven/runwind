@@ -8,6 +8,7 @@ using Runwind.Core.GameData;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
+using Runwind.Core.Recording;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Tools;
@@ -41,6 +42,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IViewSettingsStore>(provider => new FileViewSettingsStore(
             provider.GetRequiredService<AppLocations>().ViewSettingsFile,
             provider.GetRequiredService<ILogger<FileViewSettingsStore>>()));
+        services.AddSingleton<IRecorderSettingsStore>(provider => new FileRecorderSettingsStore(
+            provider.GetRequiredService<AppLocations>().RecorderSettingsFile,
+            provider.GetRequiredService<ILogger<FileRecorderSettingsStore>>()));
+        services.AddSingleton<IRecordingsFolder>(provider => new FileRecordingsFolder(provider.GetRequiredService<ILogger<FileRecordingsFolder>>()));
         services.AddSingleton<IFolderOpener>(provider => new SystemFolderOpener(provider.GetRequiredService<ILogger<SystemFolderOpener>>()));
         services.AddSingleton<IRunOriginSource>(provider => new HttpRaiderIoRunOriginSource(
             new HttpClient { Timeout = TimeSpan.FromSeconds(30) },

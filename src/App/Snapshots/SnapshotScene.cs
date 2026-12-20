@@ -9,6 +9,7 @@ using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
+using Runwind.Core.Recording;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
@@ -131,6 +132,9 @@ public sealed class SnapshotScene : IDisposable
         ViewSettingsStore = new InMemoryViewSettingsStore();
         Folders = new InMemoryFolderOpener();
         Files = new InMemoryFilePicker();
+        RecorderSettingsStore = new InMemoryRecorderSettingsStore();
+        RecordingsFolder = new InMemoryRecordingsFolder();
+        FolderPicker = new InMemoryFolderPicker();
         YtDlp = new InMemoryToolProbe(Tool.YtDlp);
         Deno = new InMemoryToolProbe(Tool.Deno);
         Libmpv = new InMemoryToolProbe(Tool.Libmpv);
@@ -189,6 +193,9 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IToolProbe>(GpuScreenRecorder)
             .AddSingleton<IToolProbe>(Ffmpeg)
             .AddSingleton<IFilePicker>(Files)
+            .AddSingleton<IFolderPicker>(FolderPicker)
+            .AddSingleton<IRecorderSettingsStore>(RecorderSettingsStore)
+            .AddSingleton<IRecordingsFolder>(RecordingsFolder)
             .AddSingleton<IFootagePlayer>(Player)
             .AddSingleton<IFootageResolver>(Resolver)
             .AddRunwindViewModels()
@@ -218,6 +225,17 @@ public sealed class SnapshotScene : IDisposable
     public InMemoryFolderOpener Folders { get; }
 
     public InMemoryFilePicker Files { get; }
+
+    public InMemoryFolderPicker FolderPicker { get; }
+
+    /// <summary>Where the recorder settings are kept: off, with the default folder, until a state says otherwise.</summary>
+    public InMemoryRecorderSettingsStore RecorderSettingsStore { get; }
+
+    /// <summary>The recordings folder; every folder can be written to until a state says otherwise.</summary>
+    public InMemoryRecordingsFolder RecordingsFolder { get; }
+
+    /// <summary>The default recordings folder of the made-up user.</summary>
+    public static string DefaultRecordingsFolder => DesignLocations.DefaultRecordingsDir;
 
     /// <summary>The tools, all installed and new enough until a state says otherwise.</summary>
     public InMemoryToolProbe YtDlp { get; }

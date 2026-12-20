@@ -11,6 +11,7 @@ using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
+using Runwind.Core.Recording;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
@@ -19,6 +20,7 @@ using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Playback.Clock;
 using Runwind.Testing;
+using Runwind.ViewModels.Recording;
 using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
 using Runwind.ViewModels.Tools;
@@ -169,7 +171,22 @@ internal sealed class Harness
     public InMemoryFolderOpener Folders { get; } = new();
 
     /// <summary>The Settings page over the settings the running app goes by.</summary>
-    public SettingsViewModel NewSettings(WarcraftLogsSession session) => new(session, ViewSettings, GameDataView, ToolsView, Locations, Folders);
+    public SettingsViewModel NewSettings(WarcraftLogsSession session) => new(session, ViewSettings, GameDataView, ToolsView, Recording, Locations, Folders);
+
+    /// <summary>Where the recorder settings are kept.</summary>
+    public InMemoryRecorderSettingsStore RecorderSettingsStore { get; } = new();
+
+    /// <summary>The recordings folder, in memory.</summary>
+    public InMemoryRecordingsFolder RecordingsFolder { get; } = new();
+
+    /// <summary>The desktop's folder dialog, which shows nothing.</summary>
+    public InMemoryFolderPicker FolderPicker { get; } = new();
+
+    /// <summary>The recorder settings the running app goes by. New ones after a <see cref="Restart"/>.</summary>
+    public RecorderSettingsSession RecorderSettings { get; private set; } = null!;
+
+    /// <summary>The Auto-record switch and the Recording settings.</summary>
+    public RecordingSettingsViewModel Recording { get; private set; } = null!;
 
     public FakeLogger<AttachLogWorkflow> AttachLogger { get; }
 
@@ -190,6 +207,8 @@ internal sealed class Harness
         var load = new LoadReplayWorkflow(Store, new RunFactsReaderRegistry([new RaiderIoRunFactsReader(), new RecordedRunFactsReader()]), new LogParserRegistry([_parser, new LocalLogSliceParser()]), [new LogPromotionRule(), new BossModDangerRule(), new EncounterJournalDangerRule(), new BossTimelineDangerRule(), new MdtDangerRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
         var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
+        RecorderSettings = new RecorderSettingsSession(RecorderSettingsStore, Locations, NullLogger<RecorderSettingsSession>.Instance);
+        Recording = new RecordingSettingsViewModel(RecorderSettings, RecordingsFolder, Folders, FolderPicker, Locations);
         ToolSession = new ToolsSession([YtDlp, Deno, Libmpv, GpuScreenRecorder, Ffmpeg], ViewSettings, NullLogger<ToolsSession>.Instance);
         ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
         GameData = new GameDataSession(
@@ -216,7 +235,7 @@ internal sealed class Harness
         var refreshStatuses = new RefreshStatuses(Time);
         var refreshActions = new RefreshActions(refreshStatuses, new RefreshRunWorkflow(origins, new RunFactsReaderRegistry([new RaiderIoRunFactsReader(), new RecordedRunFactsReader()]), library, Store, load, Time, RefreshLogger), footageStatuses, NullLogger<RefreshActions>.Instance);
         Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, refreshActions, refreshStatuses, Session, playheads, ViewSettings, GameData, SpellIcons, Time, ReplayLogger);
-        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, refreshStatuses, refreshActions, Time, NullLogger<LibraryViewModel>.Instance);
+        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, refreshStatuses, refreshActions, Recording, Time, NullLogger<LibraryViewModel>.Instance);
     }
 
     /// <summary>Makes Warcraft Logs know Run A's report, and returns the link to it, the Log of <paramref name="run"/>.</summary>

@@ -22,6 +22,16 @@ public sealed record AppLocations(string DataDir, string ConfigDir, string Cache
     /// <summary>View settings. Resetting them never touches the credentials.</summary>
     public string ViewSettingsFile => Path.Combine(ConfigDir, "settings.json");
 
+    /// <summary>The recorder's settings: auto-record, the recordings folder and the start/stop times. Kept apart from the view settings.</summary>
+    public string RecorderSettingsFile => Path.Combine(ConfigDir, "recorder.json");
+
+    /// <summary>Where recordings go until the user picks a folder: <c>Videos/Runwind</c> under the home folder.</summary>
+    public string DefaultRecordingsDir
+    {
+        get => field ?? Path.Combine(DataDir, "recordings");
+        init;
+    }
+
     /// <summary>The Library: one folder per Run (ADR 0001).</summary>
     public string LibraryDir => Path.Combine(DataDir, "library");
 
@@ -51,7 +61,10 @@ public sealed record AppLocations(string DataDir, string ConfigDir, string Cache
                 DataDir: Path.Combine(roaming, WindowsFolder),
                 ConfigDir: Path.Combine(roaming, WindowsFolder),
                 CacheDir: Path.Combine(local, WindowsFolder, "Cache"),
-                StateDir: Path.Combine(local, WindowsFolder, "State"));
+                StateDir: Path.Combine(local, WindowsFolder, "State"))
+            {
+                DefaultRecordingsDir = Path.Combine(homeDir, "Videos", WindowsFolder),
+            };
         }
 
         return new AppLocations(
@@ -61,6 +74,7 @@ public sealed record AppLocations(string DataDir, string ConfigDir, string Cache
             StateDir: XdgDir(getEnvironmentVariable, "XDG_STATE_HOME", Path.Combine(homeDir, ".local", "state")))
         {
             HomeDir = homeDir,
+            DefaultRecordingsDir = Path.Combine(homeDir, "Videos", WindowsFolder),
         };
     }
 

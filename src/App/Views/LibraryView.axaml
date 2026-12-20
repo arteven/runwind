@@ -71,6 +71,18 @@
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
+    <Style Selector="Button.autorecord">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.autorecord.on">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.autorecord /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.autorecord.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
     <Style Selector="Grid.row > TextBlock">
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -80,7 +92,7 @@
   <DockPanel>
     <!-- The Library bar: title and count, the paste field with Open, the filter, then the gear. -->
     <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline">
-      <Grid ColumnDefinitions="160,Auto,Auto,*,Auto,Auto" Margin="16,0,8,0" ColumnSpacing="12">
+      <Grid ColumnDefinitions="160,Auto,Auto,*,Auto,Auto,Auto" Margin="16,0,8,0" ColumnSpacing="12">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <TextBlock Text="Library" Classes="title" />
           <TextBlock Text="{Binding RunCount}" Classes="muted small" VerticalAlignment="Center" />
@@ -99,7 +111,13 @@
                  Text="{Binding Filter, Mode=TwoWay}"
                  PlaceholderText="Filter"
                  IsEnabled="{Binding HasLibraryRuns}" />
-        <Button Grid.Column="5" Classes="plain" Command="{Binding OpenSettingsCommand}"
+        <!-- Auto-record: teal when on, muted when off. The same setting as the first line of Settings → Recording. -->
+        <Button x:Name="AutoRecord" Grid.Column="5" Classes="plain autorecord" Classes.on="{Binding Recording.AutoRecord}"
+                Command="{Binding Recording.ToggleAutoRecordCommand}"
+                ToolTip.Tip="{Binding Recording.AutoRecordTooltip}" VerticalAlignment="Center">
+          <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Record}" />
+        </Button>
+        <Button Grid.Column="6" Classes="plain" Command="{Binding OpenSettingsCommand}"
                 ToolTip.Tip="Settings" VerticalAlignment="Center">
           <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Settings}" />
         </Button>

@@ -67,6 +67,51 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
             }),
 
+        // Variant F of the recorder screens, "off": the record dot is muted, and nothing else of the recorder shows.
+        new("recorder-off",
+            "The Library with Auto-record off: the record dot at the left of the gear is muted, and nothing else of the recorder shows (the board's off state)",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+            },
+            OpenStatus),
+
+        new("recorder-on",
+            "The Library with Auto-record on: the record dot is teal, its tooltip \"Auto-record on\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Button>().First(button => button.Name == "AutoRecord"))),
+
+        // Variant F, "settings": Recording is the first category.
+        new("recorder-settings",
+            "Settings → Recording with Auto-record on: the recordings folder with Open folder and Change…, and the three times",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        new("recorder-settings-folder-error",
+            "Settings → Recording when the recordings folder can't be written: a red \"Can't write to ~/Videos/Runwind\" under the folder line, with Change… on it",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                scene.RecordingsFolder.Unwritable.Add(SnapshotScene.DefaultRecordingsFolder);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+                await scene.Shell.Settings.Recording.CheckTask;
+            }),
+
         new("library-runs",
             "A connected Library with three Runs opened from Raider.IO links, the last opened on top and selected",
             async scene =>
@@ -1748,7 +1793,7 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 scene.Shell.Library.OpenSettingsCommand.Execute(null);
             },
-            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => ToolTip.GetTip(icon) is not null))),
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.IsEffectivelyVisible && ToolTip.GetTip(icon) is not null))),
     ];
 
     private static async Task ShowToolsHoveringProblem(SnapshotScene scene)

@@ -6,6 +6,7 @@ using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
+using Runwind.ViewModels.Recording;
 
 namespace Runwind.ViewModels;
 
@@ -35,8 +36,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     private List<RunRowViewModel> _rows = [];
     private CancellationTokenSource _openings = new();
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, RecordingSettingsViewModel recording, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
     {
+        Recording = recording;
         _logger = logger;
         _session = session;
         _library = library;
@@ -61,6 +63,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>Raised with the Run when the user chooses Remove from Library on its row.</summary>
     public event EventHandler<RunRecord>? RemoveRequested;
+
+    /// <summary>The Auto-record switch on the bar.</summary>
+    public RecordingSettingsViewModel Recording { get; }
 
     public ClientFormViewModel ConnectForm { get; }
 
