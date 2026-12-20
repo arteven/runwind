@@ -53,6 +53,9 @@ public sealed class ToolsSession : IToolPrograms
     /// <summary>The problem with the first of <paramref name="tools"/> that has one, as last checked.</summary>
     public ToolProblem? FirstProblem(IEnumerable<Tool> tools) => tools.Select(ProblemOf).FirstOrDefault(problem => problem is not null);
 
+    /// <summary>What the found gpu-screen-recorder can do, as last read; null when it isn't found or said nothing readable.</summary>
+    public GpuScreenRecorderInfo? RecorderInfo => (StateOf(Tool.GpuScreenRecorder) as ToolState.Found)?.RecorderInfo;
+
     public string? UserPathOf(Tool tool) => _settings.ToolPathOf(tool);
 
     public string? LocationOf(Tool tool) => UserPathOf(tool) ?? (StateOf(tool) as ToolState.Found)?.Location;

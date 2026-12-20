@@ -44,6 +44,8 @@ public sealed class ToolsTests
             ("yt-dlp", StatusState.Ok, "2026.12.06", null),
             ("Deno", StatusState.Ok, "2.9.8", null),
             ("libmpv", StatusState.Ok, "2.5", null),
+            ("gpu-screen-recorder", StatusState.Ok, "6.1.7", null),
+            ("ffmpeg", StatusState.Ok, "7.1.1", null),
         ]);
         _statusBar.Overall.ShouldBe(StatusState.Ok);
     }
@@ -174,5 +176,50 @@ public sealed class ToolsTests
         settings.Opened();
 
         settings.Tools.Items[0].Version.ShouldBe("2026.12.07");
+    }
+
+    [Fact]
+    public async Task A_missing_recorder_tool_is_a_red_Not_found_in_Settings_and_the_status_icon_stays_calm()
+    {
+        _harness.GpuScreenRecorder.Installed = new ToolState.Missing("gpu-screen-recorder is not on PATH.");
+        _harness.Ffmpeg.Installed = new ToolState.Missing("ffmpeg is not on PATH.");
+
+        await _harness.ToolSession.CheckAllAsync(Cancel);
+
+        foreach (var tool in new[] { Tool.GpuScreenRecorder, Tool.Ffmpeg })
+        {
+            Listed(tool).State.ShouldBe(StatusState.Missing);
+            Listed(tool).Line.ShouldBe("Not found");
+            Listed(tool).TooltipDetail.ShouldBe($"{tool.Name()} is not on PATH.");
+        }
+
+        _statusBar.Tools.StatusItems.Select(item => item.Tool).ShouldBe([Tool.YtDlp, Tool.Deno, Tool.Libmpv]);
+        _statusBar.Overall.ShouldBe(StatusState.Ok);
+    }
+
+    [Fact]
+    public async Task gpu_screen_recorder_older_than_6_1_7_is_too_old()
+    {
+        _harness.GpuScreenRecorder.Installed = new ToolState.TooOld("/usr/bin/gpu-screen-recorder", "6.1.6", "6.1.7");
+
+        await _harness.ToolSession.CheckAllAsync(Cancel);
+
+        Listed(Tool.GpuScreenRecorder).State.ShouldBe(StatusState.Missing);
+        Listed(Tool.GpuScreenRecorder).Line.ShouldBe("Too old: 6.1.7 or newer is needed");
+        Listed(Tool.GpuScreenRecorder).Version.ShouldBe("6.1.6");
+        _harness.ToolSession.ProblemOf(Tool.GpuScreenRecorder).ShouldBe(new ToolProblem(Tool.GpuScreenRecorder, TooOld: true));
+    }
+
+    [Fact]
+    public async Task What_gpu_screen_recorder_can_do_is_kept_and_read_again_when_its_path_changes()
+    {
+        await _harness.ToolSession.CheckAllAsync(Cancel);
+        _harness.ToolSession.RecorderInfo.ShouldBe(new GpuScreenRecorderInfo(RecorderCodecs.H264 | RecorderCodecs.Hevc | RecorderCodecs.Av1, RecorderCaptureOptions.Portal));
+
+        _harness.GpuScreenRecorder.At[Own] = new ToolState.Found(Own, "6.2.0") { RecorderInfo = new GpuScreenRecorderInfo(RecorderCodecs.H264, RecorderCaptureOptions.None) };
+        await _harness.ToolSession.SetPathAsync(Tool.GpuScreenRecorder, Own, Cancel);
+
+        _harness.ToolSession.RecorderInfo.ShouldBe(new GpuScreenRecorderInfo(RecorderCodecs.H264, RecorderCaptureOptions.None));
+        _harness.GpuScreenRecorder.Probed.ShouldBe([null, Own]);
     }
 }

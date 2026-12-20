@@ -102,6 +102,24 @@ public static class ServiceCollectionExtensions
             File.Exists,
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<ProcessToolProbe>>()));
+        services.AddSingleton<IToolProbe>(provider => new GpuScreenRecorderProbe(
+            new ProcessToolProbe(
+                ProgramSpec.GpuScreenRecorder,
+                provider.GetRequiredService<IProcessRunner>(),
+                Environment.GetEnvironmentVariable,
+                File.Exists,
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ILogger<ProcessToolProbe>>()),
+            provider.GetRequiredService<IProcessRunner>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<GpuScreenRecorderProbe>>()));
+        services.AddSingleton<IToolProbe>(provider => new ProcessToolProbe(
+            ProgramSpec.Ffmpeg,
+            provider.GetRequiredService<IProcessRunner>(),
+            Environment.GetEnvironmentVariable,
+            File.Exists,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<ProcessToolProbe>>()));
         services.AddSingleton<IFootageResolver, YtDlpTwitchResolver>();
         services.AddSingleton<IFootageResolver, YtDlpYouTubeResolver>();
         services.AddSingleton<IFootageResolver, LocalFootageResolver>();

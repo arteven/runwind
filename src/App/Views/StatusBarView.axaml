@@ -66,9 +66,9 @@
                 </ItemsControl>
               </StackPanel>
               <!-- A tool per line: its name, its version at the right, and a second line only when it can't be used. -->
-              <StackPanel Spacing="4" IsVisible="{Binding Tools.HasItems}">
+              <StackPanel Spacing="4" IsVisible="{Binding Tools.HasStatusItems}">
                 <TextBlock Text="Tools" Classes="muted small" />
-                <ItemsControl ItemsSource="{Binding Tools.Items}">
+                <ItemsControl ItemsSource="{Binding Tools.StatusItems}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="tools:ToolViewModel">
                       <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Background="Transparent">

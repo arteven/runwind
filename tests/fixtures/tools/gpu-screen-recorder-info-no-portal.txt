@@ -1,0 +1,19 @@
+section=system_info
+display_server|wayland
+gsr_version|6.1.7
+is_steam_deck|no
+section=gpu_info
+vendor|nvidia
+model|GeForce RTX 3070
+section=video_codecs
+h264
+hevc
+section=image_formats
+jpeg
+png
+section=capture_options
+window
+focused
+region
+screen
+DP-1|2560x1440

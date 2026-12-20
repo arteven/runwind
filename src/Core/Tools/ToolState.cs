@@ -10,6 +10,9 @@ public abstract record ToolState
     {
         /// <summary>True when the running app has another copy loaded, so this one is used from the next start.</summary>
         public bool AfterRestart { get; init; }
+
+        /// <summary>What gpu-screen-recorder said it can do; null for every other tool, and when it said nothing readable.</summary>
+        public GpuScreenRecorderInfo? RecorderInfo { get; init; }
     }
 
     /// <param name="Reason">One sentence: what was looked for and what went wrong.</param>

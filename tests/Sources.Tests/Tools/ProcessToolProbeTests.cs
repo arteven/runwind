@@ -36,6 +36,12 @@ public class ProcessToolProbeTests
 
     private ProcessToolProbe Deno => Probe(ProgramSpec.Deno);
 
+    private ProcessToolProbe Ffmpeg => Probe(ProgramSpec.Ffmpeg);
+
+    private GpuScreenRecorderProbe GpuScreenRecorder => new(Probe(ProgramSpec.GpuScreenRecorder), _runner, _time, new FakeLogger<GpuScreenRecorderProbe>());
+
+    private static string Transcript(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "tools", name));
+
     private void Says(string program, string output, int exitCode = 0) =>
         _runner.Versions[program] = new ProcessRun.Exited(exitCode, output, string.Empty);
 
@@ -171,5 +177,103 @@ public class ProcessToolProbeTests
 
         Log.ShouldContain(record => record.Level == LogLevel.Debug && record.Message.Contains("Asking yt-dlp") && record.Message.Contains(In(Bin, "yt-dlp")));
         Log.ShouldContain(record => record.Level == LogLevel.Information && record.Message.Contains("exited with 0"));
+    }
+
+    [Theory]
+    [InlineData("6.1.6", false)]
+    [InlineData("6.1.7", true)]
+    [InlineData("6.2.0", true)]
+    [InlineData("5.12.1", false)]
+    public async Task gpu_screen_recorder_older_than_6_1_7_is_too_old_and_is_not_asked_for_info(string version, bool fine)
+    {
+        _files.Add(In(Bin, "gpu-screen-recorder"));
+        Says(In(Bin, "gpu-screen-recorder"), version + "\n");
+        _runner.Infos[In(Bin, "gpu-screen-recorder")] = new ProcessRun.Exited(0, Transcript("gpu-screen-recorder-info.txt"), string.Empty);
+
+        var state = await GpuScreenRecorder.ProbeAsync(null, Cancel);
+
+        if (fine)
+        {
+            state.ShouldBeOfType<ToolState.Found>().Version.ShouldBe(version);
+        }
+        else
+        {
+            state.ShouldBe(new ToolState.TooOld(In(Bin, "gpu-screen-recorder"), version, "6.1.7"));
+            _runner.Arguments.ShouldBeEmpty();
+        }
+    }
+
+    [Fact]
+    public async Task gpu_screen_recorder_from_its_transcripts_is_found_with_its_codecs_and_portal()
+    {
+        _files.Add(In(Bin, "gpu-screen-recorder"));
+        Says(In(Bin, "gpu-screen-recorder"), Transcript("gpu-screen-recorder-version.txt"));
+        _runner.Infos[In(Bin, "gpu-screen-recorder")] = new ProcessRun.Exited(0, Transcript("gpu-screen-recorder-info.txt"), string.Empty);
+
+        var state = await GpuScreenRecorder.ProbeAsync(null, Cancel);
+
+        var found = state.ShouldBeOfType<ToolState.Found>();
+        found.Version.ShouldBe("6.1.7");
+        found.RecorderInfo.ShouldBe(new GpuScreenRecorderInfo(RecorderCodecs.H264 | RecorderCodecs.Hevc | RecorderCodecs.Av1, RecorderCaptureOptions.Portal));
+    }
+
+    [Fact]
+    public async Task A_gpu_screen_recorder_without_portal_or_av1_says_so()
+    {
+        _files.Add(In(Bin, "gpu-screen-recorder"));
+        Says(In(Bin, "gpu-screen-recorder"), Transcript("gpu-screen-recorder-version.txt"));
+        _runner.Infos[In(Bin, "gpu-screen-recorder")] = new ProcessRun.Exited(0, Transcript("gpu-screen-recorder-info-no-portal.txt"), string.Empty);
+
+        var found = (await GpuScreenRecorder.ProbeAsync(null, Cancel)).ShouldBeOfType<ToolState.Found>();
+
+        found.RecorderInfo.ShouldBe(new GpuScreenRecorderInfo(RecorderCodecs.H264 | RecorderCodecs.Hevc, RecorderCaptureOptions.None));
+    }
+
+    [Fact]
+    public async Task gpu_screen_recorder_that_gives_no_info_is_still_found_with_nothing_known_of_it()
+    {
+        _files.Add(In(Bin, "gpu-screen-recorder"));
+        Says(In(Bin, "gpu-screen-recorder"), "6.1.7");
+        _runner.Infos[In(Bin, "gpu-screen-recorder")] = new ProcessRun.Exited(1, string.Empty, "no gpu");
+
+        var found = (await GpuScreenRecorder.ProbeAsync(null, Cancel)).ShouldBeOfType<ToolState.Found>();
+
+        found.RecorderInfo.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task gpu_screen_recorder_not_on_PATH_is_missing()
+    {
+        (await GpuScreenRecorder.ProbeAsync(null, Cancel)).ShouldBe(new ToolState.Missing("gpu-screen-recorder is not on PATH."));
+    }
+
+    [Theory]
+    [InlineData("7.1.1", "7.1.1")]
+    [InlineData("n7.1", "n7.1")]
+    [InlineData("N-118000-gabc123", "N-118000-gabc123")]
+    public async Task ffmpeg_that_answers_is_found_whatever_its_version(string said, string version)
+    {
+        _files.Add(In(Bin, "ffmpeg"));
+        Says(In(Bin, "ffmpeg"), $"ffmpeg version {said} Copyright (c) 2000-2025 the FFmpeg developers\n");
+
+        (await Ffmpeg.ProbeAsync(null, Cancel)).ShouldBe(new ToolState.Found(In(Bin, "ffmpeg"), version));
+    }
+
+    [Fact]
+    public async Task ffmpeg_from_its_transcript_is_found()
+    {
+        _files.Add(In(Bin, "ffmpeg"));
+        Says(In(Bin, "ffmpeg"), Transcript("ffmpeg-version.txt"));
+
+        (await Ffmpeg.ProbeAsync(null, Cancel)).ShouldBe(new ToolState.Found(In(Bin, "ffmpeg"), "7.1.1"));
+    }
+
+    [Fact]
+    public async Task ffmpeg_that_does_not_answer_is_missing()
+    {
+        _files.Add(In(Bin, "ffmpeg"));
+        Says(In(Bin, "ffmpeg"), string.Empty, exitCode: 1);
+
+        (await Ffmpeg.ProbeAsync(null, Cancel)).ShouldBeOfType<ToolState.Missing>();
     }
 }
