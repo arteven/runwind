@@ -147,6 +147,22 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
     }
 
     [Fact]
+    public async Task The_run_file_is_written_after_every_raw_file()
+    {
+        var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        var files = Enumerable.Range(0, 5).Select(i => new RawFile($"file{i}.bin", new byte[100_000])).ToArray();
+
+        await CreateStore().AddAsync(run, files, TestContext.Current.CancellationToken);
+
+        // Each file is renamed into place with the time it was written, so the last one written is the newest.
+        var runFile = File.GetLastWriteTimeUtc(Path.Combine(FolderOf(run.Id), "run.json"));
+        foreach (var file in files)
+        {
+            File.GetLastWriteTimeUtc(Path.Combine(FolderOf(run.Id), file.Name + ".gz")).ShouldBeLessThanOrEqualTo(runFile);
+        }
+    }
+
+    [Fact]
     public async Task A_Run_whose_second_raw_file_fails_to_write_is_not_kept_with_a_run_file_or_anything_else()
     {
         var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));

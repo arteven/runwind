@@ -23,12 +23,13 @@ public interface ILibraryStore
     Task SaveAsync(RunRecord run, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Keeps new copies of raw files the Run already has, and the Run itself as <paramref name="run"/>. All or
-    /// nothing: if this throws, the Run and its files are as they were.
+    /// Keeps these raw files with a Run the store already has: a file of the same name is replaced, one the Run
+    /// didn't have is added, and the Run's other files stay. The Run itself is kept as <paramref name="run"/>.
+    /// All or nothing: if this throws, the Run and its files are as they were.
     /// </summary>
     Task ReplaceFilesAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken);
 
-    /// <summary>The bytes of the raw file <paramref name="name"/> kept with a Run. Throws an <see cref="IOException"/> when there is none.</summary>
+    /// <summary>The bytes of the raw file <paramref name="name"/> kept with a Run. Throws an <see cref="IOException"/> when there is none, and an <see cref="ArgumentException"/> when <paramref name="name"/> is not a plain file name (see <see cref="RawFile"/>).</summary>
     Task<byte[]> ReadFileAsync(RunId id, string name, CancellationToken cancellationToken);
 
     /// <summary>

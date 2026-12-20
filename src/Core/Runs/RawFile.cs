@@ -11,13 +11,19 @@ public sealed record RawFile
     /// <exception cref="ArgumentException">The name is empty, or has a folder in it.</exception>
     public RawFile(string name, byte[] body)
     {
+        CheckName(name);
+        Name = name;
+        Body = body;
+    }
+
+    /// <summary>Refuses a name that isn't one plain file name. A store checks the names it is asked to read the same way.</summary>
+    /// <exception cref="ArgumentException">The name is empty, or has a folder in it.</exception>
+    public static void CheckName(string name)
+    {
         if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.AsSpan().IndexOfAny('/', '\\', '\0') >= 0)
         {
             throw new ArgumentException($"'{name}' is not a plain file name.", nameof(name));
         }
-
-        Name = name;
-        Body = body;
     }
 
     public string Name { get; }

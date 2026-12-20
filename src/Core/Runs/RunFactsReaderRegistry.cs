@@ -8,6 +8,7 @@ public sealed class RunFactsReaderRegistry(IEnumerable<IRunFactsReader> readers)
 {
     private readonly IRunFactsReader[] _readers = [.. readers];
 
+    /// <remarks>The first reader that handles the origin is the one, so a reader for a narrower kind of origin goes before a broader one.</remarks>
     /// <exception cref="InvalidOperationException">No reader handles this kind of origin.</exception>
     public IRunFactsReader ReaderFor(RunOrigin origin) =>
         _readers.FirstOrDefault(reader => reader.Handles(origin))

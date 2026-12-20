@@ -104,10 +104,21 @@ public sealed class InMemoryLibraryStore : ILibraryStore
         return Task.CompletedTask;
     }
 
-    public Task<byte[]> ReadFileAsync(RunId id, string name, CancellationToken cancellationToken) =>
-        _runs.TryGetValue(id, out var entry) && entry.Files.TryGetValue(name, out var file)
+    public Task<byte[]> ReadFileAsync(RunId id, string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            RawFile.CheckName(name);
+        }
+        catch (ArgumentException ex)
+        {
+            return Task.FromException<byte[]>(ex);
+        }
+
+        return _runs.TryGetValue(id, out var entry) && entry.Files.TryGetValue(name, out var file)
             ? Task.FromResult(file.Body)
             : Task.FromException<byte[]>(new FileNotFoundException($"No file {name} for Run {id}"));
+    }
 
     public Task AttachLogAsync(RunRecord run, IReadOnlyList<LogFile> files, CancellationToken cancellationToken)
     {

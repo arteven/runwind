@@ -281,4 +281,18 @@ public abstract class LibraryStoreContract
         (await store.ReadFileAsync(run.Id, "b.json", TestContext.Current.CancellationToken)).ShouldBe([2]);
         (await store.ReadFileAsync(run.Id, "c.json", TestContext.Current.CancellationToken)).ShouldBe([3]);
     }
+
+    [Theory]
+    [InlineData("../x")]
+    [InlineData("a/b")]
+    [InlineData("..")]
+    [InlineData("")]
+    public async Task A_raw_file_that_is_not_a_plain_file_name_is_refused_when_read(string name)
+    {
+        var store = CreateStore();
+        var run = NewRun(new RaiderIoRunJson { Id = 5 }, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+        await store.AddAsync(run, [new RawFile("a.json", [1])], TestContext.Current.CancellationToken);
+
+        await Should.ThrowAsync<ArgumentException>(() => store.ReadFileAsync(run.Id, name, TestContext.Current.CancellationToken));
+    }
 }

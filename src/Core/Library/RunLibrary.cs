@@ -137,7 +137,7 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     }
 
     /// <summary>
-    /// Keeps a Run's new raw files (its Raider.IO snapshot), and the Run as <see cref="RunRecord.Refreshed"/> makes it of the facts in it.
+    /// Keeps a Run's new raw files, as its origin's reader named them, and the Run as <see cref="RunRecord.Refreshed"/> makes it of the facts in it.
     /// </summary>
     /// <param name="checkedAgainst">The Log the Run had when the facts were checked against it; null for none.</param>
     /// <returns>

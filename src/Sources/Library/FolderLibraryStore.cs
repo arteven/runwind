@@ -125,7 +125,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
 
         // Each new file takes the old one's place in one rename, then the Run is rewritten. A crash between the two
-        // leaves a whole Run that lists less Footage than its snapshot does, which the next refresh adds.
+        // leaves a whole Run that lists less Footage than its raw files do, which the next refresh adds.
         var written = 0;
         try
         {
@@ -172,6 +172,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
 
     public async Task<byte[]> ReadFileAsync(RunId id, string name, CancellationToken cancellationToken)
     {
+        RawFile.CheckName(name);
         return await ReadGzipAsync(PathOf(id, name), cancellationToken);
     }
 
