@@ -28,18 +28,18 @@ public sealed record TrashUnit(int Id, int GameId, string Name, LogTime FirstTou
 }
 
 /// <summary>
-/// The rule that cuts the trash of a key into Pulls, which the combat log does not mark: "new pack or half dead".
+/// The rule that cuts the trash of a key into Pulls, which the combat log does not mark: "new unit or half dead".
 /// The hostile units fought outside the boss encounters are taken in the order they were first touched. A unit first
-/// touched more than <see cref="NewPackGap"/> after the last new unit starts a new Pull, and so does any new unit once half
+/// touched more than <see cref="NewUnitGap"/> after the last new unit starts a new Pull, and so does any new unit once half
 /// of the current Pull's units have died. Otherwise it joins the current Pull. A Pull ends where the next begins, or at its
 /// last unit's death or last contact, and where a boss encounter starts at the latest. A Pull shorter than
-/// <see cref="Shortest"/> joins the one before. A Pull is named after the unit that took the most party damage, but not after a unit an
+/// <see cref="Shortest"/> joins the one before, unless a boss encounter starts between them. A Pull is named after the unit that took the most party damage, but not after a unit an
 /// enemy summoned (a totem, a spawn): when only summoned units took damage, after the enemy that summoned the one that took most. Pure, in <see cref="LogTime"/>.
 /// </summary>
 public static class TrashPullRule
 {
     /// <summary>How long after the last new unit a unit may first be touched and still be of the same Pull.</summary>
-    public static readonly TimeSpan NewPackGap = TimeSpan.FromSeconds(15);
+    public static readonly TimeSpan NewUnitGap = TimeSpan.FromSeconds(15);
 
     /// <summary>The share of a Pull's units that has died when any new unit starts the next Pull.</summary>
     public const double DeadShare = 0.5;
@@ -51,7 +51,7 @@ public static class TrashPullRule
     public static ImmutableArray<CombatPull> Find(IEnumerable<TrashUnit> units, IEnumerable<LogTime> bossStarts)
     {
         var bosses = bossStarts.Order().ToList();
-        var pulls = JoinShortOnes(Group([.. units.OrderBy(unit => unit.FirstTouched)], bosses));
+        var pulls = JoinShortOnes(Group([.. units.OrderBy(unit => unit.FirstTouched)], bosses), bosses);
 
         return
         [
@@ -73,7 +73,7 @@ public static class TrashPullRule
         {
             var current = groups.Count > 0 ? groups[^1] : null;
             var starts = current is null
-                || unit.FirstTouched - lastNew > NewPackGap
+                || unit.FirstTouched - lastNew > NewUnitGap
                 || bosses.Any(boss => boss > lastNew && boss <= unit.FirstTouched)
                 || current.Count(other => other.Died is { } died && died <= unit.FirstTouched) >= current.Count * DeadShare;
             if (starts)
@@ -98,13 +98,15 @@ public static class TrashPullRule
         ];
     }
 
-    // A Pull that lasts under Shortest joins the one before it, which then runs to the later of the two ends. The first has none to join.
-    private static List<Span> JoinShortOnes(List<Span> pulls)
+    // A Pull that lasts under Shortest joins the one before it, which then runs to the later of the two ends. The first has none to join,
+    // and none joins across a boss start, which would cap the one before at the boss and lose the short Pull's time. Gaps are not a limit:
+    // the real keys' 15 Pulls (the spec's count) rely on a short Pull joining across one.
+    private static List<Span> JoinShortOnes(List<Span> pulls, List<LogTime> bosses)
     {
         var joined = new List<Span>();
         foreach (var pull in pulls)
         {
-            if (joined.Count > 0 && pull.End - pull.Start < Shortest)
+            if (joined.Count > 0 && pull.End - pull.Start < Shortest && CanJoin(joined[^1], pull, bosses))
             {
                 var before = joined[^1];
                 before.Units.AddRange(pull.Units);
@@ -118,6 +120,9 @@ public static class TrashPullRule
 
         return joined;
     }
+
+    private static bool CanJoin(Span before, Span pull, List<LogTime> bosses) =>
+        !bosses.Any(boss => boss > before.Start && boss <= pull.Start);
 
     // Trash still running when a boss starts ends there.
     private static LogTime EndAtBoss(Span pull, List<LogTime> bosses) =>

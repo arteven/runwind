@@ -294,9 +294,10 @@ internal sealed class KeyReader
         _units.Observe(destGuid, fields[5], destFlags);
         TouchEncounter(sourceGuid, sourceFlags);
         TouchEncounter(destGuid, destFlags);
-        _trash.TouchEitherWay(time, fields, DamageLine.TryRead(name, fields, out var read) ? read.Amount : null, _encounter is not null);
+        var parsed = DamageLine.TryRead(name, fields, out var line);
+        _trash.TouchEitherWay(time, fields, parsed ? line.Amount : null, _encounter is not null);
 
-        if (!Units.IsPlayer(destGuid) || !_units.IsParty(destGuid) || !DamageLine.TryRead(name, fields, out var line))
+        if (!Units.IsPlayer(destGuid) || !_units.IsParty(destGuid) || !parsed)
         {
             return;
         }

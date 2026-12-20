@@ -5,7 +5,7 @@ using Shouldly;
 
 namespace Runwind.Core.Tests;
 
-// The trash Pull rule, "new pack or half dead", over scripted units. Times are seconds from the start of the key.
+// The trash Pull rule, "new unit or half dead", over scripted units. Times are seconds from the start of the key.
 public class TrashPullRuleTests
 {
     private static LogTime S(int seconds) => new(seconds * 1000L);
@@ -80,6 +80,15 @@ public class TrashPullRuleTests
 
         Spans(pulls).ShouldBe([(0, 33), (60, 80)]);
         pulls[0].Actors.Select(actor => actor.Id).ShouldBe([1, 2]);
+    }
+
+    [Fact]
+    public void A_short_Pull_after_a_boss_start_does_not_join_the_one_before_the_boss()
+    {
+        var pulls = Pulls([Unit(1, 0, died: 30), Unit(2, 60, died: 62)], bossStarts: 55);
+
+        Spans(pulls).ShouldBe([(0, 30), (60, 62)]);
+        pulls[0].Actors.Select(actor => actor.Id).ShouldBe([1]);
     }
 
     [Fact]

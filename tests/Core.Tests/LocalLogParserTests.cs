@@ -240,6 +240,17 @@ public class LocalLogParserTests
     }
 
     [Fact]
+    public void A_damage_over_time_tick_a_shield_takes_whole_is_neither_damage_taken_nor_contact()
+    {
+        var key = ReadKey(
+            $"{At(5)}  SPELL_PERIODIC_MISSED,{Raptor},\"Reanimated Raptor\",0xa48,0x0,{Healer},\"Aelira-Draenor-EU\",0x511,0x0,260016,\"Maul\",0x1,ABSORB,false,4200,nil",
+            Dies(40, Raptor, "Reanimated Raptor"));
+
+        key.Events.Damage.ShouldBeEmpty();
+        key.Events.Pulls.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Environmental_damage_has_nineteen_advanced_fields_before_its_type()
     {
         var key = ReadKey(
@@ -427,7 +438,7 @@ public class LocalLogParserTests
     private static string Mob(int number) => $"Creature-0-3776-1762-9559-129517-{number:0000000000}";
 
     [Fact]
-    public void Trash_is_cut_into_Pulls_by_new_pack_or_half_dead_and_named_after_the_unit_that_took_the_most_party_damage()
+    public void Trash_is_cut_into_Pulls_by_new_unit_or_half_dead_and_named_after_the_unit_that_took_the_most_party_damage()
     {
         var key = ReadKey(
             HealerHits(10, Mob(1), "Reanimated Raptor", 500),
@@ -468,7 +479,7 @@ public class LocalLogParserTests
     }
 
     [Fact]
-    public void A_party_member_who_is_not_in_the_party_does_not_touch_a_unit()
+    public void A_player_outside_the_party_does_not_touch_a_unit()
     {
         var key = ReadKey(
             $"{At(10)}  SPELL_DAMAGE,{Outsider},\"Stranger-Draenor-EU\",0x548,0x0,{Raptor},\"Reanimated Raptor\",0xa48,0x0,8921,\"Moonfire\",0x40,{Block(Raptor, 100, 1000)},{Damaged(900)}",
@@ -574,7 +585,7 @@ public class LocalLogParserTests
         voidscarTrash.Select(pull => (pull.End - pull.Start).TotalSeconds).Order().ElementAt(7).ShouldBe(59, tolerance: 1);
         voidscar.Events.Pulls.ShouldNotContain(pull => pull.Name == "Magma Totem");
         full.ShouldAllBe(key => SpikeRule.Find(key.Events).Length == 20);
-        keys.Where(key => key.End is null && key.Level == 18).ShouldAllBe(key => key.Events.Pulls.Length == 1 && SpikeRule.Find(key.Events).Length <= 2);
+        keys.Where(key => key.End is null && key.Level == 18).ShouldAllBe(key => key.Events.Pulls.Length == 1 && SpikeRule.Find(key.Events).Length >= 1 && SpikeRule.Find(key.Events).Length <= 2);
     }
 
     private static class RealSlices
