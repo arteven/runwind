@@ -149,16 +149,15 @@
     <!-- The table. Every row shares the column widths of the header. -->
     <DockPanel IsVisible="{Binding HasLibraryRuns}" Margin="0,8,0,0">
       <Border DockPanel.Dock="Top" Height="28" BorderThickness="0,0,0,1" Classes="hairline" Padding="16,0,16,0">
-        <Grid ColumnDefinitions="200,56,64,104,84,112,*,176,60,64,28" Classes="row">
+        <Grid ColumnDefinitions="200,64,104,84,112,*,176,60,64,28" Classes="row">
           <TextBlock Grid.Column="0" Text="Dungeon" Classes="muted small" />
-          <TextBlock Grid.Column="1" Text="Region" Classes="muted small" />
-          <TextBlock Grid.Column="2" Text="Date" Classes="muted small" />
-          <TextBlock Grid.Column="3" Text="Clear" Classes="muted small" />
-          <TextBlock Grid.Column="4" Text="Outcome" Classes="muted small" />
-          <TextBlock Grid.Column="5" Text="Healer" Classes="muted small" />
-          <TextBlock Grid.Column="6" Text="Party" Classes="muted small" />
-          <TextBlock Grid.Column="7" Text="Footage" Classes="muted small" />
-          <TextBlock Grid.Column="8" Text="Log" Classes="muted small" />
+          <TextBlock Grid.Column="1" Text="Date" Classes="muted small" />
+          <TextBlock Grid.Column="2" Text="Clear" Classes="muted small" />
+          <TextBlock Grid.Column="3" Text="Outcome" Classes="muted small" />
+          <TextBlock Grid.Column="4" Text="Healer" Classes="muted small" />
+          <TextBlock Grid.Column="5" Text="Party" Classes="muted small" />
+          <TextBlock Grid.Column="6" Text="Footage" Classes="muted small" />
+          <TextBlock Grid.Column="7" Text="Log" Classes="muted small" />
         </Grid>
       </Border>
       <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="16,24,16,0"
@@ -168,26 +167,25 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:RunRowViewModel">
             <StackPanel>
-              <Grid ColumnDefinitions="200,56,64,104,84,112,*,176,60,64,28" Classes="row" Margin="16,0,16,0" Height="30">
+              <Grid ColumnDefinitions="200,64,104,84,112,*,176,60,64,28" Classes="row" Margin="16,0,16,0" Height="30">
                 <TextBlock Grid.Column="0" Text="{Binding DungeonLevel}" />
-                <TextBlock Grid.Column="1" Text="{Binding Region}" Classes="muted" />
-                <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Grid.Column="1" Text="{Binding Date}" Classes="muted" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Clear}" />
                   <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" />
                 </StackPanel>
-                <TextBlock Grid.Column="4" Text="{Binding OutcomeText}" Background="Transparent"
+                <TextBlock Grid.Column="3" Text="{Binding OutcomeText}" Background="Transparent"
                            Classes.muted="{Binding IsOutcomeMuted}"
                            ToolTip.Tip="{Binding OutcomeTooltip}" />
-                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
                             ToolTip.Tip="{Binding HealerTooltip}">
                   <Border Width="3" Height="12" Background="{Binding HealerClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
                   <TextBlock Text="{Binding HealerName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <TextBlock Grid.Column="6" Text="{Binding Party}" Classes="muted" Margin="0,0,12,0" />
+                <TextBlock Grid.Column="5" Text="{Binding Party}" Classes="muted" Margin="0,0,12,0" />
                 <!-- The Footage, then while a refresh from Raider.IO runs its ring, or the amber clock or red ! it ended in.
                      The icon is docked first, so that a long list of Footage is trimmed and the icon stays whole. -->
-                <DockPanel Grid.Column="7" HorizontalAlignment="Left">
+                <DockPanel Grid.Column="6" HorizontalAlignment="Left">
                   <Border x:Name="RefreshIcon" DockPanel.Dock="Right" Background="Transparent" Margin="6,0,0,0" VerticalAlignment="Center"
                           IsVisible="{Binding ShowsRefreshIcon}" ToolTip.Tip="{Binding RefreshStatus.Tooltip}">
                     <controls:StatusIcon State="{Binding RefreshStatus.State}" />
@@ -196,20 +194,20 @@
                              controls:FootageCellsText.Cells="{Binding FootageCells}"
                              ToolTip.Tip="{Binding FootageTooltip}" />
                 </DockPanel>
-                <TextBlock Grid.Column="8" Text="No Log" Foreground="{DynamicResource WarningBrush}"
+                <TextBlock Grid.Column="7" Text="No Log" Foreground="{DynamicResource WarningBrush}"
                            IsVisible="{Binding ShowsNoLog}"
                            ToolTip.Tip="Open the Run to attach a Log" />
                 <!-- A Run that has its Log shows nothing here, except while a Log action runs (the ring), waits (the amber
                      clock) or has failed (the red !, with the reason). The panel carries the tooltip, so the icon need not be hit exactly. -->
-                <Border x:Name="LogIcon" Grid.Column="8" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center"
+                <Border x:Name="LogIcon" Grid.Column="7" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center"
                         IsVisible="{Binding ShowsLogIcon}" ToolTip.Tip="{Binding LogStatus.Tooltip}">
                   <controls:StatusIcon State="{Binding LogStatus.State}" />
                 </Border>
-                <Button Grid.Column="9" Classes="openRow" Content="Open" HorizontalAlignment="Right" VerticalAlignment="Center"
+                <Button Grid.Column="8" Classes="openRow" Content="Open" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Classes.pinned="{Binding ShowsOpenWithoutHover}"
                         Command="{Binding OpenCommand}" IsVisible="{Binding ShowsOpenButton}" ToolTip.Tip="Open the Replay" />
                 <!-- The Run's menu, on the hovered row like Open. Its Log items are for a Run that has a Log. -->
-                <Button x:Name="RunMenu" Grid.Column="10" Classes="plain openRow" Padding="4" MinHeight="22" Focusable="False"
+                <Button x:Name="RunMenu" Grid.Column="9" Classes="plain openRow" Padding="4" MinHeight="22" Focusable="False"
                         HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="More">
                   <PathIcon Width="16" Height="16" Data="{StaticResource Icon.More}" Foreground="{DynamicResource MutedBrush}" />
                   <Button.Flyout>

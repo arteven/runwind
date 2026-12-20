@@ -183,7 +183,6 @@ public sealed partial class RunRowViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Id))]
     [NotifyPropertyChangedFor(nameof(DungeonLevel))]
-    [NotifyPropertyChangedFor(nameof(Region))]
     [NotifyPropertyChangedFor(nameof(Date))]
     [NotifyPropertyChangedFor(nameof(Clear))]
     [NotifyPropertyChangedFor(nameof(Timer))]
@@ -203,8 +202,6 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     /// <summary>"Den of Nalorakk +24".</summary>
     public string DungeonLevel => $"{Run.Summary.Dungeon} +{Run.Summary.Level}";
-
-    public string Region => Run.Summary.Region;
 
     /// <summary>Month and day, in the user's time zone: "Dec 5".</summary>
     public string Date => TimeZoneInfo.ConvertTime(Run.Summary.CompletedAt, _timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture);
@@ -318,7 +315,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// The text of the row's cells in one string, as they read on screen, for the filter to search.
     /// Computed, because a Log attaching changes the Log cell.
     /// </summary>
-    public string SearchText => string.Join(' ', DungeonLevel, Region, Date, OutcomeText, HealerName, Party, Run.Footage.Length == 0 ? string.Empty : FootagePlatforms, ShowsNoLog ? "No Log" : string.Empty);
+    public string SearchText => string.Join(' ', DungeonLevel, Date, OutcomeText, HealerName, Party, Run.Footage.Length == 0 ? string.Empty : FootagePlatforms, ShowsNoLog ? "No Log" : string.Empty);
 
     /// <summary>True when every word of <paramref name="terms"/> is in the row's text, ignoring case.</summary>
     public bool Matches(IReadOnlyList<string> terms)
