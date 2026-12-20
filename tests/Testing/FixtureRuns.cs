@@ -19,10 +19,10 @@ public static class FixtureRuns
     public static IReadOnlyList<FixtureRun> All { get; } = [A, B];
 
     /// <summary>A recorded Murder Row +18 that was abandoned, its slice of the combat log in full.</summary>
-    public static readonly RecordedFixtureRun MurderRow = new(RunId.Parse("01J0KEYCCCCCCCCCCCCCCCCCCC"));
+    public static readonly RecordedFixtureRun MurderRow = new(RunId.Parse("01J0KEYHHHHHHHHHHHHHHHHHHH"));
 
     /// <summary>A recorded Voidscar Arena +16 that was timed, its slice cut to the start, the first trash Pulls, the bosses and the end.</summary>
-    public static readonly RecordedFixtureRun Voidscar = new(RunId.Parse("01J0KEYDDDDDDDDDDDDDDDDDDD"));
+    public static readonly RecordedFixtureRun Voidscar = new(RunId.Parse("01J0KEYJJJJJJJJJJJJJJJJJJJ"));
 
     /// <summary>The recorded sample Runs: Runs of the Recorder, whose Log is a slice of a combat log.</summary>
     public static IReadOnlyList<RecordedFixtureRun> Recorded { get; } = [MurderRow, Voidscar];

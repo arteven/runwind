@@ -46,11 +46,32 @@ public class FixtureRunsTests
         var leaks = new List<string>();
         foreach (var file in Directory.EnumerateFiles(FixtureRuns.RunsFolder, "*", SearchOption.AllDirectories))
         {
-            var json = file.EndsWith(".gz", StringComparison.Ordinal) ? FixtureRuns.ReadSnapshot(FixtureRuns.All.Single(run => file.Contains(run.Id.Value, StringComparison.Ordinal))) : File.ReadAllBytes(file);
-            leaks.AddRange(RunPseudonymiser.FindDenied(json, denyList).Select(hash => $"{Path.GetRelativePath(FixtureRuns.RunsFolder, file)}: {hash}"));
+            var content = file.EndsWith(".gz", StringComparison.Ordinal) ? Gunzip(file) : File.ReadAllBytes(file);
+            var found = file.EndsWith(".txt.gz", StringComparison.Ordinal)
+                ? LogPseudonymiser.FindDenied(content, denyList)
+                : RunPseudonymiser.FindDenied(content, denyList);
+            leaks.AddRange(found.Select(hash => $"{Path.GetRelativePath(FixtureRuns.RunsFolder, file)}: {hash}"));
         }
 
         leaks.ShouldBeEmpty();
+    }
+
+    private static byte[] Gunzip(string path)
+    {
+        using var input = new System.IO.Compression.GZipStream(File.OpenRead(path), System.IO.Compression.CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        input.CopyTo(output);
+        return output.ToArray();
+    }
+
+    [Fact]
+    public void The_deny_list_check_does_catch_a_name_in_a_combat_log()
+    {
+        var denyList = new HashSet<string> { RunPseudonymiser.Hash("Someone"), RunPseudonymiser.Hash("Faraway") };
+
+        LogPseudonymiser.FindDenied("""1/1/2026 00:00:00.0000  SPELL_CAST_SUCCESS,Player-1-0000ABCD,"Someone-Faraway",0x511"""u8, denyList)
+            .ShouldBe([RunPseudonymiser.Hash("Faraway"), RunPseudonymiser.Hash("Someone")]);
+        LogPseudonymiser.FindDenied("""1/1/2026 00:00:00.0000  SPELL_CAST_SUCCESS,Player-1-0000ABCD,"Healer1-Realm1",0x511"""u8, denyList).ShouldBeEmpty();
     }
 
     [Fact]

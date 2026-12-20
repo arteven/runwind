@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
-  "id": "01J0KEYDDDDDDDDDDDDDDDDDDD",
+  "id": "01J0KEYJJJJJJJJJJJJJJJJJJJ",
   "origin": {
     "type": "recorded",
-    "id": "01J0KEYDDDDDDDDDDDDDDDDDDD"
+    "id": "01J0KEYJJJJJJJJJJJJJJJJJJJ"
   },
   "summary": {
     "dungeon": "Voidscar Arena",
@@ -57,7 +57,7 @@
     {
       "locator": {
         "type": "local",
-        "file": "01J0KEYDDDDDDDDDDDDDDDDDDD.mp4"
+        "file": "01J0KEYJJJJJJJJJJJJJJJJJJJ.mp4"
       },
       "pov": "Healer1"
     }

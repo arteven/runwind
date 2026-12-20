@@ -57,11 +57,17 @@ public sealed class ScriptedFootageResolver : IFootageResolver
     {
         FootageLocator.Twitch => HandlesTwitch,
         FootageLocator.YouTube => HandlesYouTube,
+        FootageLocator.Local => true,
         _ => false,
     };
 
     public IReadOnlyList<Tool> ToolsFor(FootageLocator locator) =>
-        locator is FootageLocator.YouTube ? [Tool.YtDlp, Tool.Deno] : [Tool.YtDlp];
+        locator switch
+        {
+            FootageLocator.YouTube => [Tool.YtDlp, Tool.Deno],
+            FootageLocator.Local => [],
+            _ => [Tool.YtDlp],
+        };
 
     public async Task<FootageResolution> ResolveAsync(FootageLocator locator, CancellationToken cancellationToken)
     {
@@ -80,9 +86,13 @@ public sealed class ScriptedFootageResolver : IFootageResolver
         {
             FootageLocator.Twitch twitch => StreamOf(twitch.VideoId),
             FootageLocator.YouTube youTube => YouTubeStreamOf(youTube.VideoId),
+            // Playing a recording comes later, as in the real adapter.
+            FootageLocator.Local => null,
             _ => throw new InvalidOperationException($"Unhandled locator {locator.GetType().Name}"),
         };
-        return new FootageResolution.Resolved(stream.Address, stream.Audio);
+        return stream is null
+            ? new FootageResolution.Unavailable("recorded video can't be played yet")
+            : new FootageResolution.Resolved(stream.Address, stream.Audio);
     }
 
     public async Task<FootageAvailability> CheckAsync(FootageLocator locator, CancellationToken cancellationToken)
@@ -96,6 +106,11 @@ public sealed class ScriptedFootageResolver : IFootageResolver
         if (_checks.TryGetValue(locator, out var check))
         {
             return check;
+        }
+
+        if (locator is FootageLocator.Local)
+        {
+            return new FootageAvailability.Unknown("recorded video can't be played yet");
         }
 
         return _answers.GetValueOrDefault(locator) switch
