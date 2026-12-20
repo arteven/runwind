@@ -80,7 +80,7 @@ public abstract record VideoState
     public sealed record Recorded : VideoState;
 
     /// <summary>The video stops before the key does, at <paramref name="StopsAt"/> into the Recording, for <paramref name="Reason"/>.</summary>
-    public sealed record Partial(TimeSpan StopsAt, string Reason) : VideoState;
+    public sealed record Partial(FootageTime StopsAt, string Reason) : VideoState;
 
     /// <summary>There is no video at all, for <paramref name="Reason"/>: the Run is its Log alone.</summary>
     public sealed record NoVideo(string Reason) : VideoState;

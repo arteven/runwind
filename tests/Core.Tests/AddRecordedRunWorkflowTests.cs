@@ -5,6 +5,7 @@ using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
+using Runwind.Core.Time;
 using Runwind.Testing;
 using Shouldly;
 
@@ -92,14 +93,14 @@ public class AddRecordedRunWorkflowTests
     [Fact]
     public async Task The_kept_Run_survives_being_written_and_read_back_as_a_run_file()
     {
-        var run = (await Workflow().AddAsync(Recording(FixtureRuns.Voidscar, new VideoState.Partial(TimeSpan.FromSeconds(760), "capture stopped")), TestContext.Current.CancellationToken))
+        var run = (await Workflow().AddAsync(Recording(FixtureRuns.Voidscar, new VideoState.Partial(FootageTime.FromSeconds(760), "capture stopped")), TestContext.Current.CancellationToken))
             .ShouldBeOfType<AddRecordedRunOutcome.Created>().Run;
 
         var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>().Run;
 
         read.Origin.ShouldBe(run.Origin);
         read.Log.ShouldBe(new LogLocator.Local());
-        read.Video.ShouldBe(new VideoState.Partial(TimeSpan.FromSeconds(760), "capture stopped"));
+        read.Video.ShouldBe(new VideoState.Partial(FootageTime.FromSeconds(760), "capture stopped"));
         read.Footage.ShouldBe(run.Footage);
         read.Summary.Timer.ShouldBeNull();
         read.Summary.Region.ShouldBeEmpty();

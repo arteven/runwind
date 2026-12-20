@@ -181,7 +181,7 @@ public sealed class RunFileCodec
     private static JsonObject EncodeVideo(VideoState video) => video switch
     {
         VideoState.Recorded => new JsonObject { ["kind"] = "recorded" },
-        VideoState.Partial partial => new JsonObject { ["kind"] = "partial", ["stopsAtMs"] = (long)partial.StopsAt.TotalMilliseconds, ["reason"] = partial.Reason },
+        VideoState.Partial partial => new JsonObject { ["kind"] = "partial", ["stopsAtMs"] = partial.StopsAt.Milliseconds, ["reason"] = partial.Reason },
         VideoState.NoVideo noVideo => new JsonObject { ["kind"] = "noVideo", ["reason"] = noVideo.Reason },
         _ => throw new InvalidOperationException($"Cannot save a video state of {video.GetType().Name}."),
     };
@@ -189,7 +189,7 @@ public sealed class RunFileCodec
     private static VideoState DecodeVideo(JsonObject video) => Str(video, "kind") switch
     {
         "recorded" => new VideoState.Recorded(),
-        "partial" => new VideoState.Partial(TimeSpan.FromMilliseconds(Long(video, "stopsAtMs")), Str(video, "reason")),
+        "partial" => new VideoState.Partial(new FootageTime(Long(video, "stopsAtMs")), Str(video, "reason")),
         "noVideo" => new VideoState.NoVideo(Str(video, "reason")),
         var kind => throw new FormatException($"unknown video state '{kind}'"),
     };
