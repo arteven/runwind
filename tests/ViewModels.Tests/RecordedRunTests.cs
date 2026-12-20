@@ -114,7 +114,7 @@ public class RecordedRunTests
         model.Pulls.Where(pull => pull.Kind == PullKind.Boss).Select(pull => pull.Name).Distinct().Order().ShouldBe(["Atroxus", "Charonus", "Taz'Rah"]);
         model.Party.Sum(lane => lane.Events.Count(item => item is PartyEvent.Death)).ShouldBe(8);
         replay.Footage.Items.Single().Pov.ShouldBe("Healer1");
-        replay.Footage.Items.Single().Platform.ShouldBe("Local");
+        replay.Footage.Items.Single().Platform.ShouldBe("Recorded");
     }
 
     [Fact]

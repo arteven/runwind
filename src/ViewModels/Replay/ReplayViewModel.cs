@@ -156,7 +156,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             run.Summary.Roster,
             SelectFootageCommand,
             footageStatuses.SetPathCommand,
-            footage => FootageProblemText.Kept(footage.Platform.ToString(), footage.Check, timeProvider));
+            footage => FootageProblemText.Kept(FootagePlatformName.Of(footage.Platform), footage.Check, timeProvider));
         FootageTask = Task.CompletedTask;
         ChecksTask = Task.CompletedTask;
         Footage.PropertyChanged += OnFootageSelectionChanged;

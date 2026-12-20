@@ -251,7 +251,7 @@ public sealed partial class RunRowViewModel : ObservableObject
         :
         [
             .. Run.Footage
-                .Select(footage => new FootageCell(PlatformName(footage.Platform), footage.Check?.Problem is not null))
+                .Select(footage => new FootageCell(FootagePlatformName.Of(footage.Platform), footage.Check?.Problem is not null))
                 .GroupBy(cell => cell.Platform)
                 .SelectMany(platform => platform.Distinct()),
         ];
@@ -261,9 +261,9 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     /// <summary>One line per Footage: "Healer1 · Twitch", with why and when for one that can't play.</summary>
     public string FootageTooltip => string.Join(Environment.NewLine, Run.Footage.Select(footage =>
-        FootageProblemText.Kept(PlatformName(footage.Platform), footage.Check, _timeProvider) is { } problem
+        FootageProblemText.Kept(FootagePlatformName.Of(footage.Platform), footage.Check, _timeProvider) is { } problem
             ? $"{footage.Pov} · {problem}"
-            : $"{footage.Pov} · {PlatformName(footage.Platform)}"));
+            : $"{footage.Pov} · {FootagePlatformName.Of(footage.Platform)}"));
 
     /// <summary>The Footage lines under a Run being opened: each goes once its Footage checks out.</summary>
     public ObservableCollection<FootageStatus> FootageLines { get; } = [];
@@ -399,14 +399,6 @@ public sealed partial class RunRowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowsOpenWithoutHover));
         OnPropertyChanged(nameof(ShowsOpenButton));
     }
-
-    private static string PlatformName(FootagePlatform platform) => platform switch
-    {
-        FootagePlatform.Twitch => "Twitch",
-        FootagePlatform.YouTube => "YouTube",
-        FootagePlatform.Local => "Recorded",
-        _ => throw new InvalidOperationException($"Unhandled platform {platform}"),
-    };
 
     private static string Duration(TimeSpan time) => $"{(int)time.TotalMinutes}:{time.Seconds:00}";
 }
