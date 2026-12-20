@@ -68,6 +68,9 @@ Someone else's **External** or **Raid cooldown** as it reached a player: once pe
 A video recording of a **Run**. One **Run** can have several, for example different players' points of view.
 _Avoid_: VOD, stream, clip
 
+**Footage locator**:
+Where a piece of **Footage** lives: the platform and the platform's id of the video, never a stream address. It is the Footage's identity, so two pieces of Footage are the same video when their locators are equal. `run.json` keeps it under `locator`.
+
 **Availability check**:
 Asking whether a piece of **Footage** can still be played, without playing it. It runs in the background each time the **Run** opens, and only an answer about the video itself (it is there, or it is gone) is kept.
 _Avoid_: Validation, health check

@@ -1,3 +1,4 @@
+using Runwind.Core.Footage;
 using Runwind.Core.Runs;
 using Runwind.Testing;
 using Shouldly;
@@ -21,7 +22,7 @@ public class FixtureRunsTests
         facts.Region.ShouldBe("EU");
         facts.Outcome.ShouldBe(new Outcome.Timed(1));
         facts.Roster.Select(member => member.Name).ShouldBe(["Dps1", "Dps2", "Tank1", "Dps3", "Healer1"]);
-        facts.Footage.Select(offer => (offer.Platform, offer.Pov)).ShouldBe([(FootagePlatform.YouTube, "Tank1"), (FootagePlatform.YouTube, "Healer1")]);
+        facts.Footage.Select(offer => (offer.Locator.Platform, offer.Pov)).ShouldBe([(FootagePlatform.YouTube, "Tank1"), (FootagePlatform.YouTube, "Healer1")]);
         facts.Loggers.ShouldBe(["Tank1"]);
         facts.CharactersToSearch().ShouldBe([new RunCharacter("Tank1", "eu", "hyjal")]);
     }

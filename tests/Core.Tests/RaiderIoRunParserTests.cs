@@ -1,4 +1,5 @@
 using System.Text;
+using Runwind.Core.Footage;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
 using Runwind.Testing;
@@ -77,8 +78,8 @@ public class RaiderIoRunParserTests
 
         facts.Footage.ShouldBe(
         [
-            new FootageOffer(FootagePlatform.Twitch, "2100000001", new FootageTime(183_500), "Healer1"),
-            new FootageOffer(FootagePlatform.YouTube, "abcDEF12345", null, "Tank1"),
+            new FootageOffer(new FootageLocator.Twitch("2100000001"), new FootageTime(183_500), "Healer1"),
+            new FootageOffer(new FootageLocator.YouTube("abcDEF12345"), null, "Tank1"),
         ]);
     }
 

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Runwind.Core.Footage;
 using Runwind.Core.Time;
 
 namespace Runwind.Core.Runs;
@@ -87,15 +88,9 @@ public enum UnknownReason
     RecoveredAfterCrash,
 }
 
-public enum FootagePlatform
-{
-    Twitch,
-    YouTube,
-}
-
 /// <summary>
 /// A video of the Run that its origin lists. <paramref name="Pov"/> is the character it is the
 /// point of view of. <paramref name="TwitchStart"/> is where in a Twitch video the Run begins; null
 /// when the origin doesn't say, and always null for YouTube.
 /// </summary>
-public sealed record FootageOffer(FootagePlatform Platform, string VideoId, FootageTime? TwitchStart, string Pov);
+public sealed record FootageOffer(FootageLocator Locator, FootageTime? TwitchStart, string Pov);
