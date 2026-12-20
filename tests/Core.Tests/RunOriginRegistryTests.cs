@@ -25,4 +25,13 @@ public class RunOriginRegistryTests
         failure.Message.ShouldContain("No Run origin adapter for RaiderIo");
         failure.Message.ShouldContain("raiderio:season-x/1");
     }
+
+    [Fact]
+    public void An_origin_can_be_fetched_when_an_adapter_handles_it_and_a_recorded_one_has_none()
+    {
+        var registry = new RunOriginRegistry([new InMemoryRunOriginSource()]);
+
+        registry.CanFetch(new RunOrigin.RaiderIo("season-x", 1)).ShouldBeTrue();
+        registry.CanFetch(new RunOrigin.Recorded(RunId.New(TimeProvider.System))).ShouldBeFalse();
+    }
 }

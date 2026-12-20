@@ -42,6 +42,9 @@ public sealed class LogRegistry(
             _ => throw new InvalidOperationException($"No Log download for {locator.GetType().Name} ({locator})."),
         };
 
+    /// <summary>True when this kind of Log can be downloaded: a local Log has nothing to download it from.</summary>
+    public static bool CanDownload(LogLocator locator) => locator is LogLocator.WarcraftLogs;
+
     /// <summary>
     /// How a kept Log differs from <paramref name="run"/>, from its raw responses alone: empty when it is still this Run's,
     /// null when they can't say.

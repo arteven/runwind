@@ -16,6 +16,9 @@ public sealed class RunOriginRegistry(IEnumerable<IRunOriginSource> sources)
         _sources.FirstOrDefault(source => source.Handles(origin))
         ?? throw new InvalidOperationException($"No Run origin adapter for {origin.GetType().Name} ({origin}).");
 
+    /// <summary>True when an adapter fetches Runs of this origin: a recorded Run has none.</summary>
+    public bool CanFetch(RunOrigin origin) => _sources.Any(source => source.Handles(origin));
+
     /// <summary>The origin as <c>run.json</c> keeps it.</summary>
     public static JsonObject Encode(RunOrigin origin) => origin switch
     {

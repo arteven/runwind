@@ -34,6 +34,9 @@ public sealed class RefreshRunWorkflow(
     // A wait of nothing must not become a loop of instant retries.
     private static readonly TimeSpan MinimumWait = TimeSpan.FromSeconds(1);
 
+    /// <summary>True when the Run's origin can be asked for it again: a recorded Run has no origin to ask.</summary>
+    public bool CanRefresh(RunRecord run) => origins.CanFetch(run.Origin);
+
     /// <param name="run">The Run to refresh.</param>
     /// <param name="waiting">Told when the next request will be made while the origin is limiting them, and null when it is being made.</param>
     public async Task<RefreshRunOutcome> RefreshAsync(RunRecord run, IProgress<DateTimeOffset?>? waiting, CancellationToken cancellationToken)
