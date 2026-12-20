@@ -6,7 +6,7 @@ namespace Runwind;
 // the traits below (see `mise.toml`):
 //
 //   [Live]         Category=Live    Hits Raider.IO, WCL or yt-dlp. Only `mise run test:live`; never in CI.
-//   [Native]       Native=true      Loads libmpv. Excluded on Windows.
+//   [Native]       Native=true      Needs a native library or tool (libmpv, ffmpeg). Excluded on Windows.
 //   [Local]        Category=Local   Reads files only this machine has (the gitignored `artifacts/`). Skips itself when they're
 //                                   absent, which they always are in CI.
 //   [GoldenImage]  Category=Golden  Compares rendered images. Linux only. Failing tests write expected,

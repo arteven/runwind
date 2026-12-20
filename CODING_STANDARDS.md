@@ -122,7 +122,7 @@ Rules:
 - NuGet lock files are committed, and CI restores in locked mode.
 - NuGetAudit covers transitive packages. High and critical advisories (NU1903/NU1904) fail the build. Low and moderate ones (NU1901/NU1902) stay warnings.
 - `mise run ci` is the single CI entry point: locked restore, `dotnet format --verify-no-changes`, build, then tests without the `Live` category. CI runs exactly this task.
-- Tests that load libmpv carry the `Native` trait. Golden-image tests run on Linux only. CI never writes goldens: they're regenerated locally and reviewed in the PR diff.
+- Tests that need a native library or tool (libmpv, ffmpeg) carry the `Native` trait. Golden-image tests run on Linux only. CI never writes goldens: they're regenerated locally and reviewed in the PR diff.
 
 ## Licence
 

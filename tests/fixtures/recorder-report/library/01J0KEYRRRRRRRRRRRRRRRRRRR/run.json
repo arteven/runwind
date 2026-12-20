@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 2,
+  "id": "01J0KEYRRRRRRRRRRRRRRRRRRR",
+  "origin": {
+    "type": "recorded",
+    "id": "01J0KEYRRRRRRRRRRRRRRRRRRR"
+  },
+  "summary": {
+    "dungeon": "Murder Row",
+    "level": 18,
+    "region": "",
+    "completedAt": "2026-12-20T20:05:45.0000000+01:00",
+    "clearTimeMs": 1640000,
+    "outcome": {
+      "kind": "timed",
+      "upgrades": 1
+    },
+    "roster": [
+      {
+        "name": "Healer1",
+        "role": "healer",
+        "spec": "Restoration",
+        "className": "Shaman",
+        "classSlug": "shaman"
+      }
+    ],
+    "hasLog": false
+  },
+  "footage": [
+    {
+      "locator": {
+        "type": "local",
+        "file": "clip-30fps-2s.mp4"
+      },
+      "pov": "Healer1",
+      "sync": {
+        "origin": "recorded",
+        "anchors": [
+          {
+            "footageMs": -7500,
+            "logMs": 0
+          }
+        ]
+      }
+    }
+  ],
+  "video": {
+    "kind": "recorded"
+  }
+}
