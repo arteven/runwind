@@ -43,6 +43,7 @@ The current extension points:
 - `IGameDataSource` (a source's raw files) with `IGameDataReader` (their check, and the copy the cache keeps);
 - Library store (it keeps a Run's raw files by name and doesn't know what they are);
 - Log tailer (`ILogTail`: follows the newest `WoWCombatLog*` file and gives a slice of it by offset; the Recorder's file adapter and `ScriptedLogTail`) and the finder of the game's `Logs` folder (`IWowLogsLocator`), with the Recorder's status for the screens (`IRecorderStatusSource`): one production adapter each for now, injected directly;
+- The Runwind addon in the game's folder (`IRunwindAddon`: looking at `Interface/AddOns` and copying the addon in, with `RunwindAddonSession` holding what it found) and whether the game is running (`IWowProcess`): one production adapter each for now, injected directly;
 - Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`), view-settings store (`IViewSettingsStore`), recorder-settings store (`IRecorderSettingsStore`, kept apart from the view settings so Reset view settings leaves it alone), recordings folder (`IRecordingsFolder`, making the folder and checking it can be written to), spell-icon host (`IIconSource`), game-data cache (`IGameDataStore`), folder opener (`IFolderOpener`), file dialog (`IFilePicker`), folder dialog (`IFolderPicker`) and which copy of a tool to use (`IToolPrograms`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
 
 Timeline providers and Run attachments are planned extension points with no interface yet: the timelines are concrete classes and a Run has no attachments. Each gets its interface in the change that first needs a second one, and joins the list then.
@@ -133,4 +134,4 @@ Rules:
 
 - Don't commit final artwork. Use a placeholder and add the need to the "Assets the user will supply later" list in the Wayfinder map's Notes.
 - UI icons come from Fluent System Icons. No Twitch or YouTube logos.
-- Blizzard icons, DB2 data and addon data (OmniCD, LittleWigs/BigWigs, MDT) are downloaded at runtime into the game-data cache. They're never shipped in the app, though small excerpts may be committed as test fixtures.
+- Blizzard icons, DB2 data and addon data (OmniCD, LittleWigs/BigWigs, MDT) are downloaded at runtime into the game-data cache. They're never shipped in the app, though small excerpts may be committed as test fixtures. The one addon Runwind does ship is its own: the Runwind addon, kept in `addon/Runwind/` and embedded in `Sources`.

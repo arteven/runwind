@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Runwind.Core.CombatLog;
 using Runwind.Core.Recording;
 
 namespace Runwind.Recorder;
@@ -46,6 +47,11 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
                     yield return new LogTailItem.Opened(found, existing);
                     if (existing)
                     {
+                        if (await ReadVersionHeaderAsync(found, cancellationToken) is { } header)
+                        {
+                            yield return new LogTailItem.Header(header);
+                        }
+
                         var from = await FindLastKeyStartAsync(found, size, cancellationToken);
                         position = from < size ? from : await EndOfLastLineAsync(found, size, cancellationToken);
                         while (position < size)
@@ -215,6 +221,22 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
         var read = await stream.ReadAsync(buffer, cancellationToken);
         var newline = Array.IndexOf(buffer, (byte)'\n', 0, read);
         return newline < 0 ? [] : buffer[..(newline + 1)];
+    }
+
+    // The version header the file starts with, which an existing file's follower is never given as a line; null when it has none yet or can't be read.
+    private async Task<LocalLogHeader?> ReadVersionHeaderAsync(string file, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var stream = Open(file);
+            var header = await ReadHeaderAsync(stream, cancellationToken);
+            return LocalLogHeader.TryRead(Encoding.UTF8.GetString(header));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "The header of {File} can't be read", file);
+            return null;
+        }
     }
 
     // Where the file's last complete line ends: a line the game is still writing is read from its start once it is whole.

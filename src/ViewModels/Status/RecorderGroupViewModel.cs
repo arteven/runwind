@@ -28,17 +28,20 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
         IRecorderStatusSource status,
         IFolderPicker picker,
         IWowLogsLocator locator,
+        CombatLoggingViewModel combatLogging,
         ILogger<RecorderGroupViewModel> logger)
     {
         _settings = settings;
         _status = status;
         _picker = picker;
         _locator = locator;
+        CombatLogging = combatLogging;
         _logger = logger;
         _context = SynchronizationContext.Current;
 
         settings.Changed += (_, _) => Refresh();
         status.Changed += (_, _) => RefreshOnItsContext();
+        combatLogging.Refreshed += (_, _) => Refresh();
         Refresh();
     }
 
@@ -48,6 +51,13 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
     /// <summary>Whether the group is listed at all: Auto-record is on.</summary>
     [ObservableProperty]
     public partial bool IsVisible { get; private set; }
+
+    /// <summary>The Combat logging row: the Runwind addon and the warnings about the log.</summary>
+    public CombatLoggingViewModel CombatLogging { get; }
+
+    /// <summary>The worst of the group's own state and its Combat logging row: what the status icon follows.</summary>
+    [ObservableProperty]
+    public partial StatusState Overall { get; private set; } = StatusState.Ok;
 
     [ObservableProperty]
     public partial StatusState State { get; private set; } = StatusState.Ok;
@@ -118,6 +128,7 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
         LogsFolder = _settings.WowLogsFolder;
         CanChooseFolder = IsVisible && LogsFolder is null;
         (State, Summary, Detail) = Describe();
+        Overall = IsVisible && CombatLogging is { IsVisible: true, State: StatusState.Warning } ? StatusState.Warning : State;
         Refreshed?.Invoke(this, EventArgs.Empty);
     }
 

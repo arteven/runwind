@@ -100,6 +100,14 @@ internal sealed class Harness
 
     public InMemoryWowLogsLocator WowLogs { get; } = new();
 
+    /// <summary>The Runwind addon in a made-up game folder, and the game's process.</summary>
+    public InMemoryRunwindAddon Addon { get; } = new();
+
+    public InMemoryWowProcess Game { get; } = new();
+
+    /// <summary>The addon as the running app sees it, over <see cref="Addon"/> and <see cref="Game"/>.</summary>
+    public RunwindAddonSession AddonSession { get; private set; } = null!;
+
     /// <summary>The recorder settings as last written to their store; null before any write.</summary>
     public RecorderSettings? RecorderStatusSaved() => RecorderSettingsStore.Writes.LastOrDefault();
 
@@ -221,7 +229,8 @@ internal sealed class Harness
         Recording = new RecordingSettingsViewModel(RecorderSettings, RecordingsFolder, Folders, FolderPicker, Locations);
         ToolSession = new ToolsSession([YtDlp, Deno, Libmpv, GpuScreenRecorder, Ffmpeg], ViewSettings, NullLogger<ToolsSession>.Instance);
         ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
-        RecorderView = new RecorderGroupViewModel(RecorderSettings, RecorderSource, FolderPicker, WowLogs, NullLogger<RecorderGroupViewModel>.Instance);
+        AddonSession = new RunwindAddonSession(RecorderSettings, Addon, Game, RecorderSource, NullLogger<RunwindAddonSession>.Instance);
+        RecorderView = new RecorderGroupViewModel(RecorderSettings, RecorderSource, FolderPicker, WowLogs, new CombatLoggingViewModel(AddonSession, RecorderSource), NullLogger<RecorderGroupViewModel>.Instance);
         GameData = new GameDataSession(
             _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource, MdtSource] : [],
             new GameDataReaderRegistry([
