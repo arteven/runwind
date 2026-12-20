@@ -1,3 +1,4 @@
+using Runwind.Core.Library;
 using Runwind.Core.Runs;
 using Runwind.Testing;
 using Shouldly;
@@ -39,6 +40,41 @@ public class RunFactsReaderRegistryTests
         files.ShouldHaveSingleItem().Name.ShouldBe("rio.json");
         registry.RawFileNames(json.Origin).ShouldBe(["rio.json"]);
         registry.Read(json.Origin, files).ShouldBeOfType<RunFactsResult.Parsed>().Facts.Origin.ShouldBe(json.Origin);
+    }
+
+    [Fact]
+    public void With_two_readers_each_origin_is_read_by_the_one_that_handles_it()
+    {
+        var other = new InMemoryRunFactsReader();
+        var registry = new RunFactsReaderRegistry([other, new RaiderIoRunFactsReader()]);
+        var raiderIo = new RaiderIoRunJson { Id = 5 };
+        var inMemory = new RaiderIoRunJson { Id = 6, Season = other.Season };
+
+        registry.ReaderFor(raiderIo.Origin).ShouldBeOfType<RaiderIoRunFactsReader>();
+        registry.ReaderFor(inMemory.Origin).ShouldBeSameAs(other);
+        registry.RawFileNames(raiderIo.Origin).ShouldBe(["rio.json"]);
+        registry.RawFileNames(inMemory.Origin).ShouldBe([InMemoryRunFactsReader.ResponseFileName, InMemoryRunFactsReader.NoteFileName]);
+    }
+
+    [Fact]
+    public async Task A_Run_of_another_reader_is_kept_and_read_back_by_the_raw_files_that_reader_names()
+    {
+        var registry = new RunFactsReaderRegistry([new InMemoryRunFactsReader(), new RaiderIoRunFactsReader()]);
+        var store = new InMemoryLibraryStore();
+        var json = new RaiderIoRunJson { Id = 6, Season = InMemoryRunFactsReader.DefaultSeason };
+        var files = registry.RawFilesFrom(json.Origin, json.ToBytes());
+        var facts = registry.Read(json.Origin, files).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
+        var run = RunRecord.From(RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"), facts);
+        await store.AddAsync(run, files, TestContext.Current.CancellationToken);
+
+        var kept = new List<RawFile>();
+        foreach (var name in registry.RawFileNames(run.Origin))
+        {
+            kept.Add(new RawFile(name, await store.ReadFileAsync(run.Id, name, TestContext.Current.CancellationToken)));
+        }
+
+        registry.Read(run.Origin, kept).ShouldBeOfType<RunFactsResult.Parsed>().Facts.Origin.ShouldBe(json.Origin);
+        registry.Read(run.Origin, [kept[0]]).ShouldBeOfType<RunFactsResult.Unreadable>();
     }
 
     [Fact]
