@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "01J0KEYAAAAAAAAAAAAAAAAAAA",
   "origin": {
     "type": "raiderio",
@@ -63,13 +63,17 @@
   },
   "footage": [
     {
-      "platform": "youtube",
-      "videoId": "Vx_A_bH6gCc",
+      "locator": {
+        "kind": "youtube",
+        "videoId": "Vx_A_bH6gCc"
+      },
       "pov": "Tank1"
     },
     {
-      "platform": "youtube",
-      "videoId": "VyNTmGkpoCw",
+      "locator": {
+        "kind": "youtube",
+        "videoId": "VyNTmGkpoCw"
+      },
       "pov": "Healer1"
     }
   ]

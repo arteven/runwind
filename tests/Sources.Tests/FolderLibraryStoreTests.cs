@@ -180,13 +180,13 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
     public async Task A_run_file_of_an_older_schema_is_upgraded_when_read_and_kept_upgraded()
     {
         FixtureRuns.CopyTo(_library);
-        var codec = new RunFileCodec(2, [new RunFileUpgrade(1, file => { file["summary"]!["dungeon"] = "Upgraded"; return file; })]);
+        var codec = new RunFileCodec(3, [new RunFileUpgrade(2, file => { file["summary"]!["dungeon"] = "Upgraded"; return file; })]);
 
         var runs = await Store(codec).ScanAsync(TestContext.Current.CancellationToken);
 
         runs.Select(run => run.Summary.Dungeon).ShouldBe(["Upgraded", "Upgraded"]);
         var onDisk = JsonNode.Parse(await File.ReadAllBytesAsync(Path.Combine(FolderOf(FixtureRuns.A.Id), "run.json"), TestContext.Current.CancellationToken))!;
-        ((int)onDisk["schemaVersion"]!).ShouldBe(2);
+        ((int)onDisk["schemaVersion"]!).ShouldBe(3);
         onDisk["summary"]!["dungeon"]!.GetValue<string>().ShouldBe("Upgraded");
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Information && record.Message.Contains("Upgraded Run", StringComparison.Ordinal));
         Directory.GetFiles(_library, "*.tmp", SearchOption.AllDirectories).ShouldBeEmpty();

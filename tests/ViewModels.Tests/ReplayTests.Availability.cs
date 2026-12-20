@@ -26,7 +26,7 @@ public partial class ReplayTests
         var kept = _harness.Store.Runs.Single();
         var check = new FootageCheck(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero), RemovedReason);
         _harness.Store.Seed(
-            kept with { Footage = [.. kept.Footage.Select(footage => unavailable.Contains(footage.VideoId) ? footage with { Check = check } : footage)] },
+            kept with { Footage = [.. kept.Footage.Select(footage => unavailable.Contains(footage.Locator.Id) ? footage with { Check = check } : footage)] },
             RunAWith(HealerTwitch, TankTwitch).ToBytes());
 
         var library = _harness.Restart();
