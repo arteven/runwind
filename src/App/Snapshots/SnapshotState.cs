@@ -1709,6 +1709,30 @@ public sealed record SnapshotState(
                     window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is Runwind.ViewModels.Tools.ToolViewModel { State: StatusState.Missing }));
             }),
 
+        // The recorder's tools in Settings → Tools (the spec's "Tools" row): nothing on the boards, so the same line as any tool.
+        new("settings-tools-recorder-missing",
+            "Settings scrolled to Tools with gpu-screen-recorder and ffmpeg not found: a red cross each, the tooltip of gpu-screen-recorder open; the status icon stays calm",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.GpuScreenRecorder.Installed = new ToolState.Missing("gpu-screen-recorder is not on PATH.");
+                scene.Ffmpeg.Installed = new ToolState.Missing("ffmpeg is not on PATH.");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            ShowToolsHoveringProblem),
+
+        new("settings-tools-recorder-too-old",
+            "Settings scrolled to Tools with gpu-screen-recorder 6.1.6: a red cross, \"Too old: 6.1.7 or newer is needed\" in the tooltip; ffmpeg found",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.GpuScreenRecorder.Installed = new ToolState.TooOld("/usr/bin/gpu-screen-recorder", "6.1.6", "6.1.7");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            ShowToolsHoveringProblem),
+
         // The board's Settings, scrolled to the end: the list of hidden spells and where the files are.
         new("settings-storage",
             "Settings scrolled to Storage: four hidden spells, the line of one of them hovered for its Show, the folders and \"Reset view settings…\"",
@@ -1771,6 +1795,16 @@ public sealed record SnapshotState(
             },
             scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.IsEffectivelyVisible && ToolTip.GetTip(icon) is not null))),
     ];
+
+    private static async Task ShowToolsHoveringProblem(SnapshotScene scene)
+    {
+        var tools = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Content as string == "Tools");
+        tools.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        SnapshotInput.Settle();
+        await SnapshotInput.HoverAsync(
+            scene.Window,
+            window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is Runwind.ViewModels.Tools.ToolViewModel { State: StatusState.Missing }));
+    }
 
     private static Task OpenStatus(SnapshotScene scene)
     {

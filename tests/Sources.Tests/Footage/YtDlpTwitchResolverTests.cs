@@ -260,6 +260,9 @@ public class YtDlpTwitchResolverTests
         /// <summary>What asking a program its version comes to, by program; one not here is a failure to answer.</summary>
         public Dictionary<string, ProcessRun> Versions { get; } = [];
 
+        /// <summary>What asking a program for its <c>--info</c> comes to, by program; one not here is a failure to answer.</summary>
+        public Dictionary<string, ProcessRun> Infos { get; } = [];
+
         public List<string> Programs { get; } = [];
 
         public string? Program { get; private set; }
@@ -285,9 +288,14 @@ public class YtDlpTwitchResolverTests
             }
 
             // A tool's version, as the tool probes ask it.
-            if (arguments is ["--version"])
+            if (arguments is ["--version"] or ["-version"])
             {
                 return Versions.GetValueOrDefault(program) ?? new ProcessRun.NotFound();
+            }
+
+            if (arguments is ["--info"])
+            {
+                return Infos.GetValueOrDefault(program) ?? new ProcessRun.NotFound();
             }
 
             Program = program;

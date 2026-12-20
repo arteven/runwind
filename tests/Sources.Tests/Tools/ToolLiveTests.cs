@@ -6,7 +6,7 @@ using Shouldly;
 
 namespace Runwind.Sources.Tests.Tools;
 
-// The real yt-dlp and Deno of this machine, found on PATH and asked their version. Local only: `mise run test:live`.
+// The real yt-dlp, Deno and ffmpeg of this machine, found on PATH and asked their version. Local only: `mise run test:live`.
 [Live]
 public class ToolLiveTests
 {
@@ -34,6 +34,14 @@ public class ToolLiveTests
     public async Task The_real_Deno_is_found_on_PATH_with_a_version()
     {
         var state = await Probe(ProgramSpec.Deno).ProbeAsync(null, Cancel);
+
+        state.ShouldBeOfType<ToolState.Found>().Version.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_real_ffmpeg_is_found_on_PATH_and_answers()
+    {
+        var state = await Probe(ProgramSpec.Ffmpeg).ProbeAsync(null, Cancel);
 
         state.ShouldBeOfType<ToolState.Found>().Version.ShouldNotBeEmpty();
     }

@@ -11,6 +11,12 @@ public enum Tool
 
     /// <summary>Plays the Footage.</summary>
     Libmpv,
+
+    /// <summary>Captures the WoW window for a Recording.</summary>
+    GpuScreenRecorder,
+
+    /// <summary>Trims a finished Recording.</summary>
+    Ffmpeg,
 }
 
 public static class ToolNames
@@ -21,6 +27,11 @@ public static class ToolNames
         Tool.YtDlp => "yt-dlp",
         Tool.Deno => "Deno",
         Tool.Libmpv => "libmpv",
+        Tool.GpuScreenRecorder => "gpu-screen-recorder",
+        Tool.Ffmpeg => "ffmpeg",
         _ => throw new InvalidOperationException($"Unhandled tool {tool}"),
     };
+
+    /// <summary>True for the tools only recording needs: they are of no concern while Auto-record is off.</summary>
+    public static bool IsForRecording(this Tool tool) => tool is Tool.GpuScreenRecorder or Tool.Ffmpeg;
 }

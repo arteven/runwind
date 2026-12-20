@@ -84,6 +84,10 @@ internal sealed class Harness
 
     public InMemoryToolProbe Libmpv { get; } = new(Tool.Libmpv);
 
+    public InMemoryToolProbe GpuScreenRecorder { get; } = new(Tool.GpuScreenRecorder);
+
+    public InMemoryToolProbe Ffmpeg { get; } = new(Tool.Ffmpeg);
+
     /// <summary>The tools the running app goes by. A new one after a <see cref="Restart"/>.</summary>
     public ToolsSession ToolSession { get; private set; } = null!;
 
@@ -205,7 +209,7 @@ internal sealed class Harness
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
         RecorderSettings = new RecorderSettingsSession(RecorderSettingsStore, Locations, NullLogger<RecorderSettingsSession>.Instance);
         Recording = new RecordingSettingsViewModel(RecorderSettings, RecordingsFolder, Folders, FolderPicker, Locations);
-        ToolSession = new ToolsSession([YtDlp, Deno, Libmpv], ViewSettings, NullLogger<ToolsSession>.Instance);
+        ToolSession = new ToolsSession([YtDlp, Deno, Libmpv, GpuScreenRecorder, Ffmpeg], ViewSettings, NullLogger<ToolsSession>.Instance);
         ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
         GameData = new GameDataSession(
             _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource, MdtSource] : [],

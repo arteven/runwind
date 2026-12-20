@@ -15,6 +15,11 @@ public sealed class InMemoryToolProbe(Tool tool) : IToolProbe
     {
         Tool.YtDlp => new ToolState.Found("/usr/bin/yt-dlp", "2026.12.06"),
         Tool.Deno => new ToolState.Found("/usr/bin/deno", "2.9.8"),
+        Tool.GpuScreenRecorder => new ToolState.Found("/usr/bin/gpu-screen-recorder", "6.1.7")
+        {
+            RecorderInfo = new GpuScreenRecorderInfo(RecorderCodecs.H264 | RecorderCodecs.Hevc | RecorderCodecs.Av1, RecorderCaptureOptions.Portal),
+        },
+        Tool.Ffmpeg => new ToolState.Found("/usr/bin/ffmpeg", "7.1.1"),
         _ => new ToolState.Found("libmpv.so.2", "2.5"),
     };
 

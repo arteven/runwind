@@ -10,14 +10,20 @@ namespace Runwind.Sources.Tools;
 /// <param name="Program">Its name, looked up on <c>PATH</c>.</param>
 /// <param name="VersionArguments">What makes it print its version.</param>
 /// <param name="VersionPattern">Finds the version in what it prints: the first group.</param>
-/// <param name="Minimum">The oldest version Runwind can use.</param>
-public sealed record ProgramSpec(Tool Tool, string Program, string[] VersionArguments, Regex VersionPattern, string Minimum)
+/// <param name="Minimum">The oldest version Runwind can use; null when any that answers will do.</param>
+public sealed record ProgramSpec(Tool Tool, string Program, string[] VersionArguments, Regex VersionPattern, string? Minimum)
 {
     /// <summary>yt-dlp, from the first release that takes <c>--js-runtimes</c>, which YouTube needs.</summary>
     public static ProgramSpec YtDlp { get; } = new(Tool.YtDlp, "yt-dlp", ["--version"], new Regex(@"^\s*(\d+(?:\.\d+)+)", RegexOptions.CultureInvariant), "2025.11.12");
 
     /// <summary>Deno, from the first release yt-dlp supports as its JavaScript runtime.</summary>
     public static ProgramSpec Deno { get; } = new(Tool.Deno, "deno", ["--version"], new Regex(@"^\s*deno\s+(\d+(?:\.\d+)+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase), "2.3.0");
+
+    /// <summary>gpu-screen-recorder, from the oldest release Runwind's capture was proved against.</summary>
+    public static ProgramSpec GpuScreenRecorder { get; } = new(Tool.GpuScreenRecorder, "gpu-screen-recorder", ["--version"], new Regex(@"^\s*(\d+(?:\.\d+)+)", RegexOptions.CultureInvariant), "6.1.7");
+
+    /// <summary>ffmpeg: it has to answer, whatever its version. Builds say "7.1.1-1", "n7.1" or "N-118000-gabc123".</summary>
+    public static ProgramSpec Ffmpeg { get; } = new(Tool.Ffmpeg, "ffmpeg", ["-version"], new Regex(@"^\s*ffmpeg version (\S+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase), null);
 }
 
 /// <summary>
@@ -105,6 +111,11 @@ public sealed class ProcessToolProbe(
         }
 
         var version = match.Groups[1].Value;
+        if (spec.Minimum is null)
+        {
+            return new ToolState.Found(location, version);
+        }
+
         var parsed = ToolVersion.TryParse(version);
         return parsed is not null && ToolVersion.AtLeast(parsed, ToolVersion.TryParse(spec.Minimum)!)
             ? new ToolState.Found(location, version)

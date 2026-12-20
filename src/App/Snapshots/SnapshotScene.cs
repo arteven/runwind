@@ -138,6 +138,8 @@ public sealed class SnapshotScene : IDisposable
         YtDlp = new InMemoryToolProbe(Tool.YtDlp);
         Deno = new InMemoryToolProbe(Tool.Deno);
         Libmpv = new InMemoryToolProbe(Tool.Libmpv);
+        GpuScreenRecorder = new InMemoryToolProbe(Tool.GpuScreenRecorder);
+        Ffmpeg = new InMemoryToolProbe(Tool.Ffmpeg);
         GameDataSource = new InMemoryGameDataSource();
         OmniCdSource = new InMemoryGameDataSource(GameDataSourceId.OmniCd) { Files = FixtureGameData.EmptyOmniCd };
         BossModsSource = new InMemoryGameDataSource(GameDataSourceId.BossMods) { Files = SampleBossMods.Files() };
@@ -188,6 +190,8 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IToolProbe>(YtDlp)
             .AddSingleton<IToolProbe>(Deno)
             .AddSingleton<IToolProbe>(Libmpv)
+            .AddSingleton<IToolProbe>(GpuScreenRecorder)
+            .AddSingleton<IToolProbe>(Ffmpeg)
             .AddSingleton<IFilePicker>(Files)
             .AddSingleton<IFolderPicker>(FolderPicker)
             .AddSingleton<IRecorderSettingsStore>(RecorderSettingsStore)
@@ -239,6 +243,10 @@ public sealed class SnapshotScene : IDisposable
     public InMemoryToolProbe Deno { get; }
 
     public InMemoryToolProbe Libmpv { get; }
+
+    public InMemoryToolProbe GpuScreenRecorder { get; }
+
+    public InMemoryToolProbe Ffmpeg { get; }
 
     public InMemoryGameDataSource GameDataSource { get; }
 
