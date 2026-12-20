@@ -24,7 +24,7 @@ public sealed class GameDataStatusTests
         session.LoadSavedAsync(CancellationToken.None).GetAwaiter().GetResult();
         _harness = new Harness(session, gameData: true);
         _harness.GameDataSource.Files = SampleGameData.Db2();
-        _statusBar = new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView);
+        _statusBar = new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView, _harness.RecorderView);
     }
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;

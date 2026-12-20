@@ -171,4 +171,32 @@ public class RecorderSettingsTests
         Locations.RecorderSettingsFile.ShouldNotBe(Locations.ViewSettingsFile);
         System.Text.Encoding.UTF8.GetString(viewStore.Saved.ToJson()).ShouldNotContain("autoRecord");
     }
+
+    [Fact]
+    public async Task The_WoW_logs_folder_is_none_until_chosen_and_is_kept_when_it_is()
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+        session.WowLogsFolder.ShouldBeNull();
+
+        (await session.SetWowLogsFolderAsync("/mnt/wow/_retail_/Logs", CancellationToken.None)).ShouldBeTrue();
+
+        session.WowLogsFolder.ShouldBe("/mnt/wow/_retail_/Logs");
+        _store.Saved.WowLogsFolder.ShouldBe("/mnt/wow/_retail_/Logs");
+        var next = NewSession();
+        await next.LoadAsync(CancellationToken.None);
+        next.WowLogsFolder.ShouldBe("/mnt/wow/_retail_/Logs");
+    }
+
+    [Fact]
+    public async Task A_saved_WoW_logs_folder_that_is_not_a_full_path_is_ignored_with_a_warning()
+    {
+        _store.Saved = new RecorderSettings(WowLogsFolder: "Logs");
+        var session = NewSession();
+
+        await session.LoadAsync(CancellationToken.None);
+
+        session.WowLogsFolder.ShouldBeNull();
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Message.Contains("WoW logs folder is not a full path", StringComparison.Ordinal));
+    }
 }

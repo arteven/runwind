@@ -14,6 +14,7 @@ How Runwind code is written. Code review checks changes against this file. Domai
 | `src/Core` | BCL, System.Text.Json, `Microsoft.Extensions.Logging.Abstractions` | HTTP, filesystem, processes, native code, Avalonia, a DI container |
 | `src/Sources` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | Raider.IO/WCL JSON deserialization (Core owns those shapes) |
 | `src/Playback` | Core, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | domain logic |
+| `src/Recorder` | Core, Sources, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Hosting.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | Avalonia, ViewModels, a DI container. Only `App` references it |
 | `src/ViewModels` | Core, CommunityToolkit.Mvvm, `Microsoft.Extensions.DependencyInjection.Abstractions`, `Microsoft.Extensions.Logging.Abstractions` | Avalonia, I/O |
 | `src/App` | everything | domain logic, orchestration |
 | `tests/Testing` | Core | production code paths |
@@ -41,6 +42,7 @@ The current extension points:
 - danger rules;
 - `IGameDataSource` (a source's raw files) with `IGameDataReader` (their check, and the copy the cache keeps);
 - Library store (it keeps a Run's raw files by name and doesn't know what they are);
+- Log tailer (`ILogTail`: follows the newest `WoWCombatLog*` file and gives a slice of it by offset; the Recorder's file adapter and `ScriptedLogTail`) and the finder of the game's `Logs` folder (`IWowLogsLocator`), with the Recorder's status for the screens (`IRecorderStatusSource`): one production adapter each for now, injected directly;
 - Footage player (`IFootagePlayer`), Warcraft Logs auth source (`IWarcraftLogsAuthSource`), credentials store (`ICredentialsStore`), view-settings store (`IViewSettingsStore`), recorder-settings store (`IRecorderSettingsStore`, kept apart from the view settings so Reset view settings leaves it alone), recordings folder (`IRecordingsFolder`, making the folder and checking it can be written to), spell-icon host (`IIconSource`), game-data cache (`IGameDataStore`), folder opener (`IFolderOpener`), file dialog (`IFilePicker`), folder dialog (`IFolderPicker`) and which copy of a tool to use (`IToolPrograms`): one production adapter each for now (mpv for the Footage player), injected directly, with no registry until a second one exists.
 
 Timeline providers and Run attachments are planned extension points with no interface yet: the timelines are concrete classes and a Run has no attachments. Each gets its interface in the change that first needs a second one, and joins the list then.

@@ -1,0 +1,112 @@
+using System.Text;
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
+using Runwind.Core.CombatLog;
+using Runwind.Core.Library;
+using Runwind.Core.Recording;
+using Runwind.Core.Runs;
+using Runwind.Core.Settings;
+using Runwind.Testing;
+
+namespace Runwind.Recorder.Tests;
+
+/// <summary>
+/// The real Recorder and Core over a scripted log tailer, the in-memory Library store and settings, and a clock the
+/// test moves to each line's stamp.
+/// </summary>
+internal sealed class RecorderHarness : IAsyncDisposable
+{
+    public const string LogsFolder = "/wow/_retail_/Logs";
+    public const string LogFile = "/wow/_retail_/Logs/WoWCombatLog-121526_223602.txt";
+
+    private RecorderHarness(RecorderSettings saved)
+    {
+        SettingsStore = new InMemoryRecorderSettingsStore { Saved = saved };
+        Settings = new RecorderSettingsSession(SettingsStore, AppLocations(), new FakeLogger<RecorderSettingsSession>());
+        Library = new RunLibrary(Store, new FakeLogger<RunLibrary>());
+        var workflow = new AddRecordedRunWorkflow(
+            new RunFactsReaderRegistry([new RaiderIoRunFactsReader(), new RecordedRunFactsReader()]),
+            Library,
+            new FakeLogger<AddRecordedRunWorkflow>());
+        Recorder = new RunRecorder(Settings, Library, Tail, workflow, Time, Log);
+    }
+
+    public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 15, 21, 0, 0, TimeSpan.Zero));
+
+    public InMemoryLibraryStore Store { get; } = new();
+
+    public InMemoryRecorderSettingsStore SettingsStore { get; }
+
+    public ScriptedLogTail Tail { get; } = new();
+
+    public FakeLogger<RunRecorder> Log { get; } = new();
+
+    public RecorderSettingsSession Settings { get; }
+
+    public RunLibrary Library { get; }
+
+    public RunRecorder Recorder { get; }
+
+    /// <summary>A Recorder with Auto-record on and the WoW folder chosen, started, with the Library loaded.</summary>
+    public static Task<RecorderHarness> StartedAsync() =>
+        StartedAsync(new RecorderSettings(AutoRecord: true, WowLogsFolder: LogsFolder));
+
+    public static async Task<RecorderHarness> StartedAsync(RecorderSettings saved)
+    {
+        var harness = new RecorderHarness(saved);
+        var cancel = TestContext.Current.CancellationToken;
+        await harness.Settings.LoadAsync(cancel);
+        await harness.Library.LoadAsync(cancel);
+        await harness.Recorder.StartAsync(cancel);
+        return harness;
+    }
+
+    private static Runwind.Core.Locations.AppLocations AppLocations() =>
+        Runwind.Core.Locations.AppLocations.Resolve(isWindows: false, _ => null, "/home/you");
+
+    /// <summary>The lines of a recorded sample Run's slice, the first being the file's version header.</summary>
+    public static string[] LinesOf(RecordedFixtureRun fixture) =>
+        Encoding.UTF8.GetString(FixtureRuns.ReadSlice(fixture)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Opens a log that holds only its header, then writes <paramref name="lines"/> to it with the clock at each one's stamp.</summary>
+    public async Task PlayAsync(IReadOnlyList<string> lines, bool openFile = true)
+    {
+        if (openFile)
+        {
+            await Tail.OpenAsync(LogFile, existing: true, lines[0]);
+        }
+
+        foreach (var line in lines.Skip(openFile ? 1 : 0))
+        {
+            await FeedAsync(line);
+        }
+    }
+
+    /// <summary>Moves the clock to the line's stamp (never back) and writes it.</summary>
+    public async Task FeedAsync(string line)
+    {
+        if (CombatLogLine.Parse(line) is { } parsed && parsed.Time > Time.GetUtcNow())
+        {
+            Time.SetUtcNow(parsed.Time);
+        }
+
+        await Tail.FeedAsync(line);
+    }
+
+    /// <summary>Waits, in real time, until <paramref name="condition"/> holds: the Recorder works on its own tasks.</summary>
+    public static async Task UntilAsync(Func<bool> condition, string what)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException($"Gave up waiting for {what}.");
+            }
+
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+    }
+
+    public async ValueTask DisposeAsync() => await Recorder.StopAsync(CancellationToken.None);
+}

@@ -27,6 +27,7 @@
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
     <ProjectReference Include="../Playback/Playback.csproj" />
+    <ProjectReference Include="../Recorder/Recorder.csproj" />
     <ProjectReference Include="../Sources/Sources.csproj" />
     <ProjectReference Include="../ViewModels/ViewModels.csproj" />
     <!-- The in-memory adapters the snapshot design-data states run on. -->

@@ -23,6 +23,23 @@
           <Border Width="420" Padding="11" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="1">
             <StackPanel Spacing="8">
+              <!-- The Recorder group is first: it is the one a player acts on. Listed only while Auto-record is on. -->
+              <StackPanel x:Name="RecorderGroup" Spacing="4" IsVisible="{Binding Recorder.IsVisible}">
+                <TextBlock Text="Recorder" Classes="muted small" />
+                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Background="Transparent"
+                      DataContext="{Binding Recorder}" x:DataType="vm:RecorderGroupViewModel">
+                  <ToolTip.Tip>
+                    <TextBlock Text="{Binding LogsFolder, StringFormat='Following the combat log in {0}'}" MaxWidth="320" TextWrapping="Wrap"
+                               IsVisible="{Binding LogsFolder, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  </ToolTip.Tip>
+                  <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Summary}" TextWrapping="Wrap" />
+                  <Button Grid.Column="2" Classes="link" Content="Choose folder…" Command="{Binding ChooseFolderCommand}"
+                          IsVisible="{Binding CanChooseFolder}" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Detail}" TextWrapping="Wrap"
+                             Classes="small muted" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </Grid>
+              </StackPanel>
               <ItemsControl ItemsSource="{Binding Components}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:StatusComponentViewModel">

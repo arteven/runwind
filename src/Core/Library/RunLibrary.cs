@@ -10,13 +10,21 @@ namespace Runwind.Core.Library;
 /// The Library in memory: scanned from the store once at startup, newest first (the Run opened
 /// last is the first row), and kept in step as Runs are added.
 /// </summary>
-/// <remarks>Raises <see cref="Changed"/> on whatever thread ran the awaiting caller, which is the UI thread for a user action.</remarks>
+/// <remarks>
+/// Raises <see cref="Changed"/> on whatever thread ran the awaiting caller, which is the UI thread for a user action.
+/// A Run added from another thread (the Recorder's) is put in the list and announced on the thread the Library was loaded on.
+/// </remarks>
 public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
 {
     private readonly List<RunRecord> _runs = [];
 
+    private static readonly TimeSpan ContextWait = TimeSpan.FromSeconds(2);
+
     // One write of a Run at a time, so that a change can't be overwritten by one begun before it.
     private readonly SemaphoreSlim _writes = new(1, 1);
+
+    // The context the Library was loaded on, the UI's: where a Run added from elsewhere is put in the list.
+    private SynchronizationContext? _context;
 
     public event EventHandler? Changed;
 
@@ -35,12 +43,16 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     /// <summary>Every Run, newest first.</summary>
     public IReadOnlyList<RunRecord> Runs => _runs;
 
+    /// <summary>True once <see cref="LoadAsync"/> has finished, whatever it found.</summary>
+    public bool IsLoaded { get; private set; }
+
     /// <summary>True when the last <see cref="LoadAsync"/> could not read the Library, so the Runs shown may be missing some.</summary>
     public bool LoadFailed { get; private set; }
 
     /// <summary>Reads the Library from the store. A store that can't be read (a disk error, no access) leaves the Library empty and sets <see cref="LoadFailed"/>.</summary>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
+        _context ??= SynchronizationContext.Current;
         IReadOnlyList<RunRecord> scanned;
         try
         {
@@ -58,6 +70,7 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         // ULIDs sort by the time they were made, so the newest sorts last.
         _runs.AddRange(scanned.OrderByDescending(run => run.Id.Value, StringComparer.Ordinal));
         logger.LogInformation("Library loaded with {RunCount} Runs", _runs.Count);
+        IsLoaded = true;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -71,8 +84,54 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     public async Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, IReadOnlyList<LogFile> logFiles, CancellationToken cancellationToken)
     {
         await store.AddAsync(run, files, logFiles, cancellationToken);
-        _runs.Insert(0, run);
-        Changed?.Invoke(this, EventArgs.Empty);
+        await OnLoadContextAsync(() =>
+        {
+            _runs.Insert(0, run);
+            Changed?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    // Runs `action` on the context the Library was loaded on, and waits for it; at once when that is where this already is.
+    // A context that doesn't run it within a few seconds (the UI loop has ended: Runwind is closing) is not waited for:
+    // the action then runs here, once, whichever of the two gets to it first.
+    private async Task OnLoadContextAsync(Action action)
+    {
+        if (_context is null || SynchronizationContext.Current == _context)
+        {
+            action();
+            return;
+        }
+
+        var claimed = 0;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _context.Post(
+            _ =>
+            {
+                if (Interlocked.Exchange(ref claimed, 1) != 0)
+                {
+                    return;
+                }
+
+                try
+                {
+                    action();
+                    done.SetResult();
+                }
+                catch (Exception ex)
+                {
+                    done.SetException(ex);
+                }
+            },
+            null);
+
+        if (await Task.WhenAny(done.Task, Task.Delay(ContextWait)) != done.Task && Interlocked.Exchange(ref claimed, 1) == 0)
+        {
+            logger.LogWarning("The thread the Library was loaded on did not answer within {Seconds} s: updating the Library here", ContextWait.TotalSeconds);
+            action();
+            return;
+        }
+
+        await done.Task;
     }
 
     /// <summary>

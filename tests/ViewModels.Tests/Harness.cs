@@ -93,6 +93,16 @@ internal sealed class Harness
 
     public ToolsViewModel ToolsView { get; private set; } = null!;
 
+    /// <summary>The Recorder group of the status popover, over <see cref="RecorderSource"/> and <see cref="WowLogs"/>.</summary>
+    public RecorderGroupViewModel RecorderView { get; private set; } = null!;
+
+    public InMemoryRecorderStatusSource RecorderSource { get; } = new();
+
+    public InMemoryWowLogsLocator WowLogs { get; } = new();
+
+    /// <summary>The recorder settings as last written to their store; null before any write.</summary>
+    public RecorderSettings? RecorderStatusSaved() => RecorderSettingsStore.Writes.LastOrDefault();
+
     /// <summary>The availability checks the running app goes by.</summary>
     public FootageStatuses Footage { get; private set; } = null!;
 
@@ -211,6 +221,7 @@ internal sealed class Harness
         Recording = new RecordingSettingsViewModel(RecorderSettings, RecordingsFolder, Folders, FolderPicker, Locations);
         ToolSession = new ToolsSession([YtDlp, Deno, Libmpv, GpuScreenRecorder, Ffmpeg], ViewSettings, NullLogger<ToolsSession>.Instance);
         ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
+        RecorderView = new RecorderGroupViewModel(RecorderSettings, RecorderSource, FolderPicker, WowLogs, NullLogger<RecorderGroupViewModel>.Instance);
         GameData = new GameDataSession(
             _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource, MdtSource] : [],
             new GameDataReaderRegistry([

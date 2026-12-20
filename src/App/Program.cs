@@ -9,6 +9,7 @@ using Runwind.App.Snapshots;
 using Runwind.Core.Locations;
 using Runwind.Core.Settings;
 using Runwind.Playback;
+using Runwind.Recorder;
 using Runwind.Sources;
 using Runwind.ViewModels;
 using Serilog;
@@ -67,20 +68,24 @@ public static class Program
             .AddRunwindSources()
             .AddRunwindPlayback()
             .AddRunwindViewModels()
-            .AddRunwindApp();
+            .AddRunwindApp()
+            .AddRunwindRecorder();
 
-        // Avalonia owns the main thread, so the host is built for its container and configuration
-        // but not started: there are no hosted services yet. The first hosted service must start
-        // the host (and stop it on exit), or it will silently never run.
+        // Avalonia owns the main thread and does not start the host, so the app starts it here and stops it
+        // when the UI loop ends: the Recorder is its one hosted service. Starting only registers the
+        // Recorder, which follows the log once the Library is loaded and Auto-record is on.
         var host = builder.Build();
         try
         {
+            host.StartAsync().GetAwaiter().GetResult();
             return BuildAvaloniaApp(host.Services).StartWithClassicDesktopLifetime(args);
         }
         finally
         {
-            // The Footage player only disposes asynchronously. Like the wait on a running copy, this
-            // one is synchronous: the UI loop has ended and no async context is left.
+            // Like the wait on a running copy, these are synchronous: the UI loop has ended (or never began)
+            // and no async context is left. A Recording open is stopped cleanly and kept before the container goes.
+            host.StopAsync().GetAwaiter().GetResult();
+            // The Footage player only disposes asynchronously.
             ((IAsyncDisposable)host).DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
     }

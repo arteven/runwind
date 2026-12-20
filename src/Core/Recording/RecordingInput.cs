@@ -27,8 +27,15 @@ public abstract record RecordingInput
         public bool IsZeroed => Level == 0 && TotalMs == 0 && !Success;
     }
 
-    /// <summary>A <c>ZONE_CHANGE</c> line: the player entered the zone of instance <paramref name="InstanceId"/>.</summary>
-    public sealed record ZoneChange(int InstanceId, DateTimeOffset At) : RecordingInput;
+    /// <summary>
+    /// A <c>ZONE_CHANGE</c> line: the player entered the zone of instance <paramref name="InstanceId"/> at <paramref name="Difficulty"/>
+    /// (0 when the line doesn't say).
+    /// </summary>
+    public sealed record ZoneChange(int InstanceId, DateTimeOffset At, int Difficulty = 0) : RecordingInput
+    {
+        /// <summary>Whether the zone is a dungeon at the Mythic+ difficulty.</summary>
+        public bool IsKeystone => Difficulty == RecordingLineReader.KeystoneDifficulty;
+    }
 
     /// <summary>Any other line of the log. It only shows that the log is alive.</summary>
     public sealed record OtherLine(DateTimeOffset At) : RecordingInput;
