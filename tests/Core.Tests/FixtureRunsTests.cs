@@ -19,7 +19,7 @@ public class FixtureRunsTests
         facts.Dungeon.ShouldBe("Maisara Caverns");
         facts.Level.ShouldBe(25);
         facts.Region.ShouldBe("EU");
-        facts.Result.ShouldBe(new RunResult.Timed(1));
+        facts.Outcome.ShouldBe(new Outcome.Timed(1));
         facts.Roster.Select(member => member.Name).ShouldBe(["Dps1", "Dps2", "Tank1", "Dps3", "Healer1"]);
         facts.Footage.Select(offer => (offer.Locator.Platform, offer.Pov)).ShouldBe([(FootagePlatform.YouTube, "Tank1"), (FootagePlatform.YouTube, "Healer1")]);
         facts.Loggers.ShouldBe(["Tank1"]);
@@ -31,7 +31,7 @@ public class FixtureRunsTests
     {
         var facts = Facts(FixtureRuns.B);
 
-        facts.Result.ShouldBeOfType<RunResult.Depleted>();
+        facts.Outcome.ShouldBeOfType<Outcome.OverTime>();
         facts.Footage.ShouldBeEmpty();
         facts.ClearTime.ShouldBeGreaterThan(facts.Timer);
     }

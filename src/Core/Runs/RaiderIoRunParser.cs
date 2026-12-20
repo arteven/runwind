@@ -46,7 +46,7 @@ public static class RaiderIoRunParser
                 return new RunFactsResult.Unreadable("The response has no roster");
             }
 
-            RunResult result = chests.Value > 0 ? new RunResult.Timed((int)chests.Value) : new RunResult.Depleted();
+            Outcome outcome = chests.Value > 0 ? new Outcome.Timed((int)chests.Value) : new Outcome.OverTime();
             return new RunFactsResult.Parsed(new RunFacts(
                 origin,
                 dungeon,
@@ -56,7 +56,7 @@ public static class RaiderIoRunParser
                 roster,
                 TimeSpan.FromMilliseconds(clearMs.Value),
                 TimeSpan.FromMilliseconds(timerMs.Value),
-                result,
+                outcome,
                 ReadLoggers(root),
                 ReadFootage(root),
                 ReadCharacters(root))

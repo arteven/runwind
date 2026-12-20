@@ -316,7 +316,7 @@ public class LibraryTests
         row.Date.ShouldBe("Dec 5");
         row.Clear.ShouldBe("28:27");
         row.Timer.ShouldBe("33:00");
-        row.Result.ShouldBe("+1");
+        row.OutcomeText.ShouldBe("+1");
         row.HealerName.ShouldBe("Healer1");
         row.HealerClassSlug.ShouldBe("shaman");
         row.Party.ShouldBe("Tank1  Dps1  Dps2  Dps3");
@@ -333,7 +333,7 @@ public class LibraryTests
         await OpenAsync(Depleted.Link);
 
         var row = Library.Runs.Single();
-        row.Result.ShouldBe("Depleted");
+        row.OutcomeText.ShouldBe("Depleted");
         row.Clear.ShouldBe("36:02");
         row.FootagePlatforms.ShouldBe("—");
         row.HealerClassSlug.ShouldBe("monk");
