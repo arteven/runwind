@@ -57,4 +57,76 @@ public class RunLibraryTests
         library.Runs.ShouldHaveSingleItem().Footage[0].Sync.ShouldBe(Set);
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Error && record.Exception is UnauthorizedAccessException);
     }
+
+    [Fact]
+    public async Task The_Library_is_loaded_once_it_has_been_scanned_even_when_the_scan_failed()
+    {
+        var library = new RunLibrary(_store, _logger);
+        library.IsLoaded.ShouldBeFalse();
+
+        await library.LoadAsync(Cancel);
+        library.IsLoaded.ShouldBeTrue();
+
+        var failing = new RunLibrary(new InMemoryLibraryStore { ScanFailure = new IOException("disk") }, _logger);
+        await failing.LoadAsync(Cancel);
+        failing.IsLoaded.ShouldBeTrue();
+        failing.LoadFailed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_Run_added_from_another_thread_is_put_in_the_list_and_announced_on_the_thread_the_Library_was_loaded_on()
+    {
+        var context = new QueueContext();
+        var library = new RunLibrary(_store, _logger);
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            await library.LoadAsync(Cancel);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(null);
+        }
+
+        var announcedOn = new List<SynchronizationContext?>();
+        library.Changed += (_, _) => announcedOn.Add(SynchronizationContext.Current);
+        var json = new RaiderIoRunJson();
+        var facts = RaiderIoRunParser.Parse(json.Origin, json.ToBytes()).ShouldBeOfType<RunFactsResult.Parsed>().Facts;
+        var run = RunRecord.From(RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"), facts);
+
+        // Added from a thread with no context, as the Recorder's is.
+        var adding = Task.Run(() => library.AddAsync(run, json.ToFiles(), Cancel), Cancel);
+        context.RunUntil(adding);
+        await adding;
+
+        library.Runs.ShouldHaveSingleItem();
+        announcedOn.ShouldBe([context]);
+    }
+
+    // A context that runs what is posted to it when the test says, on the test's thread: a stand-in for the UI thread.
+    private sealed class QueueContext : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback, object?)> _queue = [];
+
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        public void RunUntil(Task task)
+        {
+            SetSynchronizationContext(this);
+            try
+            {
+                while (!task.IsCompleted)
+                {
+                    if (_queue.TryTake(out var work, 20))
+                    {
+                        work.Item1(work.Item2);
+                    }
+                }
+            }
+            finally
+            {
+                SetSynchronizationContext(null);
+            }
+        }
+    }
 }

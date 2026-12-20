@@ -1,6 +1,6 @@
 using Serilog;
-using Serilog.Filters;
 using Serilog.Events;
+using Serilog.Filters;
 
 namespace Runwind.App.Logging;
 

@@ -100,6 +100,9 @@ internal sealed class Harness
 
     public InMemoryWowLogsLocator WowLogs { get; } = new();
 
+    /// <summary>The recorder settings as last written to their store; null before any write.</summary>
+    public RecorderSettings? RecorderStatusSaved() => RecorderSettingsStore.Writes.LastOrDefault();
+
     /// <summary>The availability checks the running app goes by.</summary>
     public FootageStatuses Footage { get; private set; } = null!;
 
