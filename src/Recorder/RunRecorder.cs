@@ -182,8 +182,15 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         {
             var logger = _owner._logger;
             logger.LogInformation("Following the combat log in {Folder}", Folder);
+            var firstAttempt = true;
             while (!cancellationToken.IsCancellationRequested)
             {
+                if (!firstAttempt)
+                {
+                    await RestartAsync();
+                }
+
+                firstAttempt = false;
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 try
                 {
@@ -231,6 +238,33 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
             await FinishOpenRecordingAsync();
             logger.LogInformation("Stopped following the combat log in {Folder}", Folder);
+        }
+
+        // The tailer is read again from a file's end, so lines were missed: what was recorded is kept as it is and the rules begin afresh.
+        // A key still running is then reported as one that was running when reading began, never taken up half way.
+        private async Task RestartAsync()
+        {
+            await _gate.WaitAsync(CancellationToken.None);
+            try
+            {
+                if (_open is { } open)
+                {
+                    _open = null;
+                    _owner._logger.LogWarning("The combat log was lost during {Dungeon} +{Level}: keeping the Recording as it is", open.Key.Dungeon, open.Key.Level);
+                    await KeepAsync(open, null, null);
+                }
+
+                _rulesSettings = _owner._settings.Rules;
+                _rules = new RecordingRules(_owner._time, _rulesSettings);
+                _scanner = new RunningKeyScanner();
+                _warning = null;
+                _watchingForFirstZone = false;
+                _owner.Publish(new RecorderStatus.Following());
+            }
+            finally
+            {
+                _gate.Release();
+            }
         }
 
         private async Task TickAsync(CancellationToken cancellationToken)
@@ -336,7 +370,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                             logger.LogInformation("Recording {Dungeon} +{Level} as Run {RunId}, from {File} offset {Offset}", start.Key.Dungeon, start.Key.Level, _open.Id, line.Start.File, line.Start.Offset);
                             break;
                         case RecordingAction.Stop stop:
-                            await StopRecordingAsync(stop, cancellationToken);
+                            await StopRecordingAsync(stop);
                             break;
                         case RecordingAction.StatusChanged changed:
                             _owner.Publish(changed.Status switch
@@ -405,7 +439,8 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             }
         }
 
-        private async Task StopRecordingAsync(RecordingAction.Stop stop, CancellationToken cancellationToken)
+        // Kept with no token: the attempt's is cancelled when following ends, and a Recording that has stopped is no longer open to be kept later.
+        private async Task StopRecordingAsync(RecordingAction.Stop stop)
         {
             if (_open is not { } open)
             {
@@ -414,7 +449,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             }
 
             _open = null;
-            await KeepAsync(open, stop.Outcome, stop.TrimTo, cancellationToken);
+            await KeepAsync(open, stop.Outcome, stop.TrimTo);
         }
 
         // Runwind stopping, Auto-record turned off or another folder chosen, with a key being recorded: it is stopped cleanly and kept.
@@ -427,7 +462,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                 {
                     _open = null;
                     _owner._logger.LogInformation("Stopped following during {Dungeon} +{Level}: keeping the Recording as it is", open.Key.Dungeon, open.Key.Level);
-                    await KeepAsync(open, null, null, CancellationToken.None);
+                    await KeepAsync(open, null, null);
                 }
             }
             finally
@@ -436,12 +471,12 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             }
         }
 
-        private async Task KeepAsync(OpenRecording open, Outcome? outcome, DateTimeOffset? trimTo, CancellationToken cancellationToken)
+        private async Task KeepAsync(OpenRecording open, Outcome? outcome, DateTimeOffset? trimTo)
         {
             var logger = _owner._logger;
             var end = open.EndFor(trimTo);
             logger.LogInformation("Recording {RunId} stopped as {Outcome} after {LineCount} lines, trimmed to {TrimTo}", open.Id, outcome?.GetType().Name ?? "(read from the Log)", open.LineCount, trimTo);
-            var slice = await _owner._tail.ReadSliceAsync(open.Start, end, cancellationToken);
+            var slice = await _owner._tail.ReadSliceAsync(open.Start, end, CancellationToken.None);
             if (slice is null)
             {
                 logger.LogError("The Log slice of Recording {RunId} can't be read, so no Run is kept", open.Id);
@@ -450,7 +485,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
             try
             {
-                var outcomeOfAdd = await _owner._addRun.AddAsync(new RecordedRun(open.Id, slice, null, new VideoState.NoVideo(NoVideoReason), outcome), cancellationToken);
+                var outcomeOfAdd = await _owner._addRun.AddAsync(new RecordedRun(open.Id, slice, null, new VideoState.NoVideo(NoVideoReason), outcome), CancellationToken.None);
                 logger.LogInformation("Recording {RunId} became {Result}", open.Id, outcomeOfAdd.GetType().Name);
             }
             catch (Exception ex)

@@ -11,7 +11,7 @@ namespace Runwind.Testing;
 /// </summary>
 public sealed class ScriptedLogTail : ILogTail
 {
-    private readonly Channel<(LogTailItem Item, TaskCompletionSource Handled)> _items = Channel.CreateUnbounded<(LogTailItem, TaskCompletionSource)>();
+    private readonly Channel<(LogTailItem? Item, Exception? Failure, TaskCompletionSource Handled)> _items = Channel.CreateUnbounded<(LogTailItem?, Exception?, TaskCompletionSource)>();
     private readonly Dictionary<string, List<byte>> _files = [];
     private string? _current;
 
@@ -20,6 +20,12 @@ public sealed class ScriptedLogTail : ILogTail
 
     /// <summary>Makes <see cref="ReadSliceAsync"/> fail (return null) while set.</summary>
     public bool SliceUnreadable { get; set; }
+
+    /// <summary>When set, <see cref="ReadSliceAsync"/> waits for it (as cancellable work does) before it reads.</summary>
+    public TaskCompletionSource? SliceGate { get; set; }
+
+    /// <summary>Completes when a slice has been asked for.</summary>
+    public TaskCompletionSource SliceRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     /// <summary>Opens a log file. An existing one holds <paramref name="lines"/> already: those that start, end or leave a key come as backlog.</summary>
     public async Task OpenAsync(string file, bool existing, params string[] lines)
@@ -46,6 +52,9 @@ public sealed class ScriptedLogTail : ILogTail
         }
     }
 
+    /// <summary>Makes the follower's enumeration throw <paramref name="failure"/> in place of the next item, as a tailer that failed would.</summary>
+    public async Task FailAsync(Exception failure) => await Enqueue(null, failure);
+
     /// <summary>Writes a line to the current file and returns once it has been handled.</summary>
     public async Task FeedAsync(string line) => await Enqueue(Append(line, backlog: false));
 
@@ -55,24 +64,36 @@ public sealed class ScriptedLogTail : ILogTail
     public async IAsyncEnumerable<LogTailItem> FollowAsync(string logsFolder, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         Followed.Add(logsFolder);
-        await foreach (var (item, handled) in _items.Reader.ReadAllAsync(cancellationToken))
+        await foreach (var (item, failure, handled) in _items.Reader.ReadAllAsync(cancellationToken))
         {
-            yield return item;
+            if (failure is not null)
+            {
+                handled.TrySetResult();
+                throw failure;
+            }
+
+            yield return item!;
             handled.TrySetResult(); // the follower asked for the next one: it has handled this
         }
     }
 
-    public Task<byte[]?> ReadSliceAsync(LogPosition start, LogPosition end, CancellationToken cancellationToken)
+    public async Task<byte[]?> ReadSliceAsync(LogPosition start, LogPosition end, CancellationToken cancellationToken)
     {
+        SliceRequested.TrySetResult();
+        if (SliceGate is { } gate)
+        {
+            await gate.Task.WaitAsync(cancellationToken);
+        }
+
         if (SliceUnreadable || !_files.TryGetValue(start.File, out var bytes))
         {
-            return Task.FromResult<byte[]?>(null);
+            return null;
         }
 
         var endOffset = end.File == start.File ? end.Offset : bytes.Count;
         var firstNewline = bytes.IndexOf((byte)'\n');
         var header = start.Offset == 0 || firstNewline < 0 ? [] : bytes.GetRange(0, firstNewline + 1);
-        return Task.FromResult<byte[]?>([.. header, .. bytes.GetRange((int)start.Offset, (int)(endOffset - start.Offset))]);
+        return [.. header, .. bytes.GetRange((int)start.Offset, (int)(endOffset - start.Offset))];
     }
 
     private LogTailItem.Line Append(string line, bool backlog)
@@ -83,10 +104,12 @@ public sealed class ScriptedLogTail : ILogTail
         return new LogTailItem.Line(line, new LogPosition(_current, start), new LogPosition(_current, bytes.Count), backlog);
     }
 
-    private async Task Enqueue(LogTailItem item)
+    private Task Enqueue(LogTailItem item) => Enqueue(item, null);
+
+    private async Task Enqueue(LogTailItem? item, Exception? failure)
     {
         var handled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await _items.Writer.WriteAsync((item, handled));
+        await _items.Writer.WriteAsync((item, failure, handled));
         await handled.Task.WaitAsync(TimeSpan.FromSeconds(30));
     }
 }

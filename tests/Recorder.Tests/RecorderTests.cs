@@ -153,4 +153,48 @@ public class RecorderTests
 
         harness.Library.Runs.Count.ShouldBe(1);
     }
+
+    [Fact]
+    public async Task A_finished_Recording_is_kept_even_when_following_is_cancelled_while_it_is_being_kept()
+    {
+        var harness = await RecorderHarness.StartedAsync();
+        harness.Tail.SliceGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await harness.PlayAsync(RecorderHarness.LinesOf(FixtureRuns.Voidscar));
+
+        harness.Time.Advance(TimeSpan.FromSeconds(8)); // the tail after the key's end: the stop is now in flight, its slice being read
+        await harness.Tail.SliceRequested.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        var stopping = harness.Recorder.StopAsync(TestContext.Current.CancellationToken);
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        harness.Tail.SliceGate.SetResult();
+        await stopping;
+
+        var run = harness.Library.Runs.ShouldHaveSingleItem();
+        run.Summary.Outcome.ShouldBeOfType<Outcome.Timed>();
+    }
+
+    [Fact]
+    public async Task A_tailer_that_fails_mid_key_is_started_again_with_the_Recording_kept_and_the_key_reported_as_running()
+    {
+        await using var harness = await RecorderHarness.StartedAsync();
+        var lines = RecorderHarness.LinesOf(FixtureRuns.Voidscar);
+        await harness.PlayAsync(lines.Take(3000).ToArray());
+        harness.Recorder.Current.ShouldBeOfType<RecorderStatus.Recording>();
+
+        await harness.Tail.FailAsync(new IOException("the tailer failed"));
+        await RecorderHarness.UntilAsync(() => harness.Log.Collector.GetSnapshot().Any(record => record.Level == Microsoft.Extensions.Logging.LogLevel.Error), "the failure to be logged");
+        await RecorderHarness.UntilAsync(
+            () =>
+            {
+                harness.Time.Advance(TimeSpan.FromSeconds(1)); // the wait before trying again
+                return harness.Tail.Followed.Count == 2;
+            },
+            "following to begin again");
+
+        // Lines were missed in between, so what was recorded is kept as it is, and the key is not taken up again half way.
+        await harness.Tail.OpenAsync("/wow/_retail_/Logs/WoWCombatLog-121526_223700.txt", existing: true, lines.Take(3000).ToArray());
+        await RecorderHarness.UntilAsync(() => harness.Recorder.Current is RecorderStatus.Following { Warning: not null }, "the warning");
+
+        harness.Recorder.Current.ShouldBe(new RecorderStatus.Following(RecordingWarning.KeyRunningWhenRunwindOpened));
+        harness.Library.Runs.ShouldHaveSingleItem().Summary.Outcome.ShouldBeOfType<Outcome.Abandoned>();
+    }
 }
