@@ -1,7 +1,7 @@
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
-using Runwind.Core.WarcraftLogs;
 using Runwind.Core.Time;
+using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
