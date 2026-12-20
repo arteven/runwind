@@ -1,3 +1,5 @@
+using Runwind.Core.Logs;
+
 namespace Runwind.Core.Runs;
 
 /// <summary>
@@ -16,4 +18,10 @@ public interface IRunFactsReader
 
     /// <summary>Reads the facts. Never throws on bad input: a file that is missing or not what was expected is <see cref="RunFactsResult.Unreadable"/>.</summary>
     RunFactsResult Read(RunOrigin origin, IReadOnlyList<RawFile> files);
+
+    /// <summary>
+    /// Reads the facts of a Run whose Log holds them: a recorded Run's facts and combat events come from the slice of the game's
+    /// combat log, read once. A reader whose facts are in its raw files ignores the Log.
+    /// </summary>
+    RunFactsResult Read(RunOrigin origin, IReadOnlyList<RawFile> files, IReadOnlyList<LogFile> log) => Read(origin, files);
 }

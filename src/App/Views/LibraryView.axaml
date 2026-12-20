@@ -172,7 +172,7 @@
                 <TextBlock Grid.Column="1" Text="{Binding Date}" Classes="muted" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                   <TextBlock Text="{Binding Clear}" />
-                  <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" />
+                  <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" IsVisible="{Binding HasTimer}" />
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{Binding OutcomeText}" Background="Transparent"
                            Classes.muted="{Binding IsOutcomeMuted}"

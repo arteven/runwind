@@ -20,6 +20,7 @@ public sealed class RunOriginRegistry(IEnumerable<IRunOriginSource> sources)
     public static JsonObject Encode(RunOrigin origin) => origin switch
     {
         RunOrigin.RaiderIo raiderIo => new JsonObject { ["type"] = "raiderio", ["season"] = raiderIo.Season, ["id"] = raiderIo.Id },
+        RunOrigin.Recorded recorded => new JsonObject { ["type"] = "recorded", ["id"] = recorded.Id.Value },
         _ => throw new InvalidOperationException($"Cannot save a Run of origin {origin.GetType().Name}."),
     };
 
@@ -27,6 +28,7 @@ public sealed class RunOriginRegistry(IEnumerable<IRunOriginSource> sources)
     public static RunOrigin Decode(JsonObject origin) => Str(origin, "type") switch
     {
         "raiderio" => new RunOrigin.RaiderIo(Str(origin, "season"), Long(origin, "id")),
+        "recorded" => new RunOrigin.Recorded(RunId.TryParse(Str(origin, "id"), out var id) ? id : throw new FormatException("a recorded origin with a bad Run id")),
         var type => throw new FormatException($"unknown origin type '{type}'"),
     };
 }

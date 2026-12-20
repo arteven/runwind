@@ -21,6 +21,7 @@ public sealed record FootageCell(string Platform, bool IsUnavailable);
 public sealed partial class RunRowViewModel : ObservableObject
 {
     private const string NoFootageText = "—";
+    private const string NoVideoText = "No video";
 
     private readonly Action<RunRecord> _open;
     private readonly Action<RunRecord> _remove;
@@ -196,6 +197,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FootageCells))]
     [NotifyPropertyChangedFor(nameof(FootagePlatforms))]
     [NotifyPropertyChangedFor(nameof(FootageTooltip))]
+    [NotifyPropertyChangedFor(nameof(HasTimer))]
     public partial RunRecord Run { get; private set; }
 
     public RunId Id => Run.Id;
@@ -209,8 +211,11 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>"28:27".</summary>
     public string Clear => Duration(Run.Summary.ClearTime);
 
-    /// <summary>"33:00".</summary>
-    public string Timer => Duration(Run.Summary.Timer);
+    /// <summary>"33:00"; empty for a Run with no par time (a recorded Run).</summary>
+    public string Timer => Run.Summary.Timer is { } timer ? Duration(timer) : string.Empty;
+
+    /// <summary>True when the Run has a timer to show beside its Clear time.</summary>
+    public bool HasTimer => Run.Summary.Timer is not null;
 
     /// <summary>"+1" to "+3" when timed with upgrades, "Timed" without, "Depleted", "Abandoned", or "?" when unknown.</summary>
     public string OutcomeText => OutcomeDisplay.Cell(Run.Summary.Outcome);
@@ -237,16 +242,18 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// The Footage column, none for a Run without: each platform once, or twice when some of its Footage
     /// can't play and some can, so that a struck name is never cut off the end of a long list.
     /// </summary>
-    public IReadOnlyList<FootageCell> FootageCells =>
-    [
-        .. Run.Footage
-            .Select(footage => new FootageCell(PlatformName(footage.Platform), footage.Check?.Problem is not null))
-            .GroupBy(cell => cell.Platform)
-            .SelectMany(platform => platform.Distinct()),
-    ];
+    public IReadOnlyList<FootageCell> FootageCells => Run.Video is VideoState.NoVideo
+        ? [new FootageCell(NoVideoText, false)]
+        :
+        [
+            .. Run.Footage
+                .Select(footage => new FootageCell(PlatformName(footage.Platform), footage.Check?.Problem is not null))
+                .GroupBy(cell => cell.Platform)
+                .SelectMany(platform => platform.Distinct()),
+        ];
 
     /// <summary>The Footage column as text, for the filter: "Twitch, YouTube", or "—" for none.</summary>
-    public string FootagePlatforms => Run.Footage.Length == 0 ? NoFootageText : string.Join(", ", FootageCells.Select(cell => cell.Platform));
+    public string FootagePlatforms => FootageCells.Count == 0 ? NoFootageText : string.Join(", ", FootageCells.Select(cell => cell.Platform));
 
     /// <summary>One line per Footage: "Healer1 · Twitch", with why and when for one that can't play.</summary>
     public string FootageTooltip => string.Join(Environment.NewLine, Run.Footage.Select(footage =>
@@ -393,6 +400,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     {
         FootagePlatform.Twitch => "Twitch",
         FootagePlatform.YouTube => "YouTube",
+        FootagePlatform.Local => "Recorded",
         _ => throw new InvalidOperationException($"Unhandled platform {platform}"),
     };
 

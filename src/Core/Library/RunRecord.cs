@@ -20,6 +20,9 @@ public sealed record RunRecord(RunId Id, RunOrigin Origin, RunSummary Summary, I
     /// </summary>
     public ImmutableArray<TrackedChange> TrackedChanges { get; init; } = [];
 
+    /// <summary>What became of the video of a recorded Run; null for a Run of any other origin, whose video is somebody else's.</summary>
+    public VideoState? Video { get; init; }
+
     public static RunRecord From(RunId id, RunFacts facts) => new(id, facts.Origin, RunSummary.From(facts), [.. facts.Footage.Select(RunFootage.From)]);
 
     /// <summary>
@@ -68,6 +71,21 @@ public sealed record RunFootage(FootageLocator Locator, FootageTime? TwitchStart
 /// <param name="Problem">Why it can't be played, one line for the screen; null when it can.</param>
 public sealed record FootageCheck(DateTimeOffset At, string? Problem);
 
+/// <summary>What became of the video of a recorded Run. A closed type.</summary>
+public abstract record VideoState
+{
+    private VideoState() { }
+
+    /// <summary>The whole key was recorded.</summary>
+    public sealed record Recorded : VideoState;
+
+    /// <summary>The video stops before the key does, at <paramref name="StopsAt"/> into the Recording, for <paramref name="Reason"/>.</summary>
+    public sealed record Partial(TimeSpan StopsAt, string Reason) : VideoState;
+
+    /// <summary>There is no video at all, for <paramref name="Reason"/>: the Run is its Log alone.</summary>
+    public sealed record NoVideo(string Reason) : VideoState;
+}
+
 /// <summary>What a row of the Library table shows. <paramref name="HasLog"/> is false until a Log is attached.</summary>
 public sealed record RunSummary(
     string Dungeon,
@@ -75,7 +93,7 @@ public sealed record RunSummary(
     string Region,
     DateTimeOffset CompletedAt,
     TimeSpan ClearTime,
-    TimeSpan Timer,
+    TimeSpan? Timer,
     Outcome Outcome,
     ImmutableArray<RosterMember> Roster,
     bool HasLog)

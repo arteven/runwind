@@ -1,3 +1,4 @@
+using Runwind.Core.Replay;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
@@ -205,7 +206,12 @@ public abstract record RunFactsResult
 {
     private RunFactsResult() { }
 
-    public sealed record Parsed(RunFacts Facts) : RunFactsResult;
+    /// <param name="Facts">What the Run is.</param>
+    /// <param name="Events">
+    /// What happened in the Run, when reading the facts read the Log too (a recorded Run's facts come from its Log slice, so the
+    /// events come with them); null when the Log is read on its own.
+    /// </param>
+    public sealed record Parsed(RunFacts Facts, CombatEvents? Events = null) : RunFactsResult;
 
     /// <summary>The response is not what the origin is meant to send.</summary>
     public sealed record Unreadable(string Reason) : RunFactsResult;

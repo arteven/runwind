@@ -34,7 +34,7 @@ public class FixtureRunsTests
 
         facts.Outcome.ShouldBeOfType<Outcome.OverTime>();
         facts.Footage.ShouldBeEmpty();
-        facts.ClearTime.ShouldBeGreaterThan(facts.Timer);
+        facts.ClearTime.ShouldBeGreaterThan(facts.Timer!.Value);
     }
 
     [Fact]

@@ -190,9 +190,13 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>"Den of Nalorakk +24".</summary>
     public string Title => $"{_run.Summary.Dungeon} +{_run.Summary.Level}";
 
-    /// <summary>"US · Dec 5 · Clear 28:27".</summary>
-    public string Subtitle =>
-        $"{_run.Summary.Region} · {TimeZoneInfo.ConvertTime(_run.Summary.CompletedAt, _timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture)} · Clear {(int)_run.Summary.ClearTime.TotalMinutes}:{_run.Summary.ClearTime.Seconds:00}";
+    /// <summary>"US · Dec 5 · Clear 28:27"; a Run with no region (a recorded Run) starts at the date.</summary>
+    public string Subtitle => string.Join(" · ", new[]
+    {
+        _run.Summary.Region,
+        TimeZoneInfo.ConvertTime(_run.Summary.CompletedAt, _timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture),
+        $"Clear {(int)_run.Summary.ClearTime.TotalMinutes}:{_run.Summary.ClearTime.Seconds:00}",
+    }.Where(part => part.Length > 0));
 
     /// <summary>"Timed", "Depleted", "Abandoned" or "Unknown".</summary>
     public string OutcomeText => OutcomeDisplay.Name(_run.Summary.Outcome);

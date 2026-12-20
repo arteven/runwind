@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "id": "01J0KEYDDDDDDDDDDDDDDDDDDD",
+  "origin": {
+    "type": "recorded",
+    "id": "01J0KEYDDDDDDDDDDDDDDDDDDD"
+  },
+  "summary": {
+    "dungeon": "Voidscar Arena",
+    "level": 16,
+    "region": "",
+    "completedAt": "2026-12-15T23:24:14.5160000\u002B01:00",
+    "clearTimeMs": 1673391,
+    "outcome": {
+      "kind": "timed"
+    },
+    "roster": [
+      {
+        "name": "Healer1",
+        "role": "healer",
+        "spec": "Restoration",
+        "className": "Shaman",
+        "classSlug": "shaman"
+      },
+      {
+        "name": "Dps1",
+        "role": "dps",
+        "spec": "Elemental",
+        "className": "Shaman",
+        "classSlug": "shaman"
+      },
+      {
+        "name": "Dps2",
+        "role": "dps",
+        "spec": "Frost",
+        "className": "Mage",
+        "classSlug": "mage"
+      },
+      {
+        "name": "Dps3",
+        "role": "dps",
+        "spec": "Demonology",
+        "className": "Warlock",
+        "classSlug": "warlock"
+      },
+      {
+        "name": "Tank1",
+        "role": "tank",
+        "spec": "Blood",
+        "className": "Death Knight",
+        "classSlug": "death-knight"
+      }
+    ],
+    "hasLog": true
+  },
+  "footage": [
+    {
+      "locator": {
+        "type": "local",
+        "file": "01J0KEYDDDDDDDDDDDDDDDDDDD.mp4"
+      },
+      "pov": "Healer1"
+    }
+  ],
+  "video": {
+    "kind": "recorded"
+  },
+  "log": {
+    "type": "local"
+  }
+}

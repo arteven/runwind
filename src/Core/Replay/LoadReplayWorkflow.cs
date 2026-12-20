@@ -161,9 +161,15 @@ public sealed class LoadReplayWorkflow(
 
     private ReplayLoadOutcome Build(RunRecord run, LogLocator log, IReadOnlyList<RawFile> rawFiles, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt, CooldownThreshold cooldownFrom, GameDataCatalog? catalog)
     {
-        if (readers.Read(run.Origin, rawFiles) is not RunFactsResult.Parsed { Facts: var facts })
+        if (readers.Read(run.Origin, rawFiles, files) is not RunFactsResult.Parsed { Facts: var facts, Events: var readEvents })
         {
             return new ReplayLoadOutcome.Unreadable("The facts of the Run can't be read");
+        }
+
+        // A reader that read the Log for the facts has the events already: the Log is read once.
+        if (readEvents is not null)
+        {
+            return new ReplayLoadOutcome.Loaded(RunModel.Build(facts, readEvents, catalog, nearDeathAt, dangerRules, cooldownFrom));
         }
 
         return parsers.ParserFor(log).Parse(files) switch

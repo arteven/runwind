@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "id": "01J0KEYCCCCCCCCCCCCCCCCCCC",
+  "origin": {
+    "type": "recorded",
+    "id": "01J0KEYCCCCCCCCCCCCCCCCCCC"
+  },
+  "summary": {
+    "dungeon": "Murder Row",
+    "level": 18,
+    "region": "",
+    "completedAt": "2026-12-15T23:45:42.6600000\u002B01:00",
+    "clearTimeMs": 145478,
+    "outcome": {
+      "kind": "abandoned"
+    },
+    "roster": [
+      {
+        "name": "Dps1",
+        "role": "dps",
+        "spec": "Demonology",
+        "className": "Warlock",
+        "classSlug": "warlock"
+      },
+      {
+        "name": "Tank1",
+        "role": "tank",
+        "spec": "Protection",
+        "className": "Warrior",
+        "classSlug": "warrior"
+      },
+      {
+        "name": "Dps2",
+        "role": "dps",
+        "spec": "Survival",
+        "className": "Hunter",
+        "classSlug": "hunter"
+      },
+      {
+        "name": "Healer1",
+        "role": "healer",
+        "spec": "Restoration",
+        "className": "Shaman",
+        "classSlug": "shaman"
+      },
+      {
+        "name": "Dps3",
+        "role": "dps",
+        "spec": "Retribution",
+        "className": "Paladin",
+        "classSlug": "paladin"
+      }
+    ],
+    "hasLog": true
+  },
+  "footage": [
+    {
+      "locator": {
+        "type": "local",
+        "file": "01J0KEYCCCCCCCCCCCCCCCCCCC.mp4"
+      },
+      "pov": "Healer1"
+    }
+  ],
+  "video": {
+    "kind": "recorded"
+  },
+  "log": {
+    "type": "local"
+  }
+}
