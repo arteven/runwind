@@ -353,8 +353,11 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private Task RefreshAsync(CancellationToken cancellationToken) => _refreshActions.RefreshAsync(_run, cancellationToken);
 
-    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a Log.</summary>
-    public bool ShowsLogItems => _run.Log is not null;
+    /// <summary>True when the ⋯ menu holds Refresh from Raider.IO: a recorded Run has no Raider.IO to ask.</summary>
+    public bool ShowsRefresh => _run.Origin is not RunOrigin.Recorded;
+
+    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a downloaded Log, not a local one.</summary>
+    public bool ShowsLogItems => _run.Log is not null and not LogLocator.Local;
 
     /// <summary>True unless a Log action or a refresh is running for this Run: Remove from Library is then disabled.</summary>
     public bool CanRemove => !LogStatus.IsUnderWay && !RefreshStatus.IsUnderWay;

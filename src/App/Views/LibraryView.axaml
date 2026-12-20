@@ -214,7 +214,7 @@
                     <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu" Opened="OnMenuOpened">
                       <StackPanel Width="160">
                         <Button Classes="plain menu-item" Content="Refresh from Raider.IO" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
-                                Command="{Binding RefreshCommand}" Click="OnMenuChosen" />
+                                Command="{Binding RefreshCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsRefresh}" />
                         <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                                 Command="{Binding RedownloadLogCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsLogItems}" />
                         <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False" VerticalContentAlignment="Center"

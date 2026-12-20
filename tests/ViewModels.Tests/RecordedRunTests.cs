@@ -59,11 +59,38 @@ public class RecordedRunTests
     }
 
     [Fact]
+    public async Task A_recorded_Run_menu_offers_neither_Refresh_nor_the_Log_items_which_have_nothing_to_fetch_from()
+    {
+        await KeepAsync(FixtureRuns.Voidscar);
+        await _shell.StartAsync(Cancel);
+        var row = _harness.Library.Runs.Single();
+
+        row.ShowsRefresh.ShouldBeFalse();
+        row.ShowsLogItems.ShouldBeFalse();
+
+        row.OpenCommand.Execute(null);
+        var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
+        await replay.LoadTask;
+
+        replay.ShowsRefresh.ShouldBeFalse();
+        replay.ShowsLogItems.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task A_recorded_Run_is_never_merged_with_a_Raider_IO_Run_of_the_same_key()
     {
+        // The same dungeon and level as the recording, kept first from Raider.IO.
+        var listing = new RaiderIoRunJson { Dungeon = "Voidscar Arena", Level = 16 };
+        _harness.Know(listing);
+        await _shell.StartAsync(Cancel);
+        _harness.Library.Link = listing.Link;
+        await _harness.Library.OpenCommand.ExecuteAsync(null);
+        var fromRaiderIo = _harness.RunLibrary.Runs.Single();
+
         var run = await KeepAsync(FixtureRuns.Voidscar);
 
-        _harness.RunLibrary.Find(new RunOrigin.RaiderIo("season-mn-1", 1)).ShouldBeNull();
+        _harness.RunLibrary.Runs.Count.ShouldBe(2);
+        _harness.RunLibrary.Find(fromRaiderIo.Origin).ShouldBe(fromRaiderIo);
         _harness.RunLibrary.Find(run.Origin).ShouldBe(run);
         run.Origin.ShouldBe(new RunOrigin.Recorded(run.Id));
         run.Origin.ShouldNotBe(new RunOrigin.Recorded(RunId.New(TimeProvider.System)));

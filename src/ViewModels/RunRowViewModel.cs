@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.Footage;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 
 namespace Runwind.ViewModels;
@@ -73,8 +74,11 @@ public sealed partial class RunRowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private Task RefreshAsync(CancellationToken cancellationToken) => _refreshActions.RefreshAsync(Run, cancellationToken);
 
-    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a Log.</summary>
-    public bool ShowsLogItems => HasLog;
+    /// <summary>True when the ⋯ menu holds Refresh from Raider.IO: a recorded Run has no Raider.IO to ask.</summary>
+    public bool ShowsRefresh => Run.Origin is not RunOrigin.Recorded;
+
+    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a downloaded Log, not a local one.</summary>
+    public bool ShowsLogItems => HasLog && Run.Log is not LogLocator.Local;
 
     /// <summary>True unless a Log action or a refresh is running for this Run: Remove from Library is then disabled.</summary>
     public bool CanRemove => !LogStatus.IsUnderWay && !RefreshStatus.IsUnderWay;
