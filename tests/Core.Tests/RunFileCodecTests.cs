@@ -63,6 +63,19 @@ public class RunFileCodecTests
     }
 
     [Fact]
+    public void A_Sync_from_a_recording_is_kept_in_the_file_with_a_negative_Anchor_too()
+    {
+        var run = Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95), new("twitch", "2100000002", "Tank1", 30)] });
+        var late = Sync.FromRecording(new FootageTime(-4_500));
+        run = run with { Footage = run.Footage.SetItem(0, run.Footage[0] with { Sync = Sync.FromRecording(new FootageTime(31_200)) }).SetItem(1, run.Footage[1] with { Sync = late }) };
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Run.Footage[0].Sync.ShouldBe(Sync.FromRecording(new FootageTime(31_200)));
+        read.Run.Footage[1].Sync.ShouldBe(late);
+    }
+
+    [Fact]
     public void A_Run_kept_before_Syncs_were_saved_reads_with_the_estimate()
     {
         var file = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] })))!.AsObject();

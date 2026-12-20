@@ -82,7 +82,10 @@ public sealed class OpenFootageWorkflow(
                     return new FootageOpenOutcome.Unavailable(unavailable.Reason);
 
                 case FootageResolution.Resolved resolved:
-                    return await OpenStreamAsync(footage, resolved, cancellationToken);
+                    return await OpenSourceAsync(footage, new FootageSource.Remote(resolved.Stream, footage.Locator.Id, resolved.Audio), cancellationToken);
+
+                case FootageResolution.LocalFile local:
+                    return await OpenSourceAsync(footage, new FootageSource.LocalFile(local.Path), cancellationToken);
 
                 default:
                     throw new InvalidOperationException($"Unhandled resolution {resolution.GetType().Name}");
@@ -100,9 +103,9 @@ public sealed class OpenFootageWorkflow(
         }
     }
 
-    private async Task<FootageOpenOutcome> OpenStreamAsync(RunFootage footage, FootageResolution.Resolved resolved, CancellationToken cancellationToken)
+    private async Task<FootageOpenOutcome> OpenSourceAsync(RunFootage footage, FootageSource source, CancellationToken cancellationToken)
     {
-        var result = await player.OpenAsync(new FootageSource.Remote(resolved.Stream, footage.Locator.Id, resolved.Audio), cancellationToken);
+        var result = await player.OpenAsync(source, cancellationToken);
         switch (result)
         {
             case FootagePlayerResult.Done:

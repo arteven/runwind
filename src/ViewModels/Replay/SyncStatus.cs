@@ -12,6 +12,9 @@ public enum SyncState
     /// <summary>Set by the user: teal.</summary>
     SetByUser,
 
+    /// <summary>Read from the recording's own clock: teal.</summary>
+    Recorded,
+
     /// <summary>Video and timeline move separately, to be matched by hand: grey.</summary>
     Unlinked,
 }
@@ -22,9 +25,13 @@ public sealed record SyncStatus(SyncState State, string Title, string Detail)
     internal static SyncStatus Unlinked { get; } =
         new(SyncState.Unlinked, "Unlinked", "Video and timeline move separately. Put both on the same moment, then Sync.");
 
-    internal static SyncStatus Of(Sync sync, TimeZoneInfo timeZone) => sync.Origin == SyncOrigin.Estimated
-        ? new(SyncState.Estimated, "Sync estimated", "From the Raider.IO offset − 1.7 s. Check that the video shows countdown “1” at −0:01, or Resync.")
-        : new(SyncState.SetByUser, "Synced by you", $"Video {ReplayTime.Video(sync.Anchor.Footage)} = timeline {ReplayTime.Clock(sync.Anchor.Log)}.{SetWith(sync.Setting, timeZone)}");
+    internal static SyncStatus Of(Sync sync, TimeZoneInfo timeZone) => sync.Origin switch
+    {
+        SyncOrigin.Estimated => new(SyncState.Estimated, "Sync estimated", "From the Raider.IO offset − 1.7 s. Check that the video shows countdown “1” at −0:01, or Resync."),
+        SyncOrigin.Recorded => new(SyncState.Recorded, "Synced from the recording", "From the recording's clock, good to about 0.2 s. Resync if it looks off."),
+        SyncOrigin.Set => new(SyncState.SetByUser, "Synced by you", $"Video {ReplayTime.Video(sync.Anchor.Footage)} = timeline {ReplayTime.Clock(sync.Anchor.Log)}.{SetWith(sync.Setting, timeZone)}"),
+        _ => throw new InvalidOperationException($"Unhandled Sync origin {sync.Origin}"),
+    };
 
     // " Set with Key start is here, Dec 9."
     private static string SetWith(SyncSetting? setting, TimeZoneInfo timeZone)

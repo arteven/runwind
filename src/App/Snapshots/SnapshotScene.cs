@@ -271,6 +271,8 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryIconSource IconSource { get; }
 
+    public RunLibrary RunLibrary => _services.GetRequiredService<RunLibrary>();
+
     /// <summary>The game data the scene's app goes by.</summary>
     public GameDataSession GameData => _services.GetRequiredService<GameDataSession>();
 
@@ -372,13 +374,18 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>
     /// The user opens the design Runs with the first one's Log, then its Replay from its row, and the
     /// Replay is built. Returns it. With <paramref name="logGate"/> set, the Log is not read until it
-    /// completes, so the Replay is left loading.
+    /// completes, so the Replay is left loading. <paramref name="beforeReplay"/> runs once the Runs are kept, before the Replay opens.
     /// </summary>
-    public async Task<Runwind.ViewModels.Replay.ReplayViewModel> OpenDesignReplayAsync(Task? logGate = null)
+    public async Task<Runwind.ViewModels.Replay.ReplayViewModel> OpenDesignReplayAsync(Task? logGate = null, Func<Task>? beforeReplay = null)
     {
         await OpenDesignRunAsync(2);
         await OpenDesignRunAsync(1);
         await OpenDesignRunAsync(0, DesignLogLink);
+        if (beforeReplay is not null)
+        {
+            await beforeReplay();
+        }
+
         LibraryStore.ReadLogGate = logGate;
         Shell.Library.Runs[0].OpenCommand.Execute(null);
         var replay = (Runwind.ViewModels.Replay.ReplayViewModel)Shell.CurrentScreen;

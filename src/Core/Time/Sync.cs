@@ -11,6 +11,9 @@ public enum SyncOrigin
 
     /// <summary>Set by the user.</summary>
     Set,
+
+    /// <summary>Read from the recording's own clock, with no marking. Good to about 0.2 s.</summary>
+    Recorded,
 }
 
 /// <summary>Which mark the user made to set a <see cref="Sync"/>.</summary>
@@ -54,6 +57,13 @@ public sealed record Sync(Anchor Anchor, SyncOrigin Origin, SyncSetting? Setting
     /// <summary>The estimate for Twitch Footage: <c>dungeonstart</c> sits 1.7 s before the start time Raider.IO gives.</summary>
     public static Sync EstimateTwitch(FootageTime raiderIoStart) =>
         new(new Anchor(new FootageTime(raiderIoStart.Milliseconds - (long)TwitchStartLag.TotalMilliseconds), LogTime.Zero), SyncOrigin.Estimated);
+
+    /// <summary>
+    /// The Sync of a Recording, from the clocks: <paramref name="startInVideo"/>, the video time of the key's start stamp, is
+    /// <c>dungeonstart</c>. It is negative when the Recording started after the key did.
+    /// </summary>
+    public static Sync FromRecording(FootageTime startInVideo) =>
+        new(new Anchor(startInVideo, LogTime.Zero), SyncOrigin.Recorded);
 
     /// <summary>Where in the Run <paramref name="footage"/> is. Before <c>dungeonstart</c> it is negative.</summary>
     public LogTime ToLog(FootageTime footage) => new(Anchor.Log.Milliseconds + footage.Milliseconds - Anchor.Footage.Milliseconds);
