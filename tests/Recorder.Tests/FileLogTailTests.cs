@@ -66,15 +66,16 @@ public sealed class FileLogTailTests : IDisposable
         var file = PathOf("WoWCombatLog-121526_220000.txt");
         await File.WriteAllTextAsync(file, Header + "\n" + "12/15/2026 22:00:30.0001  SPELL_DAMAGE,old\n", TestContext.Current.CancellationToken);
 
-        var items = await TakeAsync(Tail(), 3, () => Task.Run(async () =>
+        var items = await TakeAsync(Tail(), 4, () => Task.Run(async () =>
         {
             await Task.Delay(100, TestContext.Current.CancellationToken);
             await AppendAsync(file, Start + "\n");
         }, TestContext.Current.CancellationToken));
 
         items[0].ShouldBe(new LogTailItem.Opened(file, Existing: true));
-        items[1].ShouldBeOfType<LogTailItem.CaughtUp>();
-        var line = items[2].ShouldBeOfType<LogTailItem.Line>();
+        items[1].ShouldBe(new LogTailItem.Header(new Runwind.Core.CombatLog.LocalLogHeader(22, true, "12.1.7")));
+        items[2].ShouldBeOfType<LogTailItem.CaughtUp>();
+        var line = items[3].ShouldBeOfType<LogTailItem.Line>();
         line.Text.ShouldBe(Start);
         line.Backlog.ShouldBeFalse();
     }
@@ -88,14 +89,15 @@ public sealed class FileLogTailTests : IDisposable
             Header + "\n" + Zone + "\n" + Start + "\n12/15/2026 22:01:05.0001  SPELL_DAMAGE,mid\n12/15/2026 22:01:09.0001  ZONE_CHANGE,2923,\"Voidscar Arena\",8\n",
             TestContext.Current.CancellationToken);
 
-        var items = await TakeAsync(Tail(), 4);
+        var items = await TakeAsync(Tail(), 5);
 
         items[0].ShouldBeOfType<LogTailItem.Opened>();
-        items[1].ShouldBeOfType<LogTailItem.Line>().ShouldSatisfyAllConditions(
+        items[1].ShouldBeOfType<LogTailItem.Header>();
+        items[2].ShouldBeOfType<LogTailItem.Line>().ShouldSatisfyAllConditions(
             line => line.Text.ShouldBe(Start),
             line => line.Backlog.ShouldBeTrue());
-        items[2].ShouldBeOfType<LogTailItem.Line>().Text.ShouldContain("ZONE_CHANGE,2923");
-        items[3].ShouldBeOfType<LogTailItem.CaughtUp>();
+        items[3].ShouldBeOfType<LogTailItem.Line>().Text.ShouldContain("ZONE_CHANGE,2923");
+        items[4].ShouldBeOfType<LogTailItem.CaughtUp>();
     }
 
     [Fact]
@@ -105,7 +107,7 @@ public sealed class FileLogTailTests : IDisposable
         await File.WriteAllTextAsync(first, Header + "\n", TestContext.Current.CancellationToken);
         var second = PathOf("WoWCombatLog-121526_230000.txt");
 
-        var items = await TakeAsync(Tail(), 5, () => Task.Run(async () =>
+        var items = await TakeAsync(Tail(), 6, () => Task.Run(async () =>
         {
             await Task.Delay(100, TestContext.Current.CancellationToken);
             await AppendAsync(first, "12/15/2026 22:59:59.0001  SPELL_DAMAGE,last\n");
@@ -114,9 +116,9 @@ public sealed class FileLogTailTests : IDisposable
             File.SetLastWriteTimeUtc(second, DateTime.UtcNow.AddSeconds(5));
         }, TestContext.Current.CancellationToken));
 
-        items[2].ShouldBeOfType<LogTailItem.Line>().Text.ShouldContain("SPELL_DAMAGE,last");
-        items[3].ShouldBe(new LogTailItem.Opened(second, Existing: false));
-        var firstLine = items[4].ShouldBeOfType<LogTailItem.Line>();
+        items[3].ShouldBeOfType<LogTailItem.Line>().Text.ShouldContain("SPELL_DAMAGE,last");
+        items[4].ShouldBe(new LogTailItem.Opened(second, Existing: false));
+        var firstLine = items[5].ShouldBeOfType<LogTailItem.Line>();
         firstLine.Text.ShouldBe(Header);
         firstLine.Start.ShouldBe(new LogPosition(second, 0));
     }
@@ -127,14 +129,14 @@ public sealed class FileLogTailTests : IDisposable
         var file = PathOf("WoWCombatLog-121526_220000.txt");
         await File.WriteAllTextAsync(file, Header + "\r\n", TestContext.Current.CancellationToken);
 
-        var items = await TakeAsync(Tail(), 4, () => Task.Run(async () =>
+        var items = await TakeAsync(Tail(), 5, () => Task.Run(async () =>
         {
             await Task.Delay(100, TestContext.Current.CancellationToken);
             await AppendAsync(file, Start + "\r\n" + Zone + "\r\n");
         }, TestContext.Current.CancellationToken));
 
-        var start = items[2].ShouldBeOfType<LogTailItem.Line>();
-        var zone = items[3].ShouldBeOfType<LogTailItem.Line>();
+        var start = items[3].ShouldBeOfType<LogTailItem.Line>();
+        var zone = items[4].ShouldBeOfType<LogTailItem.Line>();
         start.Text.ShouldBe(Start);
         zone.Text.ShouldBe(Zone);
         start.Start.Offset.ShouldBe(Header.Length + 2);
@@ -182,13 +184,25 @@ public sealed class FileLogTailTests : IDisposable
         var file = PathOf("WoWCombatLog-121526_220000.txt");
         await File.WriteAllTextAsync(file, Header + "\n" + Start[..30], TestContext.Current.CancellationToken);
 
-        var items = await TakeAsync(Tail(), 3, () => Task.Run(async () =>
+        var items = await TakeAsync(Tail(), 4, () => Task.Run(async () =>
         {
             await Task.Delay(100, TestContext.Current.CancellationToken);
             await AppendAsync(file, Start[30..] + "\n");
         }, TestContext.Current.CancellationToken));
 
-        items[2].ShouldBeOfType<LogTailItem.Line>().Text.ShouldBe(Start);
+        items[3].ShouldBeOfType<LogTailItem.Line>().Text.ShouldBe(Start);
+    }
+
+    [Fact]
+    public async Task A_file_whose_header_is_not_written_yet_gives_no_header_item()
+    {
+        var file = PathOf("WoWCombatLog-121526_220000.txt");
+        await File.WriteAllTextAsync(file, string.Empty, TestContext.Current.CancellationToken);
+
+        var items = await TakeAsync(Tail(), 2);
+
+        items[0].ShouldBeOfType<LogTailItem.Opened>();
+        items[1].ShouldBeOfType<LogTailItem.CaughtUp>();
     }
 
     [Fact]

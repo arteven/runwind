@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Runwind.Core.CombatLog;
 using Runwind.Core.Library;
 using Runwind.Core.Recording;
 using Runwind.Core.Runs;
@@ -39,6 +40,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
     private bool _started;
     private Follow? _following;
     private RecorderStatus _status = new RecorderStatus.Stopped();
+    private CombatLogFacts? _log;
 
     public RunRecorder(
         RecorderSettingsSession settings,
@@ -57,6 +59,8 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
     }
 
     public RecorderStatus Current => _status;
+
+    public CombatLogFacts? Log => _log;
 
     public event EventHandler? Changed;
 
@@ -125,6 +129,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             if (_following is null)
             {
                 Publish(new RecorderStatus.Stopped());
+                PublishLog(null);
             }
         }
         finally
@@ -144,6 +149,22 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    private void PublishLog(CombatLogFacts? facts)
+    {
+        if (facts == _log)
+        {
+            return;
+        }
+
+        _log = facts;
+        if (facts is not null)
+        {
+            _logger.Log(facts.Advanced ? LogLevel.Information : LogLevel.Warning, "The combat log is of game build {Build}, with advanced lines: {Advanced}", facts.Build, facts.Advanced);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     // One following of one folder: a task that reads the log and ticks, and the state of what it saw.
     private sealed class Follow
     {
@@ -158,6 +179,10 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         private RunningKeyScanner _scanner = new();
         private bool _watchingForFirstZone;
         private (RecordingWarning Warning, int InstanceId)? _warning;
+
+        // What the log's header says, and whether a line has shown advanced fields since: only the reading task touches them.
+        private LocalLogHeader? _header;
+        private bool _advancedSeen;
 
         public Follow(string folder, RunRecorder owner)
         {
@@ -287,6 +312,9 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                         try
                         {
                             _scanner = new RunningKeyScanner();
+                            _header = null;
+                            _advancedSeen = false;
+                            PublishFacts();
                             _watchingForFirstZone = !opened.Existing;
                             _owner._logger.LogInformation("Reading {File} ({Where})", opened.File, opened.Existing ? "key running or not, from its end" : "a new file, from its start");
                         }
@@ -295,6 +323,11 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                             _gate.Release();
                         }
 
+                        break;
+                    case LogTailItem.Header header:
+                        _header = header.Value;
+                        _advancedSeen = false;
+                        PublishFacts();
                         break;
                     case LogTailItem.Line { Backlog: true } line:
                         _scanner.Add(RecordingLineReader.Read(line.Text));
@@ -315,6 +348,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
         private async Task HandleLineAsync(LogTailItem.Line line, CancellationToken cancellationToken)
         {
+            ReadFacts(line.Text);
             var input = RecordingLineReader.Read(line.Text);
             if (input is null)
             {
@@ -338,6 +372,26 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
             await HandleAsync(input, line, cancellationToken);
         }
+
+        // A header line (a new file's first, or the one the game writes each time logging is turned on) says the build and whether advanced
+        // logging is on; and while it says no, the first damage line with advanced fields shows the header was wrong.
+        private void ReadFacts(string text)
+        {
+            if (LocalLogHeader.TryRead(text) is { } header)
+            {
+                _header = header;
+                _advancedSeen = false;
+                PublishFacts();
+            }
+            else if (_header is { Advanced: false } && !_advancedSeen && CombatLogLine.Parse(text) is { } parsed && AdvancedLines.Has(parsed))
+            {
+                _advancedSeen = true;
+                PublishFacts();
+            }
+        }
+
+        private void PublishFacts() =>
+            _owner.PublishLog(_header is null ? null : new CombatLogFacts(_header.Build, _header.Advanced || _advancedSeen));
 
         // One input at a time: lines and ticks come from two tasks, and the rules and the open Recording are not for two.
         private async Task HandleAsync(RecordingInput input, LogTailItem.Line? line, CancellationToken cancellationToken)

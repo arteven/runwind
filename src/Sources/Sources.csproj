@@ -6,6 +6,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The Runwind addon, kept in the repo and copied into the game's folder by Runwind: every file under addon/Runwind. -->
+    <EmbeddedResource Include="../../addon/Runwind/*" LogicalName="Runwind.Addon.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
   </ItemGroup>
 

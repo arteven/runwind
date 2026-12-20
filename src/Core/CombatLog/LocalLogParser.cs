@@ -78,19 +78,7 @@ public static class LocalLogParser
         return new LocalLog(keys.ToImmutable(), consumed, skipped) { Header = header };
     }
 
-    private static LocalLogHeader? ReadHeader(IReadOnlyList<string> fields)
-    {
-        // COMBAT_LOG_VERSION,22,ADVANCED_LOG_ENABLED,1,BUILD_VERSION,12.1.7,PROJECT_ID,1
-        string? Value(string name)
-        {
-            var at = fields.ToList().IndexOf(name);
-            return at >= 0 && at + 1 < fields.Count ? fields[at + 1] : null;
-        }
-
-        return fields.Count > 0 && int.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out var version)
-            ? new LocalLogHeader(version, Value("ADVANCED_LOG_ENABLED") == "1", Value("BUILD_VERSION") ?? string.Empty)
-            : null;
-    }
+    private static LocalLogHeader? ReadHeader(IReadOnlyList<string> fields) => LocalLogHeader.FromFields(fields);
 
     // CHALLENGE_MODE_START,"Kings' Rest",1762,249,13,[9,10,147]
     private static bool StartKey(CombatLogLine line, ref KeyReader? current, ImmutableArray<LocalKey>.Builder keys)

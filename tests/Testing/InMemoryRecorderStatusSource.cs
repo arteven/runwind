@@ -17,5 +17,18 @@ public sealed class InMemoryRecorderStatusSource : IRecorderStatusSource
         }
     }
 
+    private CombatLogFacts? _log;
+
+    /// <summary>What the Recorder read of the newest combat log: nothing, until a test or a scene says otherwise.</summary>
+    public CombatLogFacts? Log
+    {
+        get => _log;
+        set
+        {
+            _log = value;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     public event EventHandler? Changed;
 }

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Channels;
+using Runwind.Core.CombatLog;
 using Runwind.Core.Recording;
 
 namespace Runwind.Testing;
@@ -27,7 +28,7 @@ public sealed class ScriptedLogTail : ILogTail
     /// <summary>Completes when a slice has been asked for.</summary>
     public TaskCompletionSource SliceRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>Opens a log file. An existing one holds <paramref name="lines"/> already: those that start, end or leave a key come as backlog.</summary>
+    /// <summary>Opens a log file. An existing one holds <paramref name="lines"/> already: its version header comes as a header and those that start, end or leave a key as backlog.</summary>
     public async Task OpenAsync(string file, bool existing, params string[] lines)
     {
         _files[file] = [];
@@ -39,6 +40,10 @@ public sealed class ScriptedLogTail : ILogTail
             if (!existing)
             {
                 await Enqueue(item);
+            }
+            else if (LocalLogHeader.TryRead(line) is { } header)
+            {
+                await Enqueue(new LogTailItem.Header(header));
             }
             else if (line.Contains("CHALLENGE_MODE_", StringComparison.Ordinal) || line.Contains("ZONE_CHANGE", StringComparison.Ordinal))
             {

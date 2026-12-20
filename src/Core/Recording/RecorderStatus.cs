@@ -21,6 +21,12 @@ public interface IRecorderStatusSource
     /// <summary>What the Recorder is doing now.</summary>
     RecorderStatus Current { get; }
 
-    /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/> changed.</summary>
+    /// <summary>
+    /// What the Recorder read from the newest combat log's header and lines (the game build, and whether the log has advanced lines);
+    /// null while it follows no log, or hasn't seen a header. A key is recorded whatever this says.
+    /// </summary>
+    CombatLogFacts? Log { get; }
+
+    /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/> or <see cref="Log"/> changed.</summary>
     event EventHandler? Changed;
 }

@@ -11,6 +11,7 @@ using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
+using Runwind.Core.Recording;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
@@ -52,6 +53,7 @@ public static class ServiceCollectionExtensions
         return services
             .AddSingleton<ViewSettingsSession>()
             .AddSingleton<RecorderSettingsSession>()
+            .AddSingleton<RunwindAddonSession>()
             .AddSingleton<ToolsSession>()
             .AddSingleton<IToolPrograms>(provider => provider.GetRequiredService<ToolsSession>())
             .AddSingleton<WarcraftLogsSession>()

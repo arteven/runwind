@@ -90,7 +90,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
     private void RefreshOverall() => Overall = GameData.Sources.Any(source => source.State == StatusState.Busy)
         ? StatusState.Busy
-        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)).Append(Tools.Overall).Append(Recorder.IsVisible ? Recorder.State : StatusState.Ok));
+        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)).Append(Tools.Overall).Append(Recorder.IsVisible ? Recorder.Overall : StatusState.Ok));
 
     private static StatusState Worst(IEnumerable<StatusState> states)
     {
