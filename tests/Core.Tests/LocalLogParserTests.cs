@@ -1,6 +1,8 @@
 using Runwind.Core.CombatLog;
+using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Time;
+using Runwind.Testing;
 using Shouldly;
 
 namespace Runwind.Core.Tests;
@@ -174,7 +176,7 @@ public class LocalLogParserTests
         var key = ReadKey();
 
         key.Combatants.Select(combatant => combatant.SpecId).ShouldBe([264, 73]);
-        key.Combatants.Select(combatant => combatant.RealmId).ShouldBe([1305, 1305]);
+        key.Combatants.Select(combatant => combatant.Realm).ShouldBe(["Draenor", ""]);
     }
 
     [Fact]
@@ -434,5 +436,17 @@ public class LocalLogParserTests
 
             return null;
         }
+    }
+
+    [Fact]
+    public void The_local_Log_parser_reads_only_a_local_Log_and_says_when_the_slice_is_missing_or_empty()
+    {
+        var parser = new LocalLogSliceParser();
+
+        parser.Handles(new LogLocator.Local()).ShouldBeTrue();
+        parser.Handles(new LogLocator.WarcraftLogs("abc", 1)).ShouldBeFalse();
+        parser.Parse([]).ShouldBeOfType<LogParseResult.Unreadable>();
+        parser.Parse([new LogFile(LogRegistry.LocalSliceName, "nothing\n"u8.ToArray())]).ShouldBeOfType<LogParseResult.Unreadable>();
+        parser.Parse([new LogFile(LogRegistry.LocalSliceName, FixtureRuns.ReadSlice(FixtureRuns.MurderRow))]).ShouldBeOfType<LogParseResult.Parsed>().Events.Deaths.Length.ShouldBe(16);
     }
 }

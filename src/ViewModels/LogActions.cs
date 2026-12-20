@@ -15,6 +15,9 @@ namespace Runwind.ViewModels;
 /// </remarks>
 public sealed class LogActions(LogStatuses statuses, AttachLogWorkflow attach, RedownloadLogWorkflow redownload, ILogger<LogActions> logger)
 {
+    /// <summary>True when the Run has a Log that can be downloaded again or replaced: not a local one.</summary>
+    public static bool CanChange(RunRecord run) => run.Log is { } log && LogRegistry.CanDownload(log);
+
     /// <summary>Attaches the Log <paramref name="link"/> names, or replaces the Run's Log with it when it has one.</summary>
     public Task AttachAsync(RunRecord run, string link, CancellationToken cancellationToken) =>
         RunAsync(run, run.Log is null ? LogAction.Attach : LogAction.Replace, progress => attach.AttachAsync(run, link, progress, cancellationToken), cancellationToken);

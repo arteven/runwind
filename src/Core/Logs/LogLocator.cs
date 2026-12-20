@@ -17,4 +17,13 @@ public abstract record LogLocator
     {
         public override string ToString() => Fight is { } fight ? $"warcraftlogs:{ReportCode}#{fight}" : $"warcraftlogs:{ReportCode}";
     }
+
+    /// <summary>
+    /// The slice of the player's own combat log that the Recorder kept with the Run, in <c>log/local/slice.txt.gz</c>. It names
+    /// nothing else: the Run has one such Log, and it is never downloaded.
+    /// </summary>
+    public sealed record Local : LogLocator
+    {
+        public override string ToString() => "local";
+    }
 }

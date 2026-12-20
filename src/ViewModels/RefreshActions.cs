@@ -11,6 +11,9 @@ namespace Runwind.ViewModels;
 /// <remarks>The work is the Run's, not the screen's: it goes on if the screen that asked is left.</remarks>
 public sealed class RefreshActions(RefreshStatuses statuses, RefreshRunWorkflow workflow, FootageStatuses footage, ILogger<RefreshActions> logger)
 {
+    /// <summary>True when the Run's origin can be asked for it again.</summary>
+    public bool CanRefresh(RunRecord run) => workflow.CanRefresh(run);
+
     public async Task RefreshAsync(RunRecord run, CancellationToken cancellationToken)
     {
         var status = statuses.Of(run.Id);

@@ -78,6 +78,34 @@ public abstract class LibraryStoreContract
     }
 
     [Fact]
+    public async Task A_Run_added_with_its_Log_files_is_scanned_back_and_reads_back_its_Log()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"))
+            with
+        { Log = new LogLocator.WarcraftLogs("aBcDeFgH12345678", 3) };
+
+        await store.AddAsync(run, json.ToFiles(), [new LogFile("fight", "{\"a\":1}"u8.ToArray())], TestContext.Current.CancellationToken);
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Log.ShouldBe(run.Log);
+        var files = await store.ReadLogAsync(run, TestContext.Current.CancellationToken);
+        files.ShouldHaveSingleItem().Name.ShouldBe("fight");
+    }
+
+    [Fact]
+    public async Task Log_files_added_with_a_Run_that_names_no_Log_are_an_error_and_add_no_Run()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA"));
+
+        await Should.ThrowAsync<ArgumentException>(() => store.AddAsync(run, json.ToFiles(), [new LogFile("fight", "{}"u8.ToArray())], TestContext.Current.CancellationToken));
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_Log_for_a_Run_that_was_never_added_is_an_error_and_adds_no_Run()
     {
         var store = CreateStore();

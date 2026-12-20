@@ -104,6 +104,7 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<ILogger<ProcessToolProbe>>()));
         services.AddSingleton<IFootageResolver, YtDlpTwitchResolver>();
         services.AddSingleton<IFootageResolver, YtDlpYouTubeResolver>();
+        services.AddSingleton<IFootageResolver, LocalFootageResolver>();
         services.AddSingleton<ILibraryStore>(provider => new FolderLibraryStore(
             provider.GetRequiredService<AppLocations>().LibraryDir,
             RunFileCodec.Current,

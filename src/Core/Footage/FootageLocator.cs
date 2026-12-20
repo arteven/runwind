@@ -4,6 +4,9 @@ public enum FootagePlatform
 {
     Twitch,
     YouTube,
+
+    /// <summary>A file the Recorder wrote in the recordings folder.</summary>
+    Local,
 }
 
 /// <summary>
@@ -35,10 +38,19 @@ public abstract record FootageLocator
         public override string Id => VideoId;
     }
 
+    /// <summary>A recording in the recordings folder, by file name only, so that the folder can move.</summary>
+    public sealed record Local(string FileName) : FootageLocator
+    {
+        public override FootagePlatform Platform => FootagePlatform.Local;
+
+        public override string Id => FileName;
+    }
+
     public static FootageLocator For(FootagePlatform platform, string videoId) => platform switch
     {
         FootagePlatform.Twitch => new Twitch(videoId),
         FootagePlatform.YouTube => new YouTube(videoId),
+        FootagePlatform.Local => new Local(videoId),
         _ => throw new ArgumentOutOfRangeException(nameof(platform), platform, "Unknown Footage platform."),
     };
 }

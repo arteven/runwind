@@ -65,9 +65,12 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     public RunRecord? Find(RunOrigin origin) => _runs.FirstOrDefault(run => run.Origin == origin);
 
     /// <summary>Keeps a new Run and puts it at the top.</summary>
-    public async Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken)
+    public Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken) => AddAsync(run, files, [], cancellationToken);
+
+    /// <summary>Keeps a new Run with its Log files (a recorded Run's slice) and puts it at the top.</summary>
+    public async Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, IReadOnlyList<LogFile> logFiles, CancellationToken cancellationToken)
     {
-        await store.AddAsync(run, files, cancellationToken);
+        await store.AddAsync(run, files, logFiles, cancellationToken);
         _runs.Insert(0, run);
         Changed?.Invoke(this, EventArgs.Empty);
     }

@@ -57,25 +57,37 @@ public sealed class RunFileCodec
     public byte[] Encode(RunRecord run)
     {
         var summary = run.Summary;
+        var summaryNode = new JsonObject
+        {
+            ["dungeon"] = summary.Dungeon,
+            ["level"] = summary.Level,
+            ["region"] = summary.Region,
+            ["completedAt"] = summary.CompletedAt.ToString("O", CultureInfo.InvariantCulture),
+            ["clearTimeMs"] = (long)summary.ClearTime.TotalMilliseconds,
+        };
+
+        // Absent for a Run with no par time.
+        if (summary.Timer is { } timer)
+        {
+            summaryNode["timerMs"] = (long)timer.TotalMilliseconds;
+        }
+
+        summaryNode["outcome"] = EncodeOutcome(summary.Outcome);
+        summaryNode["roster"] = new JsonArray([.. summary.Roster.Select(EncodeMember)]);
+        summaryNode["hasLog"] = summary.HasLog;
         var root = new JsonObject
         {
             ["schemaVersion"] = _currentVersion,
             ["id"] = run.Id.Value,
             ["origin"] = RunOriginRegistry.Encode(run.Origin),
-            ["summary"] = new JsonObject
-            {
-                ["dungeon"] = summary.Dungeon,
-                ["level"] = summary.Level,
-                ["region"] = summary.Region,
-                ["completedAt"] = summary.CompletedAt.ToString("O", CultureInfo.InvariantCulture),
-                ["clearTimeMs"] = (long)summary.ClearTime.TotalMilliseconds,
-                ["timerMs"] = (long)summary.Timer.TotalMilliseconds,
-                ["outcome"] = EncodeOutcome(summary.Outcome),
-                ["roster"] = new JsonArray([.. summary.Roster.Select(EncodeMember)]),
-                ["hasLog"] = summary.HasLog,
-            },
+            ["summary"] = summaryNode,
             ["footage"] = new JsonArray([.. run.Footage.Select(EncodeFootage)]),
         };
+        if (run.Video is { } video)
+        {
+            root["video"] = EncodeVideo(video);
+        }
+
         if (run.Log is { } log)
         {
             root["log"] = LogRegistry.Encode(log);
@@ -153,7 +165,7 @@ public sealed class RunFileCodec
                 Str(summary, "region"),
                 DateTimeOffset.Parse(Str(summary, "completedAt"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
                 TimeSpan.FromMilliseconds(Long(summary, "clearTimeMs")),
-                TimeSpan.FromMilliseconds(Long(summary, "timerMs")),
+                summary["timerMs"] is null ? null : TimeSpan.FromMilliseconds(Long(summary, "timerMs")),
                 DecodeOutcome(summary["outcome"] as JsonObject ?? Object(summary, "result")),
                 [.. Array(summary, "roster").Select(DecodeMember)],
                 Bool(summary, "hasLog")),
@@ -162,8 +174,25 @@ public sealed class RunFileCodec
         {
             // Absent while every player is as their role has them.
             TrackedChanges = root["trackedChanges"] is null ? [] : [.. Array(root, "trackedChanges").Select(DecodeTrackedChange)],
+            Video = root["video"] is JsonObject video ? DecodeVideo(video) : null,
         };
     }
+
+    private static JsonObject EncodeVideo(VideoState video) => video switch
+    {
+        VideoState.Recorded => new JsonObject { ["kind"] = "recorded" },
+        VideoState.Partial partial => new JsonObject { ["kind"] = "partial", ["stopsAtMs"] = partial.StopsAt.Milliseconds, ["reason"] = partial.Reason },
+        VideoState.NoVideo noVideo => new JsonObject { ["kind"] = "noVideo", ["reason"] = noVideo.Reason },
+        _ => throw new InvalidOperationException($"Cannot save a video state of {video.GetType().Name}."),
+    };
+
+    private static VideoState DecodeVideo(JsonObject video) => Str(video, "kind") switch
+    {
+        "recorded" => new VideoState.Recorded(),
+        "partial" => new VideoState.Partial(new FootageTime(Long(video, "stopsAtMs")), Str(video, "reason")),
+        "noVideo" => new VideoState.NoVideo(Str(video, "reason")),
+        var kind => throw new FormatException($"unknown video state '{kind}'"),
+    };
 
     private static JsonObject EncodeTrackedChange(TrackedChange change) => new()
     {

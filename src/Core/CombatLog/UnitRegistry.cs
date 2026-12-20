@@ -8,6 +8,7 @@ internal sealed class UnitRegistry
 {
     private readonly Dictionary<string, int> _ids = [];
     private readonly Dictionary<int, string> _names = [];
+    private readonly Dictionary<int, string> _realms = [];
     private readonly Dictionary<string, string> _owners = [];
     private readonly Dictionary<string, int> _firstSeen = [];
     private readonly HashSet<string> _party = [];
@@ -21,6 +22,9 @@ internal sealed class UnitRegistry
     public bool IsParty(string guid) => _party.Contains(guid);
 
     public string NameOf(int id) => _names.GetValueOrDefault(id, string.Empty);
+
+    /// <summary>The realm name a player's line gave, or empty.</summary>
+    public string RealmOf(int id) => _realms.GetValueOrDefault(id, string.Empty);
 
     /// <summary>The Log's id for a unit: its GUID's, or for a creature its kind's. 0 for no unit.</summary>
     public int IdOf(string guid)
@@ -55,6 +59,10 @@ internal sealed class UnitRegistry
             if (name.Length > 0)
             {
                 _names[id] = name;
+                if (Units.Realm(guid, rawName) is { Length: > 0 } realm)
+                {
+                    _realms[id] = realm;
+                }
             }
         }
 

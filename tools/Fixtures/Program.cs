@@ -17,6 +17,12 @@ using Runwind.Testing;
 // pseudonymises them and writes them as a Library folder into tests/fixtures/. Run it from the repo
 // root; pass another folder to write elsewhere. The Logs need a Warcraft Logs access token in
 // $WCL_TOKEN (the sandbox has one; elsewhere, a client-credentials token of your own).
+// `mise run fixtures -- --log <combat log> --key "Murder Row +18" …` writes the recorded sample Runs from your own combat log instead.
+if (args.Contains("--log"))
+{
+    return await Runwind.Fixtures.LocalFixtures.RunAsync(args);
+}
+
 var token = Environment.GetEnvironmentVariable("WCL_TOKEN");
 if (string.IsNullOrWhiteSpace(token))
 {

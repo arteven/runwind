@@ -209,7 +209,7 @@ internal sealed class KeyReader
     private ImmutableArray<LocalCombatant> BuildCombatants() =>
     [
         .. _units.Players.Where(_specs.ContainsKey).Select(guid => new LocalCombatant(
-            guid, _units.NameOf(_units.IdOf(guid)), Units.RealmId(guid), _specs[guid], guid == _units.Mine)),
+            guid, _units.NameOf(_units.IdOf(guid)), _units.RealmOf(_units.IdOf(guid)), _specs[guid], guid == _units.Mine)),
     ];
 
     private static long Median(List<long>? samples)

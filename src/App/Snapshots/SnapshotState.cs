@@ -7,6 +7,8 @@ using Avalonia.VisualTree;
 using Runwind.App.Controls;
 using Runwind.App.Controls.Timeline;
 using Runwind.Core.Footage;
+using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
@@ -83,6 +85,11 @@ public sealed record SnapshotState(
             "The pointer on the ? of a Run of Unknown Outcome: its tooltip gives the reason",
             LibraryWithOtherOutcomesAsync,
             scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "?"))),
+
+        // A recorded Run has no Region, no timer and no upgrades: Clear stands alone, the Outcome is plain text, and its Footage reads "Recorded".
+        new("library-recorded-runs",
+            "The Library with two recorded Runs, a timed Voidscar Arena and an abandoned Murder Row, below the three Raider.IO Runs: no timer beside Clear, Outcome as plain text, Footage \"Recorded\"",
+            LibraryWithRecordedRunsAsync),
 
         new("library-filtered",
             "The Library with \"blinding\" typed in the filter: only the matching Run, and the count in the title follows",
@@ -1792,6 +1799,44 @@ public sealed record SnapshotState(
         {
             scene.LibraryStore.Seed(
                 kept with { Id = RunId.Parse(id), Summary = kept.Summary with { Outcome = outcome, CompletedAt = new DateTimeOffset(2026, 12, day, 21, 0, 0, TimeSpan.Zero) } });
+        }
+
+        await scene.Shell.Library.LoadAsync(CancellationToken.None);
+    }
+
+    private static async Task LibraryWithRecordedRunsAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        await scene.OpenDesignRunsAsync();
+        var kept = scene.LibraryStore.Runs.First();
+        var recorded = new (string Id, string Dungeon, int Level, Outcome Outcome, int Day, TimeSpan Clear)[]
+        {
+            ("01J0KEYAAAAAAAAAAAAAAAAAAD", "Voidscar Arena", 16, new Outcome.Timed(), 15, TimeSpan.FromMilliseconds(1_673_391)),
+            ("01J0KEYAAAAAAAAAAAAAAAAAAE", "Murder Row", 18, new Outcome.Abandoned(), 16, TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(33)),
+        };
+        foreach (var (id, dungeon, level, outcome, day, clear) in recorded)
+        {
+            var runId = RunId.Parse(id);
+            scene.LibraryStore.Seed(new RunRecord(
+                runId,
+                new RunOrigin.Recorded(runId),
+                kept.Summary with
+                {
+                    Dungeon = dungeon,
+                    Level = level,
+                    Region = string.Empty,
+                    Outcome = outcome,
+                    CompletedAt = new DateTimeOffset(2026, 12, day, 23, 24, 14, TimeSpan.FromHours(1)),
+                    ClearTime = clear,
+                    Timer = null,
+                    HasLog = true,
+                },
+                [new RunFootage(new FootageLocator.Local(id + ".mp4"), null, "Healer1", null)],
+                new LogLocator.Local())
+            {
+                Video = new VideoState.Recorded(),
+            });
         }
 
         await scene.Shell.Library.LoadAsync(CancellationToken.None);
