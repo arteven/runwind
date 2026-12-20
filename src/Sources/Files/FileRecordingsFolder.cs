@@ -26,4 +26,22 @@ public sealed class FileRecordingsFolder(ILogger<FileRecordingsFolder> logger) :
             return new FolderCheck.Unwritable();
         }
     }
+
+    public async Task WriteFileAsync(string folder, string fileName, byte[] contents, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(folder);
+        // Written beside its name and moved in whole, so a crash never leaves half a file where a reader looks.
+        var path = Path.Combine(folder, fileName);
+        var temporary = path + ".tmp";
+        await File.WriteAllBytesAsync(temporary, contents, cancellationToken);
+        File.Move(temporary, path, overwrite: true);
+        logger.LogDebug("Wrote {File} in the recordings folder", fileName);
+    }
+
+    public Task DeleteFileAsync(string folder, string fileName, CancellationToken cancellationToken)
+    {
+        File.Delete(Path.Combine(folder, fileName));
+        logger.LogDebug("Deleted {File} from the recordings folder", fileName);
+        return Task.CompletedTask;
+    }
 }

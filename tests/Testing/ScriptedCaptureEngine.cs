@@ -1,0 +1,94 @@
+using Runwind.Core.Recording;
+using Runwind.Core.Runs;
+
+namespace Runwind.Testing;
+
+/// <summary>
+/// A capture engine a test scripts: it starts when told, shows frames or doesn't, can wait on the picker or crash, and "records" by
+/// noting when it was asked. The clock is the one the test moves, so a recording's first frame lands a set time after the request.
+/// </summary>
+public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
+{
+    public const int ProcessId = 4242;
+
+    /// <summary>What <see cref="StartAsync"/> answers. A running one makes <see cref="IsRunning"/> true.</summary>
+    public CaptureStart StartResult { get; set; } = new CaptureStart.Running(ProcessId);
+
+    /// <summary>When set, <see cref="StartAsync"/> waits for it, as an engine does while the picker waits for the user.</summary>
+    public TaskCompletionSource? PickerGate { get; set; }
+
+    /// <summary>How long after the request a recording's first frame is.</summary>
+    public TimeSpan FirstFrameDelay { get; set; } = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>When false the first frame's time isn't known when the recording begins, only when it ends.</summary>
+    public bool FirstFrameKnownAtStart { get; set; } = true;
+
+    /// <summary>When false the engine never tells the first frame's time.</summary>
+    public bool FirstFrameKnown { get; set; } = true;
+
+    /// <summary>Makes beginning a recording fail with this reason.</summary>
+    public string? RefuseRecording { get; set; }
+
+    /// <summary>Makes ending a recording fail with this reason: there is no file.</summary>
+    public string? LoseRecording { get; set; }
+
+    /// <summary>Makes a saved recording say the engine ended by itself, with this reason.</summary>
+    public string? EndedEarly { get; set; }
+
+    public bool IsRunning { get; private set; }
+
+    /// <summary>Every settings object <see cref="StartAsync"/> was given.</summary>
+    public List<CaptureSettings> Started { get; } = [];
+
+    /// <summary>The Runs a recording was begun for, with the time it was asked.</summary>
+    public List<(RunId Run, DateTimeOffset At)> Begun { get; } = [];
+
+    /// <summary>The Runs whose recording was ended.</summary>
+    public List<RunId> Ended { get; } = [];
+
+    public int StopCalls { get; private set; }
+
+    public async Task<CaptureStart> StartAsync(CaptureSettings settings, CancellationToken cancellationToken)
+    {
+        Started.Add(settings);
+        if (PickerGate is { } gate)
+        {
+            await gate.Task.WaitAsync(cancellationToken);
+        }
+
+        IsRunning = StartResult is CaptureStart.Running;
+        return StartResult;
+    }
+
+    public Task<CaptureRecordingStart> StartRecordingAsync(RunId run, CancellationToken cancellationToken)
+    {
+        if (RefuseRecording is { } reason)
+        {
+            return Task.FromResult<CaptureRecordingStart>(new CaptureRecordingStart.Failed(reason));
+        }
+
+        Begun.Add((run, time.GetUtcNow()));
+        return Task.FromResult<CaptureRecordingStart>(new CaptureRecordingStart.Started(ProcessId, FirstFrameKnownAtStart ? FirstFrameOf(run) : null));
+    }
+
+    public Task<CaptureRecordingEnd> StopRecordingAsync(RunId run, CancellationToken cancellationToken)
+    {
+        Ended.Add(run);
+        return Task.FromResult<CaptureRecordingEnd>(LoseRecording is { } reason
+            ? new CaptureRecordingEnd.Failed(reason)
+            : new CaptureRecordingEnd.Saved(run.Value + ".mp4", FirstFrameOf(run), EndedEarly));
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        StopCalls++;
+        IsRunning = false;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The engine ends by itself: it no longer runs.</summary>
+    public void Crash() => IsRunning = false;
+
+    private DateTimeOffset? FirstFrameOf(RunId run) =>
+        FirstFrameKnown && Begun.FirstOrDefault(begun => begun.Run == run) is { Run: { } } begun ? begun.At + FirstFrameDelay : null;
+}
