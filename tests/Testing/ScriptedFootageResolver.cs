@@ -21,6 +21,12 @@ public sealed class ScriptedFootageResolver : IFootageResolver
     /// <summary>False leaves YouTube unhandled.</summary>
     public bool HandlesYouTube { get; set; } = true;
 
+    /// <summary>
+    /// The recordings folder a local recording is looked for in, as the real adapter does: a file there resolves to itself, any
+    /// other is unavailable. Null leaves every recording missing.
+    /// </summary>
+    public string? RecordingsFolder { get; set; }
+
     /// <summary>While set, a resolve waits for this task.</summary>
     public Task? Gate { get; set; }
 
@@ -82,18 +88,26 @@ public sealed class ScriptedFootageResolver : IFootageResolver
             return answer;
         }
 
+        if (locator is FootageLocator.Local local)
+        {
+            return RecordingFile(local) is { } file
+                ? new FootageResolution.LocalFile(file)
+                : new FootageResolution.Unavailable(MissingRecording);
+        }
+
         var stream = locator switch
         {
             FootageLocator.Twitch twitch => StreamOf(twitch.VideoId),
             FootageLocator.YouTube youTube => YouTubeStreamOf(youTube.VideoId),
-            // Playing a recording comes later, as in the real adapter.
-            FootageLocator.Local => null,
             _ => throw new InvalidOperationException($"Unhandled locator {locator.GetType().Name}"),
         };
-        return stream is null
-            ? new FootageResolution.Unavailable("recorded video can't be played yet")
-            : new FootageResolution.Resolved(stream.Address, stream.Audio);
+        return new FootageResolution.Resolved(stream.Address, stream.Audio);
     }
+
+    private const string MissingRecording = "the recording isn't in the recordings folder";
+
+    private string? RecordingFile(FootageLocator.Local local) =>
+        RecordingsFolder is { } folder && Path.Combine(folder, local.FileName) is var path && File.Exists(path) ? path : null;
 
     public async Task<FootageAvailability> CheckAsync(FootageLocator locator, CancellationToken cancellationToken)
     {
@@ -108,9 +122,9 @@ public sealed class ScriptedFootageResolver : IFootageResolver
             return check;
         }
 
-        if (locator is FootageLocator.Local)
+        if (locator is FootageLocator.Local local)
         {
-            return new FootageAvailability.Unknown("recorded video can't be played yet");
+            return RecordingFile(local) is null ? new FootageAvailability.Gone(MissingRecording) : new FootageAvailability.Available();
         }
 
         return _answers.GetValueOrDefault(locator) switch

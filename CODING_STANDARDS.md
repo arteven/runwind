@@ -36,7 +36,7 @@ The current extension points:
 - Log parser into the normalized combat event model. The cases are `LogLocator.WarcraftLogs` (downloaded) and `LogLocator.Local` (the slice of your own combat log kept in `log/local/slice.txt.gz`, read by `LocalLogSliceParser` and never downloaded);
 - `ILogFinder` (a search, such as a pasted link, to a Log locator);
 - `IWarcraftLogsLogSource` (a Warcraft Logs report's raw responses; `LogRegistry` knows how each downloaded kind of Log is fetched, and which kinds are not);
-- `IFootageResolver`, which names the tools it needs (`ToolsFor`). The cases are `FootageLocator.Twitch`, `YouTube` and `Local` (a file in the recordings folder, by file name; `LocalFootageResolver` has nothing to play yet);
+- `IFootageResolver`, which names the tools it needs (`ToolsFor`). The cases are `FootageLocator.Twitch`, `YouTube` and `Local` (a file in the recordings folder, by file name; `LocalFootageResolver` finds it, and the player plays it);
 - `IToolProbe` (looking for one tool and asking its version: yt-dlp and Deno through a process, libmpv by loading it, gpu-screen-recorder through a process and then its `--info` for codecs and capture options, ffmpeg through a process), with `ToolsSession` holding what was found and the paths the user set;
 - playhead clock;
 - danger rules;

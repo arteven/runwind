@@ -459,12 +459,15 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsEstimatedSync))]
     [NotifyPropertyChangedFor(nameof(ShowsSetSync))]
+    [NotifyPropertyChangedFor(nameof(ShowsRecordedSync))]
     [NotifyPropertyChangedFor(nameof(ShowsUnlinked))]
     public partial SyncStatus? SyncStatus { get; private set; }
 
     public bool ShowsEstimatedSync => SyncStatus is { State: SyncState.Estimated };
 
     public bool ShowsSetSync => SyncStatus is { State: SyncState.SetByUser };
+
+    public bool ShowsRecordedSync => SyncStatus is { State: SyncState.Recorded };
 
     public bool ShowsUnlinked => SyncStatus is { State: SyncState.Unlinked };
 

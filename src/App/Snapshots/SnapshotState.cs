@@ -1466,6 +1466,18 @@ public sealed record SnapshotState(
             },
             scene => HoverSyncIconAsync(scene, "SyncIcon")),
 
+        // The Sync status of Footage that was recorded: from the recording's clock, with no marking.
+        new("replay-sync-recorded-tooltip",
+            "The Sync status icon's tooltip on a Sync read from the recording's clock: the teal ✓ and what it is good to",
+            RecordedSyncReplayAsync,
+            scene => HoverSyncIconAsync(scene, "SyncIcon")),
+
+        // The Sync status menu on a recorded Sync: the status, Resync and Key start is here.
+        new("replay-sync-recorded-menu",
+            "The Sync status icon's menu on a Sync read from the recording's clock",
+            RecordedSyncReplayAsync,
+            scene => OpenFlyoutAsync(scene, "SyncIcon")),
+
         // The board's SyncIcons, "Synced by you".
         new("replay-sync-set-tooltip",
             "The Sync status icon's tooltip after Key start is here: the teal ✓ and what was paired",
@@ -1952,6 +1964,21 @@ public sealed record SnapshotState(
         var replay = await scene.OpenDesignReplayAsync();
         replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 2400));
         replay.ResyncCommand.Execute(null);
+    }
+
+    // The design Run's Replay, its healer's Footage in a Sync read from the recording's clock. The design Run's Footage is Twitch,
+    // which the Recorder can't produce; the status UI is the same for any Footage, so the board shows it there.
+    private static async Task RecordedSyncReplayAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        scene.EnableFootage();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        var healer = new FootageLocator.Twitch(SnapshotScene.HealerVideo);
+        await scene.OpenDesignReplayAsync(beforeReplay: () => scene.RunLibrary.SetSyncAsync(
+            scene.RunLibrary.Runs.Single(run => run.Footage.Any(footage => footage.Locator == healer)).Id,
+            healer,
+            Sync.FromRecording(new FootageTime(93_300)),
+            CancellationToken.None));
     }
 
     private static Task HoverSyncIconAsync(SnapshotScene scene, string name) =>

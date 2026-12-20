@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
+using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
@@ -11,8 +13,8 @@ using Shouldly;
 namespace Runwind.ViewModels.Tests;
 
 // The recorded sample Runs through the ViewModels over the real Core: the Library lists them, the Replay opens them from their
-// Log slice, and the Footage, which Runwind can't play yet, is unavailable while the Replay runs along the Log.
-public class RecordedRunTests
+// Log slice, and the Footage is a file in the recordings folder: found and played when it is there, unavailable when it is not.
+public sealed class RecordedRunTests : IDisposable
 {
     private readonly Harness _harness;
     private readonly ShellViewModel _shell;
@@ -24,12 +26,16 @@ public class RecordedRunTests
         _shell = new ShellViewModel(session, _harness.Library, _harness.NewSettings(session), new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView, _harness.RecorderView), _harness.Replays, _harness.ViewSettings, _harness.GameData, _harness.RunLibrary, _harness.ToolSession, _harness.Footage);
     }
 
+    private readonly string _recordings = Directory.CreateTempSubdirectory("runwind-recordings-").FullName;
+
+    public void Dispose() => Directory.Delete(_recordings, recursive: true);
+
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private async Task<RunRecord> KeepAsync(RecordedFixtureRun fixture, Outcome? outcome = null)
+    private async Task<RunRecord> KeepAsync(RecordedFixtureRun fixture, Outcome? outcome = null, FootageTime? startInVideo = null)
     {
         var workflow = new AddRecordedRunWorkflow(new RunFactsReaderRegistry([new RecordedRunFactsReader()]), _harness.RunLibrary, NullLogger<AddRecordedRunWorkflow>.Instance);
-        var added = await workflow.AddAsync(new RecordedRun(fixture.Id, FixtureRuns.ReadSlice(fixture), fixture.FootageFile, new VideoState.Recorded(), outcome), Cancel);
+        var added = await workflow.AddAsync(new RecordedRun(fixture.Id, FixtureRuns.ReadSlice(fixture), fixture.FootageFile, new VideoState.Recorded(), outcome, startInVideo), Cancel);
         return added.ShouldBeOfType<AddRecordedRunOutcome.Created>().Run;
     }
 
@@ -132,5 +138,88 @@ public class RecordedRunTests
         model.Party.Length.ShouldBe(5);
         var expanded = replay.Layout.Rows.Where(row => row.Row == TimelineRow.Lane && row.IsExpanded).Select(row => replay.Party.Lanes[row.Lane].Member.Role);
         expanded.ShouldBe([PartyRole.Healer]);
+    }
+
+    // The committed 2 s clip is the sample Run's Recording, in a recordings folder the Replay finds it in.
+    private async Task<ReplayViewModel> ReplayWithRecordingAsync(FootageTime startInVideo, bool recordingIsThere = true)
+    {
+        var fixture = FixtureRuns.Voidscar;
+        if (recordingIsThere)
+        {
+            var file = Path.Combine(_recordings, fixture.FootageFile);
+            File.Copy(FixtureRuns.Clip, file);
+            _harness.Player.AddFootage(new FootageSource.LocalFile(file), FootageTime.FromSeconds(2));
+        }
+
+        _harness.Resolver.RecordingsFolder = _recordings;
+        await KeepAsync(fixture, startInVideo: startInVideo);
+        await _shell.StartAsync(Cancel);
+        _harness.Library.Runs.Single().OpenCommand.Execute(null);
+        var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
+        await replay.LoadTask;
+        await replay.FootageTask;
+        return replay;
+    }
+
+    [Fact]
+    public async Task A_recorded_Run_opens_with_its_Footage_in_a_Recorded_Sync_and_Resync_turns_it_into_a_set_one()
+    {
+        // The clip begins 8.5 s after the key's start stamp, so Key start (+9 s) is 0.5 s into it.
+        var replay = await ReplayWithRecordingAsync(new FootageTime(-8_500));
+
+        replay.Footage.Items.Single().IsUnavailable.ShouldBeFalse();
+        replay.Footage.ShowsVideo.ShouldBeTrue();
+        var status = replay.SyncStatus.ShouldNotBeNull();
+        status.State.ShouldBe(SyncState.Recorded);
+        status.Title.ShouldBe("Synced from the recording");
+        status.Detail.ShouldBe("From the recording's clock, good to about 0.2 s. Resync if it looks off.");
+        replay.ShowsRecordedSync.ShouldBeTrue();
+        replay.ShowsUnlinked.ShouldBeFalse();
+        replay.CanRestoreSync.ShouldBeFalse();
+
+        replay.ResyncCommand.Execute(null);
+        replay.ShowsUnlinked.ShouldBeTrue();
+        replay.SyncHereCommand.Execute(null);
+        await replay.SyncSaveTask;
+
+        replay.SyncStatus.ShouldNotBeNull().State.ShouldBe(SyncState.SetByUser);
+        replay.ShowsRecordedSync.ShouldBeFalse();
+        _harness.RunLibrary.Runs.Single().Footage.Single().Sync.ShouldNotBeNull().Origin.ShouldBe(SyncOrigin.Set);
+    }
+
+    [Fact]
+    public async Task A_Recording_that_started_late_keeps_its_clock_Sync_and_plays_the_part_the_video_covers()
+    {
+        // The key's start stamp is 7 s before the video: dungeonstart is at -7 s, Key start is 2 s into the clip.
+        var replay = await ReplayWithRecordingAsync(new FootageTime(-7_000));
+
+        replay.ShowsRecordedSync.ShouldBeTrue();
+        _harness.Player.Position.ShouldBe(new FootageTime(2_000));
+        replay.Position.ShouldBe(LogTime.KeyStart);
+        var sync = _harness.RunLibrary.Runs.Single().Footage.Single().Sync.ShouldNotBeNull();
+        sync.Anchor.ShouldBe(new Anchor(new FootageTime(-7_000), LogTime.Zero));
+    }
+
+    [Fact]
+    public async Task A_Log_time_before_the_late_Recording_began_puts_the_playhead_where_the_video_starts()
+    {
+        // Log time 3 s is 4 s before the video, which began 7 s after the key's start stamp.
+        var replay = await ReplayWithRecordingAsync(new FootageTime(-7_000));
+
+        replay.SeekTo(LogTime.FromSeconds(3));
+
+        // The playhead comes to the Log time the video begins at: 7 s into the Log.
+        replay.Position.ShouldBe(LogTime.FromSeconds(7));
+        _harness.Player.Position.ShouldBe(new FootageTime(0));
+    }
+
+    [Fact]
+    public async Task A_recording_that_is_not_in_the_recordings_folder_is_Footage_unavailable_and_the_Replay_runs_along_the_Log()
+    {
+        var replay = await ReplayWithRecordingAsync(new FootageTime(0), recordingIsThere: false);
+
+        replay.Footage.Items.Single().IsUnavailable.ShouldBeTrue();
+        replay.Footage.ShowsVideo.ShouldBeFalse();
+        replay.ErrorMessage.ShouldBeNull();
     }
 }
