@@ -61,7 +61,8 @@ public static class CombatLoggingCheck
                 break;
         }
 
-        if (log is not null && GameBuild.InterfaceOf(log.Build) is { } built && built > shipped.Interface)
+        // Another addon in the way means ours isn't the one writing the log, and updating Runwind can't help.
+        if (log is not null && !(addon.Install == AddonInstall.NotInstalled && addon.HasConflict) && GameBuild.InterfaceOf(log.Build) is { } built && built > shipped.Interface)
         {
             problems.Add(($"Runwind's addon is out of date for {log.Build}, update Runwind", null));
         }

@@ -205,6 +205,27 @@ public sealed class FileRunwindAddonTests : IDisposable
     }
 
     [Fact]
+    public async Task A_copy_that_fails_part_way_leaves_no_temporary_files_in_the_addons_folder()
+    {
+        Directory.CreateDirectory(Path.Combine(Ours, "Runwind.toc"));
+
+        var result = await InstallAsync();
+
+        result.ShouldBeOfType<AddonInstallResult.Failed>();
+        Directory.GetFiles(Ours, "*", SearchOption.AllDirectories).ShouldNotContain(file => file.EndsWith(".runwind-tmp", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Looking_at_the_folder_stops_when_cancelled()
+    {
+        await InstallAsync();
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => _addon.CheckAsync(Logs, cancelled.Token));
+    }
+
+    [Fact]
     public void The_addon_folder_is_next_to_the_Logs_folder()
     {
         RunwindAddonFacts.AddonsFolderOf("/mnt/shared/World of Warcraft/_retail_/Logs").ShouldBe(Path.Combine("/mnt/shared/World of Warcraft/_retail_", "Interface", "AddOns"));

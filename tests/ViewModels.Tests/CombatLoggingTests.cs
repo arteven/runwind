@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
+using Runwind.Core.Settings;
 using Runwind.Core.Recording;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
@@ -200,6 +203,61 @@ public class CombatLoggingTests
         await Row.InstallCommand.ExecuteAsync(null);
 
         Row.State.ShouldBe(StatusState.Ok);
+    }
+
+    [Fact]
+    public async Task A_failed_install_is_forgotten_when_another_WoW_folder_is_chosen()
+    {
+        _harness.Addon.FailWith = "The folder is read-only.";
+        await ReadyAsync(new AddonState(AddonInstall.NotInstalled, []));
+        await Row.InstallCommand.ExecuteAsync(null);
+        Row.Summary.ShouldBe("The addon couldn't be installed");
+
+        await _harness.RecorderSettings.SetWowLogsFolderAsync("/mnt/other/World of Warcraft/_retail_/Logs", TestContext.Current.CancellationToken);
+
+        Row.Summary.ShouldBe("Runwind's addon isn't installed");
+    }
+
+    [Fact]
+    public async Task A_failed_install_is_forgotten_when_a_look_finds_the_addon_installed_after_all()
+    {
+        _harness.Addon.FailWith = "The folder is read-only.";
+        await ReadyAsync(new AddonState(AddonInstall.NotInstalled, []));
+        await Row.InstallCommand.ExecuteAsync(null);
+
+        _harness.Addon.State = new AddonState(AddonInstall.Current, []);
+        await _harness.AddonSession.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Row.State.ShouldBe(StatusState.Ok);
+    }
+
+    [Fact]
+    public async Task Loading_the_saved_settings_looks_at_the_addon_folder_with_no_other_prompt()
+    {
+        _harness.Addon.State = new AddonState(AddonInstall.Older, []);
+        _harness.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: Logs);
+
+        await _harness.RecorderSettings.LoadAsync(TestContext.Current.CancellationToken);
+
+        _harness.Addon.Copies.ShouldBe(1);
+        _harness.AddonSession.State.ShouldNotBeNull().Install.ShouldBe(AddonInstall.Current);
+    }
+
+    [Fact]
+    public async Task A_failed_install_the_user_asked_for_is_an_error_and_a_failed_automatic_update_a_warning()
+    {
+        var logger = new FakeLogger<RunwindAddonSession>();
+        var addon = new InMemoryRunwindAddon { FailWith = "The folder is read-only.", State = new AddonState(AddonInstall.Older, []) };
+        var session = new RunwindAddonSession(_harness.RecorderSettings, addon, _harness.Game, _harness.RecorderSource, logger);
+        await _harness.RecorderSettings.SetWowLogsFolderAsync(Logs, TestContext.Current.CancellationToken);
+
+        await session.RefreshAsync(TestContext.Current.CancellationToken);
+        logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Warning && record.Message.Contains("read-only"));
+        logger.Collector.GetSnapshot().ShouldNotContain(record => record.Level == LogLevel.Error);
+
+        addon.State = new AddonState(AddonInstall.NotInstalled, []);
+        await session.InstallAsync(TestContext.Current.CancellationToken);
+        logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Error && record.Message.Contains("read-only"));
     }
 
     [Fact]

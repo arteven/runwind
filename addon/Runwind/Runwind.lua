@@ -7,7 +7,7 @@
 --
 --   On:  inside any 5-player dungeon at any difficulty, when the keystone slot opens, and at the key's start.
 --   Off: 30 seconds after leaving instances for the open world. Raids, PvP and delves are left alone.
---   Advanced Combat Logging is ticked at every login, with one chat line. Config.wtf is never edited.
+--   Advanced Combat Logging is ticked at every login, with one chat line. Runwind never edits Config.wtf.
 
 local STOP_DELAY = 30
 

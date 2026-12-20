@@ -19,6 +19,9 @@ public sealed class RunwindAddonSession
     // One look or install at a time: both touch the same folder.
     private readonly SemaphoreSlim _busy = new(1, 1);
 
+    // The Logs folder the last install failed for: another folder, or the addon turning up there anyway, ends the failure.
+    private string? _failedFor;
+
     public RunwindAddonSession(RecorderSettingsSession settings, IRunwindAddon addon, IWowProcess game, IRecorderStatusSource status, ILogger<RunwindAddonSession> logger)
     {
         _settings = settings;
@@ -52,16 +55,16 @@ public sealed class RunwindAddonSession
         {
             if (_settings.WowLogsFolder is not { } logs)
             {
-                Set(null, Failure, false);
+                Set(null, null, false);
                 return;
             }
 
             var state = await _addon.CheckAsync(logs, cancellationToken);
             var restart = RestartNeeded;
-            var failure = Failure;
+            var failure = logs == _failedFor && state.Install != AddonInstall.Current ? Failure : null;
             if (state.Install == AddonInstall.Older)
             {
-                (state, restart, failure) = await InstallLockedAsync(logs, state, cancellationToken);
+                (state, restart, failure) = await InstallLockedAsync(logs, userAsked: false, cancellationToken);
             }
             else if (restart && !await _game.IsRunningAsync(cancellationToken))
             {
@@ -87,8 +90,7 @@ public sealed class RunwindAddonSession
                 return;
             }
 
-            var before = await _addon.CheckAsync(logs, cancellationToken);
-            var (state, restart, failure) = await InstallLockedAsync(logs, before, cancellationToken);
+            var (state, restart, failure) = await InstallLockedAsync(logs, userAsked: true, cancellationToken);
             Set(state, failure, restart);
         }
         finally
@@ -97,7 +99,7 @@ public sealed class RunwindAddonSession
         }
     }
 
-    private async Task<(AddonState State, bool Restart, string? Failure)> InstallLockedAsync(string logs, AddonState before, CancellationToken cancellationToken)
+    private async Task<(AddonState State, bool Restart, string? Failure)> InstallLockedAsync(string logs, bool userAsked, CancellationToken cancellationToken)
     {
         var result = await _addon.InstallAsync(logs, cancellationToken);
         var state = await _addon.CheckAsync(logs, cancellationToken);
@@ -111,7 +113,9 @@ public sealed class RunwindAddonSession
                 _logger.LogInformation("The Runwind addon was not installed: {Conflicts} is there", string.Join(", ", refused.Conflicts));
                 return (state, RestartNeeded, null);
             case AddonInstallResult.Failed failed:
-                _logger.LogWarning("The Runwind addon could not be installed: {Reason}", failed.Reason);
+                // A failed "Install addon" is a failed user action; a failed automatic update is only a degraded one.
+                _logger.Log(userAsked ? LogLevel.Error : LogLevel.Warning, "The Runwind addon could not be installed: {Reason}", failed.Reason);
+                _failedFor = logs;
                 return (state, RestartNeeded, failed.Reason);
             default:
                 throw new ArgumentOutOfRangeException(nameof(result), result, "No outcome for this.");

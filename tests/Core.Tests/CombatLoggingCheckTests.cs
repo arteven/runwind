@@ -78,6 +78,15 @@ public class CombatLoggingCheckTests
         report.Summary.ShouldBe($"Runwind's addon is out of date for {build}, update Runwind");
     }
 
+    [Fact]
+    public void Another_addon_in_the_way_of_ours_is_not_told_to_update_Runwind_for_a_newer_game()
+    {
+        var report = Evaluate(new AddonState(AddonInstall.NotInstalled, ["SimpleCombatLogger"]), new CombatLogFacts("12.2.0", true));
+
+        report.Summary.ShouldBe("SimpleCombatLogger is installed");
+        (report.Detail ?? string.Empty).ShouldNotContain("out of date");
+    }
+
     [Theory]
     [InlineData("12.1.7")]
     [InlineData("12.1.5")]

@@ -35,16 +35,16 @@ public sealed class FileRunwindAddon : IRunwindAddon
 
     public AddonToc Shipped { get; }
 
-    public Task<AddonState> CheckAsync(string logsFolder, CancellationToken cancellationToken)
+    public async Task<AddonState> CheckAsync(string logsFolder, CancellationToken cancellationToken)
     {
-        var state = Check(logsFolder);
+        var state = await CheckCoreAsync(logsFolder, cancellationToken);
         _logger.LogDebug("The addon folder next to {Logs}: {Install}, conflicts {Conflicts}", logsFolder, state.Install, string.Join(", ", state.Conflicts));
-        return Task.FromResult(state);
+        return state;
     }
 
     public async Task<AddonInstallResult> InstallAsync(string logsFolder, CancellationToken cancellationToken)
     {
-        var state = Check(logsFolder);
+        var state = await CheckCoreAsync(logsFolder, cancellationToken);
         if (state.Install == AddonInstall.NotInstalled && state.HasConflict)
         {
             return new AddonInstallResult.Refused(state.Conflicts);
@@ -56,6 +56,7 @@ public sealed class FileRunwindAddon : IRunwindAddon
         }
 
         var target = Path.Combine(addons, RunwindAddonFacts.Folder);
+        var temps = new List<string>();
         try
         {
             Directory.CreateDirectory(target);
@@ -64,6 +65,7 @@ public sealed class FileRunwindAddon : IRunwindAddon
             foreach (var (name, bytes) in _files.OrderBy(file => file.Key == TocName))
             {
                 var temp = Path.Combine(target, name + ".runwind-tmp");
+                temps.Add(temp);
                 await File.WriteAllBytesAsync(temp, bytes, cancellationToken);
                 File.Move(temp, Path.Combine(target, name), overwrite: true);
             }
@@ -73,13 +75,22 @@ public sealed class FileRunwindAddon : IRunwindAddon
             _logger.LogWarning(ex, "The Runwind addon could not be copied to {Folder}", target);
             return new AddonInstallResult.Failed($"The addon couldn't be copied to {target}: {ex.Message}");
         }
+        finally
+        {
+            // What a copy that failed or was cancelled left behind, in the addon's own folder.
+            foreach (var temp in temps.Where(File.Exists))
+            {
+                TryDelete(temp);
+            }
+        }
 
         _logger.LogInformation("The Runwind addon {Version} was copied to {Folder}", Shipped.Version, target);
         return new AddonInstallResult.Installed(state.Install != AddonInstall.NotInstalled);
     }
 
-    private AddonState Check(string logsFolder)
+    private async Task<AddonState> CheckCoreAsync(string logsFolder, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (RunwindAddonFacts.AddonsFolderOf(logsFolder) is not { } addons || !Directory.Exists(addons))
         {
             return new AddonState(AddonInstall.NotInstalled, []);
@@ -89,10 +100,11 @@ public sealed class FileRunwindAddon : IRunwindAddon
         var conflicts = RunwindAddonFacts.ConflictingFolders
             .Where(conflict => folders.Contains(conflict, StringComparer.OrdinalIgnoreCase))
             .ToImmutableArray();
-        return new AddonState(InstallOf(Path.Combine(addons, RunwindAddonFacts.Folder)), conflicts);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new AddonState(await InstallOfAsync(Path.Combine(addons, RunwindAddonFacts.Folder), cancellationToken), conflicts);
     }
 
-    private AddonInstall InstallOf(string folder)
+    private async Task<AddonInstall> InstallOfAsync(string folder, CancellationToken cancellationToken)
     {
         if (!Directory.Exists(folder))
         {
@@ -102,13 +114,25 @@ public sealed class FileRunwindAddon : IRunwindAddon
         try
         {
             var toc = Path.Combine(folder, TocName);
-            var installed = File.Exists(toc) ? AddonToc.TryRead(File.ReadAllText(toc)) : null;
+            var installed = File.Exists(toc) ? AddonToc.TryRead(await File.ReadAllTextAsync(toc, cancellationToken)) : null;
             return installed is not null && installed.Version >= Shipped.Version ? AddonInstall.Current : AddonInstall.Older;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogWarning(ex, "The addon's TOC in {Folder} can't be read, taking the addon as older", folder);
             return AddonInstall.Older;
+        }
+    }
+
+    private void TryDelete(string file)
+    {
+        try
+        {
+            File.Delete(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "The temporary file {File} could not be removed", file);
         }
     }
 
