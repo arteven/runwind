@@ -65,9 +65,9 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     public RunRecord? Find(RunOrigin origin) => _runs.FirstOrDefault(run => run.Origin == origin);
 
     /// <summary>Keeps a new Run and puts it at the top.</summary>
-    public async Task AddAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
+    public async Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken)
     {
-        await store.AddAsync(run, raiderIoSnapshot, cancellationToken);
+        await store.AddAsync(run, files, cancellationToken);
         _runs.Insert(0, run);
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -137,14 +137,14 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     }
 
     /// <summary>
-    /// Keeps a Run's new Raider.IO snapshot, and the Run as <see cref="RunRecord.Refreshed"/> makes it of the facts in it.
+    /// Keeps a Run's new raw files, as its origin's reader named them, and the Run as <see cref="RunRecord.Refreshed"/> makes it of the facts in it.
     /// </summary>
     /// <param name="checkedAgainst">The Log the Run had when the facts were checked against it; null for none.</param>
     /// <returns>
     /// Nothing is kept unless it is <see cref="SnapshotReplacement.Replaced"/>: the Run may have been removed, or
     /// have been given another Log than the one the facts were checked against.
     /// </returns>
-    public async Task<SnapshotReplacement> ReplaceSnapshotAsync(RunId id, RunFacts facts, byte[] snapshot, LogLocator? checkedAgainst, CancellationToken cancellationToken)
+    public async Task<SnapshotReplacement> ReplaceSnapshotAsync(RunId id, RunFacts facts, IReadOnlyList<RawFile> files, LogLocator? checkedAgainst, CancellationToken cancellationToken)
     {
         await _writes.WaitAsync(cancellationToken);
         try
@@ -160,7 +160,7 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
             }
 
             var refreshed = before.Refreshed(facts);
-            await store.ReplaceSnapshotAsync(refreshed, snapshot, cancellationToken);
+            await store.ReplaceFilesAsync(refreshed, files, cancellationToken);
             var index = IndexOf(id);
             if (index >= 0)
             {

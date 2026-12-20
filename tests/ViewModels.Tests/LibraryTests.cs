@@ -364,7 +364,7 @@ public class LibraryTests
         var row = Library.Runs.ShouldHaveSingleItem();
         row.DungeonLevel.ShouldBe("Den of Nalorakk +24");
         row.FootagePlatforms.ShouldBe("Twitch, YouTube");
-        (await _harness.Store.ReadSnapshotAsync(row.Id, Cancel)).ShouldBe(Timed.ToBytes());
+        (await _harness.Store.ReadFileAsync(row.Id, RaiderIoRunFactsReader.SnapshotFileName, Cancel)).ShouldBe(Timed.ToBytes());
     }
 
     [Fact]

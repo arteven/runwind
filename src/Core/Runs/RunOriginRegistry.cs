@@ -4,8 +4,8 @@ using static Runwind.Core.JsonFields;
 namespace Runwind.Core.Runs;
 
 /// <summary>
-/// Picks the adapter for a <see cref="RunOrigin"/>, the parser that reads what it fetched, and how
-/// an origin is written to and read from <c>run.json</c>. The one place that switches on the origin type.
+/// Picks the adapter that fetches a <see cref="RunOrigin"/>, and says how an origin is written to and read from
+/// <c>run.json</c>. Reading a Run's facts is <see cref="RunFactsReaderRegistry"/>'s.
 /// </summary>
 public sealed class RunOriginRegistry(IEnumerable<IRunOriginSource> sources)
 {
@@ -15,12 +15,6 @@ public sealed class RunOriginRegistry(IEnumerable<IRunOriginSource> sources)
     public IRunOriginSource SourceFor(RunOrigin origin) =>
         _sources.FirstOrDefault(source => source.Handles(origin))
         ?? throw new InvalidOperationException($"No Run origin adapter for {origin.GetType().Name} ({origin}).");
-
-    public RunFactsResult Parse(RunOrigin origin, ReadOnlyMemory<byte> body) => origin switch
-    {
-        RunOrigin.RaiderIo raiderIo => RaiderIoRunParser.Parse(raiderIo, body),
-        _ => throw new InvalidOperationException($"No Run origin parser for {origin.GetType().Name} ({origin})."),
-    };
 
     /// <summary>The origin as <c>run.json</c> keeps it.</summary>
     public static JsonObject Encode(RunOrigin origin) => origin switch

@@ -114,7 +114,7 @@ public partial class ReplayTests
         };
         var row = await RowBeforeRefreshAsync(changed);
         var kept = Kept();
-        var snapshot = await _harness.Store.ReadSnapshotAsync(kept.Id, Cancel);
+        var snapshot = await _harness.Store.ReadFileAsync(kept.Id, RaiderIoRunFactsReader.SnapshotFileName, Cancel);
 
         await row.RefreshCommand.ExecuteAsync(null);
 
@@ -122,7 +122,7 @@ public partial class ReplayTests
         row.RefreshStatus.Tooltip.ShouldBe(reason);
         row.ShowsRefreshIcon.ShouldBeTrue();
         Kept().ShouldBe(kept);
-        (await _harness.Store.ReadSnapshotAsync(kept.Id, Cancel)).ShouldBeSameAs(snapshot);
+        (await _harness.Store.ReadFileAsync(kept.Id, RaiderIoRunFactsReader.SnapshotFileName, Cancel)).ShouldBeSameAs(snapshot);
     }
 
     [Theory]
@@ -148,7 +148,7 @@ public partial class ReplayTests
                 _harness.Origin.Forced = new RunOriginResponse.Fetched("not json"u8.ToArray());
                 break;
             case "unsaved":
-                _harness.Store.ReplaceSnapshotFailure = new IOException("disk full");
+                _harness.Store.ReplaceFilesFailure = new IOException("disk full");
                 break;
             case "log":
                 _harness.Store.ReadLogFailure = new IOException("bad sector");
