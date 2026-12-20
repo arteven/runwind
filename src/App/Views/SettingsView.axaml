@@ -44,7 +44,8 @@
 
     <Border DockPanel.Dock="Left" Width="176" BorderThickness="0,0,1,0" Classes="hairline" Background="#121619">
       <StackPanel x:Name="Categories" Margin="8,12">
-        <Button Classes="plain category on" Content="Warcraft Logs" Tag="WarcraftLogsSection" Click="OnCategoryChosen" />
+        <Button Classes="plain category on" Content="Recording" Tag="RecordingSection" Click="OnCategoryChosen" />
+        <Button Classes="plain category" Content="Warcraft Logs" Tag="WarcraftLogsSection" Click="OnCategoryChosen" />
         <Button Classes="plain category" Content="Tools" Tag="ToolsSection" Click="OnCategoryChosen" IsVisible="{Binding Tools.HasItems}" />
         <Button Classes="plain category" Content="Game data" Tag="GameDataSection" Click="OnCategoryChosen" IsVisible="{Binding GameData.HasSources}" />
         <Button Classes="plain category" Content="Timeline" Tag="TimelineSection" Click="OnCategoryChosen" />
@@ -56,6 +57,48 @@
     <!-- The sections are stacked in one scroll, in the order of the categories. -->
     <ScrollViewer x:Name="Sections" ScrollChanged="OnSectionsScrolled">
       <StackPanel x:Name="Stack" Margin="24,20,24,24" Spacing="28" HorizontalAlignment="Left">
+        <!-- Recording: Auto-record is the same setting as the switch on the Library bar; with it off, nothing else shows. -->
+        <StackPanel x:Name="RecordingSection" Spacing="12">
+          <TextBlock Text="Recording" Classes="title" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Auto-record" Classes="muted" Width="140" VerticalAlignment="Center" />
+            <ToggleSwitch x:Name="AutoRecordSwitch" IsChecked="{Binding Recording.AutoRecord, Mode=TwoWay}" OnContent="" OffContent="" VerticalAlignment="Center" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding Recording.ShowsSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding Recording.SaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <StackPanel x:Name="RecordingDetails" Spacing="12" IsVisible="{Binding Recording.ShowsDetails}">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Recordings folder" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Recording.FolderShown}" FontFamily="monospace" FontSize="12" MaxWidth="360" TextTrimming="CharacterEllipsis"
+                         ToolTip.Tip="{Binding Recording.FolderPath}" VerticalAlignment="Center" />
+              <Button Classes="link" Content="Open folder" Command="{Binding Recording.OpenFolderCommand}" VerticalAlignment="Center" />
+              <Button x:Name="ChangeRecordingsFolder" Content="Change…" Command="{Binding Recording.ChangeFolderCommand}" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock x:Name="RecordingsFolderError" Text="{Binding Recording.FolderError}" Classes="small error" Margin="152,-6,0,0"
+                       IsVisible="{Binding Recording.ShowsFolderError}" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Tail after the end" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <TextBox x:Name="TailSeconds" Text="{Binding Recording.TailSeconds, Mode=TwoWay}" Width="64" TextAlignment="Right" />
+              <TextBlock Text="s" Classes="muted" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Grace after leaving" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <TextBox x:Name="GraceMinutes" Text="{Binding Recording.GraceMinutes, Mode=TwoWay}" Width="64" TextAlignment="Right" />
+              <TextBlock Text="min" Classes="muted" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Stop after silence" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <TextBox x:Name="SilenceMinutes" Text="{Binding Recording.SilenceMinutes, Mode=TwoWay}" Width="64" TextAlignment="Right" />
+              <TextBlock Text="min" Classes="muted" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock x:Name="RecordingTimesError" Text="{Binding Recording.TimesError}" Classes="small error" Margin="152,-6,0,0"
+                       IsVisible="{Binding Recording.ShowsTimesError}" />
+          </StackPanel>
+        </StackPanel>
+
         <StackPanel x:Name="WarcraftLogsSection" Spacing="12">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock Text="Warcraft Logs" Classes="title" />
