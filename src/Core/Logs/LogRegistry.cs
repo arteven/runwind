@@ -12,22 +12,28 @@ namespace Runwind.Core.Logs;
 /// </summary>
 public sealed class LogRegistry(
     IEnumerable<ILogFinder> finders,
-    IEnumerable<ILogSource> sources,
+    IEnumerable<IWarcraftLogsLogSource> sources,
     WarcraftLogsBudget budget,
     TimeProvider timeProvider,
     ILoggerFactory loggerFactory)
 {
     private readonly WarcraftLogsDownload _warcraftLogsDownload = new(budget, timeProvider, loggerFactory.CreateLogger<WarcraftLogsDownload>());
     private readonly ILogFinder[] _finders = [.. finders];
-    private readonly ILogSource[] _sources = [.. sources];
+    private readonly IWarcraftLogsLogSource[] _sources = [.. sources];
 
     /// <exception cref="InvalidOperationException">No adapter finds Logs from this kind of search.</exception>
     public ILogFinder FinderFor(LogSearch search) =>
         _finders.FirstOrDefault(finder => finder.Handles(search))
         ?? throw new InvalidOperationException($"No Log finder for {search.GetType().Name}.");
 
-    /// <exception cref="InvalidOperationException">No adapter fetches this kind of Log.</exception>
-    public ILogSource SourceFor(LogLocator locator) =>
+    /// <summary>
+    /// True when this kind of Log is downloaded from a host, which means it has a source and a download.
+    /// A Log that isn't (one cut from a file on this machine) is kept, matched and read like any other, and has neither.
+    /// </summary>
+    public static bool IsDownloaded(LogLocator locator) => locator is LogLocator.WarcraftLogs;
+
+    /// <exception cref="InvalidOperationException">No adapter fetches this kind of Log, or it is not downloaded.</exception>
+    public IWarcraftLogsLogSource SourceFor(LogLocator locator) =>
         _sources.FirstOrDefault(source => source.Handles(locator))
         ?? throw new InvalidOperationException($"No Log source for {locator.GetType().Name} ({locator}).");
 

@@ -64,6 +64,10 @@ public class LogLinksTests
     }
 
     [Fact]
+    public void A_Warcraft_Logs_Log_is_downloaded() =>
+        LogRegistry.IsDownloaded(new LogLocator.WarcraftLogs("aBcDeFgH12345678", 1)).ShouldBeTrue();
+
+    [Fact]
     public void A_character_page_escapes_a_name_with_letters_a_URL_cannot_hold()
     {
         var page = LogLinks.CharacterPage(new RunCharacter("Ærin", "eu", "twisting-nether"));

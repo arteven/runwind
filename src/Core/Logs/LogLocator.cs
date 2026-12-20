@@ -2,7 +2,7 @@ namespace Runwind.Core.Logs;
 
 /// <summary>
 /// Where a Log lives. A closed type: a new kind of Log is a new case here, plus an
-/// <see cref="ILogSource"/> adapter and a case in <see cref="LogRegistry"/>.
+/// <see cref="IWarcraftLogsLogSource"/> adapter and a case in <see cref="LogRegistry"/>.
 /// </summary>
 public abstract record LogLocator
 {

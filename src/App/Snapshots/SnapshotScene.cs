@@ -161,7 +161,7 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<ICredentialsStore>(Credentials)
             .AddSingleton<IRunOriginSource>(RunOrigin)
             .AddSingleton<ILibraryStore>(LibraryStore)
-            .AddSingleton<ILogSource>(LogSource)
+            .AddSingleton<IWarcraftLogsLogSource>(LogSource)
             .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
             .AddSingleton<IGameDataSource>(GameDataSource)
             .AddSingleton<IGameDataSource>(OmniCdSource)
