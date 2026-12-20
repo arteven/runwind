@@ -48,6 +48,18 @@ public class AddRecordedRunWorkflowTests
         _store.LogFiles[run.Id].ShouldHaveSingleItem().Name.ShouldBe("slice");
     }
 
+    [Theory]
+    [InlineData(23_400)]
+    [InlineData(-6_000)]
+    public async Task A_Recording_with_a_clock_gives_its_Footage_a_Recorded_Sync_at_the_start_stamp(long startInVideoMs)
+    {
+        var recording = Recording(FixtureRuns.Voidscar) with { StartInVideo = new FootageTime(startInVideoMs) };
+
+        var run = (await Workflow().AddAsync(recording, TestContext.Current.CancellationToken)).ShouldBeOfType<AddRecordedRunOutcome.Created>().Run;
+
+        run.Footage.ShouldHaveSingleItem().Sync.ShouldBe(Sync.FromRecording(new FootageTime(startInVideoMs)));
+    }
+
     [Fact]
     public async Task The_stop_rules_outcome_replaces_what_the_Log_says_when_it_says_nothing()
     {

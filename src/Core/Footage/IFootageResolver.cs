@@ -31,6 +31,9 @@ public abstract record FootageResolution
     /// </summary>
     public sealed record Resolved(Uri Stream, Uri? Audio = null) : FootageResolution;
 
+    /// <summary>The video is a file on this machine, at <paramref name="Path"/>.</summary>
+    public sealed record LocalFile(string Path) : FootageResolution;
+
     /// <summary>A tool the resolver needs is missing or too old.</summary>
     public sealed record ToolMissing(ToolProblem Problem) : FootageResolution;
 

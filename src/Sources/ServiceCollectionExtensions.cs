@@ -128,7 +128,12 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<ILogger<ProcessToolProbe>>()));
         services.AddSingleton<IFootageResolver, YtDlpTwitchResolver>();
         services.AddSingleton<IFootageResolver, YtDlpYouTubeResolver>();
-        services.AddSingleton<IFootageResolver, LocalFootageResolver>();
+        services.AddSingleton<IFootageResolver>(provider =>
+        {
+            // Read on every resolve: the Recordings folder setting can change while Runwind runs.
+            var settings = provider.GetRequiredService<RecorderSettingsSession>();
+            return new LocalFootageResolver(() => settings.RecordingsFolder, provider.GetRequiredService<ILogger<LocalFootageResolver>>());
+        });
         services.AddSingleton<ILibraryStore>(provider => new FolderLibraryStore(
             provider.GetRequiredService<AppLocations>().LibraryDir,
             RunFileCodec.Current,

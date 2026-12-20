@@ -356,6 +356,7 @@ public sealed class RunFileCodec
         {
             SyncOrigin.Estimated => "estimated",
             SyncOrigin.Set => "set",
+            SyncOrigin.Recorded => "recorded",
             _ => throw new InvalidOperationException($"Cannot save a Sync of origin {sync.Origin}."),
         },
         ["anchors"] = new JsonArray(new JsonObject { ["footageMs"] = sync.Anchor.Footage.Milliseconds, ["logMs"] = sync.Anchor.Log.Milliseconds }),
@@ -368,6 +369,7 @@ public sealed class RunFileCodec
         {
             "estimated" => SyncOrigin.Estimated,
             "set" => SyncOrigin.Set,
+            "recorded" => SyncOrigin.Recorded,
             var other => throw new FormatException($"unknown Sync origin '{other}'"),
         };
         SyncSetting? setting = null;
