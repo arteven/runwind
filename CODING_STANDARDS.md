@@ -34,7 +34,7 @@ The current extension points:
 - Run origin (`IRunOriginSource`, fetching a Run) and `IRunFactsReader` (a Run's raw files into Run facts, picked by `RunFactsReaderRegistry` on `Handles(RunOrigin)`);
 - Log parser into the normalized combat event model;
 - `ILogFinder` (a search, such as a pasted link, to a Log locator);
-- `ILogSource` (a Log locator's raw responses; `LogRegistry` also knows how each kind of Log is downloaded);
+- `IWarcraftLogsLogSource` (a Warcraft Logs report's raw responses; `LogRegistry` knows how each downloaded kind of Log is fetched, and which kinds are not);
 - `IFootageResolver`, which names the tools it needs (`ToolsFor`);
 - `IToolProbe` (looking for one tool and asking its version: yt-dlp and Deno through a process, libmpv by loading it), with `ToolsSession` holding what was found and the paths the user set;
 - playhead clock;

@@ -127,7 +127,7 @@ public sealed class SnapshotScene : IDisposable
         Credentials = new InMemoryCredentialsStore();
         RunOrigin = new InMemoryRunOriginSource();
         LibraryStore = new InMemoryLibraryStore();
-        LogSource = new InMemoryLogSource();
+        LogSource = new InMemoryWarcraftLogsLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
         Folders = new InMemoryFolderOpener();
         Files = new InMemoryFilePicker();
@@ -161,7 +161,7 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<ICredentialsStore>(Credentials)
             .AddSingleton<IRunOriginSource>(RunOrigin)
             .AddSingleton<ILibraryStore>(LibraryStore)
-            .AddSingleton<ILogSource>(LogSource)
+            .AddSingleton<IWarcraftLogsLogSource>(LogSource)
             .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
             .AddSingleton<IGameDataSource>(GameDataSource)
             .AddSingleton<IGameDataSource>(OmniCdSource)
@@ -207,7 +207,7 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryLibraryStore LibraryStore { get; }
 
-    public InMemoryLogSource LogSource { get; }
+    public InMemoryWarcraftLogsLogSource LogSource { get; }
 
     public InMemoryViewSettingsStore ViewSettingsStore { get; }
 

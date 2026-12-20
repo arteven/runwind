@@ -13,7 +13,7 @@ public static class WarcraftLogsReportParser
     /// <summary>Warcraft Logs' difficulty number for a Mythic+ (keystone) fight.</summary>
     public const int MythicPlusDifficulty = 10;
 
-    /// <summary>Reads the answer to <c>LogRequest.ReportFights</c>.</summary>
+    /// <summary>Reads the answer to <c>WarcraftLogsRequest.ReportFights</c>.</summary>
     public static ReportRead ReadFights(ReadOnlyMemory<byte> body)
     {
         try

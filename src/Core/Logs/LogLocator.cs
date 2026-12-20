@@ -1,8 +1,9 @@
 namespace Runwind.Core.Logs;
 
 /// <summary>
-/// Where a Log lives. A closed type: a new kind of Log is a new case here, plus an
-/// <see cref="ILogSource"/> adapter and a case in <see cref="LogRegistry"/>.
+/// Where a Log lives. A closed type: a new kind of Log is a new case here and a case in <see cref="LogRegistry"/>.
+/// A kind downloaded from a new host brings its own source seam, as Warcraft Logs has <c>IWarcraftLogsLogSource</c>;
+/// a Log read from a file on this machine needs no source at all.
 /// </summary>
 public abstract record LogLocator
 {

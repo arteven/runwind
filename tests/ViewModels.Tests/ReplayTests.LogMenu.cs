@@ -1,6 +1,7 @@
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Time;
+using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
@@ -134,7 +135,7 @@ public partial class ReplayTests
 
         await row.RedownloadLogCommand.ExecuteAsync(null);
 
-        _harness.LogSource.Requests.Skip(asked).OfType<LogRequest.ReportFights>().Single().ReportCode.ShouldBe(SampleLogs.RunACode);
+        _harness.LogSource.Requests.Skip(asked).OfType<WarcraftLogsRequest.ReportFights>().Single().ReportCode.ShouldBe(SampleLogs.RunACode);
     }
 
     [Theory]
