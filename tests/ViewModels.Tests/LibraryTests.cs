@@ -152,12 +152,11 @@ public class LibraryTests
     [Theory]
     [InlineData("BLINDING", "Blinding Vale +18")]
     [InlineData("+24", "Den of Nalorakk +24")]
-    [InlineData("eu", "Blinding Vale +18")]
     [InlineData("dps2", "Den of Nalorakk +24")]
     [InlineData("twitch", "Den of Nalorakk +24")]
     [InlineData("depleted", "Blinding Vale +18")]
     [InlineData("dec 5", "Den of Nalorakk +24")]
-    [InlineData("  vale   eu  ", "Blinding Vale +18")]
+    [InlineData("  vale   depleted  ", "Blinding Vale +18")]
     public async Task The_filter_matches_what_the_table_shows_ignoring_case_and_extra_spaces(string filter, string expected)
     {
         await ConnectedAsync();
@@ -167,6 +166,20 @@ public class LibraryTests
         Library.Filter = filter;
 
         Library.Runs.Select(row => row.DungeonLevel).ShouldBe([expected]);
+    }
+
+    [Theory]
+    [InlineData("eu")]
+    [InlineData("us")]
+    public async Task The_filter_does_not_search_the_Region(string filter)
+    {
+        await ConnectedAsync();
+        await OpenAsync(Depleted.Link);
+        await OpenAsync(Timed.Link);
+
+        Library.Filter = filter;
+
+        Library.Runs.ShouldBeEmpty();
     }
 
     [Fact]
@@ -313,7 +326,6 @@ public class LibraryTests
 
         var row = Library.Runs.Single();
         row.DungeonLevel.ShouldBe("Den of Nalorakk +24");
-        row.Region.ShouldBe("US");
         row.Date.ShouldBe("Dec 5");
         row.Clear.ShouldBe("28:27");
         row.Timer.ShouldBe("33:00");

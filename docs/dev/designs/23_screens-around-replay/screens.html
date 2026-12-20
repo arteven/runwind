@@ -316,11 +316,11 @@ function openRun(r){ if(r.log==='ok') go('replay'); else { mlRunId=r.id; mlLink=
 
 function thead(){
   function th(k,l,w){ var on=sortKey===k; return '<th class="s" style="width:'+w+'" onclick="setSort(\''+k+'\')">'+l+(on?'<span class="arr">'+(sortDir>0?'↓':'↑')+'</span>':'')+'</th>' }
-  return '<thead><tr>'+th('dungeon','Dungeon','200px')+'<th style="width:56px">Region</th>'+th('date','Date','64px')+th('clear','Clear','104px')+'<th style="width:72px">Result</th><th style="width:112px">Healer</th><th>Party</th><th style="width:176px">Footage</th><th style="width:60px">Log</th><th style="width:96px"></th></tr></thead>';
+  return '<thead><tr>'+th('dungeon','Dungeon','200px')+th('date','Date','64px')+th('clear','Clear','104px')+'<th style="width:72px">Result</th><th style="width:112px">Healer</th><th>Party</th><th style="width:176px">Footage</th><th style="width:60px">Log</th><th style="width:96px"></th></tr></thead>';
 }
 function setSort(k){ if(sortKey===k) sortDir=-sortDir; else {sortKey=k; sortDir=(k==='dungeon'?-1:1)} render(true) }
 function sorted(){
-  var a = runs.filter(function(r){ var q=filter.toLowerCase(); if(!q) return true; return (r.dungeon+' '+r.level+' '+r.region+' '+r.roster.map(function(m){return m[0]}).join(' ')).toLowerCase().indexOf(q)>=0 });
+  var a = runs.filter(function(r){ var q=filter.toLowerCase(); if(!q) return true; return (r.dungeon+' '+r.level+' '+r.roster.map(function(m){return m[0]}).join(' ')).toLowerCase().indexOf(q)>=0 });
   var f = {dungeon:function(r){return r.dungeon.toLowerCase()}, date:function(r){return r._i}, clear:function(r){return secs(r.clear)}}[sortKey];
   a.sort(function(x,y){ var p=f(x), q=f(y); return (p<q?-1:p>q?1:0) * (sortKey==='dungeon'?-sortDir:sortDir) });
   return a;
@@ -328,7 +328,7 @@ function sorted(){
 function runRow(r){
   var m = menuFor===r.id;
   return '<tr class="run'+(forceHov===r.id?' hov':'')+'" onclick="openById(\''+r.id+'\')">'
-   +'<td>'+esc(r.dungeon)+' +'+r.level+'</td><td class="muted">'+r.region+'</td><td class="muted">'+r.date+'</td>'
+   +'<td>'+esc(r.dungeon)+' +'+r.level+'</td><td class="muted">'+r.date+'</td>'
    +'<td>'+r.clear+' <span class="muted">/ '+r.timer+'</span></td><td>'+resultHtml(r)+'</td>'
    +'<td>'+healerHtml(r)+'</td><td>'+partyHtml(r)+'</td><td>'+footHtml(r)+'</td>'
    +'<td>'+(r.log==='ok'?'':'<span class="warn" title="Replay is off until a Log is attached">No Log</span>')+'</td>'
@@ -363,10 +363,10 @@ function libraryPage(){
   var op = isOpening(), o = RW.opening;
   var rows = '';
   if(op){
-    rows += '<tr class="run" style="cursor:default"><td>'+o.dungeon+' +'+o.level+'</td><td class="muted">'+o.region+'</td><td class="muted">'+o.date+'</td><td>'+o.clear+' <span class="muted">/ '+o.timer+'</span></td><td>+'+o.upgrade+'</td>'
+    rows += '<tr class="run" style="cursor:default"><td>'+o.dungeon+' +'+o.level+'</td><td class="muted">'+o.date+'</td><td>'+o.clear+' <span class="muted">/ '+o.timer+'</span></td><td>+'+o.upgrade+'</td>'
      +'<td>'+healerHtml({roster:o.roster})+'</td><td>'+partyHtml({roster:o.roster})+'</td><td class="muted">Twitch, YouTube</td><td></td>'
      +'<td class="act"><button class="tbtn" '+(openingReady?'style="color:var(--accent)" onclick="go(\'replay\')"':'disabled style="color:var(--muted);cursor:default"')+'>Open</button></td></tr>';
-    rows += '<tr class="expand"><td colspan="10"><div class="grid">'
+    rows += '<tr class="expand"><td colspan="9"><div class="grid">'
      +'<span class="k">Log</span><span class="v">'+(state==='rate-limited'?sIcon('outdated')+'<span class="warn">Warcraft Logs points used up · resumes 14:32</span><span class="prog" style="opacity:.4"><i style="width:43%"></i></span>':openingReady?'Attached':'<span class="spin"></span>Downloading 3 of 7…<span class="prog"><i style="width:43%"></i></span>')+'</span>'
      + o.footage.map(function(f){
         return '<span class="k">'+f.pov+' · '+f.platform+'</span><span class="v">'+(state==='tool-missing'?sIcon('missing')+'<span class="bad">yt-dlp not found</span><a class="link">Set path</a>':(openingReady||state==='rate-limited')?'Available':'<span class="spin"></span>Checking…')+'</span>';
@@ -374,7 +374,7 @@ function libraryPage(){
      +'</div></td></tr>';
   }
   rows += sorted().map(runRow).join('');
-  if(!rows) rows='<tr class="empty"><td colspan="10">No Run matches “'+esc(filter)+'”.</td></tr>';
+  if(!rows) rows='<tr class="empty"><td colspan="9">No Run matches “'+esc(filter)+'”.</td></tr>';
   
   return libBar(false)+'<div class="twrap"><table class="lib">'+thead()+'<tbody>'+rows+'</tbody></table></div>';
 }
