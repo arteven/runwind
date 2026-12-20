@@ -1,3 +1,4 @@
+using Runwind.Core.Footage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;

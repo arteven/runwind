@@ -48,7 +48,7 @@ public sealed class RunFileCodec
             var videoId = footage["videoId"] ?? throw new FormatException("a Footage with no video id");
             footage.Remove("platform");
             footage.Remove("videoId");
-            footage["locator"] = new JsonObject { ["kind"] = platform.DeepClone(), ["videoId"] = videoId.DeepClone() };
+            footage["locator"] = new JsonObject { ["type"] = platform.DeepClone(), ["videoId"] = videoId.DeepClone() };
         }
 
         return file;
@@ -250,7 +250,7 @@ public sealed class RunFileCodec
     {
         var node = new JsonObject
         {
-            ["locator"] = EncodeLocator(footage.Locator),
+            ["locator"] = FootageResolverRegistry.Encode(footage.Locator),
             ["pov"] = footage.Pov,
         };
         if (footage.TwitchStart is { } start)
@@ -274,7 +274,7 @@ public sealed class RunFileCodec
     private static RunFootage DecodeFootage(JsonObject footage)
     {
         var read = RunFootage.From(new FootageOffer(
-            DecodeLocator(Object(footage, "locator")),
+            FootageResolverRegistry.Decode(Object(footage, "locator")),
             footage["twitchStartMs"] is { } start ? new FootageTime(start.GetValue<long>()) : null,
             Str(footage, "pov")));
 
@@ -286,20 +286,6 @@ public sealed class RunFileCodec
 
         return footage["check"] is JsonObject check ? read with { Check = DecodeCheck(check) } : read;
     }
-
-    private static JsonObject EncodeLocator(FootageLocator locator) => locator switch
-    {
-        FootageLocator.Twitch twitch => new JsonObject { ["kind"] = "twitch", ["videoId"] = twitch.VideoId },
-        FootageLocator.YouTube youTube => new JsonObject { ["kind"] = "youtube", ["videoId"] = youTube.VideoId },
-        _ => throw new InvalidOperationException($"Cannot save Footage located by {locator.GetType().Name}."),
-    };
-
-    private static FootageLocator DecodeLocator(JsonObject locator) => Str(locator, "kind") switch
-    {
-        "twitch" => new FootageLocator.Twitch(Str(locator, "videoId")),
-        "youtube" => new FootageLocator.YouTube(Str(locator, "videoId")),
-        var kind => throw new FormatException($"unknown Footage kind '{kind}'"),
-    };
 
     private static JsonObject EncodeCheck(FootageCheck check)
     {

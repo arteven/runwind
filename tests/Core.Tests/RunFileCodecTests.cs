@@ -242,8 +242,8 @@ public class RunFileCodecTests
 
         var footage = JsonNode.Parse(RunFileCodec.Current.Encode(run))!["footage"]!.AsArray();
 
-        footage[0]!["locator"]!.ToJsonString().ShouldBe("""{"kind":"twitch","videoId":"2100000001"}""");
-        footage[1]!["locator"]!.ToJsonString().ShouldBe("""{"kind":"youtube","videoId":"abcDEF12345"}""");
+        footage[0]!["locator"]!.ToJsonString().ShouldBe("""{"type":"twitch","videoId":"2100000001"}""");
+        footage[1]!["locator"]!.ToJsonString().ShouldBe("""{"type":"youtube","videoId":"abcDEF12345"}""");
         footage[0]!.AsObject().ContainsKey("platform").ShouldBeFalse();
         footage[0]!.AsObject().ContainsKey("videoId").ShouldBeFalse();
     }
@@ -257,7 +257,7 @@ public class RunFileCodecTests
         foreach (var footage in old["footage"]!.AsArray().Select(node => node!.AsObject()))
         {
             var locator = footage["locator"]!.AsObject();
-            footage["platform"] = locator["kind"]!.GetValue<string>();
+            footage["platform"] = locator["type"]!.GetValue<string>();
             footage["videoId"] = locator["videoId"]!.GetValue<string>();
             footage.Remove("locator");
         }
@@ -272,10 +272,10 @@ public class RunFileCodecTests
     }
 
     [Fact]
-    public void Footage_of_an_unknown_kind_makes_the_file_unreadable()
+    public void Footage_of_an_unknown_type_makes_the_file_unreadable()
     {
         var file = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson { Videos = [new("youtube", "abcDEF12345", "Tank1")] })))!.AsObject();
-        file["footage"]![0]!["locator"]!["kind"] = "vimeo";
+        file["footage"]![0]!["locator"]!["type"] = "vimeo";
 
         RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(file.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
     }

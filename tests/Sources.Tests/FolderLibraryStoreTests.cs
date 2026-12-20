@@ -1,3 +1,4 @@
+using Runwind.Core.Footage;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -190,6 +191,35 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         onDisk["summary"]!["dungeon"]!.GetValue<string>().ShouldBe("Upgraded");
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Information && record.Message.Contains("Upgraded Run", StringComparison.Ordinal));
         Directory.GetFiles(_library, "*.tmp", SearchOption.AllDirectories).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_schema_1_run_file_is_rewritten_with_Footage_locators()
+    {
+        FixtureRuns.CopyTo(_library);
+        var path = Path.Combine(FolderOf(FixtureRuns.A.Id), "run.json");
+        var old = JsonNode.Parse(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken))!.AsObject();
+        old["schemaVersion"] = 1;
+        foreach (var footage in old["footage"]!.AsArray().Select(node => node!.AsObject()))
+        {
+            var locator = footage["locator"]!.AsObject();
+            footage["platform"] = locator["type"]!.GetValue<string>();
+            footage["videoId"] = locator["videoId"]!.GetValue<string>();
+            footage.Remove("locator");
+        }
+
+        await File.WriteAllTextAsync(path, old.ToJsonString(), TestContext.Current.CancellationToken);
+
+        await CreateStore().ScanAsync(TestContext.Current.CancellationToken);
+
+        var onDisk = JsonNode.Parse(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken))!;
+        ((int)onDisk["schemaVersion"]!).ShouldBe(RunFileCodec.CurrentVersion);
+        foreach (var footage in onDisk["footage"]!.AsArray().Select(node => node!.AsObject()))
+        {
+            footage["locator"]!["type"]!.GetValue<string>().ShouldBe("youtube");
+            footage.ContainsKey("platform").ShouldBeFalse();
+            footage.ContainsKey("videoId").ShouldBeFalse();
+        }
     }
 
     [Fact]

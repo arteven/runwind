@@ -88,12 +88,6 @@ public enum UnknownReason
     RecoveredAfterCrash,
 }
 
-public enum FootagePlatform
-{
-    Twitch,
-    YouTube,
-}
-
 /// <summary>
 /// A video of the Run that its origin lists. <paramref name="Pov"/> is the character it is the
 /// point of view of. <paramref name="TwitchStart"/> is where in a Twitch video the Run begins; null

@@ -1,3 +1,4 @@
+using Runwind.Core.Footage;
 using Runwind.Core.Runs;
 using Runwind.Testing;
 using Shouldly;

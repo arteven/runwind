@@ -64,14 +64,14 @@
   "footage": [
     {
       "locator": {
-        "kind": "youtube",
+        "type": "youtube",
         "videoId": "Vx_A_bH6gCc"
       },
       "pov": "Tank1"
     },
     {
       "locator": {
-        "kind": "youtube",
+        "type": "youtube",
         "videoId": "VyNTmGkpoCw"
       },
       "pov": "Healer1"

@@ -1,6 +1,10 @@
-using Runwind.Core.Runs;
-
 namespace Runwind.Core.Footage;
+
+public enum FootagePlatform
+{
+    Twitch,
+    YouTube,
+}
 
 /// <summary>
 /// Where a piece of Footage lives, as the Library keeps it: the platform's id of the video, never a

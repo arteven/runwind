@@ -60,7 +60,7 @@ public sealed record RunFootage(FootageLocator Locator, FootageTime? TwitchStart
         offer.Locator,
         offer.TwitchStart,
         offer.Pov,
-        offer is { Locator: FootageLocator.Twitch, TwitchStart: { } start } ? Sync.EstimateTwitch(start) : null);
+        offer is { Locator.Platform: FootagePlatform.Twitch, TwitchStart: { } start } ? Sync.EstimateTwitch(start) : null);
 }
 
 /// <summary>What the last availability check of a Footage found about its video.</summary>
