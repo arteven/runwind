@@ -134,6 +134,8 @@ public sealed class SnapshotScene : IDisposable
         Files = new InMemoryFilePicker();
         RecorderSettingsStore = new InMemoryRecorderSettingsStore();
         RecordingsFolder = new InMemoryRecordingsFolder();
+        RecorderStatus = new InMemoryRecorderStatusSource();
+        WowLogs = new InMemoryWowLogsLocator();
         FolderPicker = new InMemoryFolderPicker();
         YtDlp = new InMemoryToolProbe(Tool.YtDlp);
         Deno = new InMemoryToolProbe(Tool.Deno);
@@ -196,6 +198,8 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IFolderPicker>(FolderPicker)
             .AddSingleton<IRecorderSettingsStore>(RecorderSettingsStore)
             .AddSingleton<IRecordingsFolder>(RecordingsFolder)
+            .AddSingleton<IRecorderStatusSource>(RecorderStatus)
+            .AddSingleton<IWowLogsLocator>(WowLogs)
             .AddSingleton<IFootagePlayer>(Player)
             .AddSingleton<IFootageResolver>(Resolver)
             .AddRunwindViewModels()
@@ -233,6 +237,12 @@ public sealed class SnapshotScene : IDisposable
 
     /// <summary>The recordings folder; every folder can be written to until a state says otherwise.</summary>
     public InMemoryRecordingsFolder RecordingsFolder { get; }
+
+    /// <summary>What the Recorder is doing: nothing, until a state says otherwise.</summary>
+    public InMemoryRecorderStatusSource RecorderStatus { get; }
+
+    /// <summary>What the WoW folder finder knows: no folder, until a state says otherwise.</summary>
+    public InMemoryWowLogsLocator WowLogs { get; }
 
     /// <summary>The default recordings folder of the made-up user.</summary>
     public static string DefaultRecordingsFolder => DesignLocations.DefaultRecordingsDir;

@@ -30,6 +30,9 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
     /// <summary>Where recordings go: the folder the user chose, else <see cref="DefaultRecordingsFolder"/>.</summary>
     public string RecordingsFolder => _settings.RecordingsFolder ?? DefaultRecordingsFolder;
 
+    /// <summary>The game's <c>Logs</c> folder the combat log is followed in; null until the user has chosen the game's folder.</summary>
+    public string? WowLogsFolder => _settings.WowLogsFolder;
+
     public string DefaultRecordingsFolder => locations.DefaultRecordingsDir;
 
     /// <summary>The times the start/stop rules wait.</summary>
@@ -48,6 +51,13 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
             folder = null;
         }
 
+        var logs = saved.WowLogsFolder;
+        if (logs is not null && !Path.IsPathRooted(logs))
+        {
+            logger.LogWarning("The saved WoW logs folder is not a full path, ignoring it");
+            logs = null;
+        }
+
         var rules = RulesOf(saved);
         if (rules.Problem() is { } problem)
         {
@@ -56,7 +66,7 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
             saved = saved with { TailSeconds = null, GraceMinutes = null, SilenceMinutes = null };
         }
 
-        _settings = saved with { RecordingsFolder = folder };
+        _settings = saved with { RecordingsFolder = folder, WowLogsFolder = logs };
         Rules = rules;
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -87,6 +97,21 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
 
         logger.LogInformation("Recordings folder set to {Folder}", folder);
         _settings = _settings with { RecordingsFolder = folder == DefaultRecordingsFolder ? null : folder };
+        Changed?.Invoke(this, EventArgs.Empty);
+        return await SaveAsync(cancellationToken);
+    }
+
+    /// <summary>Follows the combat log in <paramref name="logsFolder"/> (the game's <c>Logs</c> folder) and saves it.</summary>
+    /// <returns>False when it could not be saved.</returns>
+    public async Task<bool> SetWowLogsFolderAsync(string logsFolder, CancellationToken cancellationToken)
+    {
+        if (logsFolder == WowLogsFolder)
+        {
+            return true;
+        }
+
+        logger.LogInformation("WoW logs folder set to {Folder}", logsFolder);
+        _settings = _settings with { WowLogsFolder = logsFolder };
         Changed?.Invoke(this, EventArgs.Empty);
         return await SaveAsync(cancellationToken);
     }

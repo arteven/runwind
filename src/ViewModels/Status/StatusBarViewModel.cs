@@ -14,9 +14,10 @@ public sealed partial class StatusBarViewModel : ObservableObject
     private readonly WarcraftLogsBudget _budget;
     private readonly TimeProvider _timeProvider;
 
-    public StatusBarViewModel(WarcraftLogsSession session, WarcraftLogsBudget budget, TimeProvider timeProvider, AppInfo appInfo, GameDataViewModel gameData, ToolsViewModel tools)
+    public StatusBarViewModel(WarcraftLogsSession session, WarcraftLogsBudget budget, TimeProvider timeProvider, AppInfo appInfo, GameDataViewModel gameData, ToolsViewModel tools, RecorderGroupViewModel recorder)
     {
         GameData = gameData;
+        Recorder = recorder;
         Tools = tools;
         _session = session;
         _budget = budget;
@@ -29,6 +30,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
         budget.Changed += (_, _) => Refresh();
         gameData.Refreshed += (_, _) => RefreshOverall();
         tools.Refreshed += (_, _) => RefreshOverall();
+        recorder.Refreshed += (_, _) => RefreshOverall();
         Refresh();
     }
 
@@ -43,6 +45,9 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
     /// <summary>The game-data sources' lines, and "Update game data".</summary>
     public GameDataViewModel GameData { get; }
+
+    /// <summary>The Recorder group: first in the popover, and listed only while Auto-record is on.</summary>
+    public RecorderGroupViewModel Recorder { get; }
 
     /// <summary>The tools' lines.</summary>
     public ToolsViewModel Tools { get; }
@@ -85,7 +90,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
     private void RefreshOverall() => Overall = GameData.Sources.Any(source => source.State == StatusState.Busy)
         ? StatusState.Busy
-        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)).Append(Tools.Overall));
+        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)).Append(Tools.Overall).Append(Recorder.IsVisible ? Recorder.State : StatusState.Ok));
 
     private static StatusState Worst(IEnumerable<StatusState> states)
     {

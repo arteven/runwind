@@ -1,0 +1,147 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Runwind.Core.Locations;
+using Runwind.Core.Recording;
+using Runwind.Core.Settings;
+
+namespace Runwind.ViewModels.Status;
+
+/// <summary>
+/// The Recorder group of the Status popover: shown only while Auto-record is on. It says whether the Recorder can follow
+/// the combat log (the game's folder is known), what it is doing, and the warnings of a key that is running but isn't recorded.
+/// </summary>
+public sealed partial class RecorderGroupViewModel : ObservableObject
+{
+    /// <summary>The line shown while the WoW folder isn't known.</summary>
+    public const string NotFound = "Not found · start WoW, or choose it";
+
+    private readonly RecorderSettingsSession _settings;
+    private readonly IRecorderStatusSource _status;
+    private readonly IFolderPicker _picker;
+    private readonly IWowLogsLocator _locator;
+    private readonly ILogger<RecorderGroupViewModel> _logger;
+    private SynchronizationContext? _context;
+
+    public RecorderGroupViewModel(
+        RecorderSettingsSession settings,
+        IRecorderStatusSource status,
+        IFolderPicker picker,
+        IWowLogsLocator locator,
+        ILogger<RecorderGroupViewModel> logger)
+    {
+        _settings = settings;
+        _status = status;
+        _picker = picker;
+        _locator = locator;
+        _logger = logger;
+        _context = SynchronizationContext.Current;
+
+        settings.Changed += (_, _) => Refresh();
+        status.Changed += (_, _) => RefreshOnItsContext();
+        Refresh();
+    }
+
+    /// <summary>Raised when the group's state changed, so the status icon can follow.</summary>
+    public event EventHandler? Refreshed;
+
+    /// <summary>Whether the group is listed at all: Auto-record is on.</summary>
+    [ObservableProperty]
+    public partial bool IsVisible { get; private set; }
+
+    [ObservableProperty]
+    public partial StatusState State { get; private set; } = StatusState.Ok;
+
+    /// <summary>The state in words, one line.</summary>
+    [ObservableProperty]
+    public partial string Summary { get; private set; } = string.Empty;
+
+    /// <summary>More on the state (what a warning means), or null.</summary>
+    [ObservableProperty]
+    public partial string? Detail { get; private set; }
+
+    /// <summary>Whether "Choose folder…" is offered: the game's folder isn't known.</summary>
+    [ObservableProperty]
+    public partial bool CanChooseFolder { get; private set; }
+
+    /// <summary>The folder the combat log is followed in, for its tooltip; null while none is known.</summary>
+    [ObservableProperty]
+    public partial string? LogsFolder { get; private set; }
+
+    /// <summary>Why the folder just chosen was refused, or null.</summary>
+    [ObservableProperty]
+    public partial string? FolderError { get; private set; }
+
+    [RelayCommand]
+    private async Task ChooseFolderAsync()
+    {
+        switch (await _picker.PickFolderAsync("Choose the WoW folder", _settings.WowLogsFolder, CancellationToken.None))
+        {
+            case FolderPick.Chosen chosen:
+                if (await _locator.FindLogsFolderAsync(chosen.Path, CancellationToken.None) is { } logs)
+                {
+                    FolderError = null;
+                    await _settings.SetWowLogsFolderAsync(logs, CancellationToken.None);
+                }
+                else
+                {
+                    _logger.LogInformation("{Folder} was chosen as the WoW folder but is none", chosen.Path);
+                    FolderError = "That isn't a WoW folder. Choose the WoW folder, its _retail_ folder or its Logs folder.";
+                    Refresh();
+                }
+
+                break;
+            case FolderPick.Unavailable unavailable:
+                FolderError = unavailable.Reason;
+                Refresh();
+                break;
+        }
+    }
+
+    // The Recorder works on its own thread; what it reports is shown on the one the screen was made on.
+    private void RefreshOnItsContext()
+    {
+        if (_context is null || SynchronizationContext.Current == _context)
+        {
+            Refresh();
+        }
+        else
+        {
+            _context.Post(_ => Refresh(), null);
+        }
+    }
+
+    private void Refresh()
+    {
+        _context ??= SynchronizationContext.Current;
+        IsVisible = _settings.AutoRecord;
+        LogsFolder = _settings.WowLogsFolder;
+        CanChooseFolder = IsVisible && LogsFolder is null;
+        (State, Summary, Detail) = Describe();
+        Refreshed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private (StatusState State, string Summary, string? Detail) Describe()
+    {
+        if (!IsVisible)
+        {
+            return (StatusState.Ok, string.Empty, null);
+        }
+
+        if (LogsFolder is null)
+        {
+            return (StatusState.Warning, NotFound, FolderError);
+        }
+
+        return _status.Current switch
+        {
+            RecorderStatus.Recording recording => (StatusState.Ok, $"Recording {recording.Key.Dungeon} +{recording.Key.Level}", null),
+            RecorderStatus.Following { Warning: RecordingWarning.KeyRunningWhenRunwindOpened } =>
+                (StatusState.Warning, "A key was already running when Runwind opened", "It isn't recorded. The next key will be."),
+            RecorderStatus.Following { Warning: RecordingWarning.KeyRunningWhenLoggingStarted } =>
+                (StatusState.Warning, "Logging started mid-key", "It isn't recorded. The next key will be."),
+            RecorderStatus.Following => (StatusState.Ok, "Following the combat log", null),
+            _ => (StatusState.Ok, "Starting", null),
+        };
+    }
+}

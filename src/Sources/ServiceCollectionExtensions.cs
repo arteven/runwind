@@ -46,6 +46,7 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<AppLocations>().RecorderSettingsFile,
             provider.GetRequiredService<ILogger<FileRecorderSettingsStore>>()));
         services.AddSingleton<IRecordingsFolder>(provider => new FileRecordingsFolder(provider.GetRequiredService<ILogger<FileRecordingsFolder>>()));
+        services.AddSingleton<IWowLogsLocator>(provider => new FileWowLogsLocator(provider.GetRequiredService<ILogger<FileWowLogsLocator>>()));
         services.AddSingleton<IFolderOpener>(provider => new SystemFolderOpener(provider.GetRequiredService<ILogger<SystemFolderOpener>>()));
         services.AddSingleton<IRunOriginSource>(provider => new HttpRaiderIoRunOriginSource(
             new HttpClient { Timeout = TimeSpan.FromSeconds(30) },

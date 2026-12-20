@@ -10,7 +10,7 @@ public class AppDependencyTests
     // The executable is named `runwind` (root Directory.Build.props).
     private const string AssemblyName = "runwind";
 
-    private static readonly string[] ProductionProjects = ["Runwind.Core", "Runwind.Playback", "Runwind.Sources", "Runwind.ViewModels"];
+    private static readonly string[] ProductionProjects = ["Runwind.Core", "Runwind.Playback", "Runwind.Recorder", "Runwind.Sources", "Runwind.ViewModels"];
 
     [Fact]
     public void App_references_every_production_project() =>

@@ -41,7 +41,7 @@ public sealed class FootageToolsTests
             session,
             _harness.Library,
             _harness.NewSettings(session),
-            new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView),
+            new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView, _harness.RecorderView),
             _harness.Replays,
             _harness.ViewSettings,
             _harness.GameData,

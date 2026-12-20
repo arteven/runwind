@@ -27,7 +27,7 @@ public sealed class ToolsTests
         session.LoadSavedAsync(CancellationToken.None).GetAwaiter().GetResult();
         _session = session;
         _harness = new Harness(session);
-        _statusBar = new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView);
+        _statusBar = new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView, _harness.RecorderView);
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
