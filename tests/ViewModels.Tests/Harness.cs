@@ -82,6 +82,10 @@ internal sealed class Harness
 
     public InMemoryToolProbe Libmpv { get; } = new(Tool.Libmpv);
 
+    public InMemoryToolProbe GpuScreenRecorder { get; } = new(Tool.GpuScreenRecorder);
+
+    public InMemoryToolProbe Ffmpeg { get; } = new(Tool.Ffmpeg);
+
     /// <summary>The tools the running app goes by. A new one after a <see cref="Restart"/>.</summary>
     public ToolsSession ToolSession { get; private set; } = null!;
 
@@ -186,7 +190,7 @@ internal sealed class Harness
         var load = new LoadReplayWorkflow(Store, new RunFactsReaderRegistry([new RaiderIoRunFactsReader(), new RecordedRunFactsReader()]), new LogParserRegistry([_parser, new LocalLogSliceParser()]), [new LogPromotionRule(), new BossModDangerRule(), new EncounterJournalDangerRule(), new BossTimelineDangerRule(), new MdtDangerRule(), DangerRule], Time, NullLogger<LoadReplayWorkflow>.Instance);
         var attach = new AttachLogWorkflow(library, logs, load, AttachLogger);
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
-        ToolSession = new ToolsSession([YtDlp, Deno, Libmpv], ViewSettings, NullLogger<ToolsSession>.Instance);
+        ToolSession = new ToolsSession([YtDlp, Deno, Libmpv, GpuScreenRecorder, Ffmpeg], ViewSettings, NullLogger<ToolsSession>.Instance);
         ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
         GameData = new GameDataSession(
             _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource, MdtSource] : [],
