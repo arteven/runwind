@@ -73,7 +73,7 @@ public sealed class RecordedRunFactsReader : IRunFactsReader
                 spec?.ClassName ?? string.Empty,
                 spec?.ClassSlug ?? string.Empty)
             {
-                Realm = repeated.Contains(combatant.Name) ? $"realm-{combatant.RealmId}" : string.Empty,
+                Realm = repeated.Contains(combatant.Name) ? combatant.Realm : string.Empty,
             };
         })];
     }

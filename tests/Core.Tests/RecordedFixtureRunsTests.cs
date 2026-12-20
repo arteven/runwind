@@ -62,6 +62,19 @@ public class RecordedFixtureRunsTests
         facts.Roster.ShouldAllBe(member => member.Realm.Length == 0);
     }
 
+    [Fact]
+    public void Two_players_with_the_same_name_show_the_realm_name_and_no_one_else_does()
+    {
+        // Dps2 of the sample is renamed Dps1, of another realm: two Dps1 now share the party.
+        var text = System.Text.Encoding.UTF8.GetString(FixtureRuns.ReadSlice(FixtureRuns.Voidscar)).Replace("Dps2-Realm3", "Dps1-Realm3");
+        var slice = new LogFile(LogRegistry.LocalSliceName, System.Text.Encoding.UTF8.GetBytes(text));
+
+        var roster = new RecordedRunFactsReader().Read(FixtureRuns.Voidscar.Origin, [], [slice]).ShouldBeOfType<RunFactsResult.Parsed>().Facts.Roster;
+
+        roster.Where(member => member.Name == "Dps1").Select(member => member.Realm).Order().ShouldBe(["Realm2", "Realm3"]);
+        roster.Where(member => member.Name != "Dps1").ShouldAllBe(member => member.Realm.Length == 0);
+    }
+
     [Theory]
     [InlineData("MurderRow", 16)]
     [InlineData("Voidscar", 8)]

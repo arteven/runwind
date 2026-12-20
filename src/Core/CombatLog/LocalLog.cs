@@ -76,6 +76,6 @@ public sealed record LocalZoneChange(DateTimeOffset At, int ZoneId, string Name)
 /// <summary>
 /// One member of the party. <paramref name="SpecId"/> is the last number before the first <c>[</c> of their
 /// <c>COMBATANT_INFO</c> line, and the class and role follow from it. <paramref name="Name"/> is empty until a unit line
-/// names them. <paramref name="RealmId"/> is the realm id in their GUID.
+/// names them. <paramref name="Realm"/> is the realm name in their <c>Name-Realm</c>, empty until a unit line gives it.
 /// </summary>
-public sealed record LocalCombatant(string Guid, string Name, int RealmId, int SpecId, bool IsMine);
+public sealed record LocalCombatant(string Guid, string Name, string Realm, int SpecId, bool IsMine);

@@ -174,7 +174,7 @@ public class LocalLogParserTests
         var key = ReadKey();
 
         key.Combatants.Select(combatant => combatant.SpecId).ShouldBe([264, 73]);
-        key.Combatants.Select(combatant => combatant.RealmId).ShouldBe([1305, 1305]);
+        key.Combatants.Select(combatant => combatant.Realm).ShouldBe(["Draenor", ""]);
     }
 
     [Fact]
