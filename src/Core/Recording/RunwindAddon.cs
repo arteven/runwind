@@ -94,6 +94,12 @@ public sealed record AddonState(AddonInstall Install, ImmutableArray<string> Con
 {
     /// <summary>Whether another combat logging addon is there.</summary>
     public bool HasConflict => !Conflicts.IsDefaultOrEmpty;
+
+    // A record compares an array by reference: two states are equal when they name the same folders.
+    public bool Equals(AddonState? other) =>
+        other is not null && Install == other.Install && (Conflicts.IsDefault ? [] : Conflicts).SequenceEqual(other.Conflicts.IsDefault ? [] : other.Conflicts);
+
+    public override int GetHashCode() => HashCode.Combine(Install, Conflicts.IsDefault ? 0 : Conflicts.Length);
 }
 
 /// <summary>What installing the addon did. A closed type.</summary>

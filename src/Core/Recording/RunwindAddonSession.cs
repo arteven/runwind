@@ -120,10 +120,7 @@ public sealed class RunwindAddonSession
 
     private void Set(AddonState? state, string? failure, bool restart)
     {
-        var same = State?.Install == state?.Install
-            && (State?.Conflicts ?? []).SequenceEqual(state?.Conflicts ?? [])
-            && Failure == failure
-            && RestartNeeded == restart;
+        var same = Equals(State, state) && Failure == failure && RestartNeeded == restart;
         (State, Failure, RestartNeeded) = (state, failure, restart);
         if (!same)
         {
