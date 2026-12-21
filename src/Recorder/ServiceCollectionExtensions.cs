@@ -23,6 +23,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IFootageTrimmer, FfmpegFootageTrimmer>();
         services.TryAddSingleton<ILeftoverCaptureStopper, ProcLeftoverCaptureStopper>();
         services.AddSingleton<CrashRecovery>();
+        services.AddSingleton<RecordingPruner>();
         services.AddSingleton<RunRecorder>();
         services.AddSingleton<IRecorderStatusSource>(provider => provider.GetRequiredService<RunRecorder>());
         services.AddHostedService<RecorderService>();

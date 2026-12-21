@@ -31,7 +31,8 @@ internal sealed class RecorderHarness : IAsyncDisposable
             new FakeLogger<AddRecordedRunWorkflow>());
         Capture = new ScriptedCaptureEngine(Time);
         var recovery = new CrashRecovery(Recordings, Tail, Trimmer, Leftovers, workflow, Library, new FakeLogger<CrashRecovery>());
-        Recorder = new RunRecorder(Settings, Library, Tail, workflow, recovery, Capture, Watcher, Trimmer, Recordings, Tools, AppLocations(), Time, Log);
+        Pruner = new RecordingPruner(Settings, Library, Recordings, new FakeLogger<RecordingPruner>());
+        Recorder = new RunRecorder(Settings, Library, Tail, workflow, recovery, Pruner, Capture, Watcher, Trimmer, Recordings, Tools, AppLocations(), Time, Log);
     }
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 15, 21, 0, 0, TimeSpan.Zero));
@@ -61,6 +62,8 @@ internal sealed class RecorderHarness : IAsyncDisposable
 
     public RunLibrary Library { get; }
 
+    public RecordingPruner Pruner { get; }
+
     public RunRecorder Recorder { get; }
 
     /// <summary>A Recorder with Auto-record on and the WoW folder chosen, started, with the Library loaded.</summary>
@@ -68,9 +71,9 @@ internal sealed class RecorderHarness : IAsyncDisposable
         StartedAsync(new RecorderSettings(AutoRecord: true, WowLogsFolder: LogsFolder));
 
     /// <summary>As <see cref="StartedAsync()"/>, with gpu-screen-recorder found and the game running, so capture is on once the engine has started.</summary>
-    public static async Task<RecorderHarness> StartedWithCaptureAsync()
+    public static async Task<RecorderHarness> StartedWithCaptureAsync(Action<RecorderHarness>? before = null)
     {
-        var harness = await StartedAsync(new RecorderSettings(AutoRecord: true, WowLogsFolder: LogsFolder), withTools: true);
+        var harness = await StartedAsync(new RecorderSettings(AutoRecord: true, WowLogsFolder: LogsFolder), withTools: true, before);
         await harness.Watcher.AppearAsync();
         await UntilAsync(() => harness.Capture.IsRunning, "capture to run");
         return harness;

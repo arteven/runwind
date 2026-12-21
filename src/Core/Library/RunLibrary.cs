@@ -145,7 +145,8 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         try
         {
             await store.RemoveAsync(id, cancellationToken);
-            _runs.RemoveAll(run => run.Id == id);
+            // The list is the UI's: a Run removed from elsewhere (the pruner's thread) leaves it on the thread the Library was loaded on.
+            await OnLoadContextAsync(() => _runs.RemoveAll(run => run.Id == id));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -158,7 +159,7 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         }
 
         logger.LogInformation("Removed Run {RunId} from the Library", id);
-        Changed?.Invoke(this, EventArgs.Empty);
+        await OnLoadContextAsync(() => Changed?.Invoke(this, EventArgs.Empty));
         return true;
     }
 

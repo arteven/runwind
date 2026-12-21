@@ -30,5 +30,18 @@ public sealed class InMemoryRecorderStatusSource : IRecorderStatusSource
         }
     }
 
+    private RecorderStorage? _storage;
+
+    /// <summary>What the Temporary recordings take and the room left: nothing, until a test or a scene says otherwise.</summary>
+    public RecorderStorage? Storage
+    {
+        get => _storage;
+        set
+        {
+            _storage = value;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     public event EventHandler? Changed;
 }
