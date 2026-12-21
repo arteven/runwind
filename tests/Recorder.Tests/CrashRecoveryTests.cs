@@ -164,7 +164,41 @@ public class CrashRecoveryTests
 
         harness.Library.Runs.ShouldBeEmpty();
         harness.Recordings.Files.Keys.Select(key => key.Name).ShouldContain(RecordingSidecar.FileNameOf(Id.Value));
+        harness.Recordings.Files.Keys.Select(key => key.Name).ShouldContain("Replay_2026-12-15_21-34-56.mp4", "the video keeps the engine's name until the Run exists");
         harness.Recorder.Current.ShouldBeOfType<RecorderStatus.Following>();
+    }
+
+    [Fact]
+    public async Task A_launch_that_could_not_read_the_log_leaves_the_next_one_its_Sync_from_the_engines_own_file()
+    {
+        await using var harness = await RecorderHarness.StartedAsync(harness =>
+        {
+            Left(clockMark: null)(harness);
+            harness.Recordings.Files[(Folder(harness), "Replay_2026-12-15_21-34-56.mp4.ts")] = "123 1000000000\n"u8.ToArray();
+            harness.Tail.SliceUnreadable = true;
+        });
+        harness.Library.Runs.ShouldBeEmpty();
+
+        await harness.Recorder.StopAsync(TestContext.Current.CancellationToken);
+        harness.Tail.SliceUnreadable = false;
+        await harness.Recorder.StartAsync(TestContext.Current.CancellationToken);
+
+        var footage = harness.Library.Runs.ShouldHaveSingleItem().Footage.ShouldHaveSingleItem();
+        footage.Sync.ShouldNotBeNull().Origin.ShouldBe(SyncOrigin.Recorded);
+        harness.Recordings.Files.Keys.Select(key => key.Name).ShouldBe([Id.Value + ".mp4"], "the engine's file goes with the sidecar");
+    }
+
+    [Fact]
+    public async Task A_leftover_capture_child_that_could_not_be_stopped_leaves_the_Recording_for_the_next_launch()
+    {
+        await using var harness = await RecorderHarness.StartedAsync(harness =>
+        {
+            Left(pid: 31337)(harness);
+            harness.Leftovers.Answer = new LeftoverStop.Failed("It did not end");
+        });
+
+        harness.Library.Runs.ShouldBeEmpty();
+        harness.Recordings.Files.Keys.Select(key => key.Name).ShouldBe([RecordingSidecar.FileNameOf(Id.Value), "Replay_2026-12-15_21-34-56.mp4"], ignoreOrder: true);
     }
 
     [Fact]

@@ -150,8 +150,8 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             // Startup order: the Library scan, then crash recovery, then following the log. Recovery is once per start.
             if (_started && _library.IsLoaded && !_recovered)
             {
-                _recovered = true;
                 await _recovery.RecoverAsync(_settings.RecordingsFolder, cancellationToken);
+                _recovered = true; // after, so a recovery cancelled partway is tried again
             }
 
             var folder = _started && _settings.AutoRecord && _library.IsLoaded ? _settings.WowLogsFolder : null;

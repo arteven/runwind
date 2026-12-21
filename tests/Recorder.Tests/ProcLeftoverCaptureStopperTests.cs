@@ -50,6 +50,17 @@ public sealed class ProcLeftoverCaptureStopperTests : IDisposable
     }
 
     [Fact]
+    public async Task A_program_with_the_name_inside_its_own_is_left_running()
+    {
+        var process = await StartAsync("exec -a /usr/bin/gpu-screen-recorder-gtk sleep 60", "gpu-screen-recorder-gtk");
+
+        var result = await Stopper().StopAsync(process.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeOfType<LeftoverStop.NotCapture>();
+        process.HasExited.ShouldBeFalse("only gpu-screen-recorder itself is stopped");
+    }
+
+    [Fact]
     public async Task A_process_that_is_gone_is_not_running()
     {
         using var finished = Process.Start(new ProcessStartInfo("/bin/true") { UseShellExecute = false }).ShouldNotBeNull();

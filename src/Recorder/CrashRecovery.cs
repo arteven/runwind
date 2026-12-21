@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Library;
 using Runwind.Core.Recording;
@@ -81,15 +82,22 @@ public sealed class CrashRecovery(
         {
             var stop = await leftovers.StopAsync(processId, cancellationToken);
             logger.LogInformation("Leftover capture process {ProcessId} of Recording {RunId}: {Result}", processId, id, stop.GetType().Name);
+            if (stop is LeftoverStop.Failed)
+            {
+                logger.LogWarning("The capture of Recording {RunId} is still running, so it stays unrecovered", id);
+                return;
+            }
         }
 
-        var video = await KeepVideoAsync(folder, id, sidecar, names, cancellationToken);
+        // The slice comes before the video is touched, so a Recording that can't be recovered now is found whole at the next launch.
         var slice = await tail.ReadSliceAsync(new LogPosition(sidecar.LogFile, sidecar.StartOffset), LogPosition.EndOfFile, cancellationToken);
         if (slice is null)
         {
-            logger.LogError("The Log slice of Recording {RunId} can't be read from {LogFile}, so it stays unrecovered", id, sidecar.LogFile);
+            logger.LogWarning("The Log slice of Recording {RunId} can't be read from {LogFile}, so it stays unrecovered", id, sidecar.LogFile);
             return;
         }
+
+        var video = await KeepVideoAsync(folder, id, sidecar, names, cancellationToken);
 
         var recorded = new RecordedRun(
             id,
@@ -125,7 +133,7 @@ public sealed class CrashRecovery(
         var clockFile = new[] { written + FirstFrameSuffix, Path.ChangeExtension(written, FirstFrameSuffix) }.FirstOrDefault(names.Contains);
         if (firstFrame is null && clockFile is not null && await recordings.ReadFileAsync(folder, clockFile, cancellationToken) is { } clock)
         {
-            firstFrame = FirstFrameClock.Parse(System.Text.Encoding.UTF8.GetString(clock));
+            firstFrame = FirstFrameClock.Parse(Encoding.UTF8.GetString(clock));
         }
 
         var file = written;
@@ -133,8 +141,15 @@ public sealed class CrashRecovery(
         {
             await recordings.MoveFileAsync(folder, written, wanted, cancellationToken);
             file = wanted;
+            if (clockFile is not null)
+            {
+                // The clock file follows its video, so a retry (the Run not saved) finds it where it looks.
+                await recordings.MoveFileAsync(folder, clockFile, wanted + FirstFrameSuffix, cancellationToken);
+                clockFile = wanted + FirstFrameSuffix;
+            }
         }
 
+        // Only for the log: a length that can't be told (no ffmpeg) doesn't make the video any less the Run's.
         var length = await trimmer.DurationOfAsync(Path.Combine(folder, file), cancellationToken);
         logger.LogInformation("Recording {RunId}: video {File} of {Length}, first frame at {FirstFrame}", id, file, length?.Milliseconds, firstFrame);
         return new RecoveredVideo(file, firstFrame, clockFile);

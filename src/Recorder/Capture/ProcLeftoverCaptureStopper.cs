@@ -7,7 +7,7 @@ namespace Runwind.Recorder.Capture;
 
 /// <summary>
 /// Stops a leftover gpu-screen-recorder on Linux. The process id a sidecar kept may be another program's by now, so
-/// <c>/proc/&lt;id&gt;/cmdline</c> is read first and only a process running gpu-screen-recorder is stopped. It is killed, not asked to
+/// <c>/proc/&lt;id&gt;/cmdline</c> is read first and only a process whose program is gpu-screen-recorder itself is stopped (not a wrapper or gpu-screen-recorder-gtk, nor flatpak running it). It is killed, not asked to
 /// end: its hybrid MP4 opens with a duration with the end cut off, which is what recovery relies on.
 /// </summary>
 public sealed class ProcLeftoverCaptureStopper(ILogger<ProcLeftoverCaptureStopper> logger) : ILeftoverCaptureStopper
@@ -35,7 +35,7 @@ public sealed class ProcLeftoverCaptureStopper(ILogger<ProcLeftoverCaptureStoppe
         }
 
         var program = Path.GetFileName(commandLine.Split('\0')[0]);
-        if (!program.Contains(Program, StringComparison.Ordinal))
+        if (!string.Equals(program, Program, StringComparison.Ordinal))
         {
             logger.LogInformation("Process {ProcessId} is {Program}, not {Capture}: it is left alone", processId, program, Program);
             return new LeftoverStop.NotCapture();
@@ -51,8 +51,9 @@ public sealed class ProcLeftoverCaptureStopper(ILogger<ProcLeftoverCaptureStoppe
             logger.LogInformation("Stopped the leftover {Capture} (process {ProcessId})", Program, processId);
             return new LeftoverStop.Stopped();
         }
-        catch (ArgumentException)
+        catch (ArgumentException ex)
         {
+            logger.LogDebug(ex, "Process {ProcessId} ended before it could be stopped: no leftover capture", processId);
             return new LeftoverStop.NotRunning(); // it ended between the two looks
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
