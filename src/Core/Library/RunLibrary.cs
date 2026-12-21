@@ -296,7 +296,7 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     /// <returns>False when the Run has no Recording, or could not be written: it then lasts only until Runwind closes.</returns>
     public async Task<bool> SetSavedAsync(RunId id, bool saved, CancellationToken cancellationToken)
     {
-        if (Kept(id) is not { } run || !run.RecordingFiles.Any())
+        if (Kept(id) is not { } run || !run.HasRecording)
         {
             logger.LogWarning("Run {RunId} has no Recording to {Action}", id, saved ? "save" : "make temporary");
             return false;

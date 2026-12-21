@@ -40,7 +40,7 @@ public sealed class LocalFootageResolver(Func<string> recordingsFolder, ILogger<
         }
 
         // A name is a bare file name: whatever else a file says it is can't point outside the folder.
-        if (name.Length == 0 || Path.GetFileName(name) != name)
+        if (!FootageLocator.Local.IsPlainFileName(name))
         {
             logger.LogWarning("Local Footage names {FileName}, which is not a file name", name);
             return new NotFound("the recording's name isn't a file name");

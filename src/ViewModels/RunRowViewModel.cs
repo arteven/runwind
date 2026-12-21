@@ -99,7 +99,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     public bool ShowsSave => Run.IsTemporary;
 
     /// <summary>True on a Saved row: Make temporary is in its ⋯ menu. A Run with no Recording has neither.</summary>
-    public bool ShowsMakeTemporary => Run.Saved && Run.RecordingFiles.Any();
+    public bool ShowsMakeTemporary => Run.Saved && Run.HasRecording;
 
     /// <summary>Keeps the Run's Recording: it is no longer deleted with its Run when space runs out.</summary>
     [RelayCommand]
@@ -290,7 +290,7 @@ public sealed partial class RunRowViewModel : ObservableObject
         :
         [
             .. Run.Footage
-                .Select(footage => new FootageCell(FootagePlatformName.Of(footage.Platform), footage.Check?.Problem is not null, Run.IsTemporary && footage.Platform == FootagePlatform.Local))
+                .Select(footage => new FootageCell(FootagePlatformName.Of(footage.Platform), footage.Check?.Problem is not null, Run.IsTemporary && footage.IsRecording))
                 .GroupBy(cell => cell.Platform)
                 .SelectMany(platform => platform.Distinct()),
         ];
@@ -307,7 +307,7 @@ public sealed partial class RunRowViewModel : ObservableObject
         : string.Join(Environment.NewLine, Run.Footage.Select(footage =>
             FootageProblemText.Kept(FootagePlatformName.Of(footage.Platform), footage.Check, _timeProvider) is { } problem
                 ? $"{footage.Pov} · {problem}"
-                : Run.IsTemporary && footage.Platform == FootagePlatform.Local
+                : Run.IsTemporary && footage.IsRecording
                     ? TemporaryText
                     : $"{footage.Pov} · {FootagePlatformName.Of(footage.Platform)}"));
 

@@ -21,7 +21,7 @@ public sealed partial class RemoveRunViewModel(RunRecord run, RunLibrary library
 
     // A recorded Run's video is deleted with it, Saved or not.
     public string Question { get; } =
-        $"Remove {run.Summary.Dungeon} +{run.Summary.Level} from the Library? The Run’s folder{(run.RecordingFiles.Any() ? " and its recording are" : " is")} deleted. This can’t be undone.";
+        $"Remove {run.Summary.Dungeon} +{run.Summary.Level} from the Library? The Run’s folder{(run.HasRecording ? " and its recording are" : " is")} deleted. This can’t be undone.";
 
     /// <summary>The one red line under the question, or null.</summary>
     [ObservableProperty]

@@ -276,6 +276,22 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
         Directory.EnumerateFileSystemEntries(_library).ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData("..")]
+    [InlineData(".")]
+    public async Task A_Recording_named_for_a_folder_does_not_keep_the_removal_waiting_for_a_later_scan(string name)
+    {
+        var store = Store(RunFileCodec.Current);
+        var run = await RecordedRunWithVideoAsync(store);
+        var odd = run with { Footage = [new RunFootage(new FootageLocator.Local(name), null, "Healer1", null)] };
+        await store.SaveAsync(odd, TestContext.Current.CancellationToken);
+
+        await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
+
+        Directory.EnumerateFileSystemEntries(_library).ShouldBeEmpty();
+        Directory.Exists(_recordings).ShouldBeTrue();
+    }
+
     [Fact]
     public async Task A_Recording_that_cannot_be_deleted_leaves_the_removal_for_a_later_scan_to_finish()
     {

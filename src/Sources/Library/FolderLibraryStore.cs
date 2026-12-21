@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Microsoft.Extensions.Logging;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
@@ -383,7 +384,14 @@ public sealed class FolderLibraryStore(string libraryDirectory, Func<string> rec
         try
         {
             var bytes = await File.ReadAllBytesAsync(Path.Combine(folder, RunFileName), cancellationToken);
-            return codec.Decode(bytes) is RunFileRead.Read read ? [.. read.Run.RecordingFiles] : [];
+            if (codec.Decode(bytes) is RunFileRead.Read read)
+            {
+                return [.. read.Run.RecordingFiles];
+            }
+
+            // A run file that can't be read names no video: the Recording, if it has one, stays in the recordings folder.
+            logger.LogWarning("The run file in {Folder} can't be read, so its Recording, if it has one, is not deleted", Path.GetFileName(folder));
+            return [];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -395,7 +403,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, Func<string> rec
 
     private bool TryDeleteRecording(string fileName)
     {
-        if (fileName.Length == 0 || Path.GetFileName(fileName) != fileName)
+        if (!FootageLocator.Local.IsPlainFileName(fileName))
         {
             logger.LogWarning("Not deleting a Recording named {FileName}: it isn't a plain file name", fileName);
             return true;
