@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Library;
-using Runwind.Core.Time;
 using Runwind.Core.Runs;
+using Runwind.Core.Time;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Shouldly;
