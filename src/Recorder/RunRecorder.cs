@@ -112,6 +112,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         _recovered = false;
         _settings.Changed += OnSomethingChanged;
         _library.Changed += OnSomethingChanged;
+        _tools.Changed += OnToolsChanged;
         _logger.LogInformation("The Recorder is starting");
         await ReconcileAsync(cancellationToken);
     }
@@ -127,6 +128,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         _started = false;
         _settings.Changed -= OnSomethingChanged;
         _library.Changed -= OnSomethingChanged;
+        _tools.Changed -= OnToolsChanged;
         _logger.LogInformation("The Recorder is stopping");
         await ReconcileAsync(cancellationToken);
     }
@@ -145,6 +147,9 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             _logger.LogError(ex, "The Recorder could not follow a change of settings");
         }
     }
+
+    // A tool was found or its path set: a game already running can be captured now, without waiting for it to start again.
+    private void OnToolsChanged(object? sender, EventArgs e) => _following?.ToolsChanged();
 
     private async Task ReconcileAsync(CancellationToken cancellationToken)
     {
@@ -303,6 +308,9 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         // The capture engine's side: it runs while the game does. Set from the game watcher's task, read under the gate.
         private volatile bool _gameGone;
         private volatile bool _captureSetUp;
+        private readonly CancellationToken _followToken;
+        private readonly object _captureLock = new();
+        private bool _gameRunning;
         private CancellationTokenSource? _captureStop;
         private Task _captureStart = Task.CompletedTask;
 
@@ -317,7 +325,8 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             _rulesSettings = owner._settings.Rules;
             _rules = new RecordingRules(owner._time, _rulesSettings);
             _owner.Publish(new RecorderStatus.Following());
-            _loop = Task.Run(() => RunAsync(_stop.Token));
+            _followToken = _stop.Token;
+            _loop = Task.Run(() => RunAsync(_followToken));
         }
 
         public string Folder { get; }
@@ -687,9 +696,30 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         // The game appeared (or was there when following began): the capture engine starts, in the background, since the system's picker can wait for the user.
         private void StartCapture(CancellationToken followToken)
         {
-            var stop = CancellationTokenSource.CreateLinkedTokenSource(followToken);
-            _captureStop = stop;
-            _captureStart = Task.Run(() => StartCaptureAsync(stop.Token), CancellationToken.None);
+            lock (_captureLock)
+            {
+                _gameRunning = true;
+                _captureStop?.Dispose();
+                var stop = CancellationTokenSource.CreateLinkedTokenSource(followToken);
+                _captureStop = stop;
+                _captureStart = Task.Run(() => StartCaptureAsync(stop.Token), CancellationToken.None);
+            }
+        }
+
+        // The tool the capture was waiting for may have turned up: with the game running and no capture set up, it starts now.
+        public void ToolsChanged()
+        {
+            lock (_captureLock)
+            {
+                if (!_gameRunning || _captureSetUp || !_captureStart.IsCompleted || _followToken.IsCancellationRequested
+                    || _owner._tools.LocationOf(Tool.GpuScreenRecorder) is null)
+                {
+                    return;
+                }
+
+                _owner._logger.LogInformation("gpu-screen-recorder is there now: starting capture of the running game");
+                StartCapture(_followToken);
+            }
         }
 
         private async Task StartCaptureAsync(CancellationToken cancellationToken)
@@ -758,11 +788,18 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                     {
                         case GameProcessChange.Appeared appeared:
                             _gameGone = false;
-                            StartCapture(cancellationToken);
+                            // The folder first: on a switch to another folder this following ends, and starting capture here would only be undone.
                             await _owner.RememberGameFolderAsync(appeared.GameFolder, cancellationToken);
+                            cancellationToken.ThrowIfCancellationRequested();
+                            StartCapture(cancellationToken);
                             break;
                         case GameProcessChange.Gone:
                             _gameGone = true;
+                            lock (_captureLock)
+                            {
+                                _gameRunning = false;
+                            }
+
                             await HandleAsync(new RecordingInput.GameGone(), null, cancellationToken);
                             await StopCaptureAsync();
                             break;
