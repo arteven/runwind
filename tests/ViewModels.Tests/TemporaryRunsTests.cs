@@ -110,4 +110,16 @@ public sealed class TemporaryRunsTests
         row.ShowsSave.ShouldBeFalse();
         row.ShowsMakeTemporary.ShouldBeFalse();
     }
+
+    [Fact]
+    public async Task Removing_a_Run_with_a_Recording_says_the_Recording_goes_too_whether_it_is_Saved_or_not()
+    {
+        var row = await KeepRecordedAsync();
+
+        new RemoveRunViewModel(row.Run, _harness.RunLibrary).Question
+            .ShouldBe("Remove Voidscar Arena +16 from the Library? The Run’s folder and its recording are deleted. This can’t be undone.");
+        await row.SaveCommand.ExecuteAsync(null);
+        new RemoveRunViewModel(row.Run, _harness.RunLibrary).Question
+            .ShouldBe("Remove Voidscar Arena +16 from the Library? The Run’s folder and its recording are deleted. This can’t be undone.");
+    }
 }
