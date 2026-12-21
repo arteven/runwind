@@ -64,7 +64,8 @@ internal static class LocalFixtures
         }
 
         var runsFolder = Path.Combine(output, "runs");
-        var store = new FolderLibraryStore(runsFolder, RunFileCodec.Current, NullLogger<FolderLibraryStore>.Instance);
+        // These tools only add Runs, never remove one, so the recordings folder is never read.
+        var store = new FolderLibraryStore(runsFolder, () => Path.Combine(output, "recordings"), RunFileCodec.Current, NullLogger<FolderLibraryStore>.Instance);
         var library = new RunLibrary(store, NullLogger<RunLibrary>.Instance);
         var readers = new RunFactsReaderRegistry([new RecordedRunFactsReader()]);
         var workflow = new AddRecordedRunWorkflow(readers, library, NullLogger<AddRecordedRunWorkflow>.Instance);

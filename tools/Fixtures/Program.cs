@@ -36,7 +36,8 @@ var runsFolder = Path.Combine(output, "runs");
 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 var source = new HttpRaiderIoRunOriginSource(http, TimeProvider.System, "Runwind-fixtures/0", NullLogger<HttpRaiderIoRunOriginSource>.Instance);
 var readers = new RunFactsReaderRegistry([new RaiderIoRunFactsReader()]);
-var store = new FolderLibraryStore(runsFolder, RunFileCodec.Current, NullLogger<FolderLibraryStore>.Instance);
+// These tools only add Runs, never remove one, so the recordings folder is never read.
+var store = new FolderLibraryStore(runsFolder, () => Path.Combine(output, "recordings"), RunFileCodec.Current, NullLogger<FolderLibraryStore>.Instance);
 
 // The real Log source over a session that always holds the one token we were given.
 var session = new WarcraftLogsSession(
