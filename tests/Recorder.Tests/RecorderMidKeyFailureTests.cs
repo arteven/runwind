@@ -24,6 +24,23 @@ public class RecorderMidKeyFailureTests
         return harness;
     }
 
+    // Capture fails part-way through the key, and the key goes on to its end: the file stops where it had got to when capture did, which
+    // is not where the key ends, and the Run's video must say so.
+    private static async Task<FootageTime> FailPartWayAsync(RecorderHarness harness, Action fail)
+    {
+        var lines = RecorderHarness.LinesOf(FixtureRuns.Voidscar).Take(3000).ToArray();
+        await harness.PlayAsync(lines.Take(1500).ToArray());
+        harness.Capture.Begun.ShouldHaveSingleItem();
+
+        fail();
+        var written = FootageTime.FromSeconds((harness.Time.GetUtcNow() - harness.Capture.Begun.Single().At - harness.Capture.FirstFrameDelay).TotalSeconds);
+        harness.Trimmer.Duration = written;
+        await RecorderHarness.UntilAsync(() => harness.Recorder.CaptureFailure is not null, "the failure");
+
+        await harness.PlayAsync(lines.Skip(1500).ToArray(), openFile: false);
+        return written;
+    }
+
     private static async Task<RunRecord> FinishedAsync(RecorderHarness harness)
     {
         harness.Time.Advance(TimeSpan.FromMinutes(11)); // the log goes silent
@@ -34,12 +51,13 @@ public class RecorderMidKeyFailureTests
     [Fact]
     public async Task A_crash_mid_key_gives_one_partial_Run_that_stops_where_the_video_does_and_says_why()
     {
-        await using var harness = await MidKeyAsync();
+        await using var harness = await RecorderHarness.StartedWithCaptureAsync();
 
-        harness.Capture.Crash();
+        var stoppedAt = await FailPartWayAsync(harness, harness.Capture.Crash);
         var run = await FinishedAsync(harness);
 
-        run.Video.ShouldBe(new VideoState.Partial(VideoEnds, "capture stopped"));
+        stoppedAt.Milliseconds.ShouldBeGreaterThan(5_000, "the video had a fair length when capture failed");
+        run.Video.ShouldBe(new VideoState.Partial(stoppedAt, "capture stopped"));
         run.Footage.ShouldHaveSingleItem().IsRecording.ShouldBeTrue();
         harness.Library.Runs.Count.ShouldBe(1);
     }
@@ -47,12 +65,13 @@ public class RecorderMidKeyFailureTests
     [Fact]
     public async Task A_stall_mid_key_gives_one_partial_Run_that_stops_where_the_video_does_and_says_why()
     {
-        await using var harness = await MidKeyAsync();
+        await using var harness = await RecorderHarness.StartedWithCaptureAsync();
 
-        harness.Capture.Stall();
+        var stoppedAt = await FailPartWayAsync(harness, harness.Capture.Stall);
         var run = await FinishedAsync(harness);
 
-        run.Video.ShouldBe(new VideoState.Partial(VideoEnds, "capture stopped"));
+        stoppedAt.Milliseconds.ShouldBeGreaterThan(5_000, "the video had a fair length when capture failed");
+        run.Video.ShouldBe(new VideoState.Partial(stoppedAt, "capture stopped"));
         run.Footage.ShouldHaveSingleItem().IsRecording.ShouldBeTrue();
         harness.Library.Runs.Count.ShouldBe(1);
     }
