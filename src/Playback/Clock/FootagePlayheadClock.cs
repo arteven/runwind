@@ -433,6 +433,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
     private void Step(int frames)
     {
+        var stoppedRunningOn = false;
         lock (_gate)
         {
             if (_disposed || _failed)
@@ -448,16 +449,15 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
                 _runOutBase = _held;
                 _runOutPlaying = false;
                 UpdateTimerLocked();
-                return;
+                stoppedRunningOn = true;
             }
-
-            if (!_open)
+            else if (!_open)
             {
                 _stepsBeforeOpen += frames;
             }
         }
 
-        if (IsOpen)
+        if (!stoppedRunningOn && IsOpen)
         {
             SendStep(frames);
         }

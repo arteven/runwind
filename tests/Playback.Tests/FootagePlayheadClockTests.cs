@@ -86,7 +86,6 @@ public class FootagePlayheadClockTests
             LogTime.Zero,
             LogTime.FromSeconds(60),
             NullLogger<FootagePlayheadClock>.Instance);
-        await Task.Delay(50, TestContext.Current.CancellationToken); // its commands to the player
         return (clock, player, time);
     }
 
@@ -106,7 +105,6 @@ public class FootagePlayheadClockTests
     {
         var (clock, player, time) = await OverAPartialVideoAsync();
         clock.Play();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         Watch(player, time, TimeSpan.FromSeconds(25)); // five seconds past the end of the video
 
@@ -125,7 +123,6 @@ public class FootagePlayheadClockTests
     {
         var (clock, player, time) = await OverAPartialVideoAsync();
         clock.Play();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
         Watch(player, time, TimeSpan.FromSeconds(22));
         var heldAt = clock.Position;
 
@@ -148,7 +145,6 @@ public class FootagePlayheadClockTests
         var (clock, player, time) = await OverAPartialVideoAsync();
 
         clock.Seek(LogTime.FromSeconds(40));
-        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         clock.Position.ShouldBe(LogTime.FromSeconds(40));
         clock.IsPlaying.ShouldBeFalse();
@@ -158,7 +154,6 @@ public class FootagePlayheadClockTests
         clock.Position.Milliseconds.ShouldBeInRange(45_000L - 150, 45_000L + 150);
 
         clock.Seek(LogTime.FromSeconds(10));
-        await Task.Delay(50, TestContext.Current.CancellationToken);
 
         player.IsPlaying.ShouldBeTrue("it was running, so the video plays on from the seek");
         clock.IsPlaying.ShouldBeTrue();
@@ -167,16 +162,33 @@ public class FootagePlayheadClockTests
     }
 
     [Fact]
+    public async Task A_frame_step_while_running_on_past_the_end_of_the_video_stops_the_playhead_and_says_so()
+    {
+        var (clock, player, time) = await OverAPartialVideoAsync();
+        clock.Play();
+        Watch(player, time, TimeSpan.FromSeconds(22));
+        clock.IsPlaying.ShouldBeTrue();
+        var changes = 0;
+        clock.Changed += (_, _) => changes++;
+
+        clock.StepForward();
+
+        clock.IsPlaying.ShouldBeFalse("a step pauses the playhead");
+        changes.ShouldBeGreaterThan(0, "the screen has to be told that the playhead stopped");
+        var heldAt = clock.Position;
+        time.Advance(TimeSpan.FromSeconds(5));
+        clock.Position.ShouldBe(heldAt);
+    }
+
+    [Fact]
     public async Task A_video_that_is_paused_by_the_user_near_its_end_does_not_start_running_on()
     {
         var (clock, player, time) = await OverAPartialVideoAsync();
         clock.Seek(LogTime.FromSeconds(19));
         clock.Play();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
         Watch(player, time, TimeSpan.FromSeconds(0.5));
 
         clock.Pause();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
         var heldAt = clock.Position;
         time.Advance(TimeSpan.FromSeconds(30));
 
