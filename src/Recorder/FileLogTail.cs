@@ -90,6 +90,8 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
             }
             else
             {
+                // Looked for before the old file is read, so whatever the game wrote to it before starting the new one is read below: looking after the read could miss its last lines.
+                var newest = Newest(logsFolder);
                 while (true)
                 {
                     if (!File.Exists(current))
@@ -136,7 +138,7 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
                 }
 
                 // The game started a new file: what was left of the old one is read, so move on.
-                if (current is not null && Newest(logsFolder) is { } newest && !string.Equals(newest, current, StringComparison.Ordinal))
+                if (current is not null && newest is not null && !string.Equals(newest, current, StringComparison.Ordinal))
                 {
                     logger.LogInformation("The combat log moved on from {Old} to {New}", current, newest);
                     letGo.Add(current);
