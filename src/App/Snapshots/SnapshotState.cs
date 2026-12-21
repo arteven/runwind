@@ -1701,6 +1701,46 @@ public sealed record SnapshotState(
             },
             OpenStatus),
 
+        // The Screen capture row of the Recorder group, where KDE's window picker stands.
+        new("status-popover-recorder-picker-waiting",
+            "The status popover while KDE's window picker waits: an amber \"Choose the World of Warcraft window in the KDE dialog\" on the Screen capture row and the status icon amber",
+            async scene =>
+            {
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+                scene.Capture.ShowPicker();
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-picker-declined",
+            "The status popover after the KDE picker was cancelled: a red \"Screen capture was declined\" with Try again on the Screen capture row and the status icon red",
+            async scene =>
+            {
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+                scene.Capture.DeclinePicker();
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-no-portal",
+            "The status popover on a desktop with no window-capture portal: a red \"This desktop doesn't offer screen capture\" on the Screen capture row, with no button, and the status icon red",
+            async scene =>
+            {
+                scene.GpuScreenRecorder.Installed = new ToolState.Found("/usr/bin/gpu-screen-recorder", "6.1.7")
+                {
+                    RecorderInfo = new GpuScreenRecorderInfo(RecorderCodecs.H264, RecorderCaptureOptions.None),
+                };
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-capture-working",
+            "The status popover with capture working: a calm Screen capture row with a quiet \"Choose window again\"",
+            async scene =>
+            {
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+                await scene.Capture.StartAsync(new CaptureSettings("gpu-screen-recorder", "/home/you/Videos/Runwind", "/home/you/.local/share/runwind/capture/portal-token", "/run/user/1000/runwind.sock"), CancellationToken.None);
+            },
+            OpenStatus),
+
         // Rolling storage in the Recorder group: the space line, and the amber warning when the floor can't be kept.
         new("status-popover-recorder-space",
             "The status popover with the combat log followed and the space line under it: \"Temporary recordings 63 of 100 GB · 412 GB free\"",

@@ -37,6 +37,17 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
 
     public bool IsRunning { get; private set; }
 
+    /// <summary>Where the engine stands with the picker: set by a test, and by the engine as it starts, runs and stops.</summary>
+    public CaptureState State { get; private set; }
+
+    public event EventHandler? StateChanged;
+
+    /// <summary>The picker comes up and waits (as <see cref="PickerGate"/> holds the start): what a test shows the Screen capture row.</summary>
+    public void ShowPicker() => Become(CaptureState.PickerWaiting);
+
+    /// <summary>The picker was cancelled: the engine ended before any frame.</summary>
+    public void DeclinePicker() => Become(CaptureState.Declined);
+
     /// <summary>Every settings object <see cref="StartAsync"/> was given.</summary>
     public List<CaptureSettings> Started { get; } = [];
 
@@ -53,10 +64,12 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
         Started.Add(settings);
         if (PickerGate is { } gate)
         {
+            Become(CaptureState.PickerWaiting);
             await gate.Task.WaitAsync(cancellationToken);
         }
 
         IsRunning = StartResult is CaptureStart.Running;
+        Become(IsRunning ? CaptureState.Running : StartResult is CaptureStart.Failed && PickerGate is not null ? CaptureState.Declined : CaptureState.Idle);
         return StartResult;
     }
 
@@ -83,6 +96,7 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
     {
         StopCalls++;
         IsRunning = false;
+        Become(CaptureState.Idle);
         return Task.CompletedTask;
     }
 
@@ -90,7 +104,22 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
     public static string WrittenAs(RunId run) => $"Replay_{run.Value}.mp4";
 
     /// <summary>The engine ends by itself: it no longer runs.</summary>
-    public void Crash() => IsRunning = false;
+    public void Crash()
+    {
+        IsRunning = false;
+        Become(CaptureState.Idle);
+    }
+
+    private void Become(CaptureState state)
+    {
+        if (State == state)
+        {
+            return;
+        }
+
+        State = state;
+        StateChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     private DateTimeOffset? FirstFrameOf(RunId run) =>
         FirstFrameKnown && Begun.FirstOrDefault(begun => begun.Run == run) is { Run: { } } begun ? begun.At + FirstFrameDelay : null;

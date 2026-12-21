@@ -144,8 +144,9 @@ public sealed class GpuScreenRecorderDesktopTests : IDisposable
 
         var start = await engine.Value.StartAsync(Settings, TestContext.Current.CancellationToken);
 
-        start.ShouldBeOfType<CaptureStart.Failed>().Reason.ShouldContain("exit code");
+        start.ShouldBeOfType<CaptureStart.Failed>().Reason.ShouldContain($"exit code {GpuScreenRecorderEngine.PickerCancelledExitCode}");
         engine.Value.IsRunning.ShouldBeFalse();
+        engine.Value.State.ShouldBe(CaptureState.Declined);
     }
 
     // The saved permission a later start can reuse: made once, by the picker.

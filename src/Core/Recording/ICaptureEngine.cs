@@ -16,6 +16,15 @@ public interface ICaptureEngine
     /// <summary>True from the engine's first frame-rate line until it ends.</summary>
     bool IsRunning { get; }
 
+    /// <summary>Where the engine stands with the system's window picker.</summary>
+    CaptureState State { get; }
+
+    /// <summary>
+    /// Raised, on whatever thread the engine works on, when <see cref="State"/> changed. It can be raised while the engine holds its own
+    /// locks: a listener hands the change on and returns, and never calls the engine back from the handler.
+    /// </summary>
+    event EventHandler? StateChanged;
+
     /// <summary>
     /// Starts the engine for the game window and returns once it shows frames, ends, or doesn't get to frames in time.
     /// While the system's window picker is expected (no saved permission yet, or the saved one was refused) there is no time limit.

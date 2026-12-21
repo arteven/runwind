@@ -135,6 +135,8 @@ public sealed class SnapshotScene : IDisposable
         RecorderSettingsStore = new InMemoryRecorderSettingsStore();
         RecordingsFolder = new InMemoryRecordingsFolder();
         RecorderStatus = new InMemoryRecorderStatusSource();
+        Capture = new ScriptedCaptureEngine(TimeProvider.System);
+        CaptureControl = new InMemoryCaptureControl();
         WowLogs = new InMemoryWowLogsLocator();
         // Installed and current with no other addon, so that the recorder states are calm unless one says otherwise.
         Addon = new InMemoryRunwindAddon { State = new AddonState(AddonInstall.Current, []) };
@@ -202,6 +204,8 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IRecorderSettingsStore>(RecorderSettingsStore)
             .AddSingleton<IRecordingsFolder>(RecordingsFolder)
             .AddSingleton<IRecorderStatusSource>(RecorderStatus)
+            .AddSingleton<ICaptureEngine>(Capture)
+            .AddSingleton<ICaptureControl>(CaptureControl)
             .AddSingleton<IWowLogsLocator>(WowLogs)
             .AddSingleton<IRunwindAddon>(Addon)
             .AddSingleton<IWowProcess>(Game)
@@ -245,6 +249,12 @@ public sealed class SnapshotScene : IDisposable
 
     /// <summary>What the Recorder is doing: nothing, until a state says otherwise.</summary>
     public InMemoryRecorderStatusSource RecorderStatus { get; }
+
+    /// <summary>The capture engine's side of KDE's picker: idle until a state says otherwise.</summary>
+    public ScriptedCaptureEngine Capture { get; }
+
+    /// <summary>What the Screen capture row's buttons ask: nothing happens.</summary>
+    public InMemoryCaptureControl CaptureControl { get; }
 
     /// <summary>What the WoW folder finder knows: no folder, until a state says otherwise.</summary>
     public InMemoryWowLogsLocator WowLogs { get; }
