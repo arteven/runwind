@@ -19,7 +19,10 @@ public interface ICaptureEngine
     /// <summary>Where the engine stands with the system's window picker.</summary>
     CaptureState State { get; }
 
-    /// <summary>Raised, on whatever thread the engine works on, when <see cref="State"/> changed.</summary>
+    /// <summary>
+    /// Raised, on whatever thread the engine works on, when <see cref="State"/> changed. It can be raised while the engine holds its own
+    /// locks: a listener hands the change on and returns, and never calls the engine back from the handler.
+    /// </summary>
     event EventHandler? StateChanged;
 
     /// <summary>
