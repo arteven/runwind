@@ -88,6 +88,48 @@ public class RecordingNowTests
     }
 
     [Fact]
+    public void A_tick_that_lands_after_the_key_ended_leaves_the_count_empty()
+    {
+        // On a UI thread the tick is posted, and can run after the status has already cleared the count.
+        var queue = new QueuedContext();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(queue);
+        try
+        {
+            using var now = new RecordingNowViewModel(_harness.RecorderSource, _harness.Time);
+            StartRecording(new TimeSpan(0, 1, 0));
+            queue.RunAll();
+            now.Elapsed.ShouldBe("1:00");
+
+            _harness.Time.Advance(TimeSpan.FromSeconds(1));
+            _harness.RecorderSource.Current = new RecorderStatus.Following();
+            queue.RunAll();
+
+            now.IsRecording.ShouldBeFalse();
+            now.Elapsed.ShouldBeEmpty();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    private sealed class QueuedContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _posted = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _posted.Enqueue((d, state));
+
+        public void RunAll()
+        {
+            while (_posted.TryDequeue(out var item))
+            {
+                item.Callback(item.State);
+            }
+        }
+    }
+
+    [Fact]
     public void The_Library_tops_its_table_with_the_recording_row_only_while_a_key_records()
     {
         var row = _harness.Library.ActiveRecording;

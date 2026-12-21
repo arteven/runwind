@@ -118,11 +118,20 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
     {
         if (_context is null)
         {
-            Elapsed = ElapsedText();
+            Refresh();
         }
         else
         {
-            _context.Post(_ => Elapsed = ElapsedText(), null);
+            _context.Post(_ => Refresh(), null);
+        }
+    }
+
+    // A tick posted just before the key ended runs after it: it must not refill what Update cleared.
+    private void Refresh()
+    {
+        if (IsRecording)
+        {
+            Elapsed = ElapsedText();
         }
     }
 

@@ -2094,7 +2094,6 @@ public sealed record SnapshotState(
         await scene.Shell.Library.LoadAsync(CancellationToken.None);
     }
 
-    // The recorded Runs as Pookiexo, and a Raider.IO Run of a key that Pookiexo healed: both carry the person icon, the three others don't.
     // The recorded Runs of the Library, and a key in the middle of being recorded for 12:04.
     private static async Task LibraryWhileRecordingAsync(SnapshotScene scene)
     {
@@ -2103,6 +2102,7 @@ public sealed record SnapshotState(
         scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
     }
 
+    // The recorded Runs as Pookiexo, and a Raider.IO Run of a key that Pookiexo healed: both carry the person icon, the three others don't.
     private static async Task LibraryWithYourRunsAsync(SnapshotScene scene)
     {
         await LibraryWithRecordedRunsAsync(scene);
