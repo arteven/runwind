@@ -11,8 +11,11 @@ public abstract record RecorderStatus
     /// <summary>Following the combat log and waiting for a key to start. <paramref name="Warning"/> is set while a key runs that isn't recorded.</summary>
     public sealed record Following(RecordingWarning? Warning = null) : RecorderStatus;
 
-    /// <summary>A key is being recorded, since <paramref name="Since"/> (the Recorder's clock).</summary>
-    public sealed record Recording(RecordingKey Key, DateTimeOffset Since) : RecorderStatus;
+    /// <summary>
+    /// A key is being recorded, since <paramref name="Since"/> (the Recorder's clock). With <paramref name="LogOnly"/> its Log is
+    /// followed but no video is being made: the status icon is the error icon and the recording row reads "Log only".
+    /// </summary>
+    public sealed record Recording(RecordingKey Key, DateTimeOffset Since, bool LogOnly = false) : RecorderStatus;
 }
 
 /// <summary>
@@ -45,6 +48,9 @@ public interface IRecorderStatusSource
     /// </summary>
     VideoCodec? CodecFallbackFrom { get; }
 
-    /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/>, <see cref="Log"/>, <see cref="Storage"/> or <see cref="CodecFallbackFrom"/> changed.</summary>
+    /// <summary>Why screen capture of the running game didn't start, once the automatic retry failed too; null while it runs, is starting, or isn't wanted.</summary>
+    CaptureFailure? CaptureFailure { get; }
+
+    /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/>, <see cref="Log"/>, <see cref="Storage"/>, <see cref="CaptureFailure"/> or <see cref="CodecFallbackFrom"/> changed.</summary>
     event EventHandler? Changed;
 }

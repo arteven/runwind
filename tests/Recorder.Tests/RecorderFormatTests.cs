@@ -102,10 +102,12 @@ public class RecorderFormatTests
         });
 
         await harness.Watcher.AppearAsync();
-        await RecorderHarness.UntilAsync(() => harness.Capture.Started.Count == 1, "the engine to be asked to start");
+        // The automatic retry of a start that failed is the second ask: in the codec chosen, never in H.264.
+        await RecorderHarness.UntilAsync(() => harness.Capture.Started.Count == 2, "the engine to be asked to start, and once more");
         await Task.Delay(200, TestContext.Current.CancellationToken);
 
-        harness.Capture.Started.ShouldHaveSingleItem();
+        harness.Capture.Started.Count.ShouldBe(2);
+        harness.Capture.Started.ShouldAllBe(settings => settings.Format.Codec == VideoCodec.Hevc);
         harness.Recorder.CodecFallbackFrom.ShouldBeNull();
     }
 
