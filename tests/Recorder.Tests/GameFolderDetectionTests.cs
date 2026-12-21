@@ -40,12 +40,17 @@ public class GameFolderDetectionTests
     public async Task A_game_that_later_runs_from_another_folder_is_switched_to_silently()
     {
         await using var harness = await RecorderHarness.StartedAsync();
+        harness.Tools.Found[Tool.GpuScreenRecorder] = "/usr/bin/gpu-screen-recorder";
         harness.WowLogs.LogsFolders[Lutris] = LutrisLogs;
+        await RecorderHarness.UntilAsync(() => harness.Tail.Followed.Contains(RecorderHarness.LogsFolder), "following the first folder");
 
         await harness.Watcher.AppearAsync(gameFolder: Lutris);
 
         harness.Settings.WowLogsFolder.ShouldBe(LutrisLogs);
         await RecorderHarness.UntilAsync(() => harness.Tail.Followed.Contains(LutrisLogs), "following the new folder");
+        await RecorderHarness.UntilAsync(() => harness.Capture.IsRunning, "capture to run in the new following");
+        harness.Settings.WowLogsFolder.ShouldNotBe(RecorderHarness.LogsFolder);
+        harness.Capture.Started.Count.ShouldBe(1, "the old following did not start capture only to have it undone");
     }
 
     [Fact]
