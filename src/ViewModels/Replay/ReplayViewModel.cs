@@ -198,7 +198,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         $"Clear {(int)_run.Summary.ClearTime.TotalMinutes}:{_run.Summary.ClearTime.Seconds:00}",
     }.Where(part => part.Length > 0));
 
-    /// <summary>"Timed", "Depleted", "Abandoned" or "Unknown".</summary>
+    /// <summary>"Timed", "Over time", "Abandoned" or "Unknown".</summary>
     public string OutcomeText => OutcomeDisplay.Name(_run.Summary.Outcome);
 
     /// <summary>True unless the Run was timed: the chip shows muted.</summary>

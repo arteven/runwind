@@ -39,7 +39,7 @@ All boards are 1280×720 at 1×, dark, except `StatusIcons.png` (1000×430). Eve
 
 **Table columns**
 - A narrow person column first, with no title: a small muted person icon on your Runs, tooltip "You played · <character>" ("You played" alone when a recorded Run's Log flagged no character). Every recorded Run has it, and so does a Raider.IO Run whose party holds one of Your characters (Settings → Recording). `screens.html` draws it on the Den of Nalorakk +24 row, where Pookiexo is the healer. Built by [#189](https://github.com/arteven/runwind/issues/189), golden `library-your-runs`.
-- Dungeon +level, Date (sorted descending), Clear / timer, Outcome (+n or Depleted, as text; Abandoned and Unknown muted, Unknown as a grey ? with its reason in a tooltip), Healer (with the only class bar), Party (muted), Footage (platform names; an unavailable one is struck through; "—" for none), Log (empty when attached, amber "No Log").
+- Dungeon +level, Date (sorted descending), Clear / timer, Outcome (+n or Over time, as text; Abandoned and Unknown muted, Unknown as a grey ? with its reason in a tooltip), Healer (with the only class bar), Party (muted), Footage (platform names; an unavailable one is struck through; "—" for none), Log (empty when attached, amber "No Log").
 - There is no Sync status in the Library.
 - Row hover shows Open and ⋯. The ⋯ menu holds Remove from Library, which asks for confirmation, then deletes the Run's folder. There is no undo.
 

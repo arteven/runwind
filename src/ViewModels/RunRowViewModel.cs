@@ -262,7 +262,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>True when the Run has a timer to show beside its Clear time.</summary>
     public bool HasTimer => Run.Summary.Timer is not null;
 
-    /// <summary>"+1" to "+3" when timed with upgrades, "Timed" without, "Depleted", "Abandoned", or "?" when unknown.</summary>
+    /// <summary>"+1" to "+3" when timed with upgrades, "Timed" without, "Over time", "Abandoned", or "?" when unknown.</summary>
     public string OutcomeText => OutcomeDisplay.Cell(Run.Summary.Outcome);
 
     /// <summary>True unless the Run was timed: its Outcome shows muted.</summary>

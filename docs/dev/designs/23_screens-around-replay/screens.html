@@ -193,7 +193,7 @@ window.RW = {
     { id: '01JEW9K3', dungeon: 'Blinding Vale', level: 20, region: 'EU', date: 'Dec 3', opened: 'Dec 8', clear: '29:14', timer: '31:00', result: 'Timed', upgrade: 1, deaths: 1,
       roster: [['Tank3','Tank','DeathKnight'],['Healer3','Healer','Shaman'],['Dps7','DPS','Evoker'],['Dps8','DPS','Rogue'],['Dps9','DPS','Warlock']],
       log: 'missing', footage: [{pov:'Healer3', platform:'Twitch', status:'ok', sync:'estimated'}] },
-    { id: '01JEV1A9', dungeon: 'Windrunner Spire', level: 22, region: 'US', date: 'Dec 1', opened: 'Dec 7', clear: '35:40', timer: '34:00', result: 'Depleted', upgrade: 0, deaths: 7,
+    { id: '01JEV1A9', dungeon: 'Windrunner Spire', level: 22, region: 'US', date: 'Dec 1', opened: 'Dec 7', clear: '35:40', timer: '34:00', result: 'Over time', upgrade: 0, deaths: 7,
       roster: [['Tank4','Tank','DemonHunter'],['Healer4','Healer','Druid'],['Dps10','DPS','Mage'],['Dps11','DPS','Hunter'],['Dps12','DPS','Paladin']],
       log: 'ok', footage: [] },
     { id: '01JETZ2B', dungeon: "Magisters' Terrace", level: 23, region: 'US', date: 'Nov 28', opened: 'Dec 6', clear: '26:03', timer: '32:00', result: 'Timed', upgrade: 2, deaths: 0,
@@ -315,7 +315,7 @@ function footHtml(r){
     return '<span'+(gone?' class="gone"':'')+' title="'+esc(f.pov+' · '+(gone?'no longer available':'available'))+'">'+f.platform+'</span>';
   }).join(', ')+'</span>';
 }
-function resultHtml(r){ return r.result==='Timed' ? '+'+(r.upgrade||1) : '<span class="muted">Depleted</span>' }
+function resultHtml(r){ return r.result==='Timed' ? '+'+(r.upgrade||1) : '<span class="muted">Over time</span>' }
 function openRun(r){ if(r.log==='ok') go('replay'); else { mlRunId=r.id; mlLink=''; pasteErr=''; go('missing-log'); } }
 
 function thead(){

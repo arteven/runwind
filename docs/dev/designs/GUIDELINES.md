@@ -25,7 +25,7 @@ Runwind is a **desktop app**, not a web page. Keep screens clean: show what the 
 
 ## Plain, not decorated
 
-- **Plain text over pills, chips and badges.** "+1" and "Depleted" are text, not coloured pills.
+- **Plain text over pills, chips and badges.** "+1" and "Over time" are text, not coloured pills.
 - **No decorative icons** before labels or in headings, so no warning icon + heading combos. An icon earns its place when it is the control or it replaces text.
 - **No web-app chrome:**
   - no logo or wordmark in the window

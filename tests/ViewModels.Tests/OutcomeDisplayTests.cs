@@ -19,9 +19,9 @@ public class OutcomeDisplayTests
     }
 
     [Fact]
-    public void Over_time_shows_as_Depleted_in_text_as_it_does_today()
+    public void Over_time_shows_as_plain_text()
     {
-        OutcomeDisplay.Cell(new Outcome.OverTime()).ShouldBe("Depleted");
+        OutcomeDisplay.Cell(new Outcome.OverTime()).ShouldBe("Over time");
         OutcomeDisplay.IsMuted(new Outcome.OverTime()).ShouldBeTrue();
         OutcomeDisplay.Tooltip(new Outcome.OverTime()).ShouldBeNull();
     }

@@ -23,6 +23,9 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
     private const int HeaderLimit = 4096;
     private static readonly byte[] KeyStart = "CHALLENGE_MODE_START"u8.ToArray();
 
+    // The file whose last failed read has been warned about: a file that stays unreadable is warned about once, not on every poll.
+    private string? _warnedUnreadable;
+
     private readonly TimeSpan _poll = pollInterval ?? TimeSpan.FromMilliseconds(250);
 
     public async IAsyncEnumerable<LogTailItem> FollowAsync(string logsFolder, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -31,12 +34,15 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
         long position = 0;
         var firstLook = true;
 
+        // Files seen and let go of: one that comes back as the newest was not written since, so it is followed from its end like the first look's file, never replayed.
+        var letGo = new HashSet<string>(StringComparer.Ordinal);
+
         while (!cancellationToken.IsCancellationRequested)
         {
             if (current is null)
             {
                 var found = Newest(logsFolder);
-                var existing = firstLook;
+                var existing = firstLook || (found is not null && letGo.Contains(found));
 
                 // A file there at the first look is read to its end, so what it holds must be known: when it can't be, look again at the next poll.
                 long? length = found is null || !existing ? 0 : LengthOf(found);
@@ -88,8 +94,14 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
                 {
                     if (!File.Exists(current))
                     {
-                        // Deleted, say by a user clearing old logs: let go of it, and the next file the game writes is followed from its start.
+                        // Deleted, say by a user clearing old logs: let go of it. A file the game writes next is followed from its start, but one already in the folder is not replayed.
                         logger.LogInformation("{File} is gone", current);
+                        letGo.Add(current);
+                        foreach (var present in Files(logsFolder))
+                        {
+                            letGo.Add(present);
+                        }
+
                         current = null;
                         break;
                     }
@@ -127,6 +139,7 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
                 if (current is not null && Newest(logsFolder) is { } newest && !string.Equals(newest, current, StringComparison.Ordinal))
                 {
                     logger.LogInformation("The combat log moved on from {Old} to {New}", current, newest);
+                    letGo.Add(current);
                     current = null;
                     continue;
                 }
@@ -179,21 +192,24 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
     private static bool IsKeyLine(LogTailItem.Line line) =>
         line.Text.Contains("CHALLENGE_MODE_", StringComparison.Ordinal) || line.Text.Contains("ZONE_CHANGE", StringComparison.Ordinal);
 
-    private string? Newest(string folder)
+    private string? Newest(string folder) => Files(folder).FirstOrDefault();
+
+    // The log files of the folder, newest first; none when it can't be listed.
+    private List<string> Files(string folder)
     {
         try
         {
             return Directory.Exists(folder)
-                ? new DirectoryInfo(folder).EnumerateFiles(FilePattern)
+                ? [.. new DirectoryInfo(folder).EnumerateFiles(FilePattern)
                     .OrderByDescending(file => file.LastWriteTimeUtc)
                     .ThenByDescending(file => file.Name, StringComparer.Ordinal)
-                    .FirstOrDefault()?.FullName
-                : null;
+                    .Select(file => file.FullName)]
+                : [];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "The combat log folder {Folder} can't be listed", folder);
-            return null;
+            return [];
         }
     }
 
@@ -212,8 +228,17 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(ex, "The length of {File} can't be read", file);
+            WarnUnreadable(ex, "The length of {File} can't be read", file);
             return null;
+        }
+    }
+
+    private void WarnUnreadable(Exception ex, string message, string file)
+    {
+        if (!string.Equals(_warnedUnreadable, file, StringComparison.Ordinal))
+        {
+            _warnedUnreadable = file;
+            logger.LogWarning(ex, message, file);
         }
     }
 
@@ -357,6 +382,7 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
                 lineStart = newline + 1;
             }
 
+            _warnedUnreadable = null;
             return (lines, from + lineStart);
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
@@ -367,7 +393,7 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(ex, "{File} can't be read", file);
+            WarnUnreadable(ex, "{File} can't be read", file);
             return (lines, from);
         }
     }

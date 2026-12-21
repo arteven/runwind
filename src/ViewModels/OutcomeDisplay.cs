@@ -5,7 +5,7 @@ namespace Runwind.ViewModels;
 /// <summary>How an <see cref="Outcome"/> reads on a screen: its text, whether it shows muted, and the tooltip an Unknown one carries.</summary>
 public static class OutcomeDisplay
 {
-    /// <summary>The Library's cell: "+2" for a Timed with upgrades, else "Timed", "Depleted", "Abandoned" or a "?".</summary>
+    /// <summary>The Library's cell: "+2" for a Timed with upgrades, else "Timed", "Over time", "Abandoned" or a "?".</summary>
     public static string Cell(Outcome outcome) => outcome switch
     {
         Outcome.Timed { Upgrades: { } upgrades } => $"+{upgrades}",
@@ -17,7 +17,7 @@ public static class OutcomeDisplay
     public static string Name(Outcome outcome) => outcome switch
     {
         Outcome.Timed => "Timed",
-        Outcome.OverTime => "Depleted",
+        Outcome.OverTime => "Over time",
         Outcome.Abandoned => "Abandoned",
         Outcome.Unknown => "Unknown",
         _ => throw new InvalidOperationException($"Unhandled Outcome {outcome.GetType().Name}"),

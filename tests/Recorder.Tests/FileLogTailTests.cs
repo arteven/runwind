@@ -273,6 +273,80 @@ public sealed class FileLogTailTests : IDisposable
         await reading.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task An_older_file_already_in_the_folder_is_followed_from_its_end_once_the_followed_one_is_deleted()
+    {
+        var older = PathOf("WoWCombatLog-121526_210000.txt");
+        await File.WriteAllTextAsync(older, Header + "\n" + Start + "\n12/15/2026 21:30:00.0001  CHALLENGE_MODE_END,2923,1,16,1800000\n", TestContext.Current.CancellationToken);
+        File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddMinutes(-60));
+        var followed = PathOf("WoWCombatLog-121526_220000.txt");
+        await File.WriteAllTextAsync(followed, Header + "\n", TestContext.Current.CancellationToken);
+        var tail = Tail();
+        var items = new List<LogTailItem>();
+        var reading = Task.Run(async () =>
+        {
+            await foreach (var item in tail.FollowAsync(_folder, _stop.Token))
+            {
+                lock (items)
+                {
+                    items.Add(item);
+                }
+            }
+        }, TestContext.Current.CancellationToken);
+        await Until(() => Snapshot(items).Any(item => item is LogTailItem.CaughtUp));
+
+        File.Delete(followed);
+        await Until(() => Snapshot(items).Contains(new LogTailItem.Opened(older, Existing: true)));
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        await _stop.CancelAsync();
+        await reading.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        // The older file's key was over long ago: nothing in it is replayed as a live line.
+        Snapshot(items).OfType<LogTailItem.Line>().Where(line => !line.Backlog).ShouldBeEmpty();
+    }
+
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    public async Task A_followed_file_that_cannot_be_read_warns_once_not_on_every_poll()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.UserName == "root", "File permissions are Unix modes, and don't stop root.");
+        var file = PathOf("WoWCombatLog-121526_220000.txt");
+        await File.WriteAllTextAsync(file, Header + "\n", TestContext.Current.CancellationToken);
+        var log = new FakeLogger<FileLogTail>();
+        var tail = new FileLogTail(TimeProvider.System, log, TimeSpan.FromMilliseconds(10));
+        var caughtUp = false;
+        var reading = Task.Run(async () =>
+        {
+            await foreach (var item in tail.FollowAsync(_folder, _stop.Token))
+            {
+                caughtUp |= item is LogTailItem.CaughtUp;
+            }
+        }, TestContext.Current.CancellationToken);
+        await Until(() => caughtUp);
+
+        // Grow the file through a handle opened before its permissions go, so it can't be read from now on.
+        await using (var writer = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+        {
+            File.SetUnixFileMode(file, UnixFileMode.None);
+            await writer.WriteAsync(Text(Start + "\n"), TestContext.Current.CancellationToken);
+        }
+
+        await Task.Delay(300, TestContext.Current.CancellationToken); // dozens of polls
+        await _stop.CancelAsync();
+        await reading.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        log.Collector.GetSnapshot().Count(record => record.Level >= Microsoft.Extensions.Logging.LogLevel.Warning).ShouldBe(1);
+        File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+
+    private static List<LogTailItem> Snapshot(List<LogTailItem> items)
+    {
+        lock (items)
+        {
+            return [.. items];
+        }
+    }
+
     private static async Task Until(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);

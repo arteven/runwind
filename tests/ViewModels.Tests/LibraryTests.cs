@@ -154,9 +154,9 @@ public class LibraryTests
     [InlineData("+24", "Den of Nalorakk +24")]
     [InlineData("dps2", "Den of Nalorakk +24")]
     [InlineData("twitch", "Den of Nalorakk +24")]
-    [InlineData("depleted", "Blinding Vale +18")]
+    [InlineData("over time", "Blinding Vale +18")]
     [InlineData("dec 5", "Den of Nalorakk +24")]
-    [InlineData("  vale   depleted  ", "Blinding Vale +18")]
+    [InlineData("  vale   over  time  ", "Blinding Vale +18")]
     public async Task The_filter_matches_what_the_table_shows_ignoring_case_and_extra_spaces(string filter, string expected)
     {
         await ConnectedAsync();
@@ -339,14 +339,14 @@ public class LibraryTests
     }
 
     [Fact]
-    public async Task A_depleted_Run_without_Footage_says_so_as_text()
+    public async Task An_over_time_Run_without_Footage_says_so_as_text()
     {
         await ConnectedAsync();
 
         await OpenAsync(Depleted.Link);
 
         var row = Library.Runs.Single();
-        row.OutcomeText.ShouldBe("Depleted");
+        row.OutcomeText.ShouldBe("Over time");
         row.Clear.ShouldBe("36:02");
         row.FootagePlatforms.ShouldBe("—");
         row.HealerClassSlug.ShouldBe("monk");
