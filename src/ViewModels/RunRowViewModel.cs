@@ -12,7 +12,8 @@ namespace Runwind.ViewModels;
 /// <summary>One Footage in a row's Footage column.</summary>
 /// <param name="Platform">"Twitch" or "YouTube".</param>
 /// <param name="IsUnavailable">True when the last check found the video can't be played: it shows struck through.</param>
-public sealed record FootageCell(string Platform, bool IsUnavailable);
+/// <param name="IsTemporary">True for a Recording the user hasn't Saved: it shows with a muted hourglass.</param>
+public sealed record FootageCell(string Platform, bool IsUnavailable, bool IsTemporary = false);
 
 /// <summary>
 /// One row of the Library table: a Run's summary as text, and the status lines under it: the Log's
@@ -24,8 +25,12 @@ public sealed partial class RunRowViewModel : ObservableObject
     private const string NoFootageText = "—";
     private const string NoVideoText = "No video";
 
+    /// <summary>What the hourglass on a Temporary Recording says.</summary>
+    public const string TemporaryText = "Temporary · deleted with its Run when space runs out";
+
     private readonly Action<RunRecord> _open;
     private readonly Action<RunRecord> _remove;
+    private readonly RunLibrary _library;
     private readonly LogActions _logActions;
     private readonly RefreshActions _refreshActions;
     private readonly TimeProvider _timeProvider;
@@ -36,10 +41,11 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     /// <param name="open">What Open does: the Library shows the Run's Replay.</param>
     /// <param name="remove">What Remove from Library does: the app asks before the Run goes.</param>
-    public RunRowViewModel(RunRecord run, LogStatus logStatus, LogActions logActions, RefreshStatus refreshStatus, RefreshActions refreshActions, YourCharacters yourCharacters, TimeProvider timeProvider, Action<RunRecord> open, Action<RunRecord> remove)
+    public RunRowViewModel(RunRecord run, RunLibrary library, LogStatus logStatus, LogActions logActions, RefreshStatus refreshStatus, RefreshActions refreshActions, YourCharacters yourCharacters, TimeProvider timeProvider, Action<RunRecord> open, Action<RunRecord> remove)
     {
         _open = open;
         _remove = remove;
+        _library = library;
         _logActions = logActions;
         _refreshActions = refreshActions;
         _yourCharacters = yourCharacters;
@@ -88,6 +94,20 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>Asks to remove the Run from the Library.</summary>
     [RelayCommand(CanExecute = nameof(CanRemove))]
     private void Remove() => _remove(Run);
+
+    /// <summary>True on a Temporary row: Save is on its hover.</summary>
+    public bool ShowsSave => Run.IsTemporary;
+
+    /// <summary>True on a Saved row: Make temporary is in its ⋯ menu. A Run with no Recording has neither.</summary>
+    public bool ShowsMakeTemporary => Run.Saved && Run.RecordingFiles.Any();
+
+    /// <summary>Keeps the Run's Recording: it is no longer deleted with its Run when space runs out.</summary>
+    [RelayCommand]
+    private Task SaveAsync(CancellationToken cancellationToken) => _library.SetSavedAsync(Run.Id, true, cancellationToken);
+
+    /// <summary>Takes a Saved Run's Recording back to Temporary.</summary>
+    [RelayCommand]
+    private Task MakeTemporaryAsync(CancellationToken cancellationToken) => _library.SetSavedAsync(Run.Id, false, cancellationToken);
 
     /// <summary>True unless a Log action is running for this Run: the Log items are then disabled.</summary>
     public bool CanChangeLog => HasLog && !LogStatus.IsUnderWay;
@@ -206,6 +226,8 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FootagePlatforms))]
     [NotifyPropertyChangedFor(nameof(FootageTooltip))]
     [NotifyPropertyChangedFor(nameof(HasTimer))]
+    [NotifyPropertyChangedFor(nameof(ShowsSave))]
+    [NotifyPropertyChangedFor(nameof(ShowsMakeTemporary))]
     public partial RunRecord Run { get; private set; }
 
     public RunId Id => Run.Id;
@@ -268,7 +290,7 @@ public sealed partial class RunRowViewModel : ObservableObject
         :
         [
             .. Run.Footage
-                .Select(footage => new FootageCell(FootagePlatformName.Of(footage.Platform), footage.Check?.Problem is not null))
+                .Select(footage => new FootageCell(FootagePlatformName.Of(footage.Platform), footage.Check?.Problem is not null, Run.IsTemporary && footage.Platform == FootagePlatform.Local))
                 .GroupBy(cell => cell.Platform)
                 .SelectMany(platform => platform.Distinct()),
         ];
@@ -276,11 +298,18 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>The Footage column as text, for the filter: "Twitch, YouTube", or "—" for none.</summary>
     public string FootagePlatforms => FootageCells.Count == 0 ? NoFootageText : string.Join(", ", FootageCells.Select(cell => cell.Platform));
 
-    /// <summary>One line per Footage: "Healer1 · Twitch", with why and when for one that can't play.</summary>
-    public string FootageTooltip => string.Join(Environment.NewLine, Run.Footage.Select(footage =>
-        FootageProblemText.Kept(FootagePlatformName.Of(footage.Platform), footage.Check, _timeProvider) is { } problem
-            ? $"{footage.Pov} · {problem}"
-            : $"{footage.Pov} · {FootagePlatformName.Of(footage.Platform)}"));
+    /// <summary>
+    /// One line per Footage: "Healer1 · Twitch", with why and when for one that can't play; what Temporary means for a Recording
+    /// that is; for a Run with no video, why there is none.
+    /// </summary>
+    public string FootageTooltip => Run.Video is VideoState.NoVideo noVideo
+        ? noVideo.Reason
+        : string.Join(Environment.NewLine, Run.Footage.Select(footage =>
+            FootageProblemText.Kept(FootagePlatformName.Of(footage.Platform), footage.Check, _timeProvider) is { } problem
+                ? $"{footage.Pov} · {problem}"
+                : Run.IsTemporary && footage.Platform == FootagePlatform.Local
+                    ? TemporaryText
+                    : $"{footage.Pov} · {FootagePlatformName.Of(footage.Platform)}"));
 
     /// <summary>The Footage lines under a Run being opened: each goes once its Footage checks out.</summary>
     public ObservableCollection<FootageStatus> FootageLines { get; } = [];
