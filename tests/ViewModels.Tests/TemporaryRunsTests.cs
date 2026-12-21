@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Library;
+using Runwind.Core.Time;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
@@ -42,6 +43,26 @@ public sealed class TemporaryRunsTests
         row.FootageTooltip.ShouldBe(TemporaryTooltip);
         row.ShowsSave.ShouldBeTrue();
         row.ShowsMakeTemporary.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_partial_video_reads_Recorded_with_a_warning_mark_and_says_where_it_stops_and_why()
+    {
+        var row = await KeepAsync(FixtureRuns.Voidscar, FixtureRuns.Voidscar.FootageFile, new VideoState.Partial(FootageTime.FromSeconds(760), "capture stopped"));
+        await row.SaveCommand.ExecuteAsync(null);
+
+        row.FootageCells.ShouldBe([new FootageCell("Recorded", false, IsPartial: true)]);
+        row.FootagePlatforms.ShouldBe("Recorded");
+        row.FootageTooltip.ShouldBe("Video stops at 12:40 · capture stopped");
+    }
+
+    [Fact]
+    public async Task A_partial_video_that_is_Temporary_has_the_hourglass_too_and_both_lines_in_the_tooltip()
+    {
+        var row = await KeepAsync(FixtureRuns.Voidscar, FixtureRuns.Voidscar.FootageFile, new VideoState.Partial(FootageTime.FromSeconds(760), "disk full"));
+
+        row.FootageCells.ShouldBe([new FootageCell("Recorded", false, IsTemporary: true, IsPartial: true)]);
+        row.FootageTooltip.ShouldBe("Video stops at 12:40 · disk full" + Environment.NewLine + TemporaryTooltip);
     }
 
     [Fact]

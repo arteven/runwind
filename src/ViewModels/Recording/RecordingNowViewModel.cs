@@ -31,16 +31,24 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
 
     /// <summary>True while a key is being recorded (its Log, and its video unless <see cref="IsLogOnly"/>).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsDot))]
+    [NotifyPropertyChangedFor(nameof(ShowsDot), nameof(ShowsErrorIcon))]
     public partial bool IsRecording { get; private set; }
 
     /// <summary>True while a key is recorded with no video: the error icon replaces the red dot, and the recording row reads "Log only".</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsDot), nameof(FootageText))]
+    [NotifyPropertyChangedFor(nameof(ShowsDot), nameof(ShowsErrorIcon), nameof(FootageText))]
     public partial bool IsLogOnly { get; private set; }
 
-    /// <summary>True while the red dot shows: a key is recorded with its video.</summary>
-    public bool ShowsDot => IsRecording && !IsLogOnly;
+    /// <summary>True while a key's video stopped short because capture stopped: the Log goes on, and the error icon replaces the red dot.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsDot), nameof(ShowsErrorIcon))]
+    public partial bool IsVideoStopped { get; private set; }
+
+    /// <summary>True while the red dot shows: a key is recorded with its video, and the video is still being made.</summary>
+    public bool ShowsDot => IsRecording && !IsLogOnly && !IsVideoStopped;
+
+    /// <summary>True while the error icon takes the dot's place during a key: there is no video, or it stopped.</summary>
+    public bool ShowsErrorIcon => IsRecording && (IsLogOnly || IsVideoStopped);
 
     /// <summary>"Voidscar Arena +16", or empty while nothing records.</summary>
     [ObservableProperty]
@@ -53,7 +61,7 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
     [ObservableProperty]
     public partial string Elapsed { get; private set; } = string.Empty;
 
-    /// <summary>The status icon's tooltip title: "Recording · Voidscar Arena +16", or "Not recording video · Voidscar Arena +16" while Log only.</summary>
+    /// <summary>The status icon's tooltip title: "Recording · Voidscar Arena +16", or "Not recording video · Voidscar Arena +16" while Log only or once capture stopped.</summary>
     [ObservableProperty]
     public partial string TooltipTitle { get; private set; } = string.Empty;
 
@@ -91,9 +99,10 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
             }
 
             Dungeon = $"{recording.Key.Dungeon} +{recording.Key.Level}";
-            TooltipTitle = $"{(recording.LogOnly ? "Not recording video" : "Recording")} · {Dungeon}";
+            TooltipTitle = $"{(recording.LogOnly || recording.VideoStopped ? "Not recording video" : "Recording")} · {Dungeon}";
             Elapsed = ElapsedText();
             IsLogOnly = recording.LogOnly;
+            IsVideoStopped = recording.VideoStopped;
             IsRecording = true;
             StartTicking();
         }
@@ -102,6 +111,7 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
             StopTicking();
             IsRecording = false;
             IsLogOnly = false;
+            IsVideoStopped = false;
             Dungeon = string.Empty;
             TooltipTitle = string.Empty;
             Elapsed = string.Empty;

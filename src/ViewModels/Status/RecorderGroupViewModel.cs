@@ -322,7 +322,7 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
                 ScreenCapture.Show(StatusState.Error, message: PickerDeclined, fixLabel: "Try again", fix: TryAgainCommand);
                 break;
             case not (CaptureState.PickerWaiting or CaptureState.Running) when _status.CaptureFailure is { } failure:
-                ScreenCapture.Show(StatusState.Error, message: CaptureDidNotStart, tooltip: failure.Reason, fixLabel: "Try again", fix: TryAgainCommand);
+                ScreenCapture.Show(StatusState.Error, message: failure.Summary, tooltip: failure.Reason, fixLabel: "Try again", fix: TryAgainCommand);
                 break;
             case CaptureState.PickerWaiting:
                 ScreenCapture.Show(StatusState.Warning, message: PickerWaiting);

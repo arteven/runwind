@@ -34,7 +34,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
         recorder.Refreshed += (_, _) => RefreshOverall();
         recorder.Now.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(RecordingNowViewModel.IsLogOnly))
+            if (e.PropertyName is nameof(RecordingNowViewModel.IsLogOnly) or nameof(RecordingNowViewModel.IsVideoStopped))
             {
                 RefreshOverall();
             }
@@ -113,7 +113,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
     private void RefreshOverall() => Overall = GameData.Sources.Any(source => source.State == StatusState.Busy)
         ? StatusState.Busy
         : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)).Append(Tools.Overall).Append(Recorder.IsVisible ? Recorder.Overall : StatusState.Ok)
-            .Append(Recorder.Now.IsLogOnly ? StatusState.Error : StatusState.Ok)); // a key without video: the error icon replaces the red dot
+            .Append(Recorder.Now.ShowsErrorIcon ? StatusState.Error : StatusState.Ok)); // a key without video, or whose video stopped: the error icon replaces the red dot
 
     private static StatusState Worst(IEnumerable<StatusState> states)
     {

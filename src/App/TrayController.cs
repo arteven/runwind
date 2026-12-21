@@ -55,7 +55,7 @@ public sealed class TrayController : IDisposable
 
     private void OnRecordingChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(RecordingNowViewModel.IsRecording) or nameof(RecordingNowViewModel.IsLogOnly))
+        if (e.PropertyName is nameof(RecordingNowViewModel.IsRecording) or nameof(RecordingNowViewModel.IsLogOnly) or nameof(RecordingNowViewModel.IsVideoStopped))
         {
             Update();
         }
