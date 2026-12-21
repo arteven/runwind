@@ -54,8 +54,8 @@ public class AddRecordedRunWorkflowTests
         var withVideo = await Workflow().AddAsync(Recording(FixtureRuns.Voidscar), TestContext.Current.CancellationToken);
         var logOnly = await Workflow().AddAsync(Recording(FixtureRuns.MurderRow, new VideoState.NoVideo("none")) with { FootageFile = null }, TestContext.Current.CancellationToken);
 
-        withVideo.ShouldBeOfType<AddRecordedRunOutcome.Created>().Run.PlayedAs.ShouldBe("Healer1");
-        logOnly.ShouldBeOfType<AddRecordedRunOutcome.Created>().Run.PlayedAs.ShouldBe("Healer1");
+        withVideo.ShouldBeOfType<AddRecordedRunOutcome.Created>().Run.Summary.PlayedAs.ShouldBe("Healer1");
+        logOnly.ShouldBeOfType<AddRecordedRunOutcome.Created>().Run.Summary.PlayedAs.ShouldBe("Healer1");
     }
 
     [Theory]

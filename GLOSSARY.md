@@ -89,6 +89,10 @@ Where a piece of **Footage** lives: the platform and the platform's id of the vi
 **Footage** that Runwind itself captured of a **Run**. A **Recording** is **Temporary** until you save it. Only recordings are ever deleted by Runwind: when the space they may use runs out, the oldest **Temporary** one goes, and its **Run** goes with it.
 _Avoid_: Capture, clip
 
+**Your characters**:
+The characters you play: the ones your own game flagged as yours in the **Runs** the **Recorder** recorded, and the ones you add by hand in Settings. A **Run** of yours carries the person icon in the **Library**: every recorded **Run**, and any other **Run** whose roster holds one of them.
+_Avoid_: My characters, alts, roster
+
 **Temporary**:
 A recorded **Run** you haven't saved. When space runs out, the oldest **Temporary** **Run** is deleted with its **Recording**, without notice. Every **Recording** starts **Temporary**.
 

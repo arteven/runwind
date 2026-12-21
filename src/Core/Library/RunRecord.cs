@@ -23,13 +23,6 @@ public sealed record RunRecord(RunId Id, RunOrigin Origin, RunSummary Summary, I
     /// <summary>What became of the video of a recorded Run; null for a Run of any other origin, whose video is somebody else's.</summary>
     public VideoState? Video { get; init; }
 
-    /// <summary>
-    /// The character the user played a recorded Run as: the unit their game flagged as theirs in the Log. Null when the Log
-    /// flags none, and always null for a Run of any other origin, whose player is somebody else: those are matched against
-    /// <see cref="YourCharacters"/> instead.
-    /// </summary>
-    public string? PlayedAs { get; init; }
-
     public static RunRecord From(RunId id, RunFacts facts) => new(id, facts.Origin, RunSummary.From(facts), [.. facts.Footage.Select(RunFootage.From)]);
 
     /// <summary>
@@ -105,6 +98,14 @@ public sealed record RunSummary(
     ImmutableArray<RosterMember> Roster,
     bool HasLog)
 {
+    /// <summary>
+    /// The character the user played a recorded Run as: the unit their game flagged as theirs in the Log. Null when the Log flags
+    /// none, and always null for a Run of any other origin, whose player is somebody else: those are matched against
+    /// <see cref="YourCharacters"/> instead. It is kept with the summary, not derived on open, because the Library lists
+    /// Your characters from every Run at startup without opening any (ADR 0001).
+    /// </summary>
+    public string? PlayedAs { get; init; }
+
     public static RunSummary From(RunFacts facts) =>
-        new(facts.Dungeon, facts.Level, facts.Region, facts.CompletedAt, facts.ClearTime, facts.Timer, facts.Outcome, facts.Roster, HasLog: false);
+        new(facts.Dungeon, facts.Level, facts.Region, facts.CompletedAt, facts.ClearTime, facts.Timer, facts.Outcome, facts.Roster, HasLog: false) { PlayedAs = facts.PointOfView };
 }

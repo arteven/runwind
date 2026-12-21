@@ -75,6 +75,13 @@ public sealed class RunFileCodec
         summaryNode["outcome"] = EncodeOutcome(summary.Outcome);
         summaryNode["roster"] = new JsonArray([.. summary.Roster.Select(EncodeMember)]);
         summaryNode["hasLog"] = summary.HasLog;
+
+        // Absent unless a recorded Run's Log flagged the user's unit.
+        if (summary.PlayedAs is { } playedAs)
+        {
+            summaryNode["playedAs"] = playedAs;
+        }
+
         var root = new JsonObject
         {
             ["schemaVersion"] = _currentVersion,
@@ -86,11 +93,6 @@ public sealed class RunFileCodec
         if (run.Video is { } video)
         {
             root["video"] = EncodeVideo(video);
-        }
-
-        if (run.PlayedAs is { } playedAs)
-        {
-            root["playedAs"] = playedAs;
         }
 
         if (run.Log is { } log)
@@ -173,14 +175,16 @@ public sealed class RunFileCodec
                 summary["timerMs"] is null ? null : TimeSpan.FromMilliseconds(Long(summary, "timerMs")),
                 DecodeOutcome(summary["outcome"] as JsonObject ?? Object(summary, "result")),
                 [.. Array(summary, "roster").Select(DecodeMember)],
-                Bool(summary, "hasLog")),
+                Bool(summary, "hasLog"))
+            {
+                PlayedAs = summary["playedAs"] is null ? null : Str(summary, "playedAs"),
+            },
             [.. Array(root, "footage").Select(DecodeFootage)],
             root["log"] is JsonObject log ? LogRegistry.Decode(log) : null)
         {
             // Absent while every player is as their role has them.
             TrackedChanges = root["trackedChanges"] is null ? [] : [.. Array(root, "trackedChanges").Select(DecodeTrackedChange)],
             Video = root["video"] is JsonObject video ? DecodeVideo(video) : null,
-            PlayedAs = root["playedAs"] is null ? null : Str(root, "playedAs"),
         };
     }
 

@@ -40,12 +40,12 @@ public class RunFileCodecTests
     {
         var run = Record(new RaiderIoRunJson());
 
-        var played = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run with { PlayedAs = "Pookiexo" })).ShouldBeOfType<RunFileRead.Read>();
+        var played = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run with { Summary = run.Summary with { PlayedAs = "Pookiexo" } })).ShouldBeOfType<RunFileRead.Read>();
         var none = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
 
-        played.Run.PlayedAs.ShouldBe("Pookiexo");
-        none.Run.PlayedAs.ShouldBeNull();
-        JsonNode.Parse(RunFileCodec.Current.Encode(run))!.AsObject().ContainsKey("playedAs").ShouldBeFalse();
+        played.Run.Summary.PlayedAs.ShouldBe("Pookiexo");
+        none.Run.Summary.PlayedAs.ShouldBeNull();
+        JsonNode.Parse(RunFileCodec.Current.Encode(run))!.AsObject()["summary"]!.AsObject().ContainsKey("playedAs").ShouldBeFalse();
     }
 
     [Fact]

@@ -33,7 +33,7 @@ public sealed class YourCharactersTests
         (await workflow.AddAsync(new RecordedRun(fixture.Id, FixtureRuns.ReadSlice(fixture), fixture.FootageFile, new VideoState.Recorded()), Cancel)).ShouldBeOfType<AddRecordedRunOutcome.Created>();
     }
 
-    // A Raider.IO Run of a key whose healer is called Brannox.
+    // A Raider.IO Run of a key whose healer is called <healer>.
     private async Task OpenRaiderIoRunWithHealerAsync(string healer)
     {
         var listing = new RaiderIoRunJson
@@ -201,5 +201,55 @@ public sealed class YourCharactersTests
         await _harness.Recording.LoadAsync(Cancel);
 
         _harness.Recording.CharactersText.ShouldBe("Brannox");
+    }
+
+    [Fact]
+    public async Task A_recorded_Run_whose_Log_flagged_no_player_says_You_played_alone_and_adds_no_character()
+    {
+        await _shell.StartAsync(Cancel);
+        var id = RunId.Parse("01J0KEYZZZZZZZZZZZZZZZZZZZ");
+        var kept = new AddRecordedRunWorkflow(new RunFactsReaderRegistry([new RecordedRunFactsReader()]), _harness.RunLibrary, NullLogger<AddRecordedRunWorkflow>.Instance);
+        var created = (await kept.AddAsync(new RecordedRun(FixtureRuns.Voidscar.Id, FixtureRuns.ReadSlice(FixtureRuns.Voidscar), null, new VideoState.NoVideo("none")), Cancel)).ShouldBeOfType<AddRecordedRunOutcome.Created>();
+        await _harness.RunLibrary.RemoveAsync(created.Run.Id, Cancel);
+        var unflagged = created.Run with { Id = id, Origin = new RunOrigin.Recorded(id), Summary = created.Run.Summary with { PlayedAs = null }, Footage = [] };
+        await _harness.RunLibrary.AddAsync(unflagged, [], Cancel);
+
+        var row = _harness.Library.Runs.Single();
+        row.IsYours.ShouldBeTrue();
+        row.YouPlayedTooltip.ShouldBe("You played");
+        Recording.CharactersText.ShouldBe("None yet");
+    }
+
+    [Fact]
+    public async Task Removing_the_last_recorded_Run_of_a_character_takes_them_off_Your_characters_but_not_one_added_by_hand()
+    {
+        await _shell.StartAsync(Cancel);
+        await KeepAsync(FixtureRuns.Voidscar);
+        Recording.CharactersText.ShouldBe("Healer1");
+
+        await _harness.RunLibrary.RemoveAsync(FixtureRuns.Voidscar.Id, Cancel);
+
+        Recording.CharactersText.ShouldBe("None yet");
+
+        await KeepAsync(FixtureRuns.Voidscar);
+        Recording.NewCharacter = "Brannox";
+        await Recording.AddCharacterCommand.ExecuteAsync(null);
+        await _harness.RunLibrary.RemoveAsync(FixtureRuns.Voidscar.Id, Cancel);
+
+        Recording.CharactersText.ShouldBe("Brannox");
+    }
+
+    [Fact]
+    public async Task Changing_another_recorder_setting_does_not_tell_the_rows_Your_characters_changed()
+    {
+        await _shell.StartAsync(Cancel);
+        await KeepAsync(FixtureRuns.Voidscar);
+        var changed = 0;
+        _harness.Library.Runs.Single().PropertyChanged += (_, e) => changed += e.PropertyName == nameof(RunRowViewModel.IsYours) ? 1 : 0;
+
+        Recording.AutoRecord = true;
+        await Recording.SaveTask;
+
+        changed.ShouldBe(0);
     }
 }

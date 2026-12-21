@@ -2063,12 +2063,12 @@ public sealed record SnapshotState(
                     ClearTime = clear,
                     Timer = null,
                     HasLog = true,
+                    PlayedAs = "Pookiexo",
                 },
                 [new RunFootage(new FootageLocator.Local(id + ".mp4"), null, "Healer1", null)],
                 new LogLocator.Local())
             {
                 Video = new VideoState.Recorded(),
-                PlayedAs = "Pookiexo",
             });
         }
 
