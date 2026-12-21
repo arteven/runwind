@@ -393,6 +393,67 @@ public sealed class GpuScreenRecorderEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task An_engine_that_goes_quiet_during_a_recording_is_stopped_after_10_seconds_and_its_file_is_kept_as_ended_early()
+    {
+        var stub = Stub(Lines(0.05, Transcript("frames.txt"))); // alive, serving its socket, and silent after its frames
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+        await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+        var run = RunId.New(TimeProvider.System);
+        await engine.Value.StartRecordingAsync(run, TestContext.Current.CancellationToken);
+
+        await AdvanceUntilAsync(() => !engine.Value.IsRunning);
+
+        engine.Value.State.ShouldBe(CaptureState.Idle);
+        File.ReadAllLines(Path.Combine(stub.Folder, "commands.txt")).ShouldContain("stop", "stopping it is what finalises the video");
+        var ended = (await engine.Value.StopRecordingAsync(run, TestContext.Current.CancellationToken)).ShouldBeOfType<CaptureRecordingEnd.Saved>();
+        ended.EndedEarly.ShouldNotBeNull().ShouldContain("no frame-rate line for 10 s");
+        File.Exists(Path.Combine(stub.Recordings, run.Value + ".mp4")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Every_frame_rate_line_starts_the_10_seconds_again()
+    {
+        var stub = Stub(Lines());
+        var frame = Transcript("frames.txt")[2];
+        var host = new ScriptedChildProcessHost { OnStart = process => process.Print(frame) };
+        var engine = new GpuScreenRecorderEngine(host, _time, _log);
+        SaveToken(stub, "saved");
+        (await engine.StartAsync(stub.Settings, TestContext.Current.CancellationToken)).ShouldBeOfType<CaptureStart.Running>();
+        var process = host.Processes.ShouldHaveSingleItem();
+
+        _time.Advance(TimeSpan.FromSeconds(9));
+        process.Print(frame);
+        await HarnessUntilAsync(() => FrameRateLines() == 2);
+        _time.Advance(TimeSpan.FromSeconds(9));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        engine.IsRunning.ShouldBeTrue("nine seconds since the last line is not a stall");
+        process.Killed.ShouldBeFalse();
+
+        await AdvanceUntilAsync(() => !engine.IsRunning);
+
+        process.Killed.ShouldBeTrue("a stalled program that does not answer the stop is ended");
+        engine.State.ShouldBe(CaptureState.Idle);
+    }
+
+    [Fact]
+    public async Task Stopping_the_engine_is_not_a_stall()
+    {
+        var stub = Stub(Lines(0.05, Transcript("frames.txt")));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+        await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+
+        await engine.Value.StopAsync(TestContext.Current.CancellationToken);
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        File.ReadAllLines(Path.Combine(stub.Folder, "commands.txt")).ShouldBe(["stop"]);
+        _log.Collector.GetSnapshot().ShouldNotContain(record => record.Message.Contains("printed no frame-rate line", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task An_engine_that_ends_just_after_its_first_frame_is_not_reported_as_running()
     {
         var stub = Stub(Lines());
@@ -471,6 +532,24 @@ public sealed class GpuScreenRecorderEngineTests : IDisposable
         }
 
         return await starting;
+    }
+
+    private int FrameRateLines() => _log.Collector.GetSnapshot().Count(record => record.Message.StartsWith("Capture frame rate", StringComparison.Ordinal));
+
+    // Moves the fake clock a second at a time, with real time for the engine's own threads in between, until the condition holds.
+    private async Task AdvanceUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("Gave up waiting.");
+            }
+
+            _time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
     }
 
     private static async Task HarnessUntilAsync(Func<bool> condition)

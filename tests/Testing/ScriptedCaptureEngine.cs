@@ -119,11 +119,22 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
     /// <summary>The name the engine gives the video while it is written: its own, not the Run's.</summary>
     public static string WrittenAs(RunId run) => $"Replay_{run.Value}.mp4";
 
-    /// <summary>The engine ends by itself: it no longer runs.</summary>
+    /// <summary>The engine ends by itself, as a process that exits does: it no longer runs, and a recording stopped later says it ended early.</summary>
     public void Crash()
     {
+        EndedEarly ??= "gpu-screen-recorder ended during the key (exit code 139)";
         IsRunning = false;
         Become(CaptureState.Idle);
+    }
+
+    /// <summary>
+    /// The engine shows no frame-rate line for 10 s while it lives, and stops itself (the driver's rule): from outside it ends like a crash,
+    /// with another reason for the log.
+    /// </summary>
+    public void Stall()
+    {
+        EndedEarly ??= "gpu-screen-recorder showed no frame-rate line for 10 s and was stopped";
+        Crash();
     }
 
     private void Become(CaptureState state)

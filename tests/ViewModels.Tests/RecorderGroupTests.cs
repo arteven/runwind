@@ -382,6 +382,20 @@ public class RecorderGroupTests
     }
 
     [Fact]
+    public async Task Capture_that_stopped_mid_key_is_the_red_Screen_capture_stopped_row_with_Try_again()
+    {
+        await AutoRecordAsync(true);
+        await MakeAllElseCalmAsync();
+
+        _harness.RecorderSource.CaptureFailure = new CaptureFailure("gpu-screen-recorder stopped during the key", CaptureFailure.Stopped);
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Error);
+        Group.ScreenCapture.Message.ShouldBe("Screen capture stopped");
+        Group.ScreenCapture.Tooltip.ShouldBe("gpu-screen-recorder stopped during the key");
+        Group.ScreenCapture.FixLabel.ShouldBe("Try again");
+    }
+
+    [Fact]
     public async Task A_picker_that_waits_after_Try_again_is_amber_not_the_failure_still_on_show()
     {
         await AutoRecordAsync(true);

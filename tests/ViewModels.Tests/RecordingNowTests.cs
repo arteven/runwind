@@ -66,6 +66,26 @@ public class RecordingNowTests
     }
 
     [Fact]
+    public void A_key_whose_video_stopped_keeps_recording_its_Log_and_the_error_icon_replaces_the_dot()
+    {
+        _harness.RecorderSource.Current = new RecorderStatus.Recording(Key, _harness.Time.GetUtcNow() - new TimeSpan(0, 3, 0), VideoStopped: true);
+
+        Now.IsRecording.ShouldBeTrue("its Log is still recorded, so quitting still asks");
+        Now.IsVideoStopped.ShouldBeTrue();
+        Now.IsLogOnly.ShouldBeFalse("there is a video, which stops short");
+        Now.ShowsDot.ShouldBeFalse();
+        Now.ShowsErrorIcon.ShouldBeTrue();
+        Now.TooltipTitle.ShouldBe("Not recording video · Voidscar Arena +16");
+        _shell.StatusBar.Overall.ShouldBe(StatusState.Error);
+
+        _harness.RecorderSource.Current = new RecorderStatus.Following();
+
+        Now.IsVideoStopped.ShouldBeFalse();
+        Now.ShowsErrorIcon.ShouldBeFalse();
+        _shell.StatusBar.Overall.ShouldNotBe(StatusState.Error);
+    }
+
+    [Fact]
     public void A_key_whose_video_begins_late_goes_back_to_the_red_dot()
     {
         var since = _harness.Time.GetUtcNow();

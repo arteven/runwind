@@ -13,9 +13,11 @@ public abstract record RecorderStatus
 
     /// <summary>
     /// A key is being recorded, since <paramref name="Since"/> (the Recorder's clock). With <paramref name="LogOnly"/> its Log is
-    /// followed but no video is being made: the status icon is the error icon and the recording row reads "Log only".
+    /// followed but no video is being made: the status icon is the error icon and the recording row reads "Log only". With
+    /// <paramref name="VideoStopped"/> capture stopped during the key: the video was kept up to there, the Log goes on, and the
+    /// status icon is the error icon too.
     /// </summary>
-    public sealed record Recording(RecordingKey Key, DateTimeOffset Since, bool LogOnly = false) : RecorderStatus;
+    public sealed record Recording(RecordingKey Key, DateTimeOffset Since, bool LogOnly = false, bool VideoStopped = false) : RecorderStatus;
 }
 
 /// <summary>
@@ -48,7 +50,7 @@ public interface IRecorderStatusSource
     /// </summary>
     VideoCodec? CodecFallbackFrom { get; }
 
-    /// <summary>Why screen capture of the running game didn't start, once the automatic retry failed too; null while it runs, is starting, or isn't wanted.</summary>
+    /// <summary>Why screen capture of the running game isn't working: it didn't start (once the automatic retry failed too) or it stopped during a key; null while it runs, is starting, or isn't wanted.</summary>
     CaptureFailure? CaptureFailure { get; }
 
     /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/>, <see cref="Log"/>, <see cref="Storage"/>, <see cref="CaptureFailure"/> or <see cref="CodecFallbackFrom"/> changed.</summary>

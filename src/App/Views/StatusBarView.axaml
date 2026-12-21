@@ -15,10 +15,10 @@
                 Command="{Binding ToggleOpenCommand}">
           <!-- While a key records the icon is a blinking red dot, with no text; its tooltip says what is recording and for how long.
                Other components' problems wait in the popover. The panel carries the tooltip, so the dot need not be hit exactly.
-               While no video is made for the key, the error icon takes the dot's place, with the same tooltip. -->
+               While no video is made for the key, or capture stopped during it, the error icon takes the dot's place, with the same tooltip. -->
           <Panel>
             <controls:StatusIcon State="{Binding Overall}" IsVisible="{Binding !Recorder.Now.IsRecording}" />
-            <Border x:Name="LogOnlyIndicator" Background="Transparent" IsVisible="{Binding Recorder.Now.IsLogOnly}">
+            <Border x:Name="LogOnlyIndicator" Background="Transparent" IsVisible="{Binding Recorder.Now.ShowsErrorIcon}">
               <ToolTip.Tip>
                 <StackPanel Spacing="2" DataContext="{Binding Recorder.Now}" x:DataType="rec:RecordingNowViewModel">
                   <TextBlock Text="{Binding TooltipTitle}" />

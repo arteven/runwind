@@ -240,6 +240,16 @@ public sealed record SnapshotState(
             LibraryWithTemporarySavedAndNoVideoAsync,
             scene => SnapshotInput.HoverAsync(scene.Window, window => FootageCellOf(window, cell => cell.Platform == "No video"))),
 
+        // Capture that stopped or stalled mid-key (story 87): the video is kept up to there, the Footage reads "Recorded" with a warning mark.
+        new("library-partial-video",
+            "The Library with a Run whose video stops before the key does: Voidscar Arena reads \"Recorded\" with an amber warning mark after it, beside a Temporary Run with its hourglass",
+            LibraryWithPartialVideoAsync),
+
+        new("library-partial-video-hover",
+            "The pointer on the warning mark's Footage: the tooltip \"Video stops at 12:40 · capture stopped\"",
+            LibraryWithPartialVideoAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => FootageCellOf(window, cell => cell.IsPartial))),
+
         // Story 53: the person column. Every recorded Run has the icon, and so has a Raider.IO Run with one of Your characters in its party.
         new("library-your-runs",
             "The Library with the person column: a muted person icon on both recorded Runs and on a Raider.IO Run that Pookiexo (a recorded Run's character) healed; none on the other three",
@@ -268,6 +278,16 @@ public sealed record SnapshotState(
         new("recorder-log-only-tooltip",
             "The pointer on the error icon during a key with no video: \"Not recording video · Voidscar Arena +16\" with the elapsed time under it",
             LibraryWhileLogOnlyAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().First(border => border.Name == "LogOnlyIndicator" && border.IsEffectivelyVisible))),
+
+        // Capture that stopped mid-key: the Log goes on, so the key is still recorded, but the error icon replaces the dot.
+        new("recorder-video-stopped",
+            "A key's capture stopped mid-key: the red error icon replaces the dot, and the recording row still tops the Library with \"Recording\"",
+            LibraryWhileVideoStoppedAsync),
+
+        new("recorder-video-stopped-tooltip",
+            "The pointer on the error icon after capture stopped mid-key: \"Not recording video · Voidscar Arena +16\" with the elapsed time under it",
+            LibraryWhileVideoStoppedAsync,
             scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().First(border => border.Name == "LogOnlyIndicator" && border.IsEffectivelyVisible))),
 
         // Variant F, "close-confirm": × asks first while a key records.
@@ -1793,6 +1813,15 @@ public sealed record SnapshotState(
             },
             OpenStatus),
 
+        new("status-popover-recorder-capture-stopped",
+            "The status popover after capture stopped mid-key: a red \"Screen capture stopped\" with Try again on the Screen capture row and the status icon red",
+            async scene =>
+            {
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+                scene.RecorderStatus.CaptureFailure = new CaptureFailure("gpu-screen-recorder stopped during the key", CaptureFailure.Stopped);
+            },
+            OpenStatus),
+
         new("status-popover-recorder-no-portal",
             "The status popover on a desktop with no window-capture portal: a red \"This desktop doesn't offer screen capture\" on the Screen capture row, with no button, and the status icon red",
             async scene =>
@@ -2324,6 +2353,22 @@ public sealed record SnapshotState(
         scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
         await LibraryWithYourRunsAsync(scene);
         scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
+    }
+
+    // The recorded Runs, with Voidscar Arena's video stopping at 12:40 because capture stopped, and Murder Row still Temporary.
+    private static async Task LibraryWithPartialVideoAsync(SnapshotScene scene)
+    {
+        await LibraryWithRecordedRunsAsync(scene);
+        var voidscar = scene.LibraryStore.Runs.First(run => run.Summary.Dungeon == "Voidscar Arena" && run.Origin is RunOrigin.Recorded);
+        scene.LibraryStore.Seed(voidscar with { Video = new VideoState.Partial(FootageTime.FromSeconds(760), CaptureFailure.StoppedReason) });
+        await scene.Shell.Library.LoadAsync(CancellationToken.None);
+    }
+
+    // The same Library, with the key's Log followed and its video stopped by capture stopping.
+    private static async Task LibraryWhileVideoStoppedAsync(SnapshotScene scene)
+    {
+        await LibraryWhileRecordingAsync(scene);
+        scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4), VideoStopped: true);
     }
 
     // The same Library, with the key's Log followed and no video made for it.

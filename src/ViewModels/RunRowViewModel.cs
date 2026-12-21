@@ -6,6 +6,7 @@ using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
+using Runwind.ViewModels.Replay;
 
 namespace Runwind.ViewModels;
 
@@ -13,7 +14,8 @@ namespace Runwind.ViewModels;
 /// <param name="Platform">"Twitch" or "YouTube".</param>
 /// <param name="IsUnavailable">True when the last check found the video can't be played: it shows struck through.</param>
 /// <param name="IsTemporary">True for a Recording the user hasn't Saved: it shows with a muted hourglass.</param>
-public sealed record FootageCell(string Platform, bool IsUnavailable, bool IsTemporary = false);
+/// <param name="IsPartial">True for a Recording whose video stops before the key does: it shows with a warning mark.</param>
+public sealed record FootageCell(string Platform, bool IsUnavailable, bool IsTemporary = false, bool IsPartial = false);
 
 /// <summary>
 /// One row of the Library table: a Run's summary as text, and the status lines under it: the Log's
@@ -290,7 +292,7 @@ public sealed partial class RunRowViewModel : ObservableObject
         :
         [
             .. Run.Footage
-                .Select(footage => new FootageCell(FootagePlatformName.Of(footage.Platform), footage.Check?.Problem is not null, Run.IsTemporary && footage.IsRecording))
+                .Select(footage => new FootageCell(FootagePlatformName.Of(footage.Platform), footage.Check?.Problem is not null, Run.IsTemporary && footage.IsRecording, Run.Video is VideoState.Partial && footage.IsRecording))
                 .GroupBy(cell => cell.Platform)
                 .SelectMany(platform => platform.Distinct()),
         ];
@@ -300,16 +302,40 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     /// <summary>
     /// One line per Footage: "Healer1 · Twitch", with why and when for one that can't play; what Temporary means for a Recording
-    /// that is; for a Run with no video, why there is none.
+    /// that is; where the video of a Recording stops and why, when it stops before the key does ("Video stops at 12:40 · capture stopped");
+    /// for a Run with no video, why there is none.
     /// </summary>
     public string FootageTooltip => Run.Video is VideoState.NoVideo noVideo
         ? noVideo.Reason
-        : string.Join(Environment.NewLine, Run.Footage.Select(footage =>
-            FootageProblemText.Kept(FootagePlatformName.Of(footage.Platform), footage.Check, _timeProvider) is { } problem
-                ? $"{footage.Pov} · {problem}"
-                : Run.IsTemporary && footage.IsRecording
-                    ? TemporaryText
-                    : $"{footage.Pov} · {FootagePlatformName.Of(footage.Platform)}"));
+        : string.Join(Environment.NewLine, Run.Footage.SelectMany(FootageTooltipLines));
+
+    private IEnumerable<string> FootageTooltipLines(RunFootage footage)
+    {
+        if (FootageProblemText.Kept(FootagePlatformName.Of(footage.Platform), footage.Check, _timeProvider) is { } problem)
+        {
+            yield return $"{footage.Pov} · {problem}";
+            yield break;
+        }
+
+        var partial = footage.IsRecording && Run.Video is VideoState.Partial stops ? stops : null;
+        if (partial is not null)
+        {
+            yield return PartialText(partial);
+        }
+
+        if (Run.IsTemporary && footage.IsRecording)
+        {
+            yield return TemporaryText;
+        }
+        else if (partial is null)
+        {
+            yield return $"{footage.Pov} · {FootagePlatformName.Of(footage.Platform)}";
+        }
+    }
+
+    /// <summary>"Video stops at 12:40 · capture stopped".</summary>
+    public static string PartialText(VideoState.Partial partial) =>
+        $"Video stops at {ReplayTime.Length(TimeSpan.FromMilliseconds(partial.StopsAt.Milliseconds))} · {partial.Reason}";
 
     /// <summary>The Footage lines under a Run being opened: each goes once its Footage checks out.</summary>
     public ObservableCollection<FootageStatus> FootageLines { get; } = [];

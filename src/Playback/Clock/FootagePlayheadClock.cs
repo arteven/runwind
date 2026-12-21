@@ -16,6 +16,10 @@ namespace Runwind.Playback.Clock;
 /// the player one after another, in the order asked.
 /// </para>
 /// <para>
+/// A video that ends before the Run does (a partial Recording, after capture stopped mid-key) doesn't end the playhead: it runs on along
+/// the Log, on the time provider's clock, from where the video ends. Seeking back into the video, or playing from there, hands it back.
+/// </para>
+/// <para>
 /// Its events arrive in the context it was made in, the UI thread's: the player raises its own on
 /// another thread.
 /// </para>
@@ -33,6 +37,9 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
     // A seek that lands this close to its target is on it: the difference is how the stream counts time.
     private const long SeekToleranceMs = 3;
+
+    // A video that stopped this close to its end has ended.
+    private const long EndToleranceMs = 250;
 
     private readonly IFootagePlayer _player;
     private readonly TimeProvider _timeProvider;
@@ -59,6 +66,12 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
     private FootageTime _video;
     private long _videoStamp;
     private bool _videoPlaying;
+
+    // Past the end of the video the playhead runs along the Log by itself, from _runOutBase as it stood at _runOutStamp.
+    private bool _runOut;
+    private LogTime _runOutBase;
+    private long _runOutStamp;
+    private bool _runOutPlaying;
 
     private int _pending;
     private int _latestSeek;
@@ -138,6 +151,12 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
                 // Held where it is while the player is told, so that it doesn't jump.
                 _held = PositionLocked();
                 _wantsPlaying = IsPlayingLocked();
+                if (_runOut)
+                {
+                    _runOutBase = _held;
+                    _runOutStamp = _timeProvider.GetTimestamp();
+                }
+
                 _speed = value;
                 _speedRefused = false;
             }
@@ -166,7 +185,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
         {
             lock (_gate)
             {
-                return Following ? VideoLocked() : _sync.ToFootage(_held);
+                return _runOut ? _sync.ToFootage(PositionLocked()) : Following ? VideoLocked() : _sync.ToFootage(_held);
             }
         }
     }
@@ -176,6 +195,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
     public void Play()
     {
         bool restart;
+        var runsOut = false;
         lock (_gate)
         {
             if (_disposed || _failed || IsPlayingLocked())
@@ -191,9 +211,27 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
             {
                 _held = LogTime.KeyStart.Clamp(LogTime.Zero, _end);
             }
+
+            // From past the end of the video there is nothing for the player to play: the Log goes on by itself.
+            if (IsPastVideoLocked(_held))
+            {
+                BeginRunOutLocked(_held, playing: true);
+                runsOut = true;
+            }
+            else
+            {
+                _runOut = false;
+            }
         }
 
-        if (IsOpen)
+        if (runsOut)
+        {
+            if (restart && IsOpen)
+            {
+                SendSeek();
+            }
+        }
+        else if (IsOpen)
         {
             if (restart)
             {
@@ -208,6 +246,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
     public void Pause()
     {
+        var pausedRunOut = false;
         lock (_gate)
         {
             if (_disposed || !IsPlayingLocked())
@@ -217,9 +256,17 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
             _held = PositionLocked();
             _wantsPlaying = false;
+            if (_runOut)
+            {
+                // The player is at the end of its video already: only the Log was running.
+                _runOutBase = _held;
+                _runOutPlaying = false;
+                UpdateTimerLocked();
+                pausedRunOut = true;
+            }
         }
 
-        if (IsOpen)
+        if (IsOpen && !pausedRunOut)
         {
             Send(token => _player.PauseAsync(token));
         }
@@ -229,6 +276,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
     public void Seek(LogTime position)
     {
+        bool resume;
         lock (_gate)
         {
             if (_disposed)
@@ -236,12 +284,34 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
                 return;
             }
 
+            var wasPlaying = IsPlayingLocked();
             _held = position.Clamp(LogTime.Zero, _end);
+            if (IsPastVideoLocked(_held))
+            {
+                // Held past the end of the video, where it runs on if it was running.
+                BeginRunOutLocked(_held, wasPlaying);
+                resume = false;
+            }
+            else
+            {
+                // Back inside the video: the player takes over, and plays on if the Log was running by itself.
+                resume = _runOut && _runOutPlaying;
+                if (_runOut)
+                {
+                    _runOut = false;
+                    _wantsPlaying = resume;
+                    UpdateTimerLocked();
+                }
+            }
         }
 
         if (IsOpen)
         {
             SendSeek();
+            if (resume)
+            {
+                Send(token => _player.PlayAsync(token));
+            }
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -363,6 +433,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
     private void Step(int frames)
     {
+        var stoppedRunningOn = false;
         lock (_gate)
         {
             if (_disposed || _failed)
@@ -372,13 +443,21 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
             _held = PositionLocked();
             _wantsPlaying = false;
-            if (!_open)
+            if (_runOut)
+            {
+                // Past the end of the video there is no frame to step to: the Log stops where it is.
+                _runOutBase = _held;
+                _runOutPlaying = false;
+                UpdateTimerLocked();
+                stoppedRunningOn = true;
+            }
+            else if (!_open)
             {
                 _stepsBeforeOpen += frames;
             }
         }
 
-        if (IsOpen)
+        if (!stoppedRunningOn && IsOpen)
         {
             SendStep(frames);
         }
@@ -503,9 +582,16 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
                 return;
             }
 
+            var wasPlaying = _videoPlaying;
             FollowVideoLocked();
+            if (wasPlaying && !_videoPlaying && !_runOut && VideoEndedLocked())
+            {
+                // The video ran out before the Run did: the playhead goes on along the Log from where the video ends.
+                BeginRunOutLocked(_sync.ToLog(_player.Duration!.Value), playing: true);
+            }
+
             UpdateTimerLocked();
-            pastTheEnd = _videoPlaying && PositionLocked() >= _end;
+            pastTheEnd = IsPlayingLocked() && PositionLocked() >= _end;
         }
 
         Post(() =>
@@ -532,6 +618,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
             // Held where it was, and still asked to play if it was: whoever takes over goes on from both.
             _held = PositionLocked();
             _wantsPlaying = IsPlayingLocked();
+            _runOut = false;
             _failed = true;
             UpdateTimerLocked();
         }
@@ -599,11 +686,44 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
 
     private bool Following => _open && !_failed && _pending == 0;
 
-    private bool IsPlayingLocked() => Following ? _videoPlaying : _wantsPlaying;
+    private bool IsPlayingLocked() => _runOut ? _runOutPlaying : Following ? _videoPlaying : _wantsPlaying;
 
     private LogTime PositionLocked()
     {
-        return Following ? _sync.ToLog(VideoLocked()).Clamp(LogTime.Zero, _end) : _held;
+        return _runOut ? RunOutLocked() : Following ? _sync.ToLog(VideoLocked()).Clamp(LogTime.Zero, _end) : _held;
+    }
+
+    // The video has stopped at its end, and the Run goes on after it.
+    private bool VideoEndedLocked() =>
+        _player.Duration is { } duration
+        && _video.Milliseconds >= duration.Milliseconds - EndToleranceMs
+        && _sync.ToLog(duration) < _end;
+
+    // The playhead is past the last frame of the video, which is known and ends before the Run does.
+    private bool IsPastVideoLocked(LogTime position) =>
+        _open && !_failed && _player.Duration is { } duration
+        && _sync.ToFootage(position).Milliseconds >= duration.Milliseconds
+        && _sync.ToLog(duration) < _end;
+
+    private void BeginRunOutLocked(LogTime from, bool playing)
+    {
+        _runOut = true;
+        _runOutBase = from.Clamp(LogTime.Zero, _end);
+        _runOutStamp = _timeProvider.GetTimestamp();
+        _runOutPlaying = playing;
+        _wantsPlaying = playing;
+        UpdateTimerLocked();
+    }
+
+    private LogTime RunOutLocked()
+    {
+        if (!_runOutPlaying)
+        {
+            return _runOutBase;
+        }
+
+        var since = _timeProvider.GetElapsedTime(_runOutStamp);
+        return (_runOutBase + TimeSpan.FromMilliseconds(since.TotalMilliseconds * _speed.Rate)).Clamp(LogTime.Zero, _end);
     }
 
     // Where the video is: the last position reported, moved on by the time since while it plays.
@@ -621,7 +741,7 @@ public sealed class FootagePlayheadClock : IFootagePlayheadClock, IDisposable
     // Ticks only while the playhead can move by itself.
     private void UpdateTimerLocked()
     {
-        var moving = !_disposed && Following && _videoPlaying;
+        var moving = !_disposed && (_runOut ? _runOutPlaying : Following && _videoPlaying);
         if (moving)
         {
             _timer ??= _timeProvider.CreateTimer(_ => Tick(), null, TickInterval, TickInterval);
