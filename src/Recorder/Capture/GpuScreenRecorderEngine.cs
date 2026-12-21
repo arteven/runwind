@@ -120,10 +120,16 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
             string? path = recording.Path;
             if (session.HasEnded)
             {
-                endedEarly = session.Stalled
-                    ? $"gpu-screen-recorder showed no frame-rate line for {StallLimit.TotalSeconds:0} s and was stopped"
-                    : $"gpu-screen-recorder ended during the key (exit code {session.ExitCode})";
-                logger.LogWarning("gpu-screen-recorder had ended before Recording {RunId} was stopped, {Why}", run, session.Stalled ? "having stalled" : $"with exit code {session.ExitCode}");
+                if (session.Stalled)
+                {
+                    endedEarly = $"gpu-screen-recorder showed no frame-rate line for {StallLimit.TotalSeconds:0} s and was stopped";
+                    logger.LogWarning("gpu-screen-recorder had ended before Recording {RunId} was stopped, having stalled for {StallSeconds} s", run, StallLimit.TotalSeconds);
+                }
+                else
+                {
+                    endedEarly = $"gpu-screen-recorder ended during the key (exit code {session.ExitCode})";
+                    logger.LogWarning("gpu-screen-recorder had ended before Recording {RunId} was stopped, with exit code {ExitCode}", run, session.ExitCode);
+                }
             }
             else
             {
@@ -481,7 +487,7 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
         {
             using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             await socket.ConnectAsync(new UnixDomainSocketEndPoint(session.Settings.SocketFile), limit.Token);
-            var id = ++session.LastRequest;
+            var id = session.NextRequest();
             await socket.SendAsync(Encoding.UTF8.GetBytes($"{{\"id\":{id},\"name\":\"{name}\"}}\n"), limit.Token);
             var buffer = new byte[4096];
             var text = new StringBuilder();
@@ -581,7 +587,10 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
 
         public bool StopRequested { get; set; }
 
-        public int LastRequest { get; set; }
+        private int _lastRequest;
+
+        /// <summary>The next request's id. The stall watcher and the key's end both call, from their own threads.</summary>
+        public int NextRequest() => Interlocked.Increment(ref _lastRequest);
 
         /// <summary>True when the program was stopped because it showed no frame for the stall limit.</summary>
         public bool Stalled { get; set; }

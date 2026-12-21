@@ -31,9 +31,6 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
     /// <summary>The picker was cancelled (red).</summary>
     public const string PickerDeclined = "Screen capture was declined";
 
-    /// <summary>Capture didn't start, after its one automatic retry (red): Try again.</summary>
-    public const string CaptureDidNotStart = CaptureFailure.DidNotStart;
-
     /// <summary>The portal isn't among gpu-screen-recorder's capture options (red).</summary>
     public const string NoPortal = "This desktop doesn't offer screen capture";
 
