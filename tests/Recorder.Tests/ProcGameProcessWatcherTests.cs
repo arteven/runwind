@@ -41,6 +41,18 @@ public sealed class ProcGameProcessWatcherTests : IDisposable
         (await watch.NextAsync()).ShouldBe(new GameProcessChange.Appeared(4321, "/mnt/shared/games/wow/_retail_"));
     }
 
+    // What Lutris's Wine leaves in /proc/<pid>/maps for a game on another disk: many mappings, a folder with spaces in it, the mapped
+    // Wow.exe among them. The folder is read from the one that is Wow.exe, not from the mappings around it.
+    [Fact]
+    public async Task A_memory_map_as_Wine_writes_it_gives_the_retail_folder_on_another_disk_with_spaces_in_its_path()
+    {
+        Process(2468, "Wow.exe", "Z:\\mnt\\shared\\Games\\World of Warcraft\\_retail_\\Wow.exe", maps: "/mnt/shared/Games/World of Warcraft/_retail_/Wow.exe");
+
+        await using var watch = Watch();
+
+        (await watch.NextAsync()).ShouldBe(new GameProcessChange.Appeared(2468, "/mnt/shared/Games/World of Warcraft/_retail_"));
+    }
+
     [Fact]
     public async Task With_no_memory_map_the_folder_comes_from_the_working_folder_then_the_command_line()
     {
@@ -121,17 +133,28 @@ public sealed class ProcGameProcessWatcherTests : IDisposable
         File.WriteAllText(Path.Combine(directory, "cmdline"), command + "\0");
         if (maps is not null)
         {
-            File.WriteAllText(
-                Path.Combine(directory, "maps"),
-                "7f1c00000000-7f1c00021000 rw-p 00000000 00:00 0 \n" +
-                $"140000000-14000f000 r--p 00000000 00:2a 1234                       {maps}\n" +
-                "7ffc1c3e4000-7ffc1c405000 rw-p 00000000 00:00 0                          [stack]\n");
+            File.WriteAllText(Path.Combine(directory, "maps"), MapsOf(maps));
         }
 
         if (cwd is not null)
         {
             File.CreateSymbolicLink(Path.Combine(directory, "cwd"), cwd);
         }
+    }
+
+    // What Wine leaves in /proc/<pid>/maps for a game at <exe>: many mappings, the mapped Wow.exe and a data file beside it among
+    // Wine's libraries, the stack and the vsyscall page.
+    private static string MapsOf(string exe)
+    {
+        var folder = exe[..exe.LastIndexOf('/')];
+        return
+            "00400000-00401000 r--p 00000000 00:2f 7340035                            " + exe + "\n" +
+            "00401000-02a1c000 r-xp 00001000 00:2f 7340035                            " + exe + "\n" +
+            "7b8f4c000000-7b8f4c21a000 rw-s 00000000 00:2f 7340099                    " + folder + "/Data/data/data.000\n" +
+            "7f3a10000000-7f3a10021000 r-xp 00000000 259:2 1311043                    /usr/lib/x86_64-linux-gnu/wine/x86_64-unix/ntdll.so\n" +
+            "7f3a11200000-7f3a11204000 r--s 00000000 259:2 1311101                    /home/you/.local/share/lutris/runners/wine/wine-ge-8-26/lib/wine/x86_64-windows/kernel32.dll\n" +
+            "7ffd2c9c1000-7ffd2c9e2000 rw-p 00000000 00:00 0                          [stack]\n" +
+            "ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0                  [vsyscall]\n";
     }
 
     // One enumeration of the watcher, asked for its next item as the test goes, with the clock moved by the test.

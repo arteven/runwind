@@ -301,4 +301,70 @@ public class RecorderSettingsTests
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Message.Contains("size cap", StringComparison.Ordinal));
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Message.Contains("floor", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task Turning_Auto_record_on_for_the_first_time_is_announced_once()
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+        var announced = 0;
+        session.AutoRecordFirstTurnedOn += (_, _) => announced++;
+
+        await session.SetAutoRecordAsync(true, CancellationToken.None);
+        await session.SetAutoRecordAsync(false, CancellationToken.None);
+        await session.SetAutoRecordAsync(true, CancellationToken.None);
+
+        announced.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Auto_record_already_chosen_in_an_earlier_run_is_not_a_first_time()
+    {
+        _store.Saved = new RecorderSettings(AutoRecord: false);
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+        var announced = 0;
+        session.AutoRecordFirstTurnedOn += (_, _) => announced++;
+
+        await session.SetAutoRecordAsync(true, CancellationToken.None);
+
+        announced.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_folder_the_Recorder_found_from_another_thread_is_set_and_saved_on_the_thread_the_session_was_loaded_on()
+    {
+        var context = new RecordingContext();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        RecorderSettingsSession session;
+        try
+        {
+            session = NewSession();
+            await session.LoadAsync(CancellationToken.None);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        var saved = await Task.Run(() => session.RememberWowLogsFolderAsync("/mnt/wow/_retail_/Logs", CancellationToken.None), CancellationToken.None);
+
+        saved.ShouldBeTrue();
+        context.Posted.ShouldBe(1);
+        session.WowLogsFolder.ShouldBe("/mnt/wow/_retail_/Logs");
+        _store.Saved.WowLogsFolder.ShouldBe("/mnt/wow/_retail_/Logs");
+    }
+
+    // A context that runs what is posted to it at once, on the posting thread, and counts the posts.
+    private sealed class RecordingContext : SynchronizationContext
+    {
+        public int Posted { get; private set; }
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            Posted++;
+            d(state);
+        }
+    }
 }

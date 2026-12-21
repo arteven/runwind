@@ -180,6 +180,35 @@ public class RecorderCaptureTests
     }
 
     [Fact]
+    public async Task Capture_starts_when_the_missing_tool_is_found_while_the_game_runs()
+    {
+        var harness = await RecorderHarness.StartedAsync();
+        await using var _ = harness;
+        await harness.Watcher.AppearAsync();
+        await RecorderHarness.UntilAsync(() => harness.Log.Collector.GetSnapshot().Any(record => record.Message.Contains("gpu-screen-recorder was not found")), "capture to find no tool");
+        harness.Capture.IsRunning.ShouldBeFalse();
+
+        harness.Tools.Find(Core.Tools.Tool.GpuScreenRecorder, "/usr/bin/gpu-screen-recorder");
+
+        await RecorderHarness.UntilAsync(() => harness.Capture.IsRunning, "capture to run");
+    }
+
+    [Fact]
+    public async Task A_tool_found_after_the_game_has_closed_does_not_start_capture()
+    {
+        var harness = await RecorderHarness.StartedAsync();
+        await using var _ = harness;
+        await harness.Watcher.AppearAsync();
+        await RecorderHarness.UntilAsync(() => harness.Log.Collector.GetSnapshot().Any(record => record.Message.Contains("gpu-screen-recorder was not found")), "capture to find no tool");
+        await harness.Watcher.GoAwayAsync();
+
+        harness.Tools.Find(Core.Tools.Tool.GpuScreenRecorder, "/usr/bin/gpu-screen-recorder");
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        harness.Capture.Started.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_start_the_engine_could_not_make_leaves_a_Run_with_no_video()
     {
         await using var harness = await RecorderHarness.StartedWithCaptureAsync();

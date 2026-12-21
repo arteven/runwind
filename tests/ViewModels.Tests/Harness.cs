@@ -238,7 +238,7 @@ internal sealed class Harness
         ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
         AddonSession = new RunwindAddonSession(RecorderSettings, Addon, Game, RecorderSource, NullLogger<RunwindAddonSession>.Instance);
         RecordingNow = new RecordingNowViewModel(RecorderSource, Time);
-        RecorderView = new RecorderGroupViewModel(RecorderSettings, RecorderSource, FolderPicker, WowLogs, new CombatLoggingViewModel(AddonSession, RecorderSource), RecordingNow, NullLogger<RecorderGroupViewModel>.Instance);
+        RecorderView = new RecorderGroupViewModel(RecorderSettings, RecorderSource, FolderPicker, WowLogs, new CombatLoggingViewModel(AddonSession, RecorderSource), ToolsView, Recording, RecordingNow, NullLogger<RecorderGroupViewModel>.Instance);
         GameData = new GameDataSession(
             _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource, MdtSource] : [],
             new GameDataReaderRegistry([

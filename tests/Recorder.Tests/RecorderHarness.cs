@@ -32,7 +32,7 @@ internal sealed class RecorderHarness : IAsyncDisposable
         Capture = new ScriptedCaptureEngine(Time);
         var recovery = new CrashRecovery(Recordings, Tail, Trimmer, Leftovers, workflow, Library, new FakeLogger<CrashRecovery>());
         Pruner = new RecordingPruner(Settings, Library, Recordings, new FakeLogger<RecordingPruner>());
-        Recorder = new RunRecorder(Settings, Library, Tail, workflow, recovery, Pruner, Capture, Watcher, Trimmer, Recordings, Tools, AppLocations(), Time, Log);
+        Recorder = new RunRecorder(Settings, Library, Tail, workflow, recovery, Pruner, Capture, Watcher, WowLogs, Trimmer, Recordings, Tools, AppLocations(), Time, Log);
     }
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 15, 21, 0, 0, TimeSpan.Zero));
@@ -46,6 +46,9 @@ internal sealed class RecorderHarness : IAsyncDisposable
     public ScriptedCaptureEngine Capture { get; }
 
     public ScriptedGameProcessWatcher Watcher { get; } = new();
+
+    /// <summary>What the game's folder is found to be: the harness's folder is known; a test adds the folders it makes the game run from.</summary>
+    public InMemoryWowLogsLocator WowLogs { get; } = new() { LogsFolders = { ["/wow/_retail_"] = LogsFolder } };
 
     public ScriptedFootageTrimmer Trimmer { get; } = new();
 

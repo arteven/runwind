@@ -44,6 +44,10 @@ public sealed partial class ToolViewModel : ObservableObject
     [ObservableProperty]
     public partial string? Line { get; private set; }
 
+    /// <summary>What to do about a tool that isn't there: it is installed by the user's package manager, never by Runwind. Null for a tool that is found or too old.</summary>
+    [ObservableProperty]
+    public partial string? InstallHint { get; private set; }
+
     [ObservableProperty]
     public partial string TooltipTitle { get; private set; } = "Looking for it";
 
@@ -100,6 +104,7 @@ public sealed partial class ToolViewModel : ObservableObject
     internal void Show(ToolState? state, string? userPath)
     {
         HasUserPath = userPath is not null;
+        InstallHint = state is ToolState.Missing ? $"Install {Name} with your package manager, or choose where it is." : null;
         var shownPath = userPath is null ? None : _locations.Shorten(userPath);
         switch (state)
         {

@@ -1687,6 +1687,20 @@ public sealed record SnapshotState(
             },
             OpenStatus),
 
+        new("status-popover-recorder-ready",
+            "The status popover with every Recorder check fixed: the six rows in fix order, all calm, and the status icon calm",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true)),
+            OpenStatus),
+
+        new("status-popover-recorder-not-ready",
+            "The status popover with the WoW folder found but the addon not installed (amber, with Install addon) and ffmpeg missing (red, with Change…): the status icon is red",
+            async scene =>
+            {
+                scene.Ffmpeg.Installed = new ToolState.Missing("ffmpeg is not on PATH.");
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.NotInstalled, []), null);
+            },
+            OpenStatus),
+
         // Rolling storage in the Recorder group: the space line, and the amber warning when the floor can't be kept.
         new("status-popover-recorder-space",
             "The status popover with the combat log followed and the space line under it: \"Temporary recordings 63 of 100 GB · 412 GB free\"",
