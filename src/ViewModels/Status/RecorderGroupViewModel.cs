@@ -186,7 +186,7 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
         ShowCombatLogging();
         ShowTool(GpuScreenRecorder, _gpuScreenRecorder);
         ShowTool(Ffmpeg, _ffmpeg);
-        ScreenCapture.Show(StatusState.Ok, PickerComing);
+        ScreenCapture.Show(StatusState.Ok, hint: PickerComing);
         ShowDiskSpace();
         Overall = IsVisible ? Worst() : StatusState.Ok;
         Refreshed?.Invoke(this, EventArgs.Empty);

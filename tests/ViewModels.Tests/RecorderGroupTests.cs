@@ -227,7 +227,7 @@ public class RecorderGroupTests
         await AutoRecordAsync(true);
 
         Group.ScreenCapture.State.ShouldBe(StatusState.Ok);
-        Group.ScreenCapture.Value.ShouldBe("KDE asks which window to record when WoW starts");
+        Group.ScreenCapture.Hint.ShouldBe("KDE asks which window to record when WoW starts");
     }
 
     [Fact]
