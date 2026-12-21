@@ -30,7 +30,8 @@ internal sealed class RecorderHarness : IAsyncDisposable
             Library,
             new FakeLogger<AddRecordedRunWorkflow>());
         Capture = new ScriptedCaptureEngine(Time);
-        Recorder = new RunRecorder(Settings, Library, Tail, workflow, Capture, Watcher, Trimmer, Recordings, Tools, AppLocations(), Time, Log);
+        var recovery = new CrashRecovery(Recordings, Tail, Trimmer, Leftovers, workflow, Library, new FakeLogger<CrashRecovery>());
+        Recorder = new RunRecorder(Settings, Library, Tail, workflow, recovery, Capture, Watcher, Trimmer, Recordings, Tools, AppLocations(), Time, Log);
     }
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 15, 21, 0, 0, TimeSpan.Zero));
@@ -46,6 +47,8 @@ internal sealed class RecorderHarness : IAsyncDisposable
     public ScriptedGameProcessWatcher Watcher { get; } = new();
 
     public ScriptedFootageTrimmer Trimmer { get; } = new();
+
+    public ScriptedLeftoverCaptureStopper Leftovers { get; } = new();
 
     public InMemoryRecordingsFolder Recordings { get; } = new();
 
@@ -75,7 +78,15 @@ internal sealed class RecorderHarness : IAsyncDisposable
 
     public static Task<RecorderHarness> StartedAsync(RecorderSettings saved) => StartedAsync(saved, withTools: false);
 
-    private static async Task<RecorderHarness> StartedAsync(RecorderSettings saved, bool withTools)
+    /// <summary>As <see cref="StartedAsync()"/>, with <paramref name="before"/> run after the Library is loaded and just before the Recorder starts: what an earlier run of Runwind left behind.</summary>
+    public static Task<RecorderHarness> StartedAsync(Action<RecorderHarness> before) =>
+        StartedAsync(new RecorderSettings(AutoRecord: true, WowLogsFolder: LogsFolder), before);
+
+    /// <summary>As <see cref="StartedAsync(Action{RecorderHarness})"/>, with these saved settings.</summary>
+    public static Task<RecorderHarness> StartedAsync(RecorderSettings saved, Action<RecorderHarness> before) =>
+        StartedAsync(saved, withTools: false, before);
+
+    private static async Task<RecorderHarness> StartedAsync(RecorderSettings saved, bool withTools, Action<RecorderHarness>? before = null)
     {
         var harness = new RecorderHarness(saved);
         if (withTools)
@@ -86,6 +97,7 @@ internal sealed class RecorderHarness : IAsyncDisposable
         var cancel = TestContext.Current.CancellationToken;
         await harness.Settings.LoadAsync(cancel);
         await harness.Library.LoadAsync(cancel);
+        before?.Invoke(harness);
         await harness.Recorder.StartAsync(cancel);
         return harness;
     }

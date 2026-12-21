@@ -15,7 +15,11 @@ namespace Runwind.Recorder;
 /// <param name="StartOffset">The byte offset of the start line in that file.</param>
 /// <param name="VideoClockMark">The wall-clock time of the video's first frame, in microseconds since 1970; null while it isn't known.</param>
 /// <param name="CapturePid">The capture child's process id, so a leftover one can be found and stopped after a crash.</param>
-public sealed record RecordingSidecar(string RunId, DateTimeOffset StartedAt, string LogFile, long StartOffset, long? VideoClockMark, int? CapturePid)
+/// <param name="VideoFile">
+/// The name of the file the capture engine is writing the video to, in the recordings folder: it is the engine's own until the
+/// recording ends, when it becomes the Run's id. Null when the engine didn't say, and the id's is then looked for.
+/// </param>
+public sealed record RecordingSidecar(string RunId, DateTimeOffset StartedAt, string LogFile, long StartOffset, long? VideoClockMark, int? CapturePid, string? VideoFile = null)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {

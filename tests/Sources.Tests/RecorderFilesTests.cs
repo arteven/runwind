@@ -92,4 +92,43 @@ public sealed class RecorderFilesTests : IDisposable
 
         check.ShouldBeOfType<FolderCheck.Unwritable>();
     }
+
+    [Fact]
+    public async Task The_files_of_a_folder_are_listed_by_name_and_a_missing_folder_has_none()
+    {
+        var folder = Path.Combine(_folder, "Videos");
+        var files = new FileRecordingsFolder(new FakeLogger<FileRecordingsFolder>());
+        (await files.ListFilesAsync(folder, TestContext.Current.CancellationToken)).ShouldBeEmpty();
+
+        await files.WriteFileAsync(folder, "b.recording.json", [1], TestContext.Current.CancellationToken);
+        await files.WriteFileAsync(folder, "a.mp4", [2], TestContext.Current.CancellationToken);
+        Directory.CreateDirectory(Path.Combine(folder, "subfolder"));
+
+        (await files.ListFilesAsync(folder, TestContext.Current.CancellationToken)).ShouldBe(["a.mp4", "b.recording.json"]);
+    }
+
+    [Fact]
+    public async Task A_file_is_read_back_and_a_missing_one_is_null()
+    {
+        var folder = Path.Combine(_folder, "Videos");
+        var files = new FileRecordingsFolder(new FakeLogger<FileRecordingsFolder>());
+        await files.WriteFileAsync(folder, "x.json", [4, 5, 6], TestContext.Current.CancellationToken);
+
+        (await files.ReadFileAsync(folder, "x.json", TestContext.Current.CancellationToken)).ShouldBe([4, 5, 6]);
+        (await files.ReadFileAsync(folder, "missing.json", TestContext.Current.CancellationToken)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_file_is_renamed_over_one_of_the_new_name()
+    {
+        var folder = Path.Combine(_folder, "Videos");
+        var files = new FileRecordingsFolder(new FakeLogger<FileRecordingsFolder>());
+        await files.WriteFileAsync(folder, "old.mp4", [1], TestContext.Current.CancellationToken);
+        await files.WriteFileAsync(folder, "new.mp4", [2], TestContext.Current.CancellationToken);
+
+        await files.MoveFileAsync(folder, "old.mp4", "new.mp4", TestContext.Current.CancellationToken);
+
+        (await files.ListFilesAsync(folder, TestContext.Current.CancellationToken)).ShouldBe(["new.mp4"]);
+        (await files.ReadFileAsync(folder, "new.mp4", TestContext.Current.CancellationToken)).ShouldBe([1]);
+    }
 }
