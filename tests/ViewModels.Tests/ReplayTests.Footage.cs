@@ -344,6 +344,35 @@ public partial class ReplayTests
         (await Player.PlayAsync(Cancel)).ShouldBeOfType<FootagePlayerResult.NoFootage>();
     }
 
+    // A partial Recording: the video ends twenty seconds into the key (as when capture stopped), and the Log goes on.
+    [Fact]
+    public async Task Playing_past_the_end_of_a_video_that_stops_short_of_the_Run_carries_on_along_the_Log()
+    {
+        Player.AddFootage(ScriptedFootageResolver.StreamOf(HealerVideo), new FootageTime(HealerKeyStart.Milliseconds + 20_000));
+        _harness.Know(RunAWith(HealerTwitch));
+        var replay = await ReplayOfRunAAsync();
+        var end = replay.Model.ShouldNotBeNull().End;
+        replay.TogglePlayCommand.Execute(null);
+
+        for (var second = 0; second < 25; second++)
+        {
+            Watch(TimeSpan.FromSeconds(1)); // the video ends on the way, and its end is seen when it is
+        }
+
+        Player.IsPlaying.ShouldBeFalse("the video has ended");
+        replay.IsPlaying.ShouldBeTrue("the Replay carries on along the Log");
+        replay.Position.ShouldBe(KeyStartPlus(25));
+
+        Watch(TimeSpan.FromSeconds(60));
+
+        replay.Position.ShouldBe(KeyStartPlus(85));
+        replay.Position.ShouldBeLessThan(end);
+
+        replay.TogglePlayCommand.Execute(null);
+        replay.IsPlaying.ShouldBeFalse();
+        replay.Position.ShouldBe(KeyStartPlus(85));
+    }
+
     [Fact]
     public async Task The_playhead_stops_at_the_end_of_the_Run_and_pauses_the_video()
     {

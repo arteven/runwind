@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Runwind.Core.Footage;
 using Runwind.Core.Time;
 using Runwind.Playback.Clock;
@@ -68,6 +69,119 @@ public class FootagePlayheadClockTests
         clock.Seek(LogTime.FromSeconds(10));
 
         clock.VideoPosition.ShouldBe(FootageTime.FromSeconds(10));
+    }
+
+    // A Run of a minute whose video, a partial Recording, ends after twenty seconds: the clock, the scripted player and the clock they share.
+    private static async Task<(FootagePlayheadClock Clock, ScriptedFootagePlayer Player, FakeTimeProvider Time)> OverAPartialVideoAsync()
+    {
+        var player = new ScriptedFootagePlayer();
+        player.AddFootage(Video, FootageTime.FromSeconds(20));
+        await player.OpenAsync(Video, TestContext.Current.CancellationToken);
+        var time = new FakeTimeProvider();
+        var clock = new FootagePlayheadClock(
+            player,
+            time,
+            Sync.Unlinked,
+            Task.FromResult<FootageOpenOutcome>(new FootageOpenOutcome.Ready()),
+            LogTime.Zero,
+            LogTime.FromSeconds(60),
+            NullLogger<FootagePlayheadClock>.Instance);
+        await Task.Delay(50, TestContext.Current.CancellationToken); // its commands to the player
+        return (clock, player, time);
+    }
+
+    // The player and the time go on together, as the Replay's tests do.
+    private static void Watch(ScriptedFootagePlayer player, FakeTimeProvider time, TimeSpan elapsed)
+    {
+        var step = TimeSpan.FromMilliseconds(100);
+        for (var watched = TimeSpan.Zero; watched < elapsed; watched += step)
+        {
+            time.Advance(step);
+            player.Advance(step);
+        }
+    }
+
+    [Fact]
+    public async Task Past_the_end_of_a_partial_video_the_playhead_carries_on_along_the_Log_and_stops_at_the_end_of_the_Run()
+    {
+        var (clock, player, time) = await OverAPartialVideoAsync();
+        clock.Play();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+
+        Watch(player, time, TimeSpan.FromSeconds(25)); // five seconds past the end of the video
+
+        player.IsPlaying.ShouldBeFalse("the video has ended");
+        clock.IsPlaying.ShouldBeTrue("the Log goes on");
+        clock.Position.Milliseconds.ShouldBeInRange(25_000L - 150, 25_000L + 150);
+
+        Watch(player, time, TimeSpan.FromSeconds(40));
+
+        clock.Position.ShouldBe(LogTime.FromSeconds(60));
+        clock.IsPlaying.ShouldBeFalse("the playhead stops at the end of the Run");
+    }
+
+    [Fact]
+    public async Task Past_the_end_of_the_video_the_playhead_runs_at_the_speed_asked_for_and_pauses_and_plays_without_the_player()
+    {
+        var (clock, player, time) = await OverAPartialVideoAsync();
+        clock.Play();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Watch(player, time, TimeSpan.FromSeconds(22));
+        var heldAt = clock.Position;
+
+        clock.Pause();
+        time.Advance(TimeSpan.FromSeconds(5));
+        clock.Position.ShouldBe(heldAt, "paused");
+        clock.IsPlaying.ShouldBeFalse();
+
+        clock.Play();
+        time.Advance(TimeSpan.FromSeconds(3));
+
+        clock.IsPlaying.ShouldBeTrue();
+        player.IsPlaying.ShouldBeFalse("there is no video left to play");
+        (clock.Position - heldAt).TotalSeconds.ShouldBe(3, tolerance: 0.2);
+    }
+
+    [Fact]
+    public async Task Seeking_past_the_end_of_the_video_holds_there_and_seeking_back_hands_the_playhead_to_the_video()
+    {
+        var (clock, player, time) = await OverAPartialVideoAsync();
+
+        clock.Seek(LogTime.FromSeconds(40));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+
+        clock.Position.ShouldBe(LogTime.FromSeconds(40));
+        clock.IsPlaying.ShouldBeFalse();
+
+        clock.Play();
+        time.Advance(TimeSpan.FromSeconds(5));
+        clock.Position.Milliseconds.ShouldBeInRange(45_000L - 150, 45_000L + 150);
+
+        clock.Seek(LogTime.FromSeconds(10));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+
+        player.IsPlaying.ShouldBeTrue("it was running, so the video plays on from the seek");
+        clock.IsPlaying.ShouldBeTrue();
+        Watch(player, time, TimeSpan.FromSeconds(2));
+        clock.Position.Milliseconds.ShouldBeInRange(12_000L - 300, 12_000L + 300);
+    }
+
+    [Fact]
+    public async Task A_video_that_is_paused_by_the_user_near_its_end_does_not_start_running_on()
+    {
+        var (clock, player, time) = await OverAPartialVideoAsync();
+        clock.Seek(LogTime.FromSeconds(19));
+        clock.Play();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Watch(player, time, TimeSpan.FromSeconds(0.5));
+
+        clock.Pause();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        var heldAt = clock.Position;
+        time.Advance(TimeSpan.FromSeconds(30));
+
+        clock.IsPlaying.ShouldBeFalse();
+        clock.Position.ShouldBe(heldAt);
     }
 
     // The scripted player, with seeks that can be held up.
