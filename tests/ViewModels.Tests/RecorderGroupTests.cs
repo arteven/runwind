@@ -33,6 +33,19 @@ public class RecorderGroupTests
 
     private RecorderGroupViewModel Group => _statusBar.Recorder;
 
+    private const string Gsr = "/usr/bin/gpu-screen-recorder";
+
+    // Every other row calm, so that the icon follows the Screen capture row alone.
+    private async Task MakeAllElseCalmAsync()
+    {
+        _harness.Addon.State = new AddonState(AddonInstall.Current, []);
+        _harness.RecorderSource.Log = new CombatLogFacts("12.1.7", true);
+        await _harness.RecorderSettings.SetWowLogsFolderAsync(Logs, TestContext.Current.CancellationToken);
+        await _harness.AddonSession.RefreshAsync(TestContext.Current.CancellationToken);
+        await _harness.ToolSession.CheckAllAsync(TestContext.Current.CancellationToken);
+        _harness.RecorderSource.Current = new RecorderStatus.Following();
+    }
+
     private Task AutoRecordAsync(bool on) => _harness.RecorderSettings.SetAutoRecordAsync(on, TestContext.Current.CancellationToken);
 
     [Fact]
@@ -292,12 +305,122 @@ public class RecorderGroupTests
     }
 
     [Fact]
-    public async Task The_Screen_capture_row_is_neutral_and_says_that_KDE_asks()
+    public async Task Before_WoW_has_ever_run_the_Screen_capture_row_is_neutral_and_says_that_KDE_asks()
     {
         await AutoRecordAsync(true);
 
         Group.ScreenCapture.State.ShouldBe(StatusState.Ok);
         Group.ScreenCapture.Hint.ShouldBe("KDE asks which window to record when WoW starts");
+        Group.ScreenCapture.Message.ShouldBeNull();
+        Group.ScreenCapture.Fix.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task While_the_picker_waits_the_Screen_capture_row_is_amber_and_drives_the_icon()
+    {
+        await AutoRecordAsync(true);
+        await MakeAllElseCalmAsync();
+
+        _harness.Capture.ShowPicker();
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Warning);
+        Group.ScreenCapture.Message.ShouldBe("Choose the World of Warcraft window in the KDE dialog");
+        Group.ScreenCapture.Fix.ShouldBeNull();
+        Group.Overall.ShouldBe(StatusState.Warning);
+        _statusBar.Overall.ShouldBe(StatusState.Warning);
+    }
+
+    [Fact]
+    public async Task A_declined_picker_is_a_red_row_with_Try_again_that_asks_the_Recorder()
+    {
+        await AutoRecordAsync(true);
+        await MakeAllElseCalmAsync();
+
+        _harness.Capture.DeclinePicker();
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Error);
+        Group.ScreenCapture.Message.ShouldBe("Screen capture was declined");
+        Group.ScreenCapture.FixLabel.ShouldBe("Try again");
+        _statusBar.Overall.ShouldBe(StatusState.Error);
+
+        Group.ScreenCapture.Fix!.Execute(null);
+
+        _harness.CaptureControl.TryAgainCalls.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Once_capture_works_the_row_is_calm_with_a_quiet_Choose_window_again_that_asks_the_Recorder()
+    {
+        await AutoRecordAsync(true);
+        await MakeAllElseCalmAsync();
+        _harness.Capture.ShowPicker();
+
+        await _harness.Capture.StartAsync(new CaptureSettings("gsr", "/rec", "/token", "/sock", new CaptureFormat()), TestContext.Current.CancellationToken);
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Ok);
+        Group.ScreenCapture.Message.ShouldBeNull();
+        Group.ScreenCapture.FixLabel.ShouldBe("Choose window again");
+        _statusBar.Overall.ShouldBe(StatusState.Ok);
+
+        Group.ScreenCapture.Fix!.Execute(null);
+
+        _harness.CaptureControl.ChooseWindowAgainCalls.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task With_a_window_already_chosen_and_the_game_closed_the_row_offers_Choose_window_again_and_does_not_say_KDE_asks()
+    {
+        _harness.CaptureControl.HasChosenWindow = true;
+        await AutoRecordAsync(true);
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Ok);
+        Group.ScreenCapture.Hint.ShouldBeNull();
+        Group.ScreenCapture.FixLabel.ShouldBe("Choose window again");
+    }
+
+    [Fact]
+    public async Task After_Choose_window_again_the_row_says_that_KDE_asks()
+    {
+        _harness.CaptureControl.HasChosenWindow = true;
+        await AutoRecordAsync(true);
+
+        Group.ScreenCapture.Fix!.Execute(null);
+
+        Group.ScreenCapture.Hint.ShouldBe("KDE asks which window to record when WoW starts");
+        Group.ScreenCapture.Fix.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_desktop_without_the_portal_is_a_red_row_that_beats_every_other_capture_state()
+    {
+        _harness.GpuScreenRecorder.Installed = new ToolState.Found(Gsr, "6.2.0") { RecorderInfo = new GpuScreenRecorderInfo(RecorderCodecs.H264, RecorderCaptureOptions.None) };
+        await _harness.ToolSession.CheckAllAsync(TestContext.Current.CancellationToken);
+        await AutoRecordAsync(true);
+        _harness.Capture.ShowPicker();
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Error);
+        Group.ScreenCapture.Message.ShouldBe("This desktop doesn't offer screen capture");
+        Group.ScreenCapture.Fix.ShouldBeNull();
+        _statusBar.Overall.ShouldBe(StatusState.Error);
+    }
+
+    [Fact]
+    public async Task A_found_gpu_screen_recorder_that_said_nothing_about_capture_options_is_not_a_missing_portal()
+    {
+        _harness.GpuScreenRecorder.Installed = new ToolState.Found(Gsr, "6.2.0");
+        await _harness.ToolSession.CheckAllAsync(TestContext.Current.CancellationToken);
+        await AutoRecordAsync(true);
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Ok);
+    }
+
+    [Fact]
+    public async Task The_row_follows_the_engine_when_it_changes_on_another_thread()
+    {
+        await AutoRecordAsync(true);
+        await Task.Run(() => _harness.Capture.DeclinePicker(), TestContext.Current.CancellationToken);
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Error);
     }
 
     [Fact]

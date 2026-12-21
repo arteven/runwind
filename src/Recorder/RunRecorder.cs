@@ -29,7 +29,7 @@ namespace Runwind.Recorder;
 /// <item>Every line is handled one at a time, together with the once-a-second tick that lets the rules' timers fire.</item>
 /// </list>
 /// </remarks>
-public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
+public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsyncDisposable
 {
     private static readonly TimeSpan TickEvery = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(5);
@@ -117,6 +117,43 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
     public VideoCodec? CodecFallbackFrom => _codecFallbackFrom;
 
     public event EventHandler? Changed;
+
+    // Runwind's own file for what the system's window picker was answered, never shared with gpu-screen-recorder's own app.
+    private string TokenFile => Path.Combine(_locations.DataDir, "capture", "portal-token");
+
+    public bool HasChosenWindow => File.Exists(TokenFile);
+
+    public async Task TryAgainAsync(CancellationToken cancellationToken)
+    {
+        if (_following is { } following)
+        {
+            await following.RestartCaptureAsync(onlyWhileIdle: false, cancellationToken);
+        }
+    }
+
+    public async Task ChooseWindowAgainAsync(CancellationToken cancellationToken)
+    {
+        // The token goes first, so that a capture started now asks again.
+        try
+        {
+            File.Delete(TokenFile);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // Nothing made the capture folder yet, so there is no token to forget.
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "The saved window choice {File} could not be deleted", TokenFile);
+            return;
+        }
+
+        _logger.LogInformation("The saved window choice was deleted: KDE asks again at the next capture start");
+        if (_following is { } following)
+        {
+            await following.RestartCaptureAsync(onlyWhileIdle: true, cancellationToken);
+        }
+    }
 
     /// <summary>Begins to watch the settings and the Library, and follows the log as soon as that is allowed.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -885,7 +922,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             var wanted = _owner._settings.Format;
             _launchedFormat = wanted;
             var recordings = _owner._settings.RecordingsFolder;
-            var token = Path.Combine(_owner._locations.DataDir, "capture", "portal-token");
+            var token = _owner.TokenFile;
             var socket = Path.Combine(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? runtime : Path.GetTempPath(), $"runwind-{Environment.ProcessId}.sock");
 
             // A codec the GPU is known not to encode is not tried: H.264 is, with the warning.
@@ -926,6 +963,66 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             catch (Exception ex)
             {
                 logger.LogError(ex, "Capture could not be started");
+            }
+        }
+
+        /// <summary>
+        /// Ends the engine and starts it again for the running game, so the system's picker comes again. With <paramref name="onlyWhileIdle"/>
+        /// a capture that is running is left alone while a key records: it asks again at the next start.
+        /// </summary>
+        public async Task RestartCaptureAsync(bool onlyWhileIdle, CancellationToken cancellationToken)
+        {
+            if (!IsGameRunning || _followToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (!onlyWhileIdle)
+            {
+                await RestartCaptureNowAsync();
+                return;
+            }
+
+            // The gate is held to the end, so that a key can't begin a recording between the look and the restart that would end it.
+            await _gate.WaitAsync(cancellationToken);
+            try
+            {
+                if (_open?.Capture is not null)
+                {
+                    _owner._logger.LogInformation("A key is recording: capture starts again, and KDE asks, when the game next starts");
+                    return;
+                }
+
+                await RestartCaptureNowAsync();
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        private bool IsGameRunning
+        {
+            get
+            {
+                lock (_captureLock)
+                {
+                    return _gameRunning;
+                }
+            }
+        }
+
+        private async Task RestartCaptureNowAsync()
+        {
+            _owner._logger.LogInformation("Capture of the running game is starting again");
+            await StopCaptureAsync();
+            lock (_captureLock)
+            {
+                // The game may have closed while the engine was stopping: capture starts for a game that is there.
+                if (_gameRunning && !_followToken.IsCancellationRequested)
+                {
+                    StartCapture(_followToken);
+                }
             }
         }
 

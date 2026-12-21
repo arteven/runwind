@@ -26,6 +26,9 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
     /// <summary>How long the engine has to show a frame-rate line.</summary>
     public static readonly TimeSpan StartLimit = TimeSpan.FromSeconds(10);
 
+    /// <summary>The exit code gpu-screen-recorder ends with when the system's window picker was cancelled. Any other exit before a frame is a failure, not a decline.</summary>
+    public const int PickerCancelledExitCode = 60;
+
     private static readonly TimeSpan SocketTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
     private const string VideoExtension = ".mp4";
@@ -37,6 +40,15 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
     private OpenRecording? _recording;
 
     public bool IsRunning => _session is { Frames.IsCompletedSuccessfully: true, HasEnded: false };
+
+    public CaptureState State { get; private set; }
+
+    private readonly object _stateLock = new();
+
+    // Counts every launch and every stop, under _stateLock: an end of the program only reports itself when nothing happened since its launch.
+    private int _generation;
+
+    public event EventHandler? StateChanged;
 
     public async Task<CaptureStart> StartAsync(CaptureSettings settings, CancellationToken cancellationToken)
     {
@@ -150,8 +162,16 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
         await _control.WaitAsync(cancellationToken);
         try
         {
+            // From here no earlier end of the program may report itself: the stop is the last word.
+            lock (_stateLock)
+            {
+                _generation++;
+            }
+
             if (_session is not { } session)
             {
+                // Stopping is what clears a decline: the game closed or the engine is started afresh.
+                SetState(CaptureState.Idle);
                 return;
             }
 
@@ -184,11 +204,27 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 }
 
                 session.Dispose();
+                SetState(CaptureState.Idle);
             }
         }
         finally
         {
             _control.Release();
+        }
+    }
+
+    // Called from the caller's thread and from the engine's output thread. Raised under the lock, so that listeners hear every change, in order.
+    private void SetState(CaptureState state)
+    {
+        lock (_stateLock)
+        {
+            if (State == state)
+            {
+                return;
+            }
+
+            State = state;
+            StateChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -212,8 +248,17 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
         }
 
         var session = new Session(process, settings, pickerExpected, logger);
+        lock (_stateLock)
+        {
+            session.Generation = ++_generation;
+        }
+
         _session = session;
+        session.PickerExpectedRaised += () => SetState(CaptureState.PickerWaiting);
+        session.FramesShown += () => SetState(CaptureState.Running);
+        SetState(pickerExpected ? CaptureState.PickerWaiting : CaptureState.Idle);
         session.Pump = Task.Run(() => session.PumpAsync(CancellationToken.None), CancellationToken.None);
+        _ = ObserveEndAsync(session);
         try
         {
             return await WaitForFramesAsync(session, cancellationToken);
@@ -224,6 +269,7 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
             session.Process.Kill();
             _session = null;
             session.Dispose();
+            SetState(CaptureState.Idle);
             throw;
         }
     }
@@ -297,6 +343,38 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
             _ => throw new ArgumentOutOfRangeException(nameof(format), format.Sound, "No such sound source."),
         };
         return format.Microphone ? sound + "|default_input" : sound;
+    }
+
+    // Nothing awaits the end of the program, so a fault in reading its end is logged here.
+    private async Task ObserveEndAsync(Session session)
+    {
+        try
+        {
+            await EndOfAsync(session);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "The end of gpu-screen-recorder could not be followed");
+        }
+    }
+
+    // When the program ends by itself: with the picker expected, no frame ever and the picker's cancel exit code, the picker was cancelled;
+    // otherwise it is idle again (a crash is the failure handling's to show, not a decline).
+    private async Task EndOfAsync(Session session)
+    {
+        var code = await session.Process.Exited;
+        await session.Pump!;
+        // Checked and set together with a stop: one that came after the launch has the last word.
+        lock (_stateLock)
+        {
+            if (session.StopRequested || session.Generation != _generation)
+            {
+                return;
+            }
+
+            var declined = session.PickerExpected && !session.Frames.IsCompletedSuccessfully && code == PickerCancelledExitCode;
+            SetState(declined ? CaptureState.Declined : CaptureState.Idle);
+        }
     }
 
     // Running means frames: an open socket means nothing.
@@ -442,7 +520,13 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
 
         public Task Frames => _frames.Task;
 
+        public event Action? PickerExpectedRaised;
+
+        public event Action? FramesShown;
+
         public Task? Pump { get; set; }
+
+        public int Generation { get; set; }
 
         public bool StopRequested { get; set; }
 
@@ -461,6 +545,7 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 {
                     PickerExpected = true;
                     logger.LogInformation("gpu-screen-recorder said it is retrying without restore_token: the picker is expected");
+                    PickerExpectedRaised?.Invoke();
                     PickerExpectedChanged.TrySetResult();
                 }
 
@@ -468,7 +553,12 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 {
                     // Every one is logged: the smoke run reads their gaps to tell whether capture kept going while the game was hidden.
                     logger.LogDebug("Capture frame rate: {FrameRate}", frame.Groups["rate"].Value);
-                    _frames.TrySetResult();
+                    // The first one only (this is the one output thread), and told before the start is answered, so the answer never outruns the state.
+                    if (!_frames.Task.IsCompleted)
+                    {
+                        FramesShown?.Invoke();
+                        _frames.TrySetResult();
+                    }
                 }
             }
         }

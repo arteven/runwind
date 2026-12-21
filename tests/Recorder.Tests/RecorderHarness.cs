@@ -108,8 +108,21 @@ internal sealed class RecorderHarness : IAsyncDisposable
         return harness;
     }
 
+    // The data folder is a real one, since the picker's token file is a real file.
     private static Runwind.Core.Locations.AppLocations AppLocations() =>
-        Runwind.Core.Locations.AppLocations.Resolve(isWindows: false, _ => null, "/home/you");
+        Runwind.Core.Locations.AppLocations.Resolve(isWindows: false, name => name == "XDG_DATA_HOME" ? DataHome : null, "/home/you");
+
+    private static readonly string DataHome = Path.Combine(Path.GetTempPath(), "runwind-recorder-tests-" + Guid.NewGuid().ToString("N")[..8]);
+
+    /// <summary>Runwind's own token file for the picker, where the Recorder keeps it.</summary>
+    public string TokenFile => Path.Combine(AppLocations().DataDir, "capture", "portal-token");
+
+    /// <summary>Makes the token file, as the picker's answer saved by the engine.</summary>
+    public void SaveToken()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(TokenFile)!);
+        File.WriteAllText(TokenFile, "saved");
+    }
 
     /// <summary>The lines of a recorded sample Run's slice, the first being the file's version header.</summary>
     public static string[] LinesOf(RecordedFixtureRun fixture) =>

@@ -22,11 +22,23 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
     /// <summary>The line shown while the WoW folder isn't known.</summary>
     public const string NotFound = "Not found · start WoW, or choose it";
 
-    /// <summary>The Screen capture row until the capture engine says otherwise: KDE's picker comes up when the game does.</summary>
+    /// <summary>The Screen capture row until the game has run: KDE's picker comes up when the game does. Neutral, and it drives nothing.</summary>
     public const string PickerComing = "KDE asks which window to record when WoW starts";
+
+    /// <summary>While the picker waits (amber): there is no time limit.</summary>
+    public const string PickerWaiting = "Choose the World of Warcraft window in the KDE dialog";
+
+    /// <summary>The picker was cancelled (red).</summary>
+    public const string PickerDeclined = "Screen capture was declined";
+
+    /// <summary>The portal isn't among gpu-screen-recorder's capture options (red).</summary>
+    public const string NoPortal = "This desktop doesn't offer screen capture";
 
     private readonly RecorderSettingsSession _settings;
     private readonly IRecorderStatusSource _status;
+    private readonly ICaptureEngine _capture;
+    private readonly ICaptureControl _captureControl;
+    private readonly ToolsSession _toolsSession;
     private readonly IFolderPicker _picker;
     private readonly IWowLogsLocator _locator;
     private readonly RecordingSettingsViewModel _recording;
@@ -38,6 +50,9 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
     public RecorderGroupViewModel(
         RecorderSettingsSession settings,
         IRecorderStatusSource status,
+        ICaptureEngine capture,
+        ICaptureControl captureControl,
+        ToolsSession toolsSession,
         IFolderPicker picker,
         IWowLogsLocator locator,
         CombatLoggingViewModel combatLogging,
@@ -49,6 +64,9 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
         Now = now;
         _settings = settings;
         _status = status;
+        _capture = capture;
+        _captureControl = captureControl;
+        _toolsSession = toolsSession;
         _picker = picker;
         _locator = locator;
         _recording = recording;
@@ -69,6 +87,7 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
         settings.Changed += (_, _) => Refresh();
         settings.AutoRecordFirstTurnedOn += (_, _) => SetupRequested?.Invoke(this, EventArgs.Empty);
         status.Changed += (_, _) => RefreshOnItsContext();
+        capture.StateChanged += (_, _) => RefreshOnItsContext();
         combatLogging.Refreshed += (_, _) => Refresh();
         tools.Refreshed += (_, _) => Refresh();
         recording.PropertyChanged += (_, _) => Refresh();
@@ -102,7 +121,7 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
 
     public RecorderRowViewModel Ffmpeg { get; }
 
-    /// <summary>Filled in by the capture rows of the Recorder; until the game has run it says that KDE will ask.</summary>
+    /// <summary>Where capture stands with KDE's window picker: neutral until the game has run, amber while the picker waits, red when it was declined or the desktop has no portal, and a quiet Choose window again once it works.</summary>
     public RecorderRowViewModel ScreenCapture { get; }
 
     /// <summary>The recordings folder can be written to. The space left is added here by rolling storage.</summary>
@@ -200,7 +219,7 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
         ShowCombatLogging();
         ShowTool(GpuScreenRecorder, _gpuScreenRecorder);
         ShowTool(Ffmpeg, _ffmpeg);
-        ScreenCapture.Show(StatusState.Ok, hint: PickerComing);
+        ShowScreenCapture();
         ShowDiskSpace();
         Overall = IsVisible ? Worst() : StatusState.Ok;
         Refreshed?.Invoke(this, EventArgs.Empty);
@@ -259,6 +278,67 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
                 break;
             default:
                 row.Show(StatusState.Busy);
+                break;
+        }
+    }
+
+    [RelayCommand]
+    private async Task TryAgainAsync()
+    {
+        await RunAsync(() => _captureControl.TryAgainAsync(CancellationToken.None), "Capture could not be started again");
+    }
+
+    [RelayCommand]
+    private async Task ChooseWindowAgainAsync()
+    {
+        await RunAsync(() => _captureControl.ChooseWindowAgainAsync(CancellationToken.None), "The window choice could not be asked again");
+        Refresh();
+    }
+
+    // The edge of a command: whatever the Recorder throws is logged, never unobserved.
+    private async Task RunAsync(Func<Task> ask, string failure)
+    {
+        try
+        {
+            await ask();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "{Failure}", failure);
+        }
+    }
+
+    // No portal beats everything: nothing can be asked of a desktop without one. Capture's own states come from the engine.
+    private void ShowScreenCapture()
+    {
+        if (_toolsSession.RecorderInfo is { } info && !info.CaptureOptions.HasFlag(RecorderCaptureOptions.Portal))
+        {
+            ScreenCapture.Show(StatusState.Error, message: NoPortal);
+            return;
+        }
+
+        switch (_capture.State)
+        {
+            case CaptureState.Declined:
+                ScreenCapture.Show(StatusState.Error, message: PickerDeclined, fixLabel: "Try again", fix: TryAgainCommand);
+                break;
+            case CaptureState.PickerWaiting:
+                ScreenCapture.Show(StatusState.Warning, message: PickerWaiting);
+                break;
+            case CaptureState.Running:
+                ScreenCapture.Show(StatusState.Ok, fixLabel: "Choose window again", fix: ChooseWindowAgainCommand);
+                break;
+            default:
+                // Idle: with a window chosen already the picker doesn't come again, and the user can still fix a wrong pick.
+                if (_captureControl.HasChosenWindow)
+                {
+                    ScreenCapture.Show(StatusState.Ok, fixLabel: "Choose window again", fix: ChooseWindowAgainCommand);
+                }
+                else
+                {
+                    ScreenCapture.Show(StatusState.Ok, hint: PickerComing);
+                }
+
                 break;
         }
     }
