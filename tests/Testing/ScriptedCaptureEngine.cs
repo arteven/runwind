@@ -14,6 +14,9 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
     /// <summary>What <see cref="StartAsync"/> answers. A running one makes <see cref="IsRunning"/> true.</summary>
     public CaptureStart StartResult { get; set; } = new CaptureStart.Running(ProcessId);
 
+    /// <summary>What the next starts answer, one each, before <see cref="StartResult"/> is used again: a start that fails once and then works.</summary>
+    public Queue<CaptureStart> StartResults { get; } = new();
+
     /// <summary>When set, <see cref="StartAsync"/> waits for it, as an engine does while the picker waits for the user.</summary>
     public TaskCompletionSource? PickerGate { get; set; }
 
@@ -68,9 +71,10 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
             await gate.Task.WaitAsync(cancellationToken);
         }
 
-        IsRunning = StartResult is CaptureStart.Running;
-        Become(IsRunning ? CaptureState.Running : StartResult is CaptureStart.Failed && PickerGate is not null ? CaptureState.Declined : CaptureState.Idle);
-        return StartResult;
+        var result = StartResults.Count > 0 ? StartResults.Dequeue() : StartResult;
+        IsRunning = result is CaptureStart.Running;
+        Become(IsRunning ? CaptureState.Running : result is CaptureStart.Failed && PickerGate is not null ? CaptureState.Declined : CaptureState.Idle);
+        return result;
     }
 
     public Task<CaptureRecordingStart> StartRecordingAsync(RunId run, CancellationToken cancellationToken)

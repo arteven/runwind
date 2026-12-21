@@ -36,6 +36,10 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
     private const string NoVideoReason = "Log only";
     private const string DiskFullReason = "disk full";
 
+    // Capture gets one automatic retry when the game appears or capture ends by itself outside a key; Try again and a start line try once.
+    private const int AutomaticAttempts = 2;
+    private const int SingleAttempt = 1;
+
     // While a key records, the room left is looked at this often.
     private static readonly TimeSpan SpaceCheckEvery = TimeSpan.FromSeconds(5);
 
@@ -58,6 +62,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
     private readonly IFootageTrimmer _trimmer;
     private readonly IRecordingsFolder _recordings;
     private readonly IToolPrograms _tools;
+    private readonly INotifier _notifier;
     private readonly AppLocations _locations;
     private readonly TimeProvider _time;
     private readonly ILogger<RunRecorder> _logger;
@@ -85,6 +90,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         IFootageTrimmer trimmer,
         IRecordingsFolder recordings,
         IToolPrograms tools,
+        INotifier notifier,
         AppLocations locations,
         TimeProvider time,
         ILogger<RunRecorder> logger)
@@ -101,6 +107,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         _trimmer = trimmer;
         _recordings = recordings;
         _tools = tools;
+        _notifier = notifier;
         _locations = locations;
         _time = time;
         _logger = logger;
@@ -112,6 +119,8 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
     public RecorderStorage? Storage => _pruner.Storage;
 
     public CombatLogFacts? Log => _log;
+
+    public CaptureFailure? CaptureFailure { get; private set; }
 
     public event EventHandler? Changed;
 
@@ -331,6 +340,41 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    // Screen capture of the running game didn't start (failure) or runs again, or the game went (null). One notification per failure:
+    // it is shown when a failure begins, never again while it lasts, and a failure that comes after capture ran again is a new one.
+    private async Task SetCaptureFailureAsync(CaptureFailure? failure)
+    {
+        var began = failure is not null && CaptureFailure is null;
+        if (failure == CaptureFailure)
+        {
+            return;
+        }
+
+        CaptureFailure = failure;
+        if (failure is null)
+        {
+            _logger.LogInformation("The capture failure is over");
+        }
+        else
+        {
+            _logger.LogError("{Failure}: {Reason}", CaptureFailure.DidNotStart, failure.Reason);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        if (began)
+        {
+            try
+            {
+                await _notifier.NotifyAsync("Runwind isn't recording video", "screen capture didn't start", CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                // The edge of the notification: the failure is already shown in Status, and nothing may end the capture handling.
+                _logger.LogError(ex, "The notification of the capture failure could not be shown");
+            }
+        }
+    }
+
     // Watches for the game while no log is followed, only to learn which folder it runs from.
     private sealed class GameFolderDetector
     {
@@ -384,6 +428,9 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         private bool _watchingForFirstZone;
         private (RecordingWarning Warning, int InstanceId)? _warning;
 
+        // The key being recorded, as the rules last said: the status shows it with whether video is made too.
+        private RecorderStatus.Recording? _recordingStatus;
+
         // The capture engine's side: it runs while the game does. Set from the game watcher's task, read under the gate.
         private volatile bool _gameGone;
         private volatile bool _captureSetUp;
@@ -392,6 +439,12 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         private bool _gameRunning;
         private CancellationTokenSource? _captureStop;
         private Task _captureStart = Task.CompletedTask;
+
+        // True while Runwind itself ends the engine: its going idle is then no crash. Under _captureLock.
+        private bool _stoppingCapture;
+
+        // Whether the engine was last seen running, so that its ending by itself is told from one that never ran. Under _captureLock.
+        private bool _captureWasRunning;
 
         // What the log's header says, and whether a line has shown advanced fields since: only the reading task touches them.
         private LocalLogHeader? _header;
@@ -408,6 +461,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             _rules = new RecordingRules(owner._time, _rulesSettings);
             _owner.Publish(new RecorderStatus.Following());
             _followToken = _stop.Token;
+            _owner._capture.StateChanged += OnCaptureStateChanged;
             _loop = Task.Run(() => RunAsync(_followToken));
         }
 
@@ -482,6 +536,8 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             await game;
             await FinishOpenRecordingAsync();
             await StopCaptureAsync();
+            _owner._capture.StateChanged -= OnCaptureStateChanged;
+            await _owner.SetCaptureFailureAsync(null);
             logger.LogInformation("Stopped following the combat log in {Folder}", Folder);
         }
 
@@ -642,15 +698,16 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                             _open.Add(input, line);
                             _warning = null;
                             logger.LogInformation("Recording {Dungeon} +{Level} as Run {RunId}, from {File} offset {Offset}", start.Key.Dungeon, start.Key.Level, _open.Id, line.Start.File, line.Start.Offset);
-                            await BeginVideoAsync(_open, cancellationToken);
+                            await BeginVideoAsync(_open, atStartLine: true, cancellationToken);
                             break;
                         case RecordingAction.Stop stop:
                             await StopRecordingAsync(stop);
                             break;
                         case RecordingAction.StatusChanged changed:
+                            _recordingStatus = changed.Status is RecordingStatus.Recording recording ? new RecorderStatus.Recording(recording.Key, _owner._time.GetUtcNow()) : null;
                             _owner.Publish(changed.Status switch
                             {
-                                RecordingStatus.Recording recording => new RecorderStatus.Recording(recording.Key, _owner._time.GetUtcNow()),
+                                RecordingStatus.Recording => ShownRecording(),
                                 RecordingStatus.Idle idle => new RecorderStatus.Following(idle.Warning),
                                 _ => throw new ArgumentOutOfRangeException(nameof(action), changed.Status, "No status for this."),
                             });
@@ -677,6 +734,18 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             finally
             {
                 _gate.Release();
+            }
+        }
+
+        // The key being recorded, and "Log only" while no video is being made for it.
+        private RecorderStatus.Recording ShownRecording() => _recordingStatus! with { LogOnly = _open is not null && _open.Capture is null };
+
+        // The video of the open key began or was given up: the status says so, when a key is being shown.
+        private void RepublishRecording()
+        {
+            if (_recordingStatus is not null && _owner._status is RecorderStatus.Recording)
+            {
+                _owner.Publish(ShownRecording());
             }
         }
 
@@ -828,7 +897,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         }
 
         // The game appeared (or was there when following began): the capture engine starts, in the background, since the system's picker can wait for the user.
-        private void StartCapture(CancellationToken followToken)
+        private void StartCapture(CancellationToken followToken, int attempts)
         {
             lock (_captureLock)
             {
@@ -836,7 +905,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                 _captureStop?.Dispose();
                 var stop = CancellationTokenSource.CreateLinkedTokenSource(followToken);
                 _captureStop = stop;
-                _captureStart = Task.Run(() => StartCaptureAsync(stop.Token), CancellationToken.None);
+                _captureStart = Task.Run(() => StartCaptureAsync(attempts, stop.Token), CancellationToken.None);
             }
         }
 
@@ -852,11 +921,13 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                 }
 
                 _owner._logger.LogInformation("gpu-screen-recorder is there now: starting capture of the running game");
-                StartCapture(_followToken);
+                StartCapture(_followToken, AutomaticAttempts);
             }
         }
 
-        private async Task StartCaptureAsync(CancellationToken cancellationToken)
+        // Up to <paramref name="attempts"/> launches of the engine. A start that failed is tried once more, never after a cancelled picker:
+        // the picker would only come back. The last failure is shown (red row, one notification) until capture runs again.
+        private async Task StartCaptureAsync(int attempts, CancellationToken cancellationToken)
         {
             var logger = _owner._logger;
             var program = _owner._tools.LocationOf(Tool.GpuScreenRecorder);
@@ -875,19 +946,146 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                 Path.Combine(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? runtime : Path.GetTempPath(), $"runwind-{Environment.ProcessId}.sock"));
             try
             {
-                var result = await _owner._capture.StartAsync(settings, cancellationToken);
-                if (result is CaptureStart.Failed failed)
+                for (var attempt = 1; ; attempt++)
                 {
-                    logger.LogWarning("Capture did not start: {Reason}", failed.Reason);
+                    var result = await StartOnceAsync(settings, cancellationToken);
+                    if (result is CaptureStart.Running)
+                    {
+                        await _owner.SetCaptureFailureAsync(null);
+                        await ConsiderVideoAsync(cancellationToken);
+                        return;
+                    }
+
+                    var reason = ((CaptureStart.Failed)result).Reason;
+                    if (_owner._capture.State == CaptureState.Declined)
+                    {
+                        logger.LogWarning("The window picker was declined: {Reason}", reason);
+                        return;
+                    }
+
+                    if (attempt >= attempts)
+                    {
+                        logger.LogWarning("Capture did not start: {Reason}", reason);
+                        await _owner.SetCaptureFailureAsync(new CaptureFailure(reason));
+                        await ConsiderVideoAsync(cancellationToken);
+                        return;
+                    }
+
+                    logger.LogWarning("Capture did not start: {Reason}. Trying once more", reason);
                 }
             }
             catch (OperationCanceledException)
             {
                 // The game went, or following ended.
             }
+        }
+
+        // The edge of the engine: a throw is a failed start, logged.
+        private async Task<CaptureStart> StartOnceAsync(CaptureSettings settings, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await _owner._capture.StartAsync(settings, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Capture could not be started");
+                _owner._logger.LogError(ex, "Capture could not be started");
+                return new CaptureStart.Failed("Capture could not be started");
+            }
+        }
+
+        // Capture started or finally failed while a key is open that has no video: it begins one now, late, or says why there is none.
+        // Waits for the gate with the capture's own token, so that ending the capture (which holds the gate) never waits for this.
+        private async Task ConsiderVideoAsync(CancellationToken cancellationToken)
+        {
+            await _gate.WaitAsync(cancellationToken);
+            try
+            {
+                if (_open is { Capture: null } open)
+                {
+                    if (_owner._capture.IsRunning)
+                    {
+                        _owner._logger.LogInformation("Capture runs now, during Recording {RunId}: its video begins late", open.Id);
+                        await BeginVideoAsync(open, atStartLine: false, CancellationToken.None);
+                    }
+                    else if (_owner.CaptureFailure is not null)
+                    {
+                        open.NoVideoReason = CaptureFailure.DidNotStart;
+                    }
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        // The engine's state changed, on its own thread, maybe under its own lock: only noted here, and the work is handed on.
+        private void OnCaptureStateChanged(object? sender, EventArgs e)
+        {
+            var ended = false;
+            lock (_captureLock)
+            {
+                var running = _owner._capture.State == CaptureState.Running;
+                if (running)
+                {
+                    _captureWasRunning = true;
+                }
+                else if (_captureWasRunning)
+                {
+                    _captureWasRunning = false;
+                    ended = !_stoppingCapture && _gameRunning && !_followToken.IsCancellationRequested;
+                }
+            }
+
+            if (ended)
+            {
+                _ = Task.Run(() => CaptureEndedAsync(), CancellationToken.None);
+            }
+        }
+
+        // Capture ended by itself (the process exited). Outside a key it goes back through the retry; during a key that has video it
+        // is not started again for the rest of that key.
+        private async Task CaptureEndedAsync()
+        {
+            try
+            {
+                await _gate.WaitAsync(_followToken);
+                try
+                {
+                    if (_open?.Capture is not null)
+                    {
+                        _owner._logger.LogWarning("Capture ended during Recording {RunId}: not started again for the rest of the key", _open.Id);
+                        return;
+                    }
+
+                    lock (_captureLock)
+                    {
+                        if (!_gameRunning || !_captureStart.IsCompleted || _followToken.IsCancellationRequested)
+                        {
+                            return;
+                        }
+
+                        _owner._logger.LogWarning("Capture ended by itself: starting it again");
+                        StartCapture(_followToken, AutomaticAttempts);
+                    }
+                }
+                finally
+                {
+                    _gate.Release();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Following ended.
+            }
+            catch (Exception ex)
+            {
+                _owner._logger.LogError(ex, "Capture could not be started again after it ended");
             }
         }
 
@@ -946,7 +1144,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                 // The game may have closed while the engine was stopping: capture starts for a game that is there.
                 if (_gameRunning && !_followToken.IsCancellationRequested)
                 {
-                    StartCapture(_followToken);
+                    StartCapture(_followToken, SingleAttempt);
                 }
             }
         }
@@ -961,6 +1159,11 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
 
             await _captureStart;
             stop?.Dispose();
+            lock (_captureLock)
+            {
+                _stoppingCapture = true;
+            }
+
             try
             {
                 await _owner._capture.StopAsync(CancellationToken.None);
@@ -968,6 +1171,14 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             catch (Exception ex)
             {
                 _owner._logger.LogError(ex, "Capture could not be stopped");
+            }
+            finally
+            {
+                lock (_captureLock)
+                {
+                    _stoppingCapture = false;
+                    _captureWasRunning = false;
+                }
             }
         }
 
@@ -985,7 +1196,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                             // The folder first: on a switch to another folder this following ends, and starting capture here would only be undone.
                             await _owner.RememberGameFolderAsync(appeared.GameFolder, cancellationToken);
                             cancellationToken.ThrowIfCancellationRequested();
-                            StartCapture(cancellationToken);
+                            StartCapture(cancellationToken, AutomaticAttempts);
                             break;
                         case GameProcessChange.Gone:
                             _gameGone = true;
@@ -996,6 +1207,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
 
                             await HandleAsync(new RecordingInput.GameGone(), null, cancellationToken);
                             await StopCaptureAsync();
+                            await _owner.SetCaptureFailureAsync(null);
                             break;
                     }
                 }
@@ -1011,13 +1223,20 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         }
 
         // On the start line capture, if it runs, begins a recording, and the sidecar says how to make a Run from it if Runwind dies first.
-        private async Task BeginVideoAsync(OpenRecording open, CancellationToken cancellationToken)
+        // Where it doesn't run the key is Log only, and one more attempt to start it is made (its video then begins late).
+        private async Task BeginVideoAsync(OpenRecording open, bool atStartLine, CancellationToken cancellationToken)
         {
             var logger = _owner._logger;
             if (!_owner._capture.IsRunning)
             {
-                open.NoVideoReason = _captureSetUp ? "Capture was not running" : NoVideoReason;
+                open.NoVideoReason = _owner.CaptureFailure is not null ? CaptureFailure.DidNotStart : _captureSetUp ? "Capture was not running" : NoVideoReason;
                 logger.LogWarning("Capture is not running at the start of Recording {RunId}: no video ({Reason})", open.Id, open.NoVideoReason);
+                if (atStartLine)
+                {
+                    StartCaptureAtStartLine();
+                }
+
+                RepublishRecording();
                 return;
             }
 
@@ -1031,6 +1250,26 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                     open.NoVideoReason = failed.Reason;
                     logger.LogWarning("Capture did not begin a recording for {RunId}: {Reason}", open.Id, failed.Reason);
                     break;
+            }
+
+            RepublishRecording();
+        }
+
+        // One more attempt on a start line while capture isn't running, unless one is under way (the engine may be waiting for the picker,
+        // which must not be asked again) or the picker was declined (it would come up during the key; Try again is there for that).
+        private void StartCaptureAtStartLine()
+        {
+            lock (_captureLock)
+            {
+                if (!_gameRunning || !_captureStart.IsCompleted || _followToken.IsCancellationRequested
+                    || _owner._capture.IsRunning || _owner._capture.State == CaptureState.Declined
+                    || _owner._tools.LocationOf(Tool.GpuScreenRecorder) is null)
+                {
+                    return;
+                }
+
+                _owner._logger.LogInformation("A key started while capture is not running: one more attempt to start it");
+                StartCapture(_followToken, SingleAttempt);
             }
         }
 
