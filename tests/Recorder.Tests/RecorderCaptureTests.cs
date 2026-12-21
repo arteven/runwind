@@ -352,7 +352,9 @@ public class RecorderCaptureTests
     public async Task Choosing_the_window_again_before_any_token_was_saved_still_starts_capture_again()
     {
         await using var harness = await RecorderHarness.StartedWithCaptureAsync();
-        Directory.Delete(Path.GetDirectoryName(harness.TokenFile)!, recursive: true); // nothing has made the capture folder yet
+        var captureFolder = Path.GetDirectoryName(harness.TokenFile)!;
+        if (Directory.Exists(captureFolder)) // the data folder is shared by the tests, so an earlier one may have made it
+            Directory.Delete(captureFolder, recursive: true); // nothing has made the capture folder yet
 
         await harness.Recorder.ChooseWindowAgainAsync(TestContext.Current.CancellationToken);
 
