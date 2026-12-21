@@ -238,7 +238,7 @@ public class RecorderGroupTests
         await _harness.Recording.SaveTask;
 
         Group.DiskSpace.State.ShouldBe(StatusState.Error);
-        Group.DiskSpace.Message.ShouldBe("Can't write to ~/Videos/Runwind");
+        Group.DiskSpace.Message.ShouldBe($"Can't write to ~{Path.DirectorySeparatorChar}Videos{Path.DirectorySeparatorChar}Runwind");
         Group.DiskSpace.FixLabel.ShouldBe("Change…");
         _statusBar.Overall.ShouldBe(StatusState.Error);
     }
@@ -251,7 +251,7 @@ public class RecorderGroupTests
 
         Group.DiskSpace.State.ShouldBe(StatusState.Ok);
         Group.DiskSpace.Message.ShouldBeNull();
-        Group.DiskSpace.Value.ShouldBe("~/Videos/Runwind");
+        Group.DiskSpace.Value.ShouldBe($"~{Path.DirectorySeparatorChar}Videos{Path.DirectorySeparatorChar}Runwind");
     }
 
     [Fact]
