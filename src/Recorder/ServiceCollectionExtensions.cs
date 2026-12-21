@@ -26,6 +26,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<RecordingPruner>();
         services.AddSingleton<RunRecorder>();
         services.AddSingleton<IRecorderStatusSource>(provider => provider.GetRequiredService<RunRecorder>());
+        services.AddSingleton<ICaptureControl>(provider => provider.GetRequiredService<RunRecorder>());
         services.AddHostedService<RecorderService>();
         return services;
     }

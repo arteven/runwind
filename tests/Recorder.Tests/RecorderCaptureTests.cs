@@ -303,7 +303,7 @@ public class RecorderCaptureTests
         var settings = harness.Capture.Started.ShouldHaveSingleItem();
         settings.Program.ShouldBe("/usr/bin/gpu-screen-recorder");
         settings.RecordingsFolder.ShouldBe(harness.Settings.RecordingsFolder);
-        settings.TokenFile.ShouldBe(Path.Combine("/home/you", ".local", "share", "runwind", "capture", "portal-token"));
+        settings.TokenFile.ShouldBe(harness.TokenFile);
 
         await harness.Watcher.GoAwayAsync();
         await RecorderHarness.UntilAsync(() => !harness.Capture.IsRunning, "the engine to stop");
@@ -331,5 +331,69 @@ public class RecorderCaptureTests
 
         harness.Library.Runs.Single().Video.ShouldBe(new VideoState.NoVideo("Log only"));
         harness.Capture.Started.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Choosing_the_window_again_deletes_the_token_file_and_starts_capture_of_the_running_game_again()
+    {
+        await using var harness = await RecorderHarness.StartedWithCaptureAsync();
+        harness.SaveToken();
+        harness.Recorder.HasChosenWindow.ShouldBeTrue();
+
+        await harness.Recorder.ChooseWindowAgainAsync(TestContext.Current.CancellationToken);
+
+        File.Exists(harness.TokenFile).ShouldBeFalse();
+        harness.Recorder.HasChosenWindow.ShouldBeFalse();
+        harness.Capture.StopCalls.ShouldBe(1);
+        await RecorderHarness.UntilAsync(() => harness.Capture.Started.Count == 2 && harness.Capture.IsRunning, "capture to start again");
+    }
+
+    [Fact]
+    public async Task Choosing_the_window_again_with_no_game_running_only_deletes_the_token_file()
+    {
+        await using var harness = await RecorderHarness.StartedAsync();
+        harness.SaveToken();
+
+        await harness.Recorder.ChooseWindowAgainAsync(TestContext.Current.CancellationToken);
+
+        File.Exists(harness.TokenFile).ShouldBeFalse();
+        harness.Capture.Started.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Choosing_the_window_again_while_a_key_records_deletes_the_token_and_leaves_the_recording_alone()
+    {
+        await using var harness = await RecorderHarness.StartedWithCaptureAsync();
+        harness.SaveToken();
+        var lines = RecorderHarness.LinesOf(FixtureRuns.Voidscar);
+        await harness.PlayAsync(lines.Take(50).ToArray());
+        await RecorderHarness.UntilAsync(() => harness.Capture.Begun.Count == 1, "the recording to begin");
+
+        await harness.Recorder.ChooseWindowAgainAsync(TestContext.Current.CancellationToken);
+
+        File.Exists(harness.TokenFile).ShouldBeFalse();
+        harness.Capture.StopCalls.ShouldBe(0);
+        harness.Capture.IsRunning.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Trying_again_after_a_declined_picker_starts_capture_of_the_running_game_again()
+    {
+        var harness = await RecorderHarness.StartedAsync();
+        await using var _ = harness;
+        harness.Tools.Found[Core.Tools.Tool.GpuScreenRecorder] = "/usr/bin/gpu-screen-recorder";
+        harness.Capture.PickerGate = new TaskCompletionSource();
+        harness.Capture.StartResult = new CaptureStart.Failed("gpu-screen-recorder ended before it captured a frame (exit code 60)");
+        await harness.Watcher.AppearAsync();
+        await RecorderHarness.UntilAsync(() => harness.Capture.Started.Count == 1, "the engine to be asked to start");
+        harness.Capture.PickerGate.SetResult();
+        await RecorderHarness.UntilAsync(() => harness.Capture.State == CaptureState.Declined, "the picker to be declined");
+        harness.Capture.PickerGate = null;
+        harness.Capture.StartResult = new CaptureStart.Running(ScriptedCaptureEngine.ProcessId);
+
+        await harness.Recorder.TryAgainAsync(TestContext.Current.CancellationToken);
+
+        await RecorderHarness.UntilAsync(() => harness.Capture.Started.Count == 2 && harness.Capture.IsRunning, "capture to start again");
+        harness.Capture.State.ShouldBe(CaptureState.Running);
     }
 }

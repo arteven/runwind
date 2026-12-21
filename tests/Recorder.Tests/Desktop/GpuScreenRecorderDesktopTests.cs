@@ -146,6 +146,7 @@ public sealed class GpuScreenRecorderDesktopTests : IDisposable
 
         start.ShouldBeOfType<CaptureStart.Failed>().Reason.ShouldContain("exit code");
         engine.Value.IsRunning.ShouldBeFalse();
+        engine.Value.State.ShouldBe(CaptureState.Declined);
     }
 
     // The saved permission a later start can reuse: made once, by the picker.
