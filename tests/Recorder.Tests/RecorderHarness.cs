@@ -6,13 +6,14 @@ using Runwind.Core.Library;
 using Runwind.Core.Recording;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
+using Runwind.Core.Tools;
 using Runwind.Testing;
 
 namespace Runwind.Recorder.Tests;
 
 /// <summary>
-/// The real Recorder and Core over a scripted log tailer, the in-memory Library store and settings, and a clock the
-/// test moves to each line's stamp.
+/// The real Recorder and Core over a scripted log tailer, capture engine, game process watcher and trimmer, the in-memory
+/// Library store and settings, and a clock the test moves to each line's stamp.
 /// </summary>
 internal sealed class RecorderHarness : IAsyncDisposable
 {
@@ -28,7 +29,8 @@ internal sealed class RecorderHarness : IAsyncDisposable
             new RunFactsReaderRegistry([new RaiderIoRunFactsReader(), new RecordedRunFactsReader()]),
             Library,
             new FakeLogger<AddRecordedRunWorkflow>());
-        Recorder = new RunRecorder(Settings, Library, Tail, workflow, Time, Log);
+        Capture = new ScriptedCaptureEngine(Time);
+        Recorder = new RunRecorder(Settings, Library, Tail, workflow, Capture, Watcher, Trimmer, Recordings, Tools, AppLocations(), Time, Log);
     }
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 15, 21, 0, 0, TimeSpan.Zero));
@@ -38,6 +40,17 @@ internal sealed class RecorderHarness : IAsyncDisposable
     public InMemoryRecorderSettingsStore SettingsStore { get; }
 
     public ScriptedLogTail Tail { get; } = new();
+
+    public ScriptedCaptureEngine Capture { get; }
+
+    public ScriptedGameProcessWatcher Watcher { get; } = new();
+
+    public ScriptedFootageTrimmer Trimmer { get; } = new();
+
+    public InMemoryRecordingsFolder Recordings { get; } = new();
+
+    /// <summary>The tool paths: gpu-screen-recorder is not found until a test sets it (or starts with <see cref="StartedWithCaptureAsync"/>).</summary>
+    public InMemoryToolPrograms Tools { get; } = new();
 
     public FakeLogger<RunRecorder> Log { get; } = new();
 
@@ -51,9 +64,25 @@ internal sealed class RecorderHarness : IAsyncDisposable
     public static Task<RecorderHarness> StartedAsync() =>
         StartedAsync(new RecorderSettings(AutoRecord: true, WowLogsFolder: LogsFolder));
 
-    public static async Task<RecorderHarness> StartedAsync(RecorderSettings saved)
+    /// <summary>As <see cref="StartedAsync()"/>, with gpu-screen-recorder found and the game running, so capture is on once the engine has started.</summary>
+    public static async Task<RecorderHarness> StartedWithCaptureAsync()
+    {
+        var harness = await StartedAsync(new RecorderSettings(AutoRecord: true, WowLogsFolder: LogsFolder), withTools: true);
+        await harness.Watcher.AppearAsync();
+        await UntilAsync(() => harness.Capture.IsRunning, "capture to run");
+        return harness;
+    }
+
+    public static Task<RecorderHarness> StartedAsync(RecorderSettings saved) => StartedAsync(saved, withTools: false);
+
+    private static async Task<RecorderHarness> StartedAsync(RecorderSettings saved, bool withTools)
     {
         var harness = new RecorderHarness(saved);
+        if (withTools)
+        {
+            harness.Tools.Found[Tool.GpuScreenRecorder] = "/usr/bin/gpu-screen-recorder";
+        }
+
         var cancel = TestContext.Current.CancellationToken;
         await harness.Settings.LoadAsync(cancel);
         await harness.Library.LoadAsync(cancel);

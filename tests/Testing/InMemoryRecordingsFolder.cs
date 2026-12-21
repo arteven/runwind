@@ -25,4 +25,19 @@ public sealed class InMemoryRecordingsFolder : IRecordingsFolder
         Made.Add(folder);
         return Task.FromResult<FolderCheck>(new FolderCheck.Writable());
     }
+
+    /// <summary>The small files written, by folder and name.</summary>
+    public Dictionary<(string Folder, string Name), byte[]> Files { get; } = [];
+
+    public Task WriteFileAsync(string folder, string fileName, byte[] contents, CancellationToken cancellationToken)
+    {
+        Files[(folder, fileName)] = contents;
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteFileAsync(string folder, string fileName, CancellationToken cancellationToken)
+    {
+        Files.Remove((folder, fileName));
+        return Task.CompletedTask;
+    }
 }

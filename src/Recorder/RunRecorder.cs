@@ -1,15 +1,19 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.CombatLog;
 using Runwind.Core.Library;
+using Runwind.Core.Locations;
 using Runwind.Core.Recording;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
+using Runwind.Core.Time;
+using Runwind.Core.Tools;
 
 namespace Runwind.Recorder;
 
 /// <summary>
 /// The Recorder: follows the game's combat log while Auto-record is on and the WoW folder is known, feeds each line to the
-/// start/stop rules, and hands every finished Recording to <see cref="AddRecordedRunWorkflow"/> as a Run with no video.
+/// start/stop rules, drives the capture engine alongside (it runs while the game does, and records from the start line to the stop),
+/// and hands every finished Recording to <see cref="AddRecordedRunWorkflow"/> as a Run with its video.
 /// The one module behind its interface: <see cref="StartAsync"/> and <see cref="StopAsync"/> with the host, and
 /// <see cref="IRecorderStatusSource"/> for what it is doing.
 /// </summary>
@@ -18,6 +22,7 @@ namespace Runwind.Recorder;
 /// <item>Following starts once the Library is loaded, so a Run it adds lands in a Library that is already there.</item>
 /// <item>Turning Auto-record off, or choosing another folder, stops following; a Recording open then is stopped cleanly and kept.</item>
 /// <item>The Run is created when the Recording stops, from the slice of the log between the start line and the stop, never before.</item>
+/// <item>The video is the Run's Footage, in Sync from the clocks. Where capture wasn't running, or failed, the Run has no video and says why.</item>
 /// <item>Every line is handled one at a time, together with the once-a-second tick that lets the rules' timers fire.</item>
 /// </list>
 /// </remarks>
@@ -27,6 +32,10 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
     private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(5);
     private const string NoVideoReason = "Log only";
 
+    // A video is cut only when it runs this much past where the key ended, and never to less than this.
+    private static readonly TimeSpan MinimumTrim = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan MinimumKept = TimeSpan.FromSeconds(1);
+
     // One change of what is followed at a time.
     private readonly SemaphoreSlim _control = new(1, 1);
 
@@ -34,6 +43,12 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
     private readonly RunLibrary _library;
     private readonly ILogTail _tail;
     private readonly AddRecordedRunWorkflow _addRun;
+    private readonly ICaptureEngine _capture;
+    private readonly IGameProcessWatcher _watcher;
+    private readonly IFootageTrimmer _trimmer;
+    private readonly IRecordingsFolder _recordings;
+    private readonly IToolPrograms _tools;
+    private readonly AppLocations _locations;
     private readonly TimeProvider _time;
     private readonly ILogger<RunRecorder> _logger;
 
@@ -47,6 +62,12 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         RunLibrary library,
         ILogTail tail,
         AddRecordedRunWorkflow addRun,
+        ICaptureEngine capture,
+        IGameProcessWatcher watcher,
+        IFootageTrimmer trimmer,
+        IRecordingsFolder recordings,
+        IToolPrograms tools,
+        AppLocations locations,
         TimeProvider time,
         ILogger<RunRecorder> logger)
     {
@@ -54,6 +75,12 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         _library = library;
         _tail = tail;
         _addRun = addRun;
+        _capture = capture;
+        _watcher = watcher;
+        _trimmer = trimmer;
+        _recordings = recordings;
+        _tools = tools;
+        _locations = locations;
         _time = time;
         _logger = logger;
     }
@@ -180,6 +207,12 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         private bool _watchingForFirstZone;
         private (RecordingWarning Warning, int InstanceId)? _warning;
 
+        // The capture engine's side: it runs while the game does. Set from the game watcher's task, read under the gate.
+        private volatile bool _gameGone;
+        private volatile bool _captureSetUp;
+        private CancellationTokenSource? _captureStop;
+        private Task _captureStart = Task.CompletedTask;
+
         // What the log's header says, and whether a line has shown advanced fields since: only the reading task touches them.
         private LocalLogHeader? _header;
         private bool _advancedSeen;
@@ -207,6 +240,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         {
             var logger = _owner._logger;
             logger.LogInformation("Following the combat log in {Folder}", Folder);
+            var game = Task.Run(() => WatchGameAsync(cancellationToken), CancellationToken.None);
             var firstAttempt = true;
             while (!cancellationToken.IsCancellationRequested)
             {
@@ -261,7 +295,9 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                 }
             }
 
+            await game;
             await FinishOpenRecordingAsync();
+            await StopCaptureAsync();
             logger.LogInformation("Stopped following the combat log in {Folder}", Folder);
         }
 
@@ -418,10 +454,11 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                     switch (action)
                     {
                         case RecordingAction.Start start when line is not null:
-                            _open = new OpenRecording(RunId.New(_owner._time), start.Key, line.Start);
+                            _open = new OpenRecording(RunId.New(_owner._time), start.Key, line.Start, start.At);
                             _open.Add(input, line);
                             _warning = null;
                             logger.LogInformation("Recording {Dungeon} +{Level} as Run {RunId}, from {File} offset {Offset}", start.Key.Dungeon, start.Key.Level, _open.Id, line.Start.File, line.Start.Offset);
+                            await BeginVideoAsync(_open, cancellationToken);
                             break;
                         case RecordingAction.Stop stop:
                             await StopRecordingAsync(stop);
@@ -530,6 +567,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             var logger = _owner._logger;
             var end = open.EndFor(trimTo);
             logger.LogInformation("Recording {RunId} stopped as {Outcome} after {LineCount} lines, trimmed to {TrimTo}", open.Id, outcome?.GetType().Name ?? "(read from the Log)", open.LineCount, trimTo);
+            var video = await FinishVideoSafelyAsync(open, trimTo);
             var slice = await _owner._tail.ReadSliceAsync(open.Start, end, CancellationToken.None);
             if (slice is null)
             {
@@ -539,8 +577,12 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
             try
             {
-                var outcomeOfAdd = await _owner._addRun.AddAsync(new RecordedRun(open.Id, slice, null, new VideoState.NoVideo(NoVideoReason), outcome), CancellationToken.None);
+                var outcomeOfAdd = await _owner._addRun.AddAsync(new RecordedRun(open.Id, slice, video.File, video.State, outcome, video.StartInVideo), CancellationToken.None);
                 logger.LogInformation("Recording {RunId} became {Result}", open.Id, outcomeOfAdd.GetType().Name);
+                if (outcomeOfAdd is AddRecordedRunOutcome.Created && open.Capture is not null)
+                {
+                    await DeleteSidecarAsync(open);
+                }
             }
             catch (Exception ex)
             {
@@ -548,10 +590,229 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                 logger.LogError(ex, "Recording {RunId} could not be kept as a Run", open.Id);
             }
         }
+
+        // The game appeared (or was there when following began): the capture engine starts, in the background, since the system's picker can wait for the user.
+        private void StartCapture(CancellationToken followToken)
+        {
+            var stop = CancellationTokenSource.CreateLinkedTokenSource(followToken);
+            _captureStop = stop;
+            _captureStart = Task.Run(() => StartCaptureAsync(stop.Token), CancellationToken.None);
+        }
+
+        private async Task StartCaptureAsync(CancellationToken cancellationToken)
+        {
+            var logger = _owner._logger;
+            var program = _owner._tools.LocationOf(Tool.GpuScreenRecorder);
+            if (program is null)
+            {
+                _captureSetUp = false;
+                logger.LogWarning("gpu-screen-recorder was not found: keys are recorded as the log only");
+                return;
+            }
+
+            _captureSetUp = true;
+            var settings = new CaptureSettings(
+                program,
+                _owner._settings.RecordingsFolder,
+                Path.Combine(_owner._locations.DataDir, "capture", "portal-token"),
+                Path.Combine(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? runtime : Path.GetTempPath(), $"runwind-{Environment.ProcessId}.sock"));
+            try
+            {
+                var result = await _owner._capture.StartAsync(settings, cancellationToken);
+                if (result is CaptureStart.Failed failed)
+                {
+                    logger.LogWarning("Capture did not start: {Reason}", failed.Reason);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The game went, or following ended.
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Capture could not be started");
+            }
+        }
+
+        private async Task StopCaptureAsync()
+        {
+            var stop = Interlocked.Exchange(ref _captureStop, null);
+            if (stop is not null)
+            {
+                await stop.CancelAsync();
+            }
+
+            await _captureStart;
+            stop?.Dispose();
+            try
+            {
+                await _owner._capture.StopAsync(CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _owner._logger.LogError(ex, "Capture could not be stopped");
+            }
+        }
+
+        // The game's process: capture starts with it and ends with it, and its going away is the "game closed" stop.
+        private async Task WatchGameAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                await foreach (var change in _owner._watcher.WatchAsync(cancellationToken))
+                {
+                    switch (change)
+                    {
+                        case GameProcessChange.Appeared:
+                            _gameGone = false;
+                            StartCapture(cancellationToken);
+                            break;
+                        case GameProcessChange.Gone:
+                            _gameGone = true;
+                            await HandleAsync(new RecordingInput.GameGone(), null, cancellationToken);
+                            await StopCaptureAsync();
+                            break;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // stopping
+            }
+            catch (Exception ex)
+            {
+                _owner._logger.LogError(ex, "Watching for the game failed, so capture follows the game no more");
+            }
+        }
+
+        // On the start line capture, if it runs, begins a recording, and the sidecar says how to make a Run from it if Runwind dies first.
+        private async Task BeginVideoAsync(OpenRecording open, CancellationToken cancellationToken)
+        {
+            var logger = _owner._logger;
+            if (!_owner._capture.IsRunning)
+            {
+                open.NoVideoReason = _captureSetUp ? "Capture was not running" : NoVideoReason;
+                logger.LogWarning("Capture is not running at the start of Recording {RunId}: no video ({Reason})", open.Id, open.NoVideoReason);
+                return;
+            }
+
+            switch (await _owner._capture.StartRecordingAsync(open.Id, cancellationToken))
+            {
+                case CaptureRecordingStart.Started started:
+                    open.Capture = new CaptureOpen(started.ProcessId, started.FirstFrameAt);
+                    await WriteSidecarAsync(open, started.FirstFrameAt);
+                    break;
+                case CaptureRecordingStart.Failed failed:
+                    open.NoVideoReason = failed.Reason;
+                    logger.LogWarning("Capture did not begin a recording for {RunId}: {Reason}", open.Id, failed.Reason);
+                    break;
+            }
+        }
+
+        // The Run is kept whatever the video step does: a failure there is a Run with no video, and a logged reason.
+        private async Task<FinishedVideo> FinishVideoSafelyAsync(OpenRecording open, DateTimeOffset? trimTo)
+        {
+            try
+            {
+                return await FinishVideoAsync(open, trimTo);
+            }
+            catch (Exception ex)
+            {
+                // The edge of the workflow: whatever the capture engine or the trimmer throws must not lose the Run.
+                _owner._logger.LogError(ex, "The video of Recording {RunId} could not be finished", open.Id);
+                return new FinishedVideo(null, new VideoState.NoVideo("The video could not be finished"), null);
+            }
+        }
+
+        // Ends the recording and makes what the Run needs of it: the file, trimmed to where the key ended, and the video time of the start line.
+        private async Task<FinishedVideo> FinishVideoAsync(OpenRecording open, DateTimeOffset? trimTo)
+        {
+            var logger = _owner._logger;
+            if (open.Capture is not { } capture)
+            {
+                return new FinishedVideo(null, new VideoState.NoVideo(open.NoVideoReason ?? NoVideoReason), null);
+            }
+
+            var end = await _owner._capture.StopRecordingAsync(open.Id, CancellationToken.None);
+            if (end is not CaptureRecordingEnd.Saved saved)
+            {
+                var reason = end is CaptureRecordingEnd.Failed failed ? failed.Reason : "The recording did not end";
+                logger.LogError("Recording {RunId} has no video: {Reason}", open.Id, reason);
+                return new FinishedVideo(null, new VideoState.NoVideo(reason), null);
+            }
+
+            var path = Path.Combine(_owner._settings.RecordingsFolder, saved.FileName);
+            var firstFrame = saved.FirstFrameAt ?? capture.FirstFrameAt;
+            if (firstFrame is not null && saved.FirstFrameAt is not null && saved.FirstFrameAt != capture.FirstFrameAt)
+            {
+                await WriteSidecarAsync(open, firstFrame);
+            }
+
+            // The video clock against the log's: where the start line's stamp falls in the video. Negative when capture began after it.
+            FootageTime? startInVideo = firstFrame is { } first ? FootageTime.FromSeconds((open.StartedAt - first).TotalSeconds) : null;
+            var length = await _owner._trimmer.DurationOfAsync(path, CancellationToken.None);
+            if (trimTo is { } cut && firstFrame is { } begun && length is { } total)
+            {
+                var keep = FootageTime.FromSeconds((cut - begun).TotalSeconds);
+                if (keep.Milliseconds >= MinimumKept.TotalMilliseconds && keep.Milliseconds < total.Milliseconds - MinimumTrim.TotalMilliseconds)
+                {
+                    switch (await _owner._trimmer.TrimAsync(path, keep, CancellationToken.None))
+                    {
+                        case TrimResult.Trimmed:
+                            length = keep;
+                            break;
+                        case TrimResult.Failed failed:
+                            logger.LogWarning("The video of Recording {RunId} could not be trimmed, so it is kept whole: {Reason}", open.Id, failed.Reason);
+                            break;
+                    }
+                }
+            }
+
+            // A capture that ended by itself mid-key leaves a video that stops short of it. The game going away is how a key ends too.
+            VideoState state = saved.EndedEarly is { } why && !_gameGone
+                ? new VideoState.Partial(length ?? default, why)
+                : new VideoState.Recorded();
+            return new FinishedVideo(saved.FileName, state, startInVideo);
+        }
+
+        private async Task WriteSidecarAsync(OpenRecording open, DateTimeOffset? firstFrame)
+        {
+            var sidecar = new RecordingSidecar(
+                open.Id.Value,
+                open.StartedAt,
+                open.Start.File,
+                open.Start.Offset,
+                firstFrame is { } at ? (at - DateTimeOffset.UnixEpoch).Ticks / (TimeSpan.TicksPerMillisecond / 1000) : null,
+                open.Capture?.ProcessId);
+            try
+            {
+                await _owner._recordings.WriteFileAsync(_owner._settings.RecordingsFolder, RecordingSidecar.FileNameOf(open.Id.Value), sidecar.Encode(), CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _owner._logger.LogWarning(ex, "The sidecar of Recording {RunId} could not be written", open.Id);
+            }
+        }
+
+        private async Task DeleteSidecarAsync(OpenRecording open)
+        {
+            try
+            {
+                await _owner._recordings.DeleteFileAsync(_owner._settings.RecordingsFolder, RecordingSidecar.FileNameOf(open.Id.Value), CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _owner._logger.LogWarning(ex, "The sidecar of Recording {RunId} could not be deleted", open.Id);
+            }
+        }
     }
 
+    private sealed record FinishedVideo(string? File, VideoState State, FootageTime? StartInVideo);
+
+    private sealed record CaptureOpen(int ProcessId, DateTimeOffset? FirstFrameAt);
+
     // The Recording being made: where it started in the log, and where each line since ended, so that it can be cut at an instant.
-    private sealed class OpenRecording(RunId id, RecordingKey key, LogPosition start)
+    private sealed class OpenRecording(RunId id, RecordingKey key, LogPosition start, DateTimeOffset startedAt)
     {
         private readonly List<(DateTimeOffset At, LogPosition End)> _lines = [];
 
@@ -560,6 +821,15 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         public RecordingKey Key { get; } = key;
 
         public LogPosition Start { get; } = start;
+
+        /// <summary>The start line's stamp.</summary>
+        public DateTimeOffset StartedAt { get; } = startedAt;
+
+        /// <summary>Set when capture began a recording for this one.</summary>
+        public CaptureOpen? Capture { get; set; }
+
+        /// <summary>Why there is no video, when capture didn't begin one.</summary>
+        public string? NoVideoReason { get; set; }
 
         public int LineCount => _lines.Count;
 

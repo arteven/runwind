@@ -1,0 +1,5 @@
+gsr info: gsr_pipewire_video: using portal capture
+gsr info: capture started
+update fps: 60
+update fps: 60
+update fps: 61

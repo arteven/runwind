@@ -8,6 +8,10 @@ The Recorder can't be proved by CI: it needs the game, a desktop and a real key.
 - **Each game patch,** on each Runwind addon `## Interface` bump and on each new major gpu-screen-recorder version. Repeat the checks in [Every patch](#every-patch).
 - **A later slice that touches capture, start/stop or the log:** rerun only the checks it affects. Core-only and UI-only slices need CI alone.
 
+## Before the session: the desktop tests
+
+`mise run test:desktop` (owner's machine only, no game) drives the real gpu-screen-recorder against any window with its own token file: version and `--info`, a portal start with a frame-rate line within 10 s, `kill -9`, the picker returning after the token is deleted, and cancelling the picker. A KDE picker opens and the test says on the console when to choose a window and when to cancel it. `RUNWIND_REFRESH_TRANSCRIPTS=1 mise run test:desktop` also rewrites the stand-in's transcripts (`tests/fixtures/gpu-screen-recorder`) and puts the real `--version` and `--info` in `artifacts/desktop-transcripts` for you to read before they replace the probe fixtures.
+
 ## Before you start
 
 1. A Runwind build with the Recorder, Auto-record on and every row of the Recorder group in the Status popover green. Screen capture already works: KDE has your window choice saved. A session that opens the KDE picker is a different test (the 10 s limit is lifted for it).
