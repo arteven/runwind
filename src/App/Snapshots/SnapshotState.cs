@@ -167,6 +167,35 @@ public sealed record SnapshotState(
             LibraryWithYourRunsAsync,
             scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().Last(border => border.Name == "YouIcon" && border.IsEffectivelyVisible))),
 
+        // Variant F, "recording": the red dot replaces the status icon and the recording row tops the Library.
+        new("recorder-recording",
+            "A key is recording: the blinking red dot (still here) replaces the status icon, and the recording row tops the Library with \"● Recording\" and no Open or ⋯",
+            LibraryWhileRecordingAsync),
+
+        new("recorder-recording-tooltip",
+            "The pointer on the red dot: \"Recording · Voidscar Arena +16\" with the elapsed time under it",
+            LibraryWhileRecordingAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().First(border => border.Name == "RecordingIndicator" && border.IsEffectivelyVisible))),
+
+        new("recorder-recording-empty-library",
+            "A key is recording and the Library holds no Run yet: the recording row is the only row of the table",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
+            }),
+
+        // Variant F, "close-confirm": × asks first while a key records.
+        new("recorder-close-confirm",
+            "The window closed while a key records: \"A key is recording. Stop it and quit?\" over the dimmed Library, with Cancel and Stop and quit",
+            async scene =>
+            {
+                await LibraryWhileRecordingAsync(scene);
+                scene.Shell.RequestQuit();
+            }),
+
         new("library-filtered",
             "The Library with \"blinding\" typed in the filter: only the matching Run, and the count in the title follows",
             async scene =>
@@ -2076,6 +2105,14 @@ public sealed record SnapshotState(
     }
 
     // The recorded Runs as Pookiexo, and a Raider.IO Run of a key that Pookiexo healed: both carry the person icon, the three others don't.
+    // The recorded Runs of the Library, and a key in the middle of being recorded for 12:04.
+    private static async Task LibraryWhileRecordingAsync(SnapshotScene scene)
+    {
+        scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+        await LibraryWithYourRunsAsync(scene);
+        scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
+    }
+
     private static async Task LibraryWithYourRunsAsync(SnapshotScene scene)
     {
         await LibraryWithRecordedRunsAsync(scene);

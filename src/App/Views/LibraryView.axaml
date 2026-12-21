@@ -3,6 +3,7 @@
              xmlns:vm="using:Runwind.ViewModels"
              xmlns:views="using:Runwind.App.Views"
              xmlns:controls="using:Runwind.App.Controls"
+             xmlns:rec="using:Runwind.ViewModels.Recording"
              x:Class="Runwind.App.Views.LibraryView"
              x:DataType="vm:LibraryViewModel">
   <UserControl.Styles>
@@ -165,7 +166,7 @@
     </StackPanel>
 
     <!-- The table. Every row shares the column widths of the header. -->
-    <DockPanel IsVisible="{Binding HasLibraryRuns}" Margin="0,8,0,0">
+    <DockPanel IsVisible="{Binding ShowsTable}" Margin="0,8,0,0">
       <Border DockPanel.Dock="Top" Height="28" BorderThickness="0,0,0,1" Classes="hairline" Padding="16,0,16,0">
         <Grid ColumnDefinitions="36,200,64,104,84,112,*,176,60,64,28" Classes="row">
           <TextBlock Grid.Column="1" Text="Dungeon" Classes="muted small" />
@@ -176,6 +177,24 @@
           <TextBlock Grid.Column="6" Text="Party" Classes="muted small" />
           <TextBlock Grid.Column="7" Text="Footage" Classes="muted small" />
           <TextBlock Grid.Column="8" Text="Log" Classes="muted small" />
+        </Grid>
+      </Border>
+      <!-- The recording row tops the table while a key records: no Open, no ⋯, and the red dot in the Footage cell. -->
+      <Border x:Name="RecordingRow" DockPanel.Dock="Top" Height="31" BorderThickness="0,0,0,1" Classes="hairline" Background="#1a1011"
+              IsVisible="{Binding ActiveRecording.IsRecording}">
+        <Grid ColumnDefinitions="36,200,64,104,84,112,*,176,60,64,28" Classes="row" Margin="16,0,16,0"
+              DataContext="{Binding ActiveRecording}" x:DataType="rec:RecordingNowViewModel">
+          <Border Grid.Column="0" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip.Tip="You played">
+            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Person}" Foreground="{DynamicResource MutedBrush}" />
+          </Border>
+          <TextBlock Grid.Column="1" Text="{Binding Dungeon}" />
+          <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
+          <TextBlock Grid.Column="3" Text="{Binding Elapsed}" />
+          <TextBlock Grid.Column="6" Text="{Binding Roster}" Classes="muted" Margin="0,0,12,0" />
+          <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <controls:RecordingDot Size="8" />
+            <TextBlock Text="{Binding FootageText}" VerticalAlignment="Center" />
+          </StackPanel>
         </Grid>
       </Border>
       <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="16,24,16,0"
