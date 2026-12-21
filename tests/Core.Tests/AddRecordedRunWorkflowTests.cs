@@ -48,6 +48,16 @@ public class AddRecordedRunWorkflowTests
         _store.LogFiles[run.Id].ShouldHaveSingleItem().Name.ShouldBe("slice");
     }
 
+    [Fact]
+    public async Task The_unit_the_game_flagged_as_mine_is_the_character_the_Run_was_played_as_with_or_without_a_video()
+    {
+        var withVideo = await Workflow().AddAsync(Recording(FixtureRuns.Voidscar), TestContext.Current.CancellationToken);
+        var logOnly = await Workflow().AddAsync(Recording(FixtureRuns.MurderRow, new VideoState.NoVideo("none")) with { FootageFile = null }, TestContext.Current.CancellationToken);
+
+        withVideo.ShouldBeOfType<AddRecordedRunOutcome.Created>().Run.Summary.PlayedAs.ShouldBe("Healer1");
+        logOnly.ShouldBeOfType<AddRecordedRunOutcome.Created>().Run.Summary.PlayedAs.ShouldBe("Healer1");
+    }
+
     [Theory]
     [InlineData(23_400)]
     [InlineData(-6_000)]

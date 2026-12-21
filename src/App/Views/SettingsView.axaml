@@ -96,6 +96,28 @@
             </StackPanel>
             <TextBlock x:Name="RecordingTimesError" Text="{Binding Recording.TimesError}" Classes="small error" Margin="152,-6,0,0"
                        IsVisible="{Binding Recording.ShowsTimesError}" />
+            <!-- Your characters: the ones recorded Runs give, then those added here. Add… puts up a field for a name. -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Your characters" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <TextBlock x:Name="YourCharacters" Text="{Binding Recording.CharactersText}" MaxWidth="360" TextTrimming="CharacterEllipsis"
+                         Classes.muted="{Binding Recording.HasNoCharacters}" VerticalAlignment="Center"
+                         ToolTip.Tip="{Binding Recording.CharactersText}" />
+              <Button x:Name="AddCharacter" Classes="link" Content="Add…" Command="{Binding Recording.BeginAddCharacterCommand}"
+                      IsVisible="{Binding Recording.ShowsAddLink}" VerticalAlignment="Center" />
+              <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Recording.IsAddingCharacter}">
+                <TextBox x:Name="NewCharacter" Width="160" Text="{Binding Recording.NewCharacter, Mode=TwoWay}" PlaceholderText="Character name"
+                         controls:FocusOnShow.Enabled="True" Classes.invalid="{Binding Recording.ShowsCharacterError}">
+                  <TextBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding Recording.AddCharacterCommand}" />
+                    <KeyBinding Gesture="Escape" Command="{Binding Recording.CancelAddCharacterCommand}" />
+                  </TextBox.KeyBindings>
+                </TextBox>
+                <Button x:Name="ConfirmAddCharacter" Classes="primary" Content="Add" Command="{Binding Recording.AddCharacterCommand}" VerticalAlignment="Center" />
+                <Button x:Name="CancelAddCharacter" Classes="plain" Content="Cancel" Command="{Binding Recording.CancelAddCharacterCommand}" VerticalAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+            <TextBlock x:Name="CharacterError" Text="{Binding Recording.CharacterError}" Classes="small error" Margin="152,-6,0,0"
+                       IsVisible="{Binding Recording.ShowsCharacterError}" />
           </StackPanel>
         </StackPanel>
 

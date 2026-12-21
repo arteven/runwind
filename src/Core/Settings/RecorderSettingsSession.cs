@@ -33,6 +33,9 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
     /// <summary>The game's <c>Logs</c> folder the combat log is followed in; null until the user has chosen the game's folder.</summary>
     public string? WowLogsFolder => _settings.WowLogsFolder;
 
+    /// <summary>The characters the user added by hand, in the order they were added. The ones recorded Runs give are not kept here.</summary>
+    public IReadOnlyList<string> AddedCharacters => _settings.YourCharacters ?? [];
+
     public string DefaultRecordingsFolder => locations.DefaultRecordingsDir;
 
     /// <summary>The times the start/stop rules wait.</summary>
@@ -66,7 +69,9 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
             saved = saved with { TailSeconds = null, GraceMinutes = null, SilenceMinutes = null };
         }
 
-        _settings = saved with { RecordingsFolder = folder, WowLogsFolder = logs };
+        // A name that is blank, or listed twice, is one the page could not have added.
+        var characters = saved.YourCharacters?.Select(name => name.Trim()).Where(name => name.Length > 0).Distinct(CharacterNames.Comparer).ToList();
+        _settings = saved with { RecordingsFolder = folder, WowLogsFolder = logs, YourCharacters = characters is { Count: > 0 } ? characters : null };
         Rules = rules;
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -112,6 +117,21 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
 
         logger.LogInformation("WoW logs folder set to {Folder}", logsFolder);
         _settings = _settings with { WowLogsFolder = logsFolder };
+        Changed?.Invoke(this, EventArgs.Empty);
+        return await SaveAsync(cancellationToken);
+    }
+
+    /// <summary>Adds a character to the ones added by hand and saves it. A name already there changes nothing.</summary>
+    /// <returns>False when it could not be saved.</returns>
+    public async Task<bool> AddCharacterAsync(string name, CancellationToken cancellationToken)
+    {
+        if (AddedCharacters.Contains(name, CharacterNames.Comparer))
+        {
+            return true;
+        }
+
+        logger.LogInformation("Character {Character} added to Your characters", name);
+        _settings = _settings with { YourCharacters = [.. AddedCharacters, name] };
         Changed?.Invoke(this, EventArgs.Empty);
         return await SaveAsync(cancellationToken);
     }

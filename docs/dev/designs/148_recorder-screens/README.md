@@ -14,7 +14,7 @@ Boards are 1280×720 at 1×, dark. They are the prototype's Variant F frames, ke
 | ![](NotReady.png) | **Not ready.** The status popover open on its Recorder group, each failing check with its fix on its row. | Status and Recorder group tickets |
 | ![](Recording.png) | **Recording.** The blinking red dot replaces the status icon; the recording row tops the Library. | Recording tickets |
 | ![](RecordingTooltip.png) | **Recording, tooltip** on the red dot. | Recording tickets |
-| ![](Library.png) | **Library** with recorded Runs: person column first, Footage "Recorded" with the hourglass while Temporary, Save on hover. | Recorded Run and storage tickets |
+| ![](Library.png) | **Library** with recorded Runs: person column first, Footage "Recorded" with the hourglass while Temporary, Save on hover. | Recorded Run and storage tickets; the person column by [#189](https://github.com/arteven/runwind/issues/189) (goldens `library-your-runs`, `library-your-runs-hover`) |
 | ![](CloseConfirm.png) | **Close confirm** while a key records: × asks first. | Tray and window ticket |
 
 ## What the boards settle (binding)
@@ -31,6 +31,13 @@ These come from the spec's Screens section and apply to every recorder state.
 - Recordings folder: the path (`~/Videos/Runwind` by default, the home folder written `~`), Open folder, Change…. The folder is created when Auto-record is first turned on. If it can't be written, a red "Can't write to <folder>" sits under the line, with Change… on it. Auto-record stays on meanwhile.
 - Tail after the end (s), Grace after leaving (min) and Stop after silence (min) are plain number fields. A value the start/stop rules can't work with (a tail over 60 s, a grace that isn't shorter than the silence) is refused with one red line, and the setting keeps its old value.
 - Recorder settings are kept apart from the view settings: Reset view settings leaves them alone.
+
+**Your characters and the person column** (#189)
+- The person column is the narrow first column of the Library, with no title. A small muted person icon, tooltip "You played · <character>", marks a Run you played: every recorded Run, and a Raider.IO Run whose party holds one of Your characters. A recorded Run whose Log flagged none of its players as yours says "You played" alone.
+- Your characters, the last line of Settings → Recording, is one comma-separated line: first the characters of recorded Runs (the unit your game flagged as yours, oldest Run first), then those added with Add…. "None yet" while there are none. The recorded ones come from the Library, so they follow the Runs; the added ones are kept with the recorder settings.
+- Add… puts a name field beside the line, with Add and Cancel; Enter adds and Esc cancels. A blank name, or one already in the line, is refused with one red line under it and the field stays.
+- Characters are told apart by name alone, ignoring case. A recorded Run's roster carries a realm only where two names repeat, so a realm can't be compared reliably.
+- Goldens: `recorder-settings-your-characters`, `recorder-settings-add-character`.
 
 **Where the board and the app differ.** The board lays Settings out with right-aligned labels and shows the Warcraft Logs and Tools sections beside Recording, with the sizes and video settings drawn in. The app keeps Settings' existing left-aligned label column, so Recording reads like the other sections, and shows only the lines that exist so far. The board wins on content and order; the app's Settings page wins on layout.
 

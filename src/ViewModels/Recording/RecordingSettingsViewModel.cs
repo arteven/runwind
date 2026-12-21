@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Recording;
 using Runwind.Core.Settings;
@@ -18,9 +19,16 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
     private readonly IFolderOpener _opener;
     private readonly IFolderPicker _picker;
     private readonly AppLocations _locations;
+    private readonly YourCharacters _yourCharacters;
 
-    public RecordingSettingsViewModel(RecorderSettingsSession settings, IRecordingsFolder folder, IFolderOpener opener, IFolderPicker picker, AppLocations locations)
+    public RecordingSettingsViewModel(RecorderSettingsSession settings, IRecordingsFolder folder, IFolderOpener opener, IFolderPicker picker, AppLocations locations, YourCharacters yourCharacters)
     {
+        _yourCharacters = yourCharacters;
+        yourCharacters.Changed += (_, _) =>
+        {
+            OnPropertyChanged(nameof(CharactersText));
+            OnPropertyChanged(nameof(HasNoCharacters));
+        };
         _settings = settings;
         _folder = folder;
         _opener = opener;
@@ -72,6 +80,30 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
         set => SaveTask = ChangeTimeAsync(token => _settings.SetSilenceAsync(TimeSpan.FromMinutes(value), token));
     }
 
+    /// <summary>Your characters, as one line: "Pookiexo, Brannox"; "None yet" before a key is recorded or one is added.</summary>
+    public string CharactersText => _yourCharacters.Names is { Count: > 0 } names ? string.Join(", ", names) : "None yet";
+
+    /// <summary>True when Your characters has none to show: its line is then muted.</summary>
+    public bool HasNoCharacters => _yourCharacters.Names.Count == 0;
+
+    /// <summary>True while the field for a character's name is up beside Add….</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsAddLink))]
+    public partial bool IsAddingCharacter { get; private set; }
+
+    public bool ShowsAddLink => !IsAddingCharacter;
+
+    /// <summary>What is in the field for a new character.</summary>
+    [ObservableProperty]
+    public partial string NewCharacter { get; set; } = string.Empty;
+
+    /// <summary>Why the character just typed was refused, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsCharacterError))]
+    public partial string? CharacterError { get; private set; }
+
+    public bool ShowsCharacterError => CharacterError is not null;
+
     /// <summary>Whether the recorder's lines show: only with Auto-record on.</summary>
     public bool ShowsDetails => AutoRecord;
 
@@ -120,6 +152,7 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
     {
         TimesError = null;
         SaveError = null;
+        CancelAddCharacter();
         OnPropertyChanged(nameof(TailSeconds));
         OnPropertyChanged(nameof(GraceMinutes));
         OnPropertyChanged(nameof(SilenceMinutes));
@@ -127,6 +160,39 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
         {
             CheckTask = CheckFolderAsync(CancellationToken.None);
         }
+    }
+
+    /// <summary>Add…: puts up the field for a character's name.</summary>
+    [RelayCommand]
+    private void BeginAddCharacter()
+    {
+        NewCharacter = string.Empty;
+        CharacterError = null;
+        IsAddingCharacter = true;
+    }
+
+    /// <summary>Adds the typed character to Your characters. The field stays, with the reason, if it is refused.</summary>
+    [RelayCommand]
+    private async Task AddCharacterAsync()
+    {
+        switch (await _yourCharacters.AddAsync(NewCharacter, CancellationToken.None))
+        {
+            case AddCharacterOutcome.Refused refused:
+                CharacterError = refused.Reason;
+                break;
+            case AddCharacterOutcome.Added added:
+                SaveError = added.Saved ? null : SettingsViewModel.CouldNotSave;
+                CancelAddCharacter();
+                break;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelAddCharacter()
+    {
+        IsAddingCharacter = false;
+        NewCharacter = string.Empty;
+        CharacterError = null;
     }
 
     [RelayCommand]

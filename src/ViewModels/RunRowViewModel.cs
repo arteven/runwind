@@ -29,18 +29,20 @@ public sealed partial class RunRowViewModel : ObservableObject
     private readonly LogActions _logActions;
     private readonly RefreshActions _refreshActions;
     private readonly TimeProvider _timeProvider;
+    private readonly YourCharacters _yourCharacters;
 
     // True from the Run being opened from a link until it is opened or the Library is left.
     private bool _isOpening;
 
     /// <param name="open">What Open does: the Library shows the Run's Replay.</param>
     /// <param name="remove">What Remove from Library does: the app asks before the Run goes.</param>
-    public RunRowViewModel(RunRecord run, LogStatus logStatus, LogActions logActions, RefreshStatus refreshStatus, RefreshActions refreshActions, TimeProvider timeProvider, Action<RunRecord> open, Action<RunRecord> remove)
+    public RunRowViewModel(RunRecord run, LogStatus logStatus, LogActions logActions, RefreshStatus refreshStatus, RefreshActions refreshActions, YourCharacters yourCharacters, TimeProvider timeProvider, Action<RunRecord> open, Action<RunRecord> remove)
     {
         _open = open;
         _remove = remove;
         _logActions = logActions;
         _refreshActions = refreshActions;
+        _yourCharacters = yourCharacters;
         _timeProvider = timeProvider;
         LogStatus = logStatus;
         logStatus.PropertyChanged += OnLogStatusChanged;
@@ -187,6 +189,8 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached or it is refreshed.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Id))]
+    [NotifyPropertyChangedFor(nameof(IsYours))]
+    [NotifyPropertyChangedFor(nameof(YouPlayedTooltip))]
     [NotifyPropertyChangedFor(nameof(DungeonLevel))]
     [NotifyPropertyChangedFor(nameof(Date))]
     [NotifyPropertyChangedFor(nameof(Clear))]
@@ -205,6 +209,19 @@ public sealed partial class RunRowViewModel : ObservableObject
     public partial RunRecord Run { get; private set; }
 
     public RunId Id => Run.Id;
+
+    /// <summary>True when the user played this Run: the person icon in the first column. Every recorded Run, and a Raider.IO Run whose roster holds one of Your characters.</summary>
+    public bool IsYours => _yourCharacters.Of(Run) is not null;
+
+    /// <summary>"You played · Pookiexo"; just "You played" for a recorded Run whose Log flagged no character.</summary>
+    public string YouPlayedTooltip => _yourCharacters.Of(Run) is { Character: { } character } ? $"You played · {character}" : "You played";
+
+    /// <summary>Says the icon may be different: Your characters changed.</summary>
+    public void YourCharactersChanged()
+    {
+        OnPropertyChanged(nameof(IsYours));
+        OnPropertyChanged(nameof(YouPlayedTooltip));
+    }
 
     /// <summary>"Den of Nalorakk +24".</summary>
     public string DungeonLevel => $"{Run.Summary.Dungeon} +{Run.Summary.Level}";

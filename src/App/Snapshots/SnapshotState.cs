@@ -101,6 +101,26 @@ public sealed record SnapshotState(
                 scene.Shell.Library.OpenSettingsCommand.Execute(null);
             }),
 
+        // Story 54: Pookiexo is Your character because a recorded Run says so; Brannox was added by hand.
+        new("recorder-settings-your-characters",
+            "Settings → Recording with two recorded Runs and Brannox added by hand: Your characters reads \"Pookiexo, Brannox\" with Add… after it",
+            async scene =>
+            {
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, YourCharacters: ["Brannox"]);
+                await LibraryWithRecordedRunsAsync(scene);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        new("recorder-settings-add-character",
+            "Settings → Recording after Add…: a field for the character's name, with Add and Cancel, beside Your characters",
+            async scene =>
+            {
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, YourCharacters: ["Brannox"]);
+                await LibraryWithRecordedRunsAsync(scene);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+                scene.Shell.Settings.Recording.BeginAddCharacterCommand.Execute(null);
+            }),
+
         new("recorder-settings-folder-error",
             "Settings → Recording when the recordings folder can't be written: a red \"Can't write to ~/Videos/Runwind\" under the folder line, with Change… on it",
             async scene =>
@@ -136,6 +156,16 @@ public sealed record SnapshotState(
         new("library-recorded-runs",
             "The Library with two recorded Runs, a timed Voidscar Arena and an abandoned Murder Row, below the three Raider.IO Runs: no timer beside Clear, Outcome as plain text, Footage \"Recorded\"",
             LibraryWithRecordedRunsAsync),
+
+        // Story 53: the person column. Every recorded Run has the icon, and so has a Raider.IO Run with one of Your characters in its party.
+        new("library-your-runs",
+            "The Library with the person column: a muted person icon on both recorded Runs and on a Raider.IO Run that Pookiexo (a recorded Run's character) healed; none on the other three",
+            LibraryWithYourRunsAsync),
+
+        new("library-your-runs-hover",
+            "The pointer on a person icon: its tooltip reads \"You played · Pookiexo\"",
+            LibraryWithYourRunsAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().Last(border => border.Name == "YouIcon" && border.IsEffectivelyVisible))),
 
         new("library-filtered",
             "The Library with \"blinding\" typed in the filter: only the matching Run, and the count in the title follows",
@@ -2033,6 +2063,7 @@ public sealed record SnapshotState(
                     ClearTime = clear,
                     Timer = null,
                     HasLog = true,
+                    PlayedAs = "Pookiexo",
                 },
                 [new RunFootage(new FootageLocator.Local(id + ".mp4"), null, "Healer1", null)],
                 new LogLocator.Local())
@@ -2041,6 +2072,24 @@ public sealed record SnapshotState(
             });
         }
 
+        await scene.Shell.Library.LoadAsync(CancellationToken.None);
+    }
+
+    // The recorded Runs as Pookiexo, and a Raider.IO Run of a key that Pookiexo healed: both carry the person icon, the three others don't.
+    private static async Task LibraryWithYourRunsAsync(SnapshotScene scene)
+    {
+        await LibraryWithRecordedRunsAsync(scene);
+        var kept = scene.LibraryStore.Runs.First(run => run.Origin is RunOrigin.RaiderIo);
+        scene.LibraryStore.Seed(kept with
+        {
+            Id = RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAF"),
+            Origin = new RunOrigin.RaiderIo("season-design-1", 1004),
+            Summary = kept.Summary with
+            {
+                CompletedAt = new DateTimeOffset(2026, 12, 14, 20, 30, 0, TimeSpan.Zero),
+                Roster = [.. kept.Summary.Roster.Select(member => member.Role == PartyRole.Healer ? member with { Name = "Pookiexo" } : member)],
+            },
+        });
         await scene.Shell.Library.LoadAsync(CancellationToken.None);
     }
 

@@ -54,6 +54,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<ViewSettingsSession>()
             .AddSingleton<RecorderSettingsSession>()
             .AddSingleton<RunwindAddonSession>()
+            .AddSingleton<YourCharacters>()
             .AddSingleton<ToolsSession>()
             .AddSingleton<IToolPrograms>(provider => provider.GetRequiredService<ToolsSession>())
             .AddSingleton<WarcraftLogsSession>()
