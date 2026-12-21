@@ -24,6 +24,7 @@ public static class ServiceCollectionExtensions
         .AddSingleton<RefreshActions>()
         .AddSingleton<GameDataViewModel>()
         .AddSingleton<CombatLoggingViewModel>()
+        .AddSingleton<RecordingNowViewModel>()
         .AddSingleton<RecorderGroupViewModel>()
         .AddSingleton<StatusBarViewModel>()
         .AddSingleton<RecordingSettingsViewModel>()

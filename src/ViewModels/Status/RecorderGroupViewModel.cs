@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Runwind.Core.Locations;
 using Runwind.Core.Recording;
 using Runwind.Core.Settings;
+using Runwind.ViewModels.Recording;
 
 namespace Runwind.ViewModels.Status;
 
@@ -29,8 +30,10 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
         IFolderPicker picker,
         IWowLogsLocator locator,
         CombatLoggingViewModel combatLogging,
+        RecordingNowViewModel now,
         ILogger<RecorderGroupViewModel> logger)
     {
+        Now = now;
         _settings = settings;
         _status = status;
         _picker = picker;
@@ -47,6 +50,9 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
 
     /// <summary>Raised when the group's state changed, so the status icon can follow.</summary>
     public event EventHandler? Refreshed;
+
+    /// <summary>The red dot the status icon becomes while a key records, and its tooltip.</summary>
+    public RecordingNowViewModel Now { get; }
 
     /// <summary>Whether the group is listed at all: Auto-record is on.</summary>
     [ObservableProperty]

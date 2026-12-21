@@ -1623,7 +1623,7 @@ public sealed record SnapshotState(
                 scene.SaveValidClient();
                 scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
                 await scene.Shell.StartAsync(CancellationToken.None);
-                scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16));
+                scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
             },
             OpenStatus),
 

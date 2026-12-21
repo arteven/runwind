@@ -466,7 +466,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                         case RecordingAction.StatusChanged changed:
                             _owner.Publish(changed.Status switch
                             {
-                                RecordingStatus.Recording recording => new RecorderStatus.Recording(recording.Key),
+                                RecordingStatus.Recording recording => new RecorderStatus.Recording(recording.Key, _owner._time.GetUtcNow()),
                                 RecordingStatus.Idle idle => new RecorderStatus.Following(idle.Warning),
                                 _ => throw new ArgumentOutOfRangeException(nameof(action), changed.Status, "No status for this."),
                             });

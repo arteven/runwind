@@ -37,9 +37,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     private List<RunRowViewModel> _rows = [];
     private CancellationTokenSource _openings = new();
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, YourCharacters yourCharacters, RecordingSettingsViewModel recording, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, YourCharacters yourCharacters, RecordingSettingsViewModel recording, RecordingNowViewModel activeRecording, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
     {
         Recording = recording;
+        ActiveRecording = activeRecording;
         _logger = logger;
         _session = session;
         _library = library;
@@ -66,6 +67,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>Raised with the Run when the user chooses Remove from Library on its row.</summary>
     public event EventHandler<RunRecord>? RemoveRequested;
+
+    /// <summary>The recording row that tops the table while a key records.</summary>
+    public RecordingNowViewModel ActiveRecording { get; }
 
     /// <summary>The Auto-record switch on the bar.</summary>
     public RecordingSettingsViewModel Recording { get; }

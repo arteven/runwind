@@ -96,6 +96,9 @@ internal sealed class Harness
     /// <summary>The Recorder group of the status popover, over <see cref="RecorderSource"/> and <see cref="WowLogs"/>.</summary>
     public RecorderGroupViewModel RecorderView { get; private set; } = null!;
 
+    /// <summary>What shows while a key records, over <see cref="RecorderSource"/> and the fake clock.</summary>
+    public RecordingNowViewModel RecordingNow { get; private set; } = null!;
+
     public InMemoryRecorderStatusSource RecorderSource { get; } = new();
 
     public InMemoryWowLogsLocator WowLogs { get; } = new();
@@ -234,7 +237,8 @@ internal sealed class Harness
         ToolSession = new ToolsSession([YtDlp, Deno, Libmpv, GpuScreenRecorder, Ffmpeg], ViewSettings, NullLogger<ToolsSession>.Instance);
         ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
         AddonSession = new RunwindAddonSession(RecorderSettings, Addon, Game, RecorderSource, NullLogger<RunwindAddonSession>.Instance);
-        RecorderView = new RecorderGroupViewModel(RecorderSettings, RecorderSource, FolderPicker, WowLogs, new CombatLoggingViewModel(AddonSession, RecorderSource), NullLogger<RecorderGroupViewModel>.Instance);
+        RecordingNow = new RecordingNowViewModel(RecorderSource, Time);
+        RecorderView = new RecorderGroupViewModel(RecorderSettings, RecorderSource, FolderPicker, WowLogs, new CombatLoggingViewModel(AddonSession, RecorderSource), RecordingNow, NullLogger<RecorderGroupViewModel>.Instance);
         GameData = new GameDataSession(
             _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource, MdtSource] : [],
             new GameDataReaderRegistry([
@@ -259,7 +263,7 @@ internal sealed class Harness
         var refreshStatuses = new RefreshStatuses(Time);
         var refreshActions = new RefreshActions(refreshStatuses, new RefreshRunWorkflow(origins, new RunFactsReaderRegistry([new RaiderIoRunFactsReader(), new RecordedRunFactsReader()]), library, Store, load, Time, RefreshLogger), footageStatuses, NullLogger<RefreshActions>.Instance);
         Replays = new ReplayViewModelFactory(load, footage, footageStatuses, logActions, library, logStatuses, refreshActions, refreshStatuses, Session, playheads, ViewSettings, GameData, SpellIcons, Time, ReplayLogger);
-        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, refreshStatuses, refreshActions, YourCharacters, Recording, Time, NullLogger<LibraryViewModel>.Instance);
+        return new LibraryViewModel(Session, library, new OpenRunWithLogWorkflow(workflow, attach), logStatuses, logActions, footageStatuses, refreshStatuses, refreshActions, YourCharacters, Recording, RecordingNow, Time, NullLogger<LibraryViewModel>.Instance);
     }
 
     /// <summary>Makes Warcraft Logs know Run A's report, and returns the link to it, the Log of <paramref name="run"/>.</summary>
