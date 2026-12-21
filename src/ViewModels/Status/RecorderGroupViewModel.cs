@@ -128,6 +128,10 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
     [ObservableProperty]
     public partial string? SpaceWarning { get; private set; }
 
+    /// <summary>"HEVC isn't available, recording in H.264" while capture records in H.264 for want of the codec chosen, or null: an amber row.</summary>
+    [ObservableProperty]
+    public partial string? CodecWarning { get; private set; }
+
     /// <summary>More on what it is doing (what a warning means), or null.</summary>
     [ObservableProperty]
     public partial string? Detail { get; private set; }
@@ -191,6 +195,7 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
         HasActivity = IsVisible && LogsFolder is not null;
         (State, Summary, Detail) = Describe();
         (SpaceLine, SpaceWarning) = DescribeSpace();
+        CodecWarning = IsVisible && _status.CodecFallbackFrom is { } codec ? $"{CaptureFormat.Label(codec)} isn't available, recording in {CaptureFormat.Label(VideoCodec.H264)}" : null;
         ShowWowFolder();
         ShowCombatLogging();
         ShowTool(GpuScreenRecorder, _gpuScreenRecorder);
@@ -204,7 +209,7 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
     // Errors first, then warnings; a check still being made drives nothing.
     private StatusState Worst()
     {
-        var states = Rows.Select(row => row.State).Append(HasActivity ? State : StatusState.Ok).Append(SpaceWarning is null ? StatusState.Ok : StatusState.Warning).ToList();
+        var states = Rows.Select(row => row.State).Append(HasActivity ? State : StatusState.Ok).Append(SpaceWarning is null ? StatusState.Ok : StatusState.Warning).Append(CodecWarning is null ? StatusState.Ok : StatusState.Warning).ToList();
         if (states.Any(state => state is StatusState.Error or StatusState.Missing))
         {
             return StatusState.Error;

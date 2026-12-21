@@ -5,6 +5,7 @@
              xmlns:controls="using:Runwind.App.Controls"
              xmlns:status="using:Runwind.ViewModels.Status"
              xmlns:tools="using:Runwind.ViewModels.Tools"
+             xmlns:vmr="using:Runwind.ViewModels.Recording"
              x:Class="Runwind.App.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
   <UserControl.Styles>
@@ -96,6 +97,44 @@
             </StackPanel>
             <TextBlock x:Name="RecordingStorageError" Text="{Binding Recording.StorageError}" Classes="small error" Margin="152,-6,0,0"
                        IsVisible="{Binding Recording.ShowsStorageError}" />
+            <!-- Video and audio: what capture records with. A change applies from the next key. -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Resolution" Classes="muted" Width="140" VerticalAlignment="Center"
+                         ToolTip.Tip="The most the video is as tall as. The window's shape is kept and the picture is never scaled up." />
+              <ComboBox x:Name="Resolution" ItemsSource="{Binding VideoAudio.Resolutions}" SelectedItem="{Binding VideoAudio.Resolution, Mode=TwoWay}" MinWidth="168" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Frame rate" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <ComboBox x:Name="FrameRate" ItemsSource="{Binding VideoAudio.FrameRates}" SelectedItem="{Binding VideoAudio.FrameRate, Mode=TwoWay}" MinWidth="168" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Codec" Classes="muted" Width="140" VerticalAlignment="Center"
+                         ToolTip.Tip="Only the codecs your GPU encodes are listed." />
+              <ComboBox x:Name="Codec" ItemsSource="{Binding VideoAudio.Codecs}" SelectedItem="{Binding VideoAudio.Codec, Mode=TwoWay}" MinWidth="168"
+                        IsEnabled="{Binding VideoAudio.CodecEnabled}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding VideoAudio.CodecTooltip}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Quality" Classes="muted" Width="140" VerticalAlignment="Center"
+                         ToolTip.Tip="Higher is sharper and bigger. The size swings with what is on screen." />
+              <ComboBox x:Name="Quality" ItemsSource="{Binding VideoAudio.Qualities}" SelectedItem="{Binding VideoAudio.Quality, Mode=TwoWay}" MinWidth="168" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Record sound from" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <ComboBox x:Name="Sound" ItemsSource="{Binding VideoAudio.Sounds}" SelectedItem="{Binding VideoAudio.Sound, Mode=TwoWay}" MinWidth="168" />
+            </StackPanel>
+            <TextBlock x:Name="BackgroundSilenceHint" Text="{x:Static vmr:VideoAudioSettingsViewModel.BackgroundSilenceHint}" Classes="small muted"
+                       Margin="152,-6,0,0" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Microphone" Classes="muted" Width="140" VerticalAlignment="Center"
+                         ToolTip.Tip="The default microphone, mixed into the same track." />
+              <ToggleSwitch x:Name="Microphone" IsChecked="{Binding VideoAudio.Microphone, Mode=TwoWay}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding VideoAudio.ShowsSaveError}">
+                <ToolTip.Tip>
+                  <TextBlock Text="{Binding VideoAudio.SaveError}" />
+                </ToolTip.Tip>
+              </controls:StatusIcon>
+            </StackPanel>
+            <TextBlock x:Name="AppliesFromNextKey" Text="{x:Static vmr:VideoAudioSettingsViewModel.AppliesFromNextKey}" Classes="small muted" Margin="152,-6,0,0" />
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="Tail after the end" Classes="muted" Width="140" VerticalAlignment="Center" />
               <TextBox x:Name="TailSeconds" Text="{Binding Recording.TailSeconds, Mode=TwoWay}" Width="64" TextAlignment="Right" />

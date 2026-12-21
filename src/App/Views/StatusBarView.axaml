@@ -71,6 +71,12 @@
                   <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Detail}" TextWrapping="Wrap"
                              Classes="small muted" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </Grid>
+                <!-- Capture fell back to H.264 for want of the codec chosen: amber, and the key is still recorded. -->
+                <Grid x:Name="CodecRows" ColumnDefinitions="Auto,*" ColumnSpacing="8" DataContext="{Binding Recorder}" x:DataType="vm:RecorderGroupViewModel"
+                      IsVisible="{Binding CodecWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <controls:StatusIcon State="Warning" VerticalAlignment="Center" />
+                  <TextBlock x:Name="CodecWarning" Grid.Column="1" Text="{Binding CodecWarning}" Classes="small warning" TextWrapping="Wrap" />
+                </Grid>
                 <!-- Room: what the Temporary recordings take of their cap, and the free space; amber when the floor can't be kept. -->
                 <StackPanel x:Name="SpaceRows" Spacing="2" DataContext="{Binding Recorder}" x:DataType="vm:RecorderGroupViewModel"
                             IsVisible="{Binding SpaceLine, Converter={x:Static ObjectConverters.IsNotNull}}">

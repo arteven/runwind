@@ -126,6 +126,48 @@ public sealed record SnapshotState(
                 await scene.Shell.Settings.Recording.SaveTask;
             }),
 
+        // Video and audio settings: the six lines after the free-space floor, then the muted "Applies from the next key".
+        new("recorder-settings-video-audio",
+            "Settings → Recording with 1080p, 30 fps, HEVC, Very high, World of Warcraft only and the microphone on: the six video and audio lines with the background-silence hint under the sound line",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(
+                    AutoRecord: true, Resolution: nameof(CaptureResolution.P1080), FrameRate: 30, Codec: nameof(VideoCodec.Hevc), Quality: nameof(CaptureQuality.VeryHigh),
+                    SoundFrom: nameof(SoundSource.WorldOfWarcraft), Microphone: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        new("recorder-settings-video-audio-end",
+            "Settings → Recording scrolled down: Microphone, the muted \"Applies from the next key\", the three times and Your characters, with the defaults",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            scene =>
+            {
+                var sections = scene.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(viewer => viewer.Name == "Sections");
+                sections.Offset = new Vector(0, 240);
+                SnapshotInput.Settle();
+                return Task.CompletedTask;
+            }),
+
+        new("recorder-settings-codec-needs-tool",
+            "Settings → Recording with no gpu-screen-recorder: Codec shows H.264, disabled, with the tooltip \"Needs gpu-screen-recorder\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.GpuScreenRecorder.Installed = new ToolState.Missing("gpu-screen-recorder is not on PATH.");
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<ComboBox>().Single(box => box.Name == "Codec"))),
+
         // Story 54: Pookiexo is Your character because a recorded Run says so; Brannox was added by hand.
         new("recorder-settings-your-characters",
             "Settings → Recording with two recorded Runs and Brannox added by hand: Your characters reads \"Pookiexo, Brannox\" with Add… after it",
@@ -1673,6 +1715,18 @@ public sealed record SnapshotState(
                 scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
                 await scene.Shell.StartAsync(CancellationToken.None);
                 scene.RecorderStatus.Current = new RecorderStatus.Following(RecordingWarning.KeyRunningWhenRunwindOpened);
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-codec-fallback",
+            "The status popover while capture records in H.264 for want of HEVC: an amber \"HEVC isn't available, recording in H.264\", the key still recorded",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs", Codec: nameof(VideoCodec.Hevc));
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Following();
+                scene.RecorderStatus.CodecFallbackFrom = VideoCodec.Hevc;
             },
             OpenStatus),
 

@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         .AddSingleton<RecorderGroupViewModel>()
         .AddSingleton<StatusBarViewModel>()
         .AddSingleton<RecordingSettingsViewModel>()
+        .AddSingleton<VideoAudioSettingsViewModel>()
         .AddSingleton<LibraryViewModel>()
         .AddSingleton<SettingsViewModel>()
         .AddSingleton<ReplayViewModelFactory>()

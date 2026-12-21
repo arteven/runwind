@@ -192,7 +192,7 @@ internal sealed class Harness
     public InMemoryFolderOpener Folders { get; } = new();
 
     /// <summary>The Settings page over the settings the running app goes by.</summary>
-    public SettingsViewModel NewSettings(WarcraftLogsSession session) => new(session, ViewSettings, GameDataView, ToolsView, Recording, Locations, Folders);
+    public SettingsViewModel NewSettings(WarcraftLogsSession session) => new(session, ViewSettings, GameDataView, ToolsView, Recording, new VideoAudioSettingsViewModel(RecorderSettings, ToolSession), Locations, Folders);
 
     /// <summary>Where the recorder settings are kept.</summary>
     public InMemoryRecorderSettingsStore RecorderSettingsStore { get; } = new();
