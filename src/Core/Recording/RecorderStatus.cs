@@ -39,6 +39,12 @@ public interface IRecorderStatusSource
     /// <summary>What the Temporary recordings take and how much room the disk has, as the pruner last found it; null before it first has, or when the room can't be told.</summary>
     RecorderStorage? Storage { get; }
 
-    /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/>, <see cref="Log"/> or <see cref="Storage"/> changed.</summary>
+    /// <summary>
+    /// The codec the user chose when capture couldn't use it and records in H.264 instead, until the game closes or capture starts
+    /// again; null when capture records in the codec chosen, or isn't running.
+    /// </summary>
+    VideoCodec? CodecFallbackFrom { get; }
+
+    /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/>, <see cref="Log"/>, <see cref="Storage"/> or <see cref="CodecFallbackFrom"/> changed.</summary>
     event EventHandler? Changed;
 }

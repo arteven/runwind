@@ -64,6 +64,109 @@ public sealed class GpuScreenRecorderEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task The_defaults_record_the_windows_own_size_at_60_fps_in_H264_at_high_from_the_default_output()
+    {
+        var arguments = await ArgumentsOfAsync(new CaptureFormat());
+
+        (Pair(arguments, "-f"), Pair(arguments, "-k"), Pair(arguments, "-q"), Pair(arguments, "-a")).ShouldBe(("60", "h264", "high", "default_output"));
+        arguments.ShouldNotContain("-s", "native has no size limit");
+    }
+
+    [Theory]
+    [InlineData(CaptureResolution.P1440, "2560x1440")]
+    [InlineData(CaptureResolution.P1080, "1920x1080")]
+    [InlineData(CaptureResolution.P720, "1280x720")]
+    public async Task A_resolution_is_a_size_limit_on_the_output(CaptureResolution resolution, string limit)
+    {
+        var arguments = await ArgumentsOfAsync(new CaptureFormat(Resolution: resolution));
+
+        Pair(arguments, "-s").ShouldBe(limit);
+    }
+
+    [Fact]
+    public async Task A_frame_rate_of_30_reaches_the_engine()
+    {
+        Pair(await ArgumentsOfAsync(new CaptureFormat(FrameRate: 30)), "-f").ShouldBe("30");
+    }
+
+    [Theory]
+    [InlineData(VideoCodec.H264, "h264")]
+    [InlineData(VideoCodec.Hevc, "hevc")]
+    [InlineData(VideoCodec.Av1, "av1")]
+    public async Task A_codec_is_asked_for_by_its_plain_name_never_a_vulkan_or_hdr_variant(VideoCodec codec, string name)
+    {
+        Pair(await ArgumentsOfAsync(new CaptureFormat(Codec: codec)), "-k").ShouldBe(name);
+    }
+
+    [Theory]
+    [InlineData(CaptureQuality.Medium, "medium")]
+    [InlineData(CaptureQuality.High, "high")]
+    [InlineData(CaptureQuality.VeryHigh, "very_high")]
+    [InlineData(CaptureQuality.Ultra, "ultra")]
+    public async Task A_quality_is_one_of_the_engines_steps(CaptureQuality quality, string step)
+    {
+        Pair(await ArgumentsOfAsync(new CaptureFormat(Quality: quality)), "-q").ShouldBe(step);
+    }
+
+    [Theory]
+    [InlineData(SoundSource.Everything, false, "default_output")]
+    [InlineData(SoundSource.WorldOfWarcraft, false, "app:World of Warcraft")]
+    [InlineData(SoundSource.Everything, true, "default_output|default_input")]
+    [InlineData(SoundSource.WorldOfWarcraft, true, "app:World of Warcraft|default_input")]
+    public async Task Sound_is_one_mixed_track_of_the_chosen_source_and_the_microphone_when_it_is_on(SoundSource sound, bool microphone, string track)
+    {
+        var arguments = await ArgumentsOfAsync(new CaptureFormat(Sound: sound, Microphone: microphone));
+
+        Pair(arguments, "-a").ShouldBe(track);
+        arguments.Count(argument => argument == "-a").ShouldBe(1, "one track");
+    }
+
+    [Fact]
+    public async Task An_engine_that_ends_on_its_own_before_a_frame_with_a_saved_permission_is_rejected_by_what_it_was_given()
+    {
+        var stub = Stub(new CaptureFormat(Codec: VideoCodec.Av1), Lines(0.05, "gsr error: av1 is not supported"), ("exit_code", 1));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+
+        var start = await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+
+        start.ShouldBeOfType<CaptureStart.Failed>().Rejected.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task An_engine_that_ends_while_the_picker_is_expected_was_not_rejected_by_what_it_was_given()
+    {
+        var stub = Stub(Lines(0.05, "gsr error: the user cancelled"), ("exit_code", 1));
+        await using var engine = new Engine(this);
+
+        var start = await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+
+        start.ShouldBeOfType<CaptureStart.Failed>().Rejected.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_engine_that_shows_no_frame_in_time_was_not_rejected_by_what_it_was_given()
+    {
+        var stub = Stub(Lines());
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+
+        var start = await StartWhileAdvancingAsync(engine.Value, stub.Settings, TimeSpan.FromSeconds(1));
+
+        start.ShouldBeOfType<CaptureStart.Failed>().Rejected.ShouldBeFalse();
+    }
+
+    // The arguments the stand-in was launched with for a format.
+    private async Task<string[]> ArgumentsOfAsync(CaptureFormat format)
+    {
+        var stub = Stub(format, Lines(0.05, Transcript("frames.txt")));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+        (await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken)).ShouldBeOfType<CaptureStart.Running>();
+        return File.ReadAllLines(Path.Combine(stub.Folder, "argv.txt"));
+    }
+
+    [Fact]
     public async Task A_recording_is_started_and_stopped_over_the_socket_and_its_file_is_named_by_the_Run()
     {
         var stub = Stub(Lines(0.05, Transcript("frames.txt")));
@@ -312,7 +415,9 @@ public sealed class GpuScreenRecorderEngineTests : IDisposable
     private static object[] Lines() => [];
 
     // A copy of the stand-in in its own folder, with the scenario beside it, and the settings that run it.
-    private StubRun Stub(object[] lines, params (string Key, object Value)[] more)
+    private StubRun Stub(object[] lines, params (string Key, object Value)[] more) => Stub(new CaptureFormat(), lines, more);
+
+    private StubRun Stub(CaptureFormat format, object[] lines, params (string Key, object Value)[] more)
     {
         var folder = Path.Combine(_work, "stub");
         Directory.CreateDirectory(folder);
@@ -333,7 +438,7 @@ public sealed class GpuScreenRecorderEngineTests : IDisposable
         var recordings = Path.Combine(_work, "recordings");
         var token = Path.Combine(_work, "data", "capture", "portal-token");
         var socket = Path.Combine(_work, "gsr.sock");
-        return new StubRun(folder, recordings, token, socket, new CaptureSettings(program, recordings, token, socket));
+        return new StubRun(folder, recordings, token, socket, new CaptureSettings(program, recordings, token, socket, format));
     }
 
     private sealed record StubRun(string Folder, string Recordings, string Token, string Socket, CaptureSettings Settings);

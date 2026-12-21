@@ -40,7 +40,8 @@ public interface ICaptureEngine
 /// <param name="RecordingsFolder">Where recordings are written.</param>
 /// <param name="TokenFile">Runwind's own file for the permission the system's window picker gave, so the picker comes once.</param>
 /// <param name="SocketFile">Where the engine's control channel is made.</param>
-public sealed record CaptureSettings(string Program, string RecordingsFolder, string TokenFile, string SocketFile);
+/// <param name="Format">The video and audio settings it records with, for as long as it runs: a change is a new start.</param>
+public sealed record CaptureSettings(string Program, string RecordingsFolder, string TokenFile, string SocketFile, CaptureFormat Format);
 
 /// <summary>What starting the engine came to. A closed type.</summary>
 public abstract record CaptureStart
@@ -50,8 +51,11 @@ public abstract record CaptureStart
     /// <summary>It shows frames. <paramref name="ProcessId"/> is the capture child's, kept for recovery after a crash.</summary>
     public sealed record Running(int ProcessId) : CaptureStart;
 
-    /// <summary>It never got to frames: it ended (a cancelled picker among those), or showed none in time.</summary>
-    public sealed record Failed(string Reason) : CaptureStart;
+    /// <summary>
+    /// It never got to frames: it ended (a cancelled picker among those), or showed none in time. <paramref name="Rejected"/> is true when
+    /// it ended on its own before any frame with no picker involved: what it was told to do, the codec among it, is the likely cause.
+    /// </summary>
+    public sealed record Failed(string Reason, bool Rejected = false) : CaptureStart;
 }
 
 /// <summary>What beginning a recording came to. A closed type.</summary>
