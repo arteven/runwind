@@ -81,7 +81,7 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
             _recording = new OpenRecording(run, reply.Path, before);
             var firstFrame = _recording.Path is { } path ? await TryReadFirstFrameAsync(path, cancellationToken) : null;
             logger.LogInformation("Capture is recording for Run {RunId}, first frame at {FirstFrameAt}", run, firstFrame);
-            return new CaptureRecordingStart.Started(session.Process.Id, firstFrame);
+            return new CaptureRecordingStart.Started(session.Process.Id, firstFrame, _recording.Path is { } written ? Path.GetFileName(written) : null);
         }
         finally
         {

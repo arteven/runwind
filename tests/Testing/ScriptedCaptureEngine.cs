@@ -68,7 +68,7 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
         }
 
         Begun.Add((run, time.GetUtcNow()));
-        return Task.FromResult<CaptureRecordingStart>(new CaptureRecordingStart.Started(ProcessId, FirstFrameKnownAtStart ? FirstFrameOf(run) : null));
+        return Task.FromResult<CaptureRecordingStart>(new CaptureRecordingStart.Started(ProcessId, FirstFrameKnownAtStart ? FirstFrameOf(run) : null, WrittenAs(run)));
     }
 
     public Task<CaptureRecordingEnd> StopRecordingAsync(RunId run, CancellationToken cancellationToken)
@@ -85,6 +85,9 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
         IsRunning = false;
         return Task.CompletedTask;
     }
+
+    /// <summary>The name the engine gives the video while it is written: its own, not the Run's.</summary>
+    public static string WrittenAs(RunId run) => $"Replay_{run.Value}.mp4";
 
     /// <summary>The engine ends by itself: it no longer runs.</summary>
     public void Crash() => IsRunning = false;

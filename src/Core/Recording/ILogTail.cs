@@ -29,7 +29,14 @@ public interface ILogTail
 }
 
 /// <summary>A place in a log file: the file's path and a byte offset into it.</summary>
-public readonly record struct LogPosition(string File, long Offset);
+public readonly record struct LogPosition(string File, long Offset)
+{
+    /// <summary>
+    /// A place in no file: as the end of a slice it means "the end of the start's file", for a key whose end was never seen
+    /// (<see cref="ILogTail.ReadSliceAsync"/>).
+    /// </summary>
+    public static LogPosition EndOfFile { get; } = new(string.Empty, 0);
+}
 
 /// <summary>What <see cref="ILogTail.FollowAsync"/> gives. A closed type.</summary>
 public abstract record LogTailItem

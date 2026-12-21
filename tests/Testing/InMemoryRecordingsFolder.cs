@@ -26,7 +26,7 @@ public sealed class InMemoryRecordingsFolder : IRecordingsFolder
         return Task.FromResult<FolderCheck>(new FolderCheck.Writable());
     }
 
-    /// <summary>The small files written, by folder and name.</summary>
+    /// <summary>The files in the folders (the small ones written, and any a test puts there), by folder and name.</summary>
     public Dictionary<(string Folder, string Name), byte[]> Files { get; } = [];
 
     public Task WriteFileAsync(string folder, string fileName, byte[] contents, CancellationToken cancellationToken)
@@ -37,6 +37,19 @@ public sealed class InMemoryRecordingsFolder : IRecordingsFolder
 
     public Task DeleteFileAsync(string folder, string fileName, CancellationToken cancellationToken)
     {
+        Files.Remove((folder, fileName));
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<string>> ListFilesAsync(string folder, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>([.. Files.Keys.Where(key => key.Folder == folder).Select(key => key.Name).Order(StringComparer.Ordinal)]);
+
+    public Task<byte[]?> ReadFileAsync(string folder, string fileName, CancellationToken cancellationToken) =>
+        Task.FromResult(Files.GetValueOrDefault((folder, fileName)));
+
+    public Task MoveFileAsync(string folder, string fileName, string newFileName, CancellationToken cancellationToken)
+    {
+        Files[(folder, newFileName)] = Files[(folder, fileName)];
         Files.Remove((folder, fileName));
         return Task.CompletedTask;
     }

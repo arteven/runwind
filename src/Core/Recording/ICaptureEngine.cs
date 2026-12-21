@@ -61,9 +61,11 @@ public abstract record CaptureRecordingStart
 
     /// <summary>
     /// Recording. <paramref name="FirstFrameAt"/> is the wall-clock time of its first frame, when the engine could say yet (it is
-    /// asked again when the recording ends); <paramref name="ProcessId"/> is the capture child's.
+    /// asked again when the recording ends); <paramref name="ProcessId"/> is the capture child's. <paramref name="VideoFile"/> is the
+    /// name, in the recordings folder, of the file the video is being written to until the recording ends (the engine's own name for
+    /// it, not the Run's), so that a Runwind that dies before then can find it again; null when the engine doesn't say.
     /// </summary>
-    public sealed record Started(int ProcessId, DateTimeOffset? FirstFrameAt) : CaptureRecordingStart;
+    public sealed record Started(int ProcessId, DateTimeOffset? FirstFrameAt, string? VideoFile = null) : CaptureRecordingStart;
 
     public sealed record Failed(string Reason) : CaptureRecordingStart;
 }
