@@ -55,7 +55,7 @@ public sealed class TrayController : IDisposable
 
     private void OnRecordingChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(RecordingNowViewModel.IsRecording))
+        if (e.PropertyName is nameof(RecordingNowViewModel.IsRecording) or nameof(RecordingNowViewModel.IsLogOnly))
         {
             Update();
         }
@@ -63,7 +63,8 @@ public sealed class TrayController : IDisposable
 
     private void Update()
     {
-        _icon.Icon = _recording.IsRecording ? _recordingIcon : _idle;
+        // The red dot means video: a key with no video leaves the tray as it is, and the window shows the error.
+        _icon.Icon = _recording.ShowsDot ? _recordingIcon : _idle;
         _icon.ToolTipText = _recording.IsRecording ? _recording.TooltipTitle : "Runwind";
     }
 

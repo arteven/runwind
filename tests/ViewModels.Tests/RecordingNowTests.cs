@@ -53,6 +53,45 @@ public class RecordingNowTests
     }
 
     [Fact]
+    public void A_key_without_video_reads_Log_only_and_the_error_icon_replaces_the_dot()
+    {
+        _harness.RecorderSource.Current = new RecorderStatus.Recording(Key, _harness.Time.GetUtcNow() - new TimeSpan(0, 3, 0), LogOnly: true);
+
+        Now.IsRecording.ShouldBeTrue("its Log is still recorded, so quitting still asks");
+        Now.IsLogOnly.ShouldBeTrue();
+        Now.ShowsDot.ShouldBeFalse();
+        Now.TooltipTitle.ShouldBe("Not recording video · Voidscar Arena +16");
+        Now.FootageText.ShouldBe("Log only");
+        _shell.StatusBar.Overall.ShouldBe(StatusState.Error);
+    }
+
+    [Fact]
+    public void A_key_whose_video_begins_late_goes_back_to_the_red_dot()
+    {
+        var since = _harness.Time.GetUtcNow();
+        _harness.RecorderSource.Current = new RecorderStatus.Recording(Key, since, LogOnly: true);
+
+        _harness.RecorderSource.Current = new RecorderStatus.Recording(Key, since);
+
+        Now.IsLogOnly.ShouldBeFalse();
+        Now.ShowsDot.ShouldBeTrue();
+        Now.TooltipTitle.ShouldBe("Recording · Voidscar Arena +16");
+        Now.FootageText.ShouldBe("Recording");
+        _shell.StatusBar.Overall.ShouldNotBe(StatusState.Error);
+    }
+
+    [Fact]
+    public void A_Log_only_key_that_ends_clears_the_error_icon()
+    {
+        _harness.RecorderSource.Current = new RecorderStatus.Recording(Key, _harness.Time.GetUtcNow(), LogOnly: true);
+
+        _harness.RecorderSource.Current = new RecorderStatus.Following();
+
+        Now.IsLogOnly.ShouldBeFalse();
+        _shell.StatusBar.Overall.ShouldNotBe(StatusState.Error);
+    }
+
+    [Fact]
     public void The_elapsed_time_counts_every_second_and_gains_hours_past_the_first()
     {
         StartRecording(new TimeSpan(0, 59, 58));

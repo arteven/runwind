@@ -10,7 +10,7 @@ namespace Runwind.Recorder;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the Recorder, its log tailer, its capture engine (gpu-screen-recorder), game process watcher and trimmer (ffmpeg), and its
+    /// Registers the Recorder, its log tailer, its capture engine (gpu-screen-recorder), game process watcher, trimmer (ffmpeg) and notifier (the KDE notification), and its
     /// hosted service. Needs the Core services of the app (settings, Library, the workflow, the tool paths) and the Sources' process runner.
     /// </summary>
     public static IServiceCollection AddRunwindRecorder(this IServiceCollection services)
@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ICaptureEngine, GpuScreenRecorderEngine>();
         services.TryAddSingleton<IGameProcessWatcher>(provider => new ProcGameProcessWatcher(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<ProcGameProcessWatcher>>()));
         services.TryAddSingleton<IFootageTrimmer, FfmpegFootageTrimmer>();
+        services.TryAddSingleton<INotifier, NotifySendNotifier>();
         services.TryAddSingleton<ILeftoverCaptureStopper, ProcLeftoverCaptureStopper>();
         services.AddSingleton<CrashRecovery>();
         services.AddSingleton<RecordingPruner>();

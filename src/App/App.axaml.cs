@@ -38,6 +38,9 @@ public partial class App : Application
                 instance.ActivationRequested += (_, _) => Dispatcher.UIThread.Post(window.BringToFront);
             }
 
+            // Clicking the notification of a capture failure brings the window forward. The click arrives on another thread.
+            Services.GetRequiredService<Runwind.Core.Recording.INotifier>().Clicked += (_, _) => Dispatcher.UIThread.Post(window.BringToFront);
+
             desktop.MainWindow = window;
             // Not in snapshots, which never reach here: only the running app has a tray.
             _tray = new TrayController(window, Services.GetRequiredService<Runwind.ViewModels.Recording.RecordingNowViewModel>());

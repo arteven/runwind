@@ -32,7 +32,7 @@ internal sealed class RecorderHarness : IAsyncDisposable
         Capture = new ScriptedCaptureEngine(Time);
         var recovery = new CrashRecovery(Recordings, Tail, Trimmer, Leftovers, workflow, Library, new FakeLogger<CrashRecovery>());
         Pruner = new RecordingPruner(Settings, Library, Recordings, new FakeLogger<RecordingPruner>());
-        Recorder = new RunRecorder(Settings, Library, Tail, workflow, recovery, Pruner, Capture, Watcher, WowLogs, Trimmer, Recordings, Tools, AppLocations(), Time, Log);
+        Recorder = new RunRecorder(Settings, Library, Tail, workflow, recovery, Pruner, Capture, Watcher, WowLogs, Trimmer, Recordings, Tools, Notifier, AppLocations(), Time, Log);
     }
 
     public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 15, 21, 0, 0, TimeSpan.Zero));
@@ -58,6 +58,9 @@ internal sealed class RecorderHarness : IAsyncDisposable
 
     /// <summary>The tool paths: gpu-screen-recorder is not found until a test sets it (or starts with <see cref="StartedWithCaptureAsync"/>).</summary>
     public InMemoryToolPrograms Tools { get; } = new();
+
+    /// <summary>The notifications shown, and where a test clicks one.</summary>
+    public InMemoryNotifier Notifier { get; } = new();
 
     public FakeLogger<RunRecorder> Log { get; } = new();
 

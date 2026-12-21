@@ -43,5 +43,18 @@ public sealed class InMemoryRecorderStatusSource : IRecorderStatusSource
         }
     }
 
+    private CaptureFailure? _captureFailure;
+
+    /// <summary>Why capture didn't start: nothing, until a test or a scene says otherwise.</summary>
+    public CaptureFailure? CaptureFailure
+    {
+        get => _captureFailure;
+        set
+        {
+            _captureFailure = value;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     public event EventHandler? Changed;
 }

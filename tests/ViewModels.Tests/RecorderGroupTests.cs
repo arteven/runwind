@@ -318,6 +318,52 @@ public class RecorderGroupTests
     }
 
     [Fact]
+    public async Task Capture_that_did_not_start_is_a_red_row_with_Try_again_that_asks_the_Recorder()
+    {
+        await AutoRecordAsync(true);
+        await MakeAllElseCalmAsync();
+
+        _harness.RecorderSource.CaptureFailure = new CaptureFailure("gpu-screen-recorder showed no frame within 10 s");
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Error);
+        Group.ScreenCapture.Message.ShouldBe("Screen capture didn't start");
+        Group.ScreenCapture.Tooltip.ShouldBe("gpu-screen-recorder showed no frame within 10 s");
+        Group.ScreenCapture.FixLabel.ShouldBe("Try again");
+        _statusBar.Overall.ShouldBe(StatusState.Error);
+
+        Group.ScreenCapture.Fix!.Execute(null);
+
+        _harness.CaptureControl.TryAgainCalls.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_failure_clears_once_capture_runs_again()
+    {
+        await AutoRecordAsync(true);
+        await MakeAllElseCalmAsync();
+        _harness.RecorderSource.CaptureFailure = new CaptureFailure("no frame");
+
+        _harness.RecorderSource.CaptureFailure = null;
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Ok);
+        Group.ScreenCapture.Message.ShouldBeNull();
+        _statusBar.Overall.ShouldBe(StatusState.Ok);
+    }
+
+    [Fact]
+    public async Task A_picker_that_waits_after_Try_again_is_amber_not_the_failure_still_on_show()
+    {
+        await AutoRecordAsync(true);
+        await MakeAllElseCalmAsync();
+        _harness.RecorderSource.CaptureFailure = new CaptureFailure("no frame");
+
+        _harness.Capture.ShowPicker();
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Warning);
+        Group.ScreenCapture.Message.ShouldBe("Choose the World of Warcraft window in the KDE dialog");
+    }
+
+    [Fact]
     public async Task Once_capture_works_the_row_is_calm_with_a_quiet_Choose_window_again_that_asks_the_Recorder()
     {
         await AutoRecordAsync(true);
