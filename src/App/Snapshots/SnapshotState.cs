@@ -218,6 +218,16 @@ public sealed record SnapshotState(
             LibraryWhileRecordingAsync,
             scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().First(border => border.Name == "RecordingIndicator" && border.IsEffectivelyVisible))),
 
+        // Capture that didn't start: during a key the error icon replaces the dot and the recording row reads "Log only".
+        new("recorder-log-only",
+            "A key is recorded with no video: the red error icon replaces the dot, and the recording row tops the Library with \"Log only\" and no dot",
+            LibraryWhileLogOnlyAsync),
+
+        new("recorder-log-only-tooltip",
+            "The pointer on the error icon during a key with no video: \"Not recording video · Voidscar Arena +16\" with the elapsed time under it",
+            LibraryWhileLogOnlyAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().First(border => border.Name == "LogOnlyIndicator" && border.IsEffectivelyVisible))),
+
         // Variant F, "close-confirm": × asks first while a key records.
         new("recorder-close-confirm",
             "The window closed while a key records: \"A key is recording. Stop it and quit?\" over the dimmed Library, with Cancel and Stop and quit",
@@ -1720,6 +1730,15 @@ public sealed record SnapshotState(
             },
             OpenStatus),
 
+        new("status-popover-recorder-capture-didnt-start",
+            "The status popover when capture didn't start after its one retry: a red \"Screen capture didn't start\" with Try again on the Screen capture row and the status icon red",
+            async scene =>
+            {
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+                scene.RecorderStatus.CaptureFailure = new CaptureFailure("gpu-screen-recorder showed no frame within 10 s");
+            },
+            OpenStatus),
+
         new("status-popover-recorder-no-portal",
             "The status popover on a desktop with no window-capture portal: a red \"This desktop doesn't offer screen capture\" on the Screen capture row, with no button, and the status icon red",
             async scene =>
@@ -2251,6 +2270,13 @@ public sealed record SnapshotState(
         scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
         await LibraryWithYourRunsAsync(scene);
         scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
+    }
+
+    // The same Library, with the key's Log followed and no video made for it.
+    private static async Task LibraryWhileLogOnlyAsync(SnapshotScene scene)
+    {
+        await LibraryWhileRecordingAsync(scene);
+        scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4), LogOnly: true);
     }
 
     // The recorded Runs as Pookiexo, and a Raider.IO Run of a key that Pookiexo healed: both carry the person icon, the three others don't.

@@ -186,7 +186,7 @@
           <TextBlock Grid.Column="8" Text="Log" Classes="muted small" />
         </Grid>
       </Border>
-      <!-- The recording row tops the table while a key records: no Open, no ⋯, and the red dot in the Footage cell. -->
+      <!-- The recording row tops the table while a key records: no Open, no ⋯, and the red dot in the Footage cell ("Log only", with no dot, while no video is made). -->
       <Border x:Name="RecordingRow" DockPanel.Dock="Top" Height="31" BorderThickness="0,0,0,1" Classes="hairline" Background="#1a1011"
               IsVisible="{Binding ActiveRecording.IsRecording}">
         <Grid ColumnDefinitions="36,200,64,104,84,112,*,176,60,64,28" Classes="row" Margin="16,0,16,0"
@@ -199,7 +199,7 @@
           <TextBlock Grid.Column="3" Text="{Binding Elapsed}" />
           <TextBlock Grid.Column="6" Text="{Binding Roster}" Classes="muted" Margin="0,0,12,0" />
           <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <controls:RecordingDot Size="8" />
+            <controls:RecordingDot Size="8" IsVisible="{Binding ShowsDot}" />
             <TextBlock Text="{Binding FootageText}" VerticalAlignment="Center" />
           </StackPanel>
         </Grid>

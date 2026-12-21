@@ -29,9 +29,18 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
         Update();
     }
 
-    /// <summary>True while a key is being recorded.</summary>
+    /// <summary>True while a key is being recorded (its Log, and its video unless <see cref="IsLogOnly"/>).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsDot))]
     public partial bool IsRecording { get; private set; }
+
+    /// <summary>True while a key is recorded with no video: the error icon replaces the red dot, and the recording row reads "Log only".</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsDot), nameof(FootageText))]
+    public partial bool IsLogOnly { get; private set; }
+
+    /// <summary>True while the red dot shows: a key is recorded with its video.</summary>
+    public bool ShowsDot => IsRecording && !IsLogOnly;
 
     /// <summary>"Voidscar Arena +16", or empty while nothing records.</summary>
     [ObservableProperty]
@@ -44,7 +53,7 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
     [ObservableProperty]
     public partial string Elapsed { get; private set; } = string.Empty;
 
-    /// <summary>The status icon's tooltip title: "Recording · Voidscar Arena +16".</summary>
+    /// <summary>The status icon's tooltip title: "Recording · Voidscar Arena +16", or "Not recording video · Voidscar Arena +16" while Log only.</summary>
     [ObservableProperty]
     public partial string TooltipTitle { get; private set; } = string.Empty;
 
@@ -52,7 +61,7 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
     public string Roster => string.Empty;
 
     /// <summary>The recording row's Footage cell.</summary>
-    public string FootageText => "Recording";
+    public string FootageText => IsLogOnly ? "Log only" : "Recording";
 
     public void Dispose()
     {
@@ -82,8 +91,9 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
             }
 
             Dungeon = $"{recording.Key.Dungeon} +{recording.Key.Level}";
-            TooltipTitle = $"Recording · {Dungeon}";
+            TooltipTitle = $"{(recording.LogOnly ? "Not recording video" : "Recording")} · {Dungeon}";
             Elapsed = ElapsedText();
+            IsLogOnly = recording.LogOnly;
             IsRecording = true;
             StartTicking();
         }
@@ -91,6 +101,7 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
         {
             StopTicking();
             IsRecording = false;
+            IsLogOnly = false;
             Dungeon = string.Empty;
             TooltipTitle = string.Empty;
             Elapsed = string.Empty;

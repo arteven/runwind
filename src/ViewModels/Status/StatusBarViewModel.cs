@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.WarcraftLogs;
+using Runwind.ViewModels.Recording;
 using Runwind.ViewModels.Tools;
 
 namespace Runwind.ViewModels.Status;
@@ -31,6 +32,13 @@ public sealed partial class StatusBarViewModel : ObservableObject
         gameData.Refreshed += (_, _) => RefreshOverall();
         tools.Refreshed += (_, _) => RefreshOverall();
         recorder.Refreshed += (_, _) => RefreshOverall();
+        recorder.Now.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RecordingNowViewModel.IsLogOnly))
+            {
+                RefreshOverall();
+            }
+        };
         recorder.SetupRequested += (_, _) => Open();
         Refresh();
     }
@@ -104,7 +112,8 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
     private void RefreshOverall() => Overall = GameData.Sources.Any(source => source.State == StatusState.Busy)
         ? StatusState.Busy
-        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)).Append(Tools.Overall).Append(Recorder.IsVisible ? Recorder.Overall : StatusState.Ok));
+        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)).Append(Tools.Overall).Append(Recorder.IsVisible ? Recorder.Overall : StatusState.Ok)
+            .Append(Recorder.Now.IsLogOnly ? StatusState.Error : StatusState.Ok)); // a key without video: the error icon replaces the red dot
 
     private static StatusState Worst(IEnumerable<StatusState> states)
     {
