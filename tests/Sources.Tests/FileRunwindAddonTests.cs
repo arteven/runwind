@@ -37,8 +37,8 @@ public sealed class FileRunwindAddonTests : IDisposable
     private Dictionary<string, string> Tree() => Directory.EnumerateFiles(_wow, "*", SearchOption.AllDirectories)
         .ToDictionary(file => Path.GetRelativePath(_wow, file), file => Convert.ToHexString(File.ReadAllBytes(file)));
 
-    private void WriteInstalledToc(string version) =>
-        File.WriteAllText(Path.Combine(Ours, "Runwind.toc"), $"## Interface: 120107\n## Title: Runwind\n## Version: {version}\n");
+    private void WriteInstalledToc(string version, int gameInterface = 120107) =>
+        File.WriteAllText(Path.Combine(Ours, "Runwind.toc"), $"## Interface: {gameInterface}\n## Title: Runwind\n## Version: {version}\n");
 
     [Fact]
     public void The_addon_Runwind_carries_names_its_version_and_the_games_interface_and_declares_RunwindDB()
@@ -104,6 +104,17 @@ public sealed class FileRunwindAddonTests : IDisposable
 
         (await CheckAsync()).Install.ShouldBe(AddonInstall.Current);
         File.ReadAllText(Path.Combine(Ours, "Runwind.lua")).ShouldContain("StartLogging");
+    }
+
+    [Fact]
+    public async Task A_copy_with_the_same_version_but_an_older_game_interface_is_older_so_a_patch_bump_alone_reaches_users()
+    {
+        await InstallAsync();
+        WriteInstalledToc(_addon.Shipped.Version.ToString(), gameInterface: _addon.Shipped.Interface - 100);
+
+        (await CheckAsync()).Install.ShouldBe(AddonInstall.Older);
+        (await InstallAsync()).ShouldBe(new AddonInstallResult.Installed(Updated: true));
+        (await CheckAsync()).Install.ShouldBe(AddonInstall.Current);
     }
 
     [Fact]

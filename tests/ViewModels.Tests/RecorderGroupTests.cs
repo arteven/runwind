@@ -106,12 +106,13 @@ public class RecorderGroupTests
     public async Task The_space_line_says_what_the_Temporary_recordings_take_and_the_room_left()
     {
         await AutoRecordAsync(true);
-        Group.SpaceLine.ShouldBeNull("the pruner has not looked yet");
+        Group.DiskSpace.Hint.ShouldBeNull("the pruner has not looked yet");
 
         _harness.RecorderSource.Storage = new RecorderStorage(63_400_000_000, StorageLimits.Default, 412_300_000_000, FloorUnmet: false);
 
-        Group.SpaceLine.ShouldBe("Temporary recordings 63 of 100 GB · 412 GB free");
-        Group.SpaceWarning.ShouldBeNull();
+        Group.DiskSpace.Hint.ShouldBe("Temporary recordings 63 of 100 GB · 412 GB free");
+        Group.DiskSpace.Message.ShouldBeNull();
+        Group.DiskSpace.State.ShouldBe(StatusState.Ok);
     }
 
     [Fact]
@@ -125,8 +126,9 @@ public class RecorderGroupTests
 
         _harness.RecorderSource.Storage = new RecorderStorage(0, StorageLimits.Default, 7_400_000_000, FloorUnmet: true);
 
-        Group.SpaceLine.ShouldBe("Temporary recordings 0.0 of 100 GB · 7.4 GB free");
-        Group.SpaceWarning.ShouldBe("Under 10 GB free, no temporary recordings left to delete");
+        Group.DiskSpace.Hint.ShouldBe("Temporary recordings 0.0 of 100 GB · 7.4 GB free");
+        Group.DiskSpace.Message.ShouldBe("Under 10 GB free, no temporary recordings left to delete");
+        Group.DiskSpace.State.ShouldBe(StatusState.Warning);
         _statusBar.Overall.ShouldBe(StatusState.Warning);
         Group.State.ShouldBe(StatusState.Ok, "the key still records");
         Group.Overall.ShouldBe(StatusState.Warning);
@@ -168,8 +170,8 @@ public class RecorderGroupTests
     {
         _harness.RecorderSource.Storage = new RecorderStorage(1, StorageLimits.Default, 1, FloorUnmet: true);
 
-        Group.SpaceLine.ShouldBeNull();
-        Group.SpaceWarning.ShouldBeNull();
+        Group.DiskSpace.Hint.ShouldBeNull();
+        Group.DiskSpace.Message.ShouldBeNull();
     }
 
     [Fact]

@@ -124,7 +124,10 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
     /// <summary>Where capture stands with KDE's window picker: neutral until the game has run, amber while the picker waits, red when it was declined or the desktop has no portal, and a quiet Choose window again once it works.</summary>
     public RecorderRowViewModel ScreenCapture { get; }
 
-    /// <summary>The recordings folder can be written to. The space left is added here by rolling storage.</summary>
+    /// <summary>
+    /// The recordings folder can be written to (red when it can't), with the room left under it: "Temporary recordings 63 of 100 GB ·
+    /// 412 GB free" as its hint, and amber with "Under 10 GB free, no temporary recordings left to delete" when the floor can't be kept.
+    /// </summary>
     public RecorderRowViewModel DiskSpace { get; }
 
     /// <summary>The worst of the rows and of what the Recorder is doing: what the status icon follows.</summary>
@@ -138,14 +141,6 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
     /// <summary>What the Recorder is doing, one line; empty while the game's folder isn't known.</summary>
     [ObservableProperty]
     public partial string Summary { get; private set; } = string.Empty;
-
-    /// <summary>"Temporary recordings 63 of 100 GB · 412 GB free", or null before the pruner has looked at the disk.</summary>
-    [ObservableProperty]
-    public partial string? SpaceLine { get; private set; }
-
-    /// <summary>"Under 10 GB free, no temporary recordings left to delete" while that holds, or null: an amber row.</summary>
-    [ObservableProperty]
-    public partial string? SpaceWarning { get; private set; }
 
     /// <summary>"HEVC isn't available, recording in H.264" while capture records in H.264 for want of the codec chosen, or null: an amber row.</summary>
     [ObservableProperty]
@@ -213,7 +208,6 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
         LogsFolder = _settings.WowLogsFolder;
         HasActivity = IsVisible && LogsFolder is not null;
         (State, Summary, Detail) = Describe();
-        (SpaceLine, SpaceWarning) = DescribeSpace();
         CodecWarning = IsVisible && _status.CodecFallbackFrom is { } codec ? $"{CaptureFormat.Label(codec)} isn't available, recording in {CaptureFormat.Label(VideoCodec.H264)}" : null;
         ShowWowFolder();
         ShowCombatLogging();
@@ -228,7 +222,7 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
     // Errors first, then warnings; a check still being made drives nothing.
     private StatusState Worst()
     {
-        var states = Rows.Select(row => row.State).Append(HasActivity ? State : StatusState.Ok).Append(SpaceWarning is null ? StatusState.Ok : StatusState.Warning).Append(CodecWarning is null ? StatusState.Ok : StatusState.Warning).ToList();
+        var states = Rows.Select(row => row.State).Append(HasActivity ? State : StatusState.Ok).Append(CodecWarning is null ? StatusState.Ok : StatusState.Warning).ToList();
         if (states.Any(state => state is StatusState.Error or StatusState.Missing))
         {
             return StatusState.Error;
@@ -355,7 +349,8 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
             return;
         }
 
-        DiskSpace.Show(StatusState.Ok, _recording.FolderShown, tooltip: _recording.FolderPath);
+        var (line, warning) = DescribeSpace();
+        DiskSpace.Show(warning is null ? StatusState.Ok : StatusState.Warning, _recording.FolderShown, message: warning, hint: line, tooltip: _recording.FolderPath);
     }
 
     private (string? Line, string? Warning) DescribeSpace()

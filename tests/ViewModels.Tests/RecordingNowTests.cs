@@ -76,6 +76,7 @@ public class RecordingNowTests
         Now.ShowsDot.ShouldBeFalse();
         Now.ShowsErrorIcon.ShouldBeTrue();
         Now.TooltipTitle.ShouldBe("Not recording video · Voidscar Arena +16");
+        Now.FootageText.ShouldBe("Log only", "video is no longer being recorded");
         _shell.StatusBar.Overall.ShouldBe(StatusState.Error);
 
         _harness.RecorderSource.Current = new RecorderStatus.Following();

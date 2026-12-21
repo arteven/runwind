@@ -115,7 +115,7 @@ public sealed class FileRunwindAddon : IRunwindAddon
         {
             var toc = Path.Combine(folder, TocName);
             var installed = File.Exists(toc) ? AddonToc.TryRead(await File.ReadAllTextAsync(toc, cancellationToken)) : null;
-            return installed is not null && installed.Version >= Shipped.Version ? AddonInstall.Current : AddonInstall.Older;
+            return installed is not null && installed.Version >= Shipped.Version && installed.Interface >= Shipped.Interface ? AddonInstall.Current : AddonInstall.Older;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

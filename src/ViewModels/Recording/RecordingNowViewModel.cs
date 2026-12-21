@@ -41,7 +41,7 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
 
     /// <summary>True while a key's video stopped short because capture stopped: the Log goes on, and the error icon replaces the red dot.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsDot), nameof(ShowsErrorIcon))]
+    [NotifyPropertyChangedFor(nameof(ShowsDot), nameof(ShowsErrorIcon), nameof(FootageText))]
     public partial bool IsVideoStopped { get; private set; }
 
     /// <summary>True while the red dot shows: a key is recorded with its video, and the video is still being made.</summary>
@@ -68,8 +68,8 @@ public sealed partial class RecordingNowViewModel : ObservableObject, IDisposabl
     /// <summary>The recording row's cell for the party. Empty: the roster is read from the Log once the key is over.</summary>
     public string Roster => string.Empty;
 
-    /// <summary>The recording row's Footage cell.</summary>
-    public string FootageText => IsLogOnly ? "Log only" : "Recording";
+    /// <summary>The recording row's Footage cell: "Recording", or "Log only" while no video is being recorded (none was started, or capture stopped).</summary>
+    public string FootageText => IsLogOnly || IsVideoStopped ? "Log only" : "Recording";
 
     public void Dispose()
     {
