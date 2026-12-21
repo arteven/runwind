@@ -89,6 +89,18 @@ public class RunFileCodecTests
     }
 
     [Fact]
+    public void A_Saved_Run_reads_back_Saved_and_a_Temporary_one_has_no_saved_field()
+    {
+        var run = Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] });
+
+        JsonNode.Parse(RunFileCodec.Current.Encode(run))!.AsObject().ContainsKey("saved").ShouldBeFalse();
+        var saved = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run with { Saved = true })).ShouldBeOfType<RunFileRead.Read>();
+
+        saved.Run.Saved.ShouldBeTrue();
+        RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>().Run.Saved.ShouldBeFalse();
+    }
+
+    [Fact]
     public void A_Run_kept_before_Syncs_were_saved_reads_with_the_estimate()
     {
         var file = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] })))!.AsObject();

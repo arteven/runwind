@@ -72,6 +72,13 @@
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
+    <!-- Save is quieter than Open: muted until the pointer is on it. -->
+    <Style Selector="Button.openRow.quiet /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.openRow.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
     <Style Selector="Button.autorecord">
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
@@ -236,6 +243,10 @@
                              controls:FootageCellsText.Cells="{Binding FootageCells}"
                              ToolTip.Tip="{Binding FootageTooltip}" />
                 </DockPanel>
+                <!-- A Temporary Recording's Save, on the hovered row beside Open: keeps it from being deleted with its Run. -->
+                <Button x:Name="SaveRecording" Grid.Column="8" Classes="openRow quiet" Content="Save" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Command="{Binding SaveCommand}" IsVisible="{Binding ShowsSave}"
+                        ToolTip.Tip="Keep this recording" />
                 <TextBlock Grid.Column="8" Text="No Log" Foreground="{DynamicResource WarningBrush}"
                            IsVisible="{Binding ShowsNoLog}"
                            ToolTip.Tip="Open the Run to attach a Log" />
@@ -261,6 +272,9 @@
                                 Command="{Binding RedownloadLogCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsLogItems}" />
                         <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                                 Command="{Binding ReplaceLogCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsLogItems}" />
+                        <Button Classes="plain menu-item" Content="Make temporary" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
+                                Command="{Binding MakeTemporaryCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsMakeTemporary}"
+                                ToolTip.Tip="Delete its recording with the Run when space runs out" />
                         <Border Classes="menu-separator" />
                         <Button Classes="plain menu-item danger" Content="Remove from Library" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                                 Command="{Binding RemoveCommand}" Click="OnRemoveChosen" />

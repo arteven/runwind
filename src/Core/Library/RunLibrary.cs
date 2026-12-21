@@ -289,6 +289,28 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         return saved;
     }
 
+    /// <summary>
+    /// Saves a Run's Recording, or makes it Temporary again. It applies at once, and is then written to the store. Only a Run
+    /// that has a Recording can be either: a Run with no video is never Temporary, so there is nothing to keep.
+    /// </summary>
+    /// <returns>False when the Run has no Recording, or could not be written: it then lasts only until Runwind closes.</returns>
+    public async Task<bool> SetSavedAsync(RunId id, bool saved, CancellationToken cancellationToken)
+    {
+        if (Kept(id) is not { } run || !run.HasRecording)
+        {
+            logger.LogWarning("Run {RunId} has no Recording to {Action}", id, saved ? "save" : "make temporary");
+            return false;
+        }
+
+        var kept = await ChangeAsync(id, change => change with { Saved = saved }, saved ? "Saved flag" : "Temporary flag", cancellationToken);
+        if (kept)
+        {
+            logger.LogInformation("Run {RunId} is {State}", id, saved ? "Saved" : "Temporary");
+        }
+
+        return kept;
+    }
+
     private Task<bool> ChangeFootageAsync(
         RunId id,
         FootageLocator locator,

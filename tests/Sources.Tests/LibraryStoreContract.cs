@@ -1,3 +1,4 @@
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
@@ -40,6 +41,26 @@ public abstract class LibraryStoreContract
         scanned.Summary.Roster.ShouldBe(run.Summary.Roster);
         scanned.Footage.ShouldBe(run.Footage);
         (await store.ReadFileAsync(run.Id, RaiderIoRunFactsReader.SnapshotFileName, TestContext.Current.CancellationToken)).ShouldBe(json.ToBytes());
+    }
+
+    [Fact]
+    public async Task A_recorded_Run_is_Temporary_until_it_is_Saved_and_Temporary_again_when_made_so()
+    {
+        var store = CreateStore();
+        var json = new RaiderIoRunJson { Id = 5 };
+        var run = NewRun(json, RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAA")) with
+        {
+            Footage = [new RunFootage(new FootageLocator.Local("01J0KEYAAAAAAAAAAAAAAAAAAA.mp4"), null, "Healer1", null)],
+            Video = new VideoState.Recorded(),
+        };
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Saved.ShouldBeFalse();
+
+        await store.SaveAsync(run with { Saved = true }, TestContext.Current.CancellationToken);
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Saved.ShouldBeTrue();
+
+        await store.SaveAsync(run with { Saved = false }, TestContext.Current.CancellationToken);
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldHaveSingleItem().Saved.ShouldBeFalse();
     }
 
     [Fact]

@@ -23,6 +23,21 @@ public sealed record RunRecord(RunId Id, RunOrigin Origin, RunSummary Summary, I
     /// <summary>What became of the video of a recorded Run; null for a Run of any other origin, whose video is somebody else's.</summary>
     public VideoState? Video { get; init; }
 
+    /// <summary>
+    /// True once the user kept the Run's Recording (Save); false is Temporary, so the Recording goes with its Run when space runs out.
+    /// Meaningless for a Run with no Recording, which is never <see cref="IsTemporary"/>.
+    /// </summary>
+    public bool Saved { get; init; }
+
+    /// <summary>The files of the Run's Recording, by name in the recordings folder: none for a Run of another origin, or with no video.</summary>
+    public IEnumerable<string> RecordingFiles => Footage.Select(footage => footage.RecordingFile).OfType<string>();
+
+    /// <summary>True when the Run has a Recording.</summary>
+    public bool HasRecording => Footage.Any(footage => footage.IsRecording);
+
+    /// <summary>True when the Run has a Recording the user hasn't Saved. A Run with no video has no Recording, so it is never Temporary.</summary>
+    public bool IsTemporary => !Saved && HasRecording;
+
     public static RunRecord From(RunId id, RunFacts facts) => new(id, facts.Origin, RunSummary.From(facts), [.. facts.Footage.Select(RunFootage.From)]);
 
     /// <summary>
@@ -54,6 +69,12 @@ public sealed record RunFootage(FootageLocator Locator, FootageTime? TwitchStart
 {
     /// <summary>The platform the video is on, derived from <see cref="Locator"/>.</summary>
     public FootagePlatform Platform => Locator.Platform;
+
+    /// <summary>The name of the Recording in the recordings folder when this Footage is one; null otherwise.</summary>
+    public string? RecordingFile => Locator.RecordingFile;
+
+    /// <summary>True when this Footage is a Recording, a file the Recorder wrote.</summary>
+    public bool IsRecording => RecordingFile is not null;
 
     /// <summary>True when both name the same video.</summary>
     public bool IsSameVideo(RunFootage other) => Locator == other.Locator;
