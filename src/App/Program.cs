@@ -82,11 +82,9 @@ public static class Program
         }
         finally
         {
-            // Like the wait on a running copy, these are synchronous: the UI loop has ended (or never began)
-            // and no async context is left. A Recording open is stopped cleanly and kept before the container goes.
-            host.StopAsync().GetAwaiter().GetResult();
-            // The Footage player only disposes asynchronously.
-            ((IAsyncDisposable)host).DisposeAsync().AsTask().GetAwaiter().GetResult();
+            // The UI loop has ended (or never began) but Avalonia's synchronization context is still on this thread and
+            // nothing pumps it, so the shutdown drops it first. A Recording open is stopped cleanly and kept before the container goes.
+            HostShutdown.Run(host);
         }
     }
 

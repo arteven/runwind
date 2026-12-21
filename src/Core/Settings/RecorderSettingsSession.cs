@@ -26,6 +26,8 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
     private RecorderSettings _settings = new();
 
     // The context the session was loaded on (the UI's), where a change from another thread is made.
+    private static readonly TimeSpan ContextWait = TimeSpan.FromSeconds(2);
+
     private SynchronizationContext? _context;
 
     /// <summary>Whether Runwind records every key it sees start.</summary>
@@ -178,29 +180,52 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
             return SetWowLogsFolderAsync(logsFolder, cancellationToken);
         }
 
+        var claimed = 0;
         var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _context.Post(
-            _ => SetWowLogsFolderAsync(logsFolder, cancellationToken).ContinueWith(
-                finished =>
+            _ =>
+            {
+                if (Interlocked.Exchange(ref claimed, 1) != 0)
                 {
-                    if (finished.IsFaulted)
+                    return; // the wait gave up and set it here
+                }
+
+                SetWowLogsFolderAsync(logsFolder, cancellationToken).ContinueWith(
+                    finished =>
                     {
-                        done.SetException(finished.Exception.InnerExceptions);
-                    }
-                    else if (finished.IsCanceled)
-                    {
-                        done.SetCanceled(cancellationToken);
-                    }
-                    else
-                    {
-                        done.SetResult(finished.Result);
-                    }
-                },
-                TaskScheduler.Default),
+                        if (finished.IsFaulted)
+                        {
+                            done.SetException(finished.Exception.InnerExceptions);
+                        }
+                        else if (finished.IsCanceled)
+                        {
+                            done.SetCanceled(cancellationToken);
+                        }
+                        else
+                        {
+                            done.SetResult(finished.Result);
+                        }
+                    },
+                    TaskScheduler.Default);
+            },
             null);
 
-        // The UI's loop may have ended, as when the app quits: stopping the Recorder lets go of the wait instead of hanging shutdown.
-        return done.Task.WaitAsync(cancellationToken);
+        return RememberOnThisThreadWhenTheLoopIsGoneAsync(done, () => Interlocked.Exchange(ref claimed, 1) == 0, logsFolder, cancellationToken);
+    }
+
+    // The UI's loop may have ended, as when the app quits: nothing then runs what was posted, and the Recorder's stop would wait on it for
+    // good. After a short wait the change is made here instead; a stop of the Recorder lets go of the wait at once.
+    private async Task<bool> RememberOnThisThreadWhenTheLoopIsGoneAsync(TaskCompletionSource<bool> done, Func<bool> claim, string logsFolder, CancellationToken cancellationToken)
+    {
+        var first = await Task.WhenAny(done.Task, Task.Delay(ContextWait, cancellationToken));
+        cancellationToken.ThrowIfCancellationRequested();
+        if (first != done.Task && claim())
+        {
+            logger.LogWarning("The thread the settings were loaded on did not answer within {Seconds} s: setting the WoW logs folder here", ContextWait.TotalSeconds);
+            return await SetWowLogsFolderAsync(logsFolder, cancellationToken);
+        }
+
+        return await done.Task.WaitAsync(cancellationToken);
     }
 
     /// <summary>Adds a character to the ones added by hand and saves it. A name already there changes nothing.</summary>

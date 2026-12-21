@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Settings;
 using Runwind.ViewModels;
@@ -40,6 +41,10 @@ public partial class App : Application
 
             // Clicking the notification of a capture failure brings the window forward. The click arrives on another thread.
             Services.GetRequiredService<Runwind.Core.Recording.INotifier>().Clicked += (_, _) => Dispatcher.UIThread.Post(window.BringToFront);
+
+            // Ctrl+C or SIGTERM in the terminal: the console lifetime swallows the signal and only calls StopApplication, so the window is
+            // closed here, by the same way × and the tray's Quit take. The signal arrives on another thread.
+            Services.GetService<IHostApplicationLifetime>()?.ApplicationStopping.Register(() => Dispatcher.UIThread.Post(window.RequestQuit));
 
             desktop.MainWindow = window;
             // Not in snapshots, which never reach here: only the running app has a tray.

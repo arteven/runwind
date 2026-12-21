@@ -380,6 +380,32 @@ public class RecorderSettingsTests
         await Should.ThrowAsync<OperationCanceledException>(async () => await remembering.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task A_folder_found_while_the_UI_thread_has_ended_is_set_and_saved_on_the_Recorders_thread_after_a_short_wait()
+    {
+        var context = new RecordingContext { RunsPosts = false };
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        RecorderSettingsSession session;
+        try
+        {
+            session = NewSession();
+            await session.LoadAsync(CancellationToken.None);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        // Not cancellable, as the Recorder calls it: the stop of the Recorder waits on it.
+        var saved = await Task.Run(() => session.RememberWowLogsFolderAsync("/mnt/wow/_retail_/Logs", CancellationToken.None), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        saved.ShouldBeTrue();
+        session.WowLogsFolder.ShouldBe("/mnt/wow/_retail_/Logs");
+        _store.Saved.WowLogsFolder.ShouldBe("/mnt/wow/_retail_/Logs");
+    }
+
     // A context that runs what is posted to it at once, on the posting thread, and counts the posts.
     private sealed class RecordingContext : SynchronizationContext
     {

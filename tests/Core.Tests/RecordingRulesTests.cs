@@ -322,6 +322,29 @@ public class RecordingRulesTests
     }
 
     [Fact]
+    public void An_abandon_vote_teleport_with_no_line_after_it_stops_as_Abandoned_on_ticks_alone()
+    {
+        // The vote writes no end line: the previous key's zeroed end shows right before this key's start, and after the teleport out the log is quiet.
+        ZeroedEnd();
+        Start();
+        Play(90);
+        var exit = Now;
+        Zone(City);
+
+        for (var second = 0; second < 119; second++)
+        {
+            Wait(Seconds(1));
+            ShouldNotStop(Tick());
+        }
+
+        Wait(Seconds(1));
+        var stop = OnlyStop(Tick());
+
+        stop.ShouldBe(new RecordingAction.Stop(new Outcome.Abandoned(), exit, exit + Seconds(10)));
+        _rules.Status.ShouldBe(new RecordingStatus.Idle());
+    }
+
+    [Fact]
     public void Coming_back_within_the_grace_continues_the_same_Recording()
     {
         Start();
