@@ -38,6 +38,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
 
     // Capture gets one automatic retry when the game appears or capture ends by itself outside a key; Try again and a start line try once.
     private const int AutomaticAttempts = 2;
+    private readonly object _failureLock = new();
     private const int SingleAttempt = 1;
 
     // While a key records, the room left is looked at this often.
@@ -342,22 +343,23 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
 
     // Screen capture of the running game didn't start (failure) or runs again, or the game went (null). One notification per failure:
     // it is shown when a failure begins, never again while it lasts, and a failure that comes after capture ran again is a new one.
-    private async Task SetCaptureFailureAsync(CaptureFailure? failure)
+    private async Task SetCaptureFailureAsync(CaptureFailure? failure, CancellationToken cancellationToken)
     {
-        var began = failure is not null && CaptureFailure is null;
-        if (failure == CaptureFailure)
+        bool began;
+        lock (_failureLock)
         {
-            return;
+            began = failure is not null && CaptureFailure is null;
+            if (failure == CaptureFailure)
+            {
+                return;
+            }
+
+            CaptureFailure = failure;
         }
 
-        CaptureFailure = failure;
         if (failure is null)
         {
             _logger.LogInformation("The capture failure is over");
-        }
-        else
-        {
-            _logger.LogError("{Failure}: {Reason}", CaptureFailure.DidNotStart, failure.Reason);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -365,12 +367,16 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         {
             try
             {
-                await _notifier.NotifyAsync("Runwind isn't recording video", "screen capture didn't start", CancellationToken.None);
+                await _notifier.NotifyAsync("Runwind isn't recording video", "screen capture didn't start", cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                // The game went or following ended: the failure is cleared with it.
             }
             catch (Exception ex)
             {
                 // The edge of the notification: the failure is already shown in Status, and nothing may end the capture handling.
-                _logger.LogError(ex, "The notification of the capture failure could not be shown");
+                _logger.LogWarning(ex, "The notification of the capture failure could not be shown");
             }
         }
     }
@@ -445,6 +451,8 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
 
         // Whether the engine was last seen running, so that its ending by itself is told from one that never ran. Under _captureLock.
         private bool _captureWasRunning;
+        private readonly Queue<DateTimeOffset> _crashes = new();
+        private static readonly TimeSpan CrashWindow = TimeSpan.FromMinutes(2);
 
         // What the log's header says, and whether a line has shown advanced fields since: only the reading task touches them.
         private LocalLogHeader? _header;
@@ -537,7 +545,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             await FinishOpenRecordingAsync();
             await StopCaptureAsync();
             _owner._capture.StateChanged -= OnCaptureStateChanged;
-            await _owner.SetCaptureFailureAsync(null);
+            await _owner.SetCaptureFailureAsync(null, CancellationToken.None);
             logger.LogInformation("Stopped following the combat log in {Folder}", Folder);
         }
 
@@ -909,13 +917,15 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             }
         }
 
+        // Under _captureLock: the game runs, no start is under way and following goes on.
+        private bool CanStartCapture() => _gameRunning && _captureStart.IsCompleted && !_followToken.IsCancellationRequested;
+
         // The tool the capture was waiting for may have turned up: with the game running and no capture set up, it starts now.
         public void ToolsChanged()
         {
             lock (_captureLock)
             {
-                if (!_gameRunning || _captureSetUp || !_captureStart.IsCompleted || _followToken.IsCancellationRequested
-                    || _owner._tools.LocationOf(Tool.GpuScreenRecorder) is null)
+                if (_captureSetUp || !CanStartCapture() || _owner._tools.LocationOf(Tool.GpuScreenRecorder) is null)
                 {
                     return;
                 }
@@ -951,7 +961,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                     var result = await StartOnceAsync(settings, cancellationToken);
                     if (result is CaptureStart.Running)
                     {
-                        await _owner.SetCaptureFailureAsync(null);
+                        await _owner.SetCaptureFailureAsync(null, cancellationToken);
                         await ConsiderVideoAsync(cancellationToken);
                         return;
                     }
@@ -966,7 +976,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                     if (attempt >= attempts)
                     {
                         logger.LogWarning("Capture did not start: {Reason}", reason);
-                        await _owner.SetCaptureFailureAsync(new CaptureFailure(reason));
+                        await _owner.SetCaptureFailureAsync(new CaptureFailure(reason), cancellationToken);
                         await ConsiderVideoAsync(cancellationToken);
                         return;
                     }
@@ -993,7 +1003,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             }
             catch (Exception ex)
             {
-                _owner._logger.LogError(ex, "Capture could not be started");
+                _owner._logger.LogWarning(ex, "Capture could not be started");
                 return new CaptureStart.Failed("Capture could not be started");
             }
         }
@@ -1063,15 +1073,34 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                         return;
                     }
 
+                    var loops = false;
                     lock (_captureLock)
                     {
-                        if (!_gameRunning || !_captureStart.IsCompleted || _followToken.IsCancellationRequested)
+                        if (!CanStartCapture())
                         {
                             return;
                         }
 
-                        _owner._logger.LogWarning("Capture ended by itself: starting it again");
-                        StartCapture(_followToken, AutomaticAttempts);
+                        // One automatic restart: an engine that comes up and dies again within the window is a failure, not a loop.
+                        var now = _owner._time.GetUtcNow();
+                        while (_crashes.Count > 0 && now - _crashes.Peek() > CrashWindow)
+                        {
+                            _crashes.Dequeue();
+                        }
+
+                        loops = _crashes.Count > 0;
+                        _crashes.Enqueue(now);
+                        if (!loops)
+                        {
+                            _owner._logger.LogWarning("Capture ended by itself: starting it again");
+                            StartCapture(_followToken, AutomaticAttempts);
+                        }
+                    }
+
+                    if (loops)
+                    {
+                        _owner._logger.LogWarning("Capture ended by itself again within {Window}: not started again", CrashWindow);
+                        await _owner.SetCaptureFailureAsync(new CaptureFailure("gpu-screen-recorder kept ending by itself"), _followToken);
                     }
                 }
                 finally
@@ -1085,7 +1114,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             }
             catch (Exception ex)
             {
-                _owner._logger.LogError(ex, "Capture could not be started again after it ended");
+                _owner._logger.LogWarning(ex, "Capture could not be started again after it ended");
             }
         }
 
@@ -1203,11 +1232,12 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                             lock (_captureLock)
                             {
                                 _gameRunning = false;
+                                _crashes.Clear();
                             }
 
                             await HandleAsync(new RecordingInput.GameGone(), null, cancellationToken);
                             await StopCaptureAsync();
-                            await _owner.SetCaptureFailureAsync(null);
+                            await _owner.SetCaptureFailureAsync(null, CancellationToken.None);
                             break;
                     }
                 }

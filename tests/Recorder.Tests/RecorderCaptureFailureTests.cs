@@ -172,6 +172,36 @@ public class RecorderCaptureFailureTests
     }
 
     [Fact]
+    public async Task Capture_that_starts_and_ends_again_at_once_is_a_failure_not_a_loop()
+    {
+        await using var harness = await RecorderHarness.StartedWithCaptureAsync();
+
+        harness.Capture.Crash();
+        await RecorderHarness.UntilAsync(() => harness.Capture.Started.Count == 2 && harness.Capture.IsRunning, "capture to start again");
+        harness.Time.Advance(TimeSpan.FromSeconds(5));
+        harness.Capture.Crash();
+        await RecorderHarness.UntilAsync(() => harness.Recorder.CaptureFailure is not null, "the failure");
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        harness.Capture.Started.Count.ShouldBe(2, "one automatic restart, then no more");
+        harness.Notifier.Shown.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Capture_that_ends_again_long_after_the_restart_is_restarted_again()
+    {
+        await using var harness = await RecorderHarness.StartedWithCaptureAsync();
+
+        harness.Capture.Crash();
+        await RecorderHarness.UntilAsync(() => harness.Capture.Started.Count == 2 && harness.Capture.IsRunning, "capture to start again");
+        harness.Time.Advance(TimeSpan.FromMinutes(10));
+        harness.Capture.Crash();
+        await RecorderHarness.UntilAsync(() => harness.Capture.Started.Count == 3 && harness.Capture.IsRunning, "capture to start again");
+
+        harness.Recorder.CaptureFailure.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Capture_that_ends_during_a_key_with_video_is_not_started_again_for_that_key()
     {
         await using var harness = await RecorderHarness.StartedWithCaptureAsync();

@@ -27,6 +27,8 @@ public sealed class NotifySendNotifier(IChildProcessHost host, ILogger<NotifySen
 
     public Task NotifyAsync(string summary, string body, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         // The program waits for the notification to be closed so that it can tell a click: nothing waits for it here.
         if (!TryStart([$"--app-name={AppName}", $"--action={ClickAction}=Show {AppName}", "--wait", summary, body], watchClick: true, out var process))
         {
@@ -115,7 +117,7 @@ public sealed class NotifySendNotifier(IChildProcessHost host, ILogger<NotifySen
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "The notification {Summary} could not be followed", summary);
+            logger.LogWarning(ex, "The notification {Summary} could not be followed", summary);
         }
     }
 
