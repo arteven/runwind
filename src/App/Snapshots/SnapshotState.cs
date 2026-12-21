@@ -101,6 +101,31 @@ public sealed record SnapshotState(
                 scene.Shell.Library.OpenSettingsCommand.Execute(null);
             }),
 
+        // Rolling storage: the cap and the floor, each with what the pruner found beside it.
+        new("recorder-settings-storage",
+            "Settings → Recording with the pruner's findings: Size cap 100 GB with \"63 GB used\", Free-space floor 10 GB with \"412 GB free\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Storage = new RecorderStorage(63_400_000_000, StorageLimits.Default, 412_300_000_000, FloorUnmet: false);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        new("recorder-settings-storage-error",
+            "Settings → Recording after a floor under 2 GB was typed: the red line says why it is refused and the box shows the floor in use",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Storage = new RecorderStorage(63_400_000_000, StorageLimits.Default, 412_300_000_000, FloorUnmet: false);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+                scene.Shell.Settings.Recording.FreeSpaceFloorGb = 1;
+                await scene.Shell.Settings.Recording.SaveTask;
+            }),
+
         // Story 54: Pookiexo is Your character because a recorded Run says so; Brannox was added by hand.
         new("recorder-settings-your-characters",
             "Settings → Recording with two recorded Runs and Brannox added by hand: Your characters reads \"Pookiexo, Brannox\" with Add… after it",
@@ -1659,6 +1684,31 @@ public sealed record SnapshotState(
                 scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
                 await scene.Shell.StartAsync(CancellationToken.None);
                 scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
+            },
+            OpenStatus),
+
+        // Rolling storage in the Recorder group: the space line, and the amber warning when the floor can't be kept.
+        new("status-popover-recorder-space",
+            "The status popover with the combat log followed and the space line under it: \"Temporary recordings 63 of 100 GB · 412 GB free\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Following();
+                scene.RecorderStatus.Storage = new RecorderStorage(63_400_000_000, StorageLimits.Default, 412_300_000_000, FloorUnmet: false);
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-floor-unmet",
+            "The status popover while a key records with under 10 GB free and no temporary recording left: the space line and the amber \"Under 10 GB free, no temporary recordings left to delete\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
+                scene.RecorderStatus.Storage = new RecorderStorage(0, StorageLimits.Default, 7_400_000_000, FloorUnmet: true);
             },
             OpenStatus),
 
