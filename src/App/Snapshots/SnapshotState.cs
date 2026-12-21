@@ -1720,6 +1720,18 @@ public sealed record SnapshotState(
             },
             OpenStatus),
 
+        new("status-popover-recorder-no-portal",
+            "The status popover on a desktop with no window-capture portal: a red \"This desktop doesn't offer screen capture\" on the Screen capture row, with no button, and the status icon red",
+            async scene =>
+            {
+                scene.GpuScreenRecorder.Installed = new ToolState.Found("/usr/bin/gpu-screen-recorder", "6.1.7")
+                {
+                    RecorderInfo = new GpuScreenRecorderInfo(RecorderCodecs.H264, RecorderCaptureOptions.None),
+                };
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+            },
+            OpenStatus),
+
         new("status-popover-recorder-capture-working",
             "The status popover with capture working: a calm Screen capture row with a quiet \"Choose window again\"",
             async scene =>
