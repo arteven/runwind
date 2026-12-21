@@ -95,6 +95,12 @@ public sealed class RunFileCodec
             root["video"] = EncodeVideo(video);
         }
 
+        // Absent is Temporary.
+        if (run.Saved)
+        {
+            root["saved"] = true;
+        }
+
         if (run.Log is { } log)
         {
             root["log"] = LogRegistry.Encode(log);
@@ -185,6 +191,7 @@ public sealed class RunFileCodec
             // Absent while every player is as their role has them.
             TrackedChanges = root["trackedChanges"] is null ? [] : [.. Array(root, "trackedChanges").Select(DecodeTrackedChange)],
             Video = root["video"] is JsonObject video ? DecodeVideo(video) : null,
+            Saved = root["saved"] is not null && Bool(root, "saved"),
         };
     }
 

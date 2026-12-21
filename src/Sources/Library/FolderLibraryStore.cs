@@ -13,7 +13,11 @@ namespace Runwind.Sources.Library;
 /// temporary file and renamed into place, <c>run.json</c> last, so a crash leaves either a whole
 /// Run or a folder the scan ignores.
 /// </summary>
-public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec codec, ILogger<FolderLibraryStore> logger) : ILibraryStore
+/// <remarks>
+/// A recorded Run's video is not in its folder but in the recordings folder, which the user may move: it is read each time
+/// from <c>recordingsFolder</c>. The store only ever deletes a video, with its Run, and only by a plain file name in that folder.
+/// </remarks>
+public sealed class FolderLibraryStore(string libraryDirectory, Func<string> recordingsFolder, RunFileCodec codec, ILogger<FolderLibraryStore> logger) : ILibraryStore
 {
     public const string RunFileName = "run.json";
 
@@ -45,7 +49,7 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
             if (name.EndsWith(RemovedSuffix, StringComparison.Ordinal) && RunId.TryParse(name[..^RemovedSuffix.Length], out _))
             {
                 logger.LogInformation("Deleting {Folder}, left by a removal that was cut short", name);
-                TryDelete(folder);
+                await DeleteRemovedAsync(folder, cancellationToken);
                 continue;
             }
 
@@ -333,9 +337,9 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         return files;
     }
 
-    public Task RemoveAsync(RunId id, CancellationToken cancellationToken) => Task.Run(() => Remove(id), cancellationToken);
+    public Task RemoveAsync(RunId id, CancellationToken cancellationToken) => Task.Run(() => RemoveFolderAsync(id, cancellationToken), cancellationToken);
 
-    private void Remove(RunId id)
+    private async Task RemoveFolderAsync(RunId id, CancellationToken cancellationToken)
     {
         var folder = FolderOf(id);
         if (!Directory.Exists(folder))
@@ -353,9 +357,66 @@ public sealed class FolderLibraryStore(string libraryDirectory, RunFileCodec cod
         }
 
         Directory.Move(folder, removed);
-        if (TryDelete(removed))
+        if (await DeleteRemovedAsync(removed, cancellationToken))
         {
             logger.LogInformation("Deleted the folder of Run {RunId}", id);
+        }
+    }
+
+    // Deletes the Recording of a Run that is no longer one, then what is left of its folder. The Recording goes first, and
+    // the folder is kept while it can't: its run file is what says which video to delete, so the next scan tries again.
+    private async Task<bool> DeleteRemovedAsync(string removedFolder, CancellationToken cancellationToken)
+    {
+        foreach (var file in await RecordingFilesOfAsync(removedFolder, cancellationToken))
+        {
+            if (!TryDeleteRecording(file))
+            {
+                return false;
+            }
+        }
+
+        return TryDelete(removedFolder);
+    }
+
+    private async Task<IReadOnlyList<string>> RecordingFilesOfAsync(string folder, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var bytes = await File.ReadAllBytesAsync(Path.Combine(folder, RunFileName), cancellationToken);
+            return codec.Decode(bytes) is RunFileRead.Read read ? [.. read.Run.RecordingFiles] : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Without its run file there is no telling which video it had.
+            logger.LogDebug(ex, "No run file in {Folder} to name a Recording", Path.GetFileName(folder));
+            return [];
+        }
+    }
+
+    private bool TryDeleteRecording(string fileName)
+    {
+        if (fileName.Length == 0 || Path.GetFileName(fileName) != fileName)
+        {
+            logger.LogWarning("Not deleting a Recording named {FileName}: it isn't a plain file name", fileName);
+            return true;
+        }
+
+        try
+        {
+            // Nothing happens when it is not there: the user may have deleted it, or moved the folder.
+            File.Delete(Path.Combine(recordingsFolder(), fileName));
+            logger.LogInformation("Deleted the Recording {FileName}", fileName);
+            return true;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // The recordings folder is not there: neither is the video.
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not delete the Recording {FileName}", fileName);
+            return false;
         }
     }
 

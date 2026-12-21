@@ -18,18 +18,21 @@ namespace Runwind.Sources.Tests;
 public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
 {
     private readonly string _library = Path.Combine(Path.GetTempPath(), "runwind-tests-" + Guid.NewGuid().ToString("N"), "library");
+    private readonly string _recordings = Path.Combine(Path.GetTempPath(), "runwind-tests-" + Guid.NewGuid().ToString("N"), "recordings");
     private readonly FakeLogger<FolderLibraryStore> _logger = new();
 
     protected override ILibraryStore CreateStore() => Store(RunFileCodec.Current);
 
-    private FolderLibraryStore Store(RunFileCodec codec) => new(_library, codec, _logger);
+    private FolderLibraryStore Store(RunFileCodec codec) => new(_library, () => _recordings, codec, _logger);
 
     public void Dispose()
     {
-        var root = Path.GetDirectoryName(_library)!;
-        if (Directory.Exists(root))
+        foreach (var root in new[] { Path.GetDirectoryName(_library)!, Path.GetDirectoryName(_recordings)! })
         {
-            Directory.Delete(root, recursive: true);
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
         }
     }
 
@@ -215,6 +218,98 @@ public sealed class FolderLibraryStoreTests : LibraryStoreContract, IDisposable
 
         Directory.EnumerateFileSystemEntries(_library).ShouldBeEmpty();
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Information && record.Message.Contains(run.Id.Value));
+    }
+
+    // A recorded Run kept in the folder store, with its video written in the recordings folder.
+    private async Task<RunRecord> RecordedRunWithVideoAsync(FolderLibraryStore store, string id = "01J0KEYAAAAAAAAAAAAAAAAAAA")
+    {
+        var json = new RaiderIoRunJson();
+        var run = NewRun(json, RunId.Parse(id)) with
+        {
+            Footage = [new RunFootage(new FootageLocator.Local(id + ".mp4"), null, "Healer1", null)],
+            Video = new VideoState.Recorded(),
+        };
+        await store.AddAsync(run, json.ToFiles(), TestContext.Current.CancellationToken);
+        Directory.CreateDirectory(_recordings);
+        await File.WriteAllBytesAsync(Path.Combine(_recordings, id + ".mp4"), [1, 2, 3], TestContext.Current.CancellationToken);
+        return run;
+    }
+
+    [Fact]
+    public async Task Removing_a_recorded_Run_deletes_its_Recording_and_leaves_the_other_files_in_the_recordings_folder()
+    {
+        var store = Store(RunFileCodec.Current);
+        var run = await RecordedRunWithVideoAsync(store);
+        await File.WriteAllBytesAsync(Path.Combine(_recordings, "01J0KEYBBBBBBBBBBBBBBBBBBB.mp4"), [9], TestContext.Current.CancellationToken);
+
+        await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
+
+        Directory.EnumerateFileSystemEntries(_library).ShouldBeEmpty();
+        Directory.EnumerateFiles(_recordings).Select(Path.GetFileName).ShouldBe(["01J0KEYBBBBBBBBBBBBBBBBBBB.mp4"]);
+    }
+
+    [Fact]
+    public async Task Removing_a_recorded_Run_whose_Recording_is_already_gone_still_removes_the_Run()
+    {
+        var store = Store(RunFileCodec.Current);
+        var run = await RecordedRunWithVideoAsync(store);
+        File.Delete(Path.Combine(_recordings, run.Id.Value + ".mp4"));
+
+        await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
+
+        Directory.EnumerateFileSystemEntries(_library).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Removing_a_recorded_Run_never_deletes_outside_the_recordings_folder()
+    {
+        var store = Store(RunFileCodec.Current);
+        var run = await RecordedRunWithVideoAsync(store);
+        var outside = Path.Combine(Path.GetDirectoryName(_recordings)!, "precious.mp4");
+        await File.WriteAllBytesAsync(outside, [7], TestContext.Current.CancellationToken);
+        var sneaky = run with { Footage = [new RunFootage(new FootageLocator.Local("../precious.mp4"), null, "Healer1", null)] };
+        await store.SaveAsync(sneaky, TestContext.Current.CancellationToken);
+
+        await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
+
+        File.Exists(outside).ShouldBeTrue();
+        Directory.EnumerateFileSystemEntries(_library).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_Recording_that_cannot_be_deleted_leaves_the_removal_for_a_later_scan_to_finish()
+    {
+        var store = Store(RunFileCodec.Current);
+        var run = await RecordedRunWithVideoAsync(store);
+        var video = Path.Combine(_recordings, run.Id.Value + ".mp4");
+        // A folder where the file is makes the delete fail.
+        File.Delete(video);
+        Directory.CreateDirectory(video);
+        await File.WriteAllBytesAsync(Path.Combine(video, "blocker"), [1], TestContext.Current.CancellationToken);
+
+        await store.RemoveAsync(run.Id, TestContext.Current.CancellationToken);
+
+        // The Run is gone from the Library at once; what is left of it is not a Run, and stays until the video can go.
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+        Directory.Exists(FolderOf(run.Id) + FolderLibraryStore.RemovedSuffix).ShouldBeTrue();
+        Directory.Delete(video, recursive: true);
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+
+        Directory.EnumerateFileSystemEntries(_library).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task What_is_left_of_a_removal_cut_short_takes_its_Recording_with_it_when_the_next_scan_deletes_it()
+    {
+        var store = Store(RunFileCodec.Current);
+        var run = await RecordedRunWithVideoAsync(store);
+        Directory.Move(FolderOf(run.Id), FolderOf(run.Id) + FolderLibraryStore.RemovedSuffix);
+
+        (await store.ScanAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
+
+        Directory.EnumerateFileSystemEntries(_library).ShouldBeEmpty();
+        Directory.EnumerateFileSystemEntries(_recordings).ShouldBeEmpty();
     }
 
     [Fact]
