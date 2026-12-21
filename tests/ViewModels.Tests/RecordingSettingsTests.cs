@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Locations;
+using Runwind.Core.Recording;
 using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
@@ -208,6 +209,49 @@ public class RecordingSettingsTests
 
         Recording.TimesError.ShouldBeNull();
         _harness.RecorderSettingsStore.Saved.ShouldBe(new RecorderSettings(TailSeconds: 8, GraceMinutes: 3, SilenceMinutes: 20));
+    }
+
+    [Fact]
+    public async Task The_size_cap_and_floor_start_at_100_and_10_GB_and_are_saved_when_changed()
+    {
+        Recording.SizeCapGb.ShouldBe(100);
+        Recording.FreeSpaceFloorGb.ShouldBe(10);
+
+        Recording.SizeCapGb = 200;
+        await Recording.SaveTask;
+        Recording.FreeSpaceFloorGb = 25;
+        await Recording.SaveTask;
+
+        Recording.StorageError.ShouldBeNull();
+        _harness.RecorderSettingsStore.Saved.ShouldBe(new RecorderSettings(SizeCapGb: 200, FreeSpaceFloorGb: 25));
+    }
+
+    [Fact]
+    public async Task A_floor_below_2_GB_is_refused_with_the_reason_and_the_box_goes_back_to_the_value_in_use()
+    {
+        var changed = new List<string?>();
+        Recording.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Recording.FreeSpaceFloorGb = 1;
+        await Recording.SaveTask;
+
+        Recording.StorageError.ShouldNotBeNull().ShouldContain("2 GB");
+        Recording.ShowsStorageError.ShouldBeTrue();
+        Recording.FreeSpaceFloorGb.ShouldBe(10);
+        changed.ShouldContain(nameof(RecordingSettingsViewModel.FreeSpaceFloorGb));
+        _harness.RecorderSettingsStore.Writes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_amount_used_and_the_free_space_show_beside_the_cap_and_the_floor_once_the_pruner_has_looked()
+    {
+        Recording.UsedText.ShouldBeEmpty();
+        Recording.FreeText.ShouldBeEmpty();
+
+        _harness.RecorderSource.Storage = new RecorderStorage(63_400_000_000, StorageLimits.Default, 412_000_000_000, FloorUnmet: false);
+
+        Recording.UsedText.ShouldBe("63 GB used");
+        Recording.FreeText.ShouldBe("412 GB free");
     }
 
     [Fact]

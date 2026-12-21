@@ -79,6 +79,23 @@
             </StackPanel>
             <TextBlock x:Name="RecordingsFolderError" Text="{Binding Recording.FolderError}" Classes="small error" Margin="152,-6,0,0"
                        IsVisible="{Binding Recording.ShowsFolderError}" />
+            <!-- Rolling storage: the cap on the Temporary recordings with what they take, and the floor with the room left. -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Size cap for temporary recordings" Classes="muted" Width="140" TextWrapping="Wrap" VerticalAlignment="Center"
+                         ToolTip.Tip="The oldest temporary recording is deleted, with its Run, when they take more. Saved Runs are outside the cap." />
+              <TextBox x:Name="SizeCapGb" Text="{Binding Recording.SizeCapGb, Mode=TwoWay}" Width="64" TextAlignment="Right" />
+              <TextBlock Text="GB" Classes="muted" VerticalAlignment="Center" />
+              <TextBlock x:Name="UsedText" Text="{Binding Recording.UsedText}" Classes="small muted" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Free-space floor" Classes="muted" Width="140" VerticalAlignment="Center"
+                         ToolTip.Tip="Temporary recordings are deleted, oldest first, to keep this much free on the recordings disk. Saved Runs are never deleted." />
+              <TextBox x:Name="FreeSpaceFloorGb" Text="{Binding Recording.FreeSpaceFloorGb, Mode=TwoWay}" Width="64" TextAlignment="Right" />
+              <TextBlock Text="GB" Classes="muted" VerticalAlignment="Center" />
+              <TextBlock x:Name="FreeText" Text="{Binding Recording.FreeText}" Classes="small muted" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock x:Name="RecordingStorageError" Text="{Binding Recording.StorageError}" Classes="small error" Margin="152,-6,0,0"
+                       IsVisible="{Binding Recording.ShowsStorageError}" />
             <StackPanel Orientation="Horizontal" Spacing="12">
               <TextBlock Text="Tail after the end" Classes="muted" Width="140" VerticalAlignment="Center" />
               <TextBox x:Name="TailSeconds" Text="{Binding Recording.TailSeconds, Mode=TwoWay}" Width="64" TextAlignment="Right" />

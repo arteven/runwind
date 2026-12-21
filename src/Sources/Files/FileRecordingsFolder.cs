@@ -55,6 +55,51 @@ public sealed class FileRecordingsFolder(ILogger<FileRecordingsFolder> logger) :
         return Task.FromResult(names);
     }
 
+    public Task<IReadOnlyList<FolderFile>> ListFileSizesAsync(string folder, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var files = new List<FolderFile>();
+        if (Directory.Exists(folder))
+        {
+            foreach (var path in Directory.EnumerateFiles(folder))
+            {
+                try
+                {
+                    files.Add(new FolderFile(Path.GetFileName(path), new FileInfo(path).Length));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Gone since it was listed (a video being finalised, or deleted by hand): not there to count.
+                    logger.LogDebug(ex, "{File} in the recordings folder could not be measured", Path.GetFileName(path));
+                }
+            }
+        }
+
+        files.Sort((a, b) => StringComparer.Ordinal.Compare(a.Name, b.Name));
+        return Task.FromResult<IReadOnlyList<FolderFile>>(files);
+    }
+
+    public Task<long?> FreeSpaceAsync(string folder, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            // The folder may not be made yet: the disk it will be on is that of its nearest folder that is.
+            var existing = Path.GetFullPath(folder);
+            while (!Directory.Exists(existing) && Path.GetDirectoryName(existing) is { } parent)
+            {
+                existing = parent;
+            }
+
+            return Task.FromResult<long?>(new DriveInfo(existing).AvailableFreeSpace);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            logger.LogWarning(ex, "The free space of the disk of {Folder} can't be told", folder);
+            return Task.FromResult<long?>(null);
+        }
+    }
+
     public async Task<byte[]?> ReadFileAsync(string folder, string fileName, CancellationToken cancellationToken)
     {
         try

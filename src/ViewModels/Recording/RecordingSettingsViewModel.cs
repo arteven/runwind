@@ -20,12 +20,17 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
     private readonly IFolderPicker _picker;
     private readonly AppLocations _locations;
     private readonly YourCharacters _yourCharacters;
+    private readonly IRecorderStatusSource _status;
+    private SynchronizationContext? _context;
 
     // The recordings folder last looked at, so that a folder saved with Auto-record already on is checked once at launch.
     private string? _checkedFolder;
 
-    public RecordingSettingsViewModel(RecorderSettingsSession settings, IRecordingsFolder folder, IFolderOpener opener, IFolderPicker picker, AppLocations locations, YourCharacters yourCharacters)
+    public RecordingSettingsViewModel(RecorderSettingsSession settings, IRecordingsFolder folder, IFolderOpener opener, IFolderPicker picker, AppLocations locations, YourCharacters yourCharacters, IRecorderStatusSource status)
     {
+        _status = status;
+        _context = SynchronizationContext.Current;
+        status.Changed += (_, _) => UsageChangedOnItsContext();
         _yourCharacters = yourCharacters;
         yourCharacters.Changed += (_, _) =>
         {
@@ -82,6 +87,33 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
         get => (int)_settings.Rules.Silence.TotalMinutes;
         set => SaveTask = ChangeTimeAsync(token => _settings.SetSilenceAsync(TimeSpan.FromMinutes(value), token));
     }
+
+    /// <summary>Size cap for temporary recordings, in GB.</summary>
+    public int SizeCapGb
+    {
+        get => _settings.SizeCapGb;
+        set => SaveTask = ChangeStorageAsync(token => _settings.SetSizeCapAsync(value, token));
+    }
+
+    /// <summary>Free-space floor, in GB.</summary>
+    public int FreeSpaceFloorGb
+    {
+        get => _settings.FreeSpaceFloorGb;
+        set => SaveTask = ChangeStorageAsync(token => _settings.SetFreeSpaceFloorAsync(value, token));
+    }
+
+    /// <summary>What the Temporary recordings take, "63 GB used", beside the cap; empty until the pruner has looked.</summary>
+    public string UsedText => _status.Storage is { } storage ? $"{StorageText.Gb(storage.TemporaryBytes)} GB used" : string.Empty;
+
+    /// <summary>The room left on the recordings disk, "412 GB free", beside the floor; empty until the pruner has looked.</summary>
+    public string FreeText => _status.Storage is { } storage ? $"{StorageText.Gb(storage.FreeBytes)} GB free" : string.Empty;
+
+    /// <summary>Why the cap or floor just typed was refused, or null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsStorageError))]
+    public partial string? StorageError { get; private set; }
+
+    public bool ShowsStorageError => StorageError is not null;
 
     /// <summary>Your characters, as one line: "Pookiexo, Brannox"; "None yet" before a key is recorded or one is added.</summary>
     public string CharactersText => _yourCharacters.Names is { Count: > 0 } names ? string.Join(", ", names) : "None yet";
@@ -154,8 +186,11 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
     public void Opened()
     {
         TimesError = null;
+        StorageError = null;
         SaveError = null;
         CancelAddCharacter();
+        OnPropertyChanged(nameof(SizeCapGb));
+        OnPropertyChanged(nameof(FreeSpaceFloorGb));
         OnPropertyChanged(nameof(TailSeconds));
         OnPropertyChanged(nameof(GraceMinutes));
         OnPropertyChanged(nameof(SilenceMinutes));
@@ -268,6 +303,42 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
         }
     }
 
+    private async Task ChangeStorageAsync(Func<CancellationToken, Task<SettingChange>> change)
+    {
+        var result = await change(CancellationToken.None);
+        StorageError = result.Problem;
+        if (result.Problem is null)
+        {
+            SaveError = result.Saved ? null : SettingsViewModel.CouldNotSave;
+        }
+        else
+        {
+            // What the box holds is not what is kept: it goes back to the value in use.
+            OnPropertyChanged(nameof(SizeCapGb));
+            OnPropertyChanged(nameof(FreeSpaceFloorGb));
+        }
+    }
+
+    // The pruner works on its own thread; what it found is shown on the one the screen was made on.
+    private void UsageChangedOnItsContext()
+    {
+        _context ??= SynchronizationContext.Current;
+        if (_context is null || SynchronizationContext.Current == _context)
+        {
+            OnUsageChanged();
+        }
+        else
+        {
+            _context.Post(_ => OnUsageChanged(), null);
+        }
+    }
+
+    private void OnUsageChanged()
+    {
+        OnPropertyChanged(nameof(UsedText));
+        OnPropertyChanged(nameof(FreeText));
+    }
+
     private void OnSettingsChanged()
     {
         if (AutoRecord && _checkedFolder != _settings.RecordingsFolder)
@@ -276,6 +347,8 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
             _ = CheckFolderAsync(CancellationToken.None);
         }
 
+        OnPropertyChanged(nameof(SizeCapGb));
+        OnPropertyChanged(nameof(FreeSpaceFloorGb));
         OnPropertyChanged(nameof(AutoRecord));
         OnPropertyChanged(nameof(AutoRecordTooltip));
         OnPropertyChanged(nameof(ShowsDetails));

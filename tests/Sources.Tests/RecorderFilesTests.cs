@@ -50,6 +50,29 @@ public sealed class RecorderFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task The_files_of_the_recordings_folder_are_listed_with_their_sizes()
+    {
+        var recordings = Path.Combine(_folder, "Videos");
+        Directory.CreateDirectory(recordings);
+        await File.WriteAllBytesAsync(Path.Combine(recordings, "b.mp4"), new byte[1234], TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(Path.Combine(recordings, "a.recording.json"), new byte[7], TestContext.Current.CancellationToken);
+        var folder = new FileRecordingsFolder(new FakeLogger<FileRecordingsFolder>());
+
+        (await folder.ListFileSizesAsync(recordings, TestContext.Current.CancellationToken)).ShouldBe([new FolderFile("a.recording.json", 7), new FolderFile("b.mp4", 1234)]);
+        (await folder.ListFileSizesAsync(Path.Combine(_folder, "nowhere"), TestContext.Current.CancellationToken)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_free_space_is_told_for_a_folder_that_is_not_made_yet_too()
+    {
+        var folder = new FileRecordingsFolder(new FakeLogger<FileRecordingsFolder>());
+        Directory.CreateDirectory(_folder);
+
+        (await folder.FreeSpaceAsync(_folder, TestContext.Current.CancellationToken)).ShouldNotBeNull().ShouldBeGreaterThan(0);
+        (await folder.FreeSpaceAsync(Path.Combine(_folder, "Videos", "Runwind"), TestContext.Current.CancellationToken)).ShouldNotBeNull().ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
     public async Task A_missing_recordings_folder_is_made_and_leaves_nothing_in_it()
     {
         var recordings = Path.Combine(_folder, "Videos", "Runwind");

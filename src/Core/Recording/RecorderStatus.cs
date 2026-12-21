@@ -15,6 +15,15 @@ public abstract record RecorderStatus
     public sealed record Recording(RecordingKey Key, DateTimeOffset Since) : RecorderStatus;
 }
 
+/// <summary>
+/// What the Temporary recordings and the recordings disk come to, as the pruner last found them.
+/// </summary>
+/// <param name="TemporaryBytes">What the Temporary recordings take.</param>
+/// <param name="Limits">The cap and the floor they were judged against.</param>
+/// <param name="FreeBytes">The free space on the recordings disk.</param>
+/// <param name="FloorUnmet">True when the free space is under the floor and there is no Temporary Run left to delete.</param>
+public sealed record RecorderStorage(long TemporaryBytes, StorageLimits Limits, long FreeBytes, bool FloorUnmet);
+
 /// <summary>The Recorder's status, observable. The one place a screen learns what the Recorder is doing.</summary>
 public interface IRecorderStatusSource
 {
@@ -27,6 +36,9 @@ public interface IRecorderStatusSource
     /// </summary>
     CombatLogFacts? Log { get; }
 
-    /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/> or <see cref="Log"/> changed.</summary>
+    /// <summary>What the Temporary recordings take and how much room the disk has, as the pruner last found it; null before it first has, or when the room can't be told.</summary>
+    RecorderStorage? Storage { get; }
+
+    /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/>, <see cref="Log"/> or <see cref="Storage"/> changed.</summary>
     event EventHandler? Changed;
 }

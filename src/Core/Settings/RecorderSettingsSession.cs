@@ -40,6 +40,15 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
     /// <summary>The characters the user added by hand, in the order they were added. The ones recorded Runs give are not kept here.</summary>
     public IReadOnlyList<string> AddedCharacters => _settings.YourCharacters ?? [];
 
+    /// <summary>What the Temporary recordings may take, and the free space to keep on the recordings disk.</summary>
+    public StorageLimits Storage => new(SizeCapGb * StorageLimits.Gigabyte, FreeSpaceFloorGb * StorageLimits.Gigabyte);
+
+    /// <summary>The most the Temporary recordings may take, in GB.</summary>
+    public int SizeCapGb => _settings.SizeCapGb ?? StorageLimits.DefaultCapGb;
+
+    /// <summary>The free space to keep on the recordings disk, in GB.</summary>
+    public int FreeSpaceFloorGb => _settings.FreeSpaceFloorGb ?? StorageLimits.DefaultFloorGb;
+
     public string DefaultRecordingsFolder => locations.DefaultRecordingsDir;
 
     /// <summary>The times the start/stop rules wait.</summary>
@@ -70,6 +79,18 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
         {
             logger.LogWarning("The saved WoW logs folder is not a full path, ignoring it");
             logs = null;
+        }
+
+        if (saved.SizeCapGb is { } cap && CapProblem(cap) is not null)
+        {
+            logger.LogWarning("The saved size cap of {Cap} GB is not usable, using the default", cap);
+            saved = saved with { SizeCapGb = null };
+        }
+
+        if (saved.FreeSpaceFloorGb is { } floor && FloorProblem(floor) is not null)
+        {
+            logger.LogWarning("The saved free-space floor of {Floor} GB is not usable, using the default", floor);
+            saved = saved with { FreeSpaceFloorGb = null };
         }
 
         var rules = RulesOf(saved);
@@ -189,6 +210,55 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
         Changed?.Invoke(this, EventArgs.Empty);
         return await SaveAsync(cancellationToken);
     }
+
+    /// <summary>The most the Temporary recordings may take, in whole GB. A change is acted on by the pruner at once.</summary>
+    public async Task<SettingChange> SetSizeCapAsync(int gb, CancellationToken cancellationToken)
+    {
+        if (CapProblem(gb) is { } problem)
+        {
+            return SettingChange.Refused(problem);
+        }
+
+        if (gb == SizeCapGb)
+        {
+            return new SettingChange(null, true);
+        }
+
+        logger.LogInformation("Size cap for temporary recordings set to {Cap} GB", gb);
+        _settings = _settings with { SizeCapGb = gb == StorageLimits.DefaultCapGb ? null : gb };
+        Changed?.Invoke(this, EventArgs.Empty);
+        return new SettingChange(null, await SaveAsync(cancellationToken));
+    }
+
+    /// <summary>The free space to keep on the recordings disk, in whole GB. A change is acted on by the pruner at once.</summary>
+    public async Task<SettingChange> SetFreeSpaceFloorAsync(int gb, CancellationToken cancellationToken)
+    {
+        if (FloorProblem(gb) is { } problem)
+        {
+            return SettingChange.Refused(problem);
+        }
+
+        if (gb == FreeSpaceFloorGb)
+        {
+            return new SettingChange(null, true);
+        }
+
+        logger.LogInformation("Free-space floor set to {Floor} GB", gb);
+        _settings = _settings with { FreeSpaceFloorGb = gb == StorageLimits.DefaultFloorGb ? null : gb };
+        Changed?.Invoke(this, EventArgs.Empty);
+        return new SettingChange(null, await SaveAsync(cancellationToken));
+    }
+
+    private const int MostGb = 100_000;
+
+    private static string? CapProblem(int gb) =>
+        gb is >= 1 and <= MostGb ? null : $"The size cap is between 1 and {MostGb} GB.";
+
+    // Never under where a Recording stops for want of room: the floor would mean nothing there.
+    private static string? FloorProblem(int gb) =>
+        gb >= StorageLimits.StopBytes / StorageLimits.Gigabyte && gb <= MostGb
+            ? null
+            : $"The free-space floor is between {StorageLimits.StopBytes / StorageLimits.Gigabyte} and {MostGb} GB: a Recording stops at {StorageLimits.StopBytes / StorageLimits.Gigabyte} GB free anyway.";
 
     public Task<SettingChange> SetTailAsync(TimeSpan tail, CancellationToken cancellationToken) =>
         SetRulesAsync(Rules with { Tail = tail }, cancellationToken);

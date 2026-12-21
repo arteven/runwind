@@ -233,7 +233,7 @@ internal sealed class Harness
         ViewSettings = new ViewSettingsSession(ViewSettingsStore, NullLogger<ViewSettingsSession>.Instance);
         RecorderSettings = new RecorderSettingsSession(RecorderSettingsStore, Locations, NullLogger<RecorderSettingsSession>.Instance);
         YourCharacters = new YourCharacters(library, RecorderSettings);
-        Recording = new RecordingSettingsViewModel(RecorderSettings, RecordingsFolder, Folders, FolderPicker, Locations, YourCharacters);
+        Recording = new RecordingSettingsViewModel(RecorderSettings, RecordingsFolder, Folders, FolderPicker, Locations, YourCharacters, RecorderSource);
         ToolSession = new ToolsSession([YtDlp, Deno, Libmpv, GpuScreenRecorder, Ffmpeg], ViewSettings, NullLogger<ToolsSession>.Instance);
         ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
         AddonSession = new RunwindAddonSession(RecorderSettings, Addon, Game, RecorderSource, NullLogger<RunwindAddonSession>.Instance);

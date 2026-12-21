@@ -15,6 +15,8 @@ namespace Runwind.Recorder;
 /// start/stop rules, drives the capture engine alongside (it runs while the game does, and records from the start line to the stop),
 /// and hands every finished Recording to <see cref="AddRecordedRunWorkflow"/> as a Run with its video.
 /// At launch, once the Library is loaded and before the log is followed, a Recording Runwind didn't finish is recovered (<see cref="CrashRecovery"/>).
+/// The <see cref="RecordingPruner"/> keeps the recordings within their limits, and only at these times: after crash recovery at launch,
+/// when the cap or the floor is changed, after each finished Recording, and while a key records with the free space under the floor. With under 2 GB free the video of the open Recording stops cleanly, and its Run is partial.
 /// The one module behind its interface: <see cref="StartAsync"/> and <see cref="StopAsync"/> with the host, and
 /// <see cref="IRecorderStatusSource"/> for what it is doing.
 /// </summary>
@@ -32,6 +34,10 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
     private static readonly TimeSpan TickEvery = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(5);
     private const string NoVideoReason = "Log only";
+    private const string DiskFullReason = "disk full";
+
+    // While a key records, the room left is looked at this often.
+    private static readonly TimeSpan SpaceCheckEvery = TimeSpan.FromSeconds(5);
 
     // A video is cut only when it runs this much past where the key ended, and never to less than this.
     private static readonly TimeSpan MinimumTrim = TimeSpan.FromSeconds(1);
@@ -45,6 +51,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
     private readonly ILogTail _tail;
     private readonly AddRecordedRunWorkflow _addRun;
     private readonly CrashRecovery _recovery;
+    private readonly RecordingPruner _pruner;
     private readonly ICaptureEngine _capture;
     private readonly IGameProcessWatcher _watcher;
     private readonly IWowLogsLocator _locator;
@@ -57,6 +64,9 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
     private bool _started;
     private bool _recovered;
+
+    // The cap and floor the recordings were last pruned for, since the Recorder started; null before the first pass.
+    private StorageLimits? _prunedFor;
     private Follow? _following;
     private GameFolderDetector? _detector;
     private RecorderStatus _status = new RecorderStatus.Stopped();
@@ -68,6 +78,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         ILogTail tail,
         AddRecordedRunWorkflow addRun,
         CrashRecovery recovery,
+        RecordingPruner pruner,
         ICaptureEngine capture,
         IGameProcessWatcher watcher,
         IWowLogsLocator locator,
@@ -83,6 +94,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         _tail = tail;
         _addRun = addRun;
         _recovery = recovery;
+        _pruner = pruner;
         _capture = capture;
         _watcher = watcher;
         _locator = locator;
@@ -92,9 +104,12 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         _locations = locations;
         _time = time;
         _logger = logger;
+        pruner.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public RecorderStatus Current => _status;
+
+    public RecorderStorage? Storage => _pruner.Storage;
 
     public CombatLogFacts? Log => _log;
 
@@ -110,6 +125,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
         _started = true;
         _recovered = false;
+        _prunedFor = null;
         _settings.Changed += OnSomethingChanged;
         _library.Changed += OnSomethingChanged;
         _tools.Changed += OnToolsChanged;
@@ -161,6 +177,17 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             {
                 await _recovery.RecoverAsync(_settings.RecordingsFolder, cancellationToken);
                 _recovered = true; // after, so a recovery cancelled partway is tried again
+            }
+
+            // Once recovered (launch), and again when the cap or the floor is not what it was pruned for. Not for any other change of
+            // the settings or the Library, and never while the Library is still loading.
+            if (_started && _recovered && _library.IsLoaded && _prunedFor != _settings.Storage)
+            {
+                var limits = _settings.Storage;
+                if (await PruneSafelyAsync(cancellationToken))
+                {
+                    _prunedFor = limits; // after, so a pass that failed is tried again at the next change
+                }
             }
 
             var folder = _started && _settings.AutoRecord && _library.IsLoaded ? _settings.WowLogsFolder : null;
@@ -222,6 +249,21 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             _logger.LogInformation("The game runs from {Folder}: following the combat log in {Logs}", gameFolder, logs);
             // Not cancellable: the change itself ends the watching that asked for it (the log is then followed), and must still be saved.
             await _settings.RememberWowLogsFolderAsync(logs, CancellationToken.None);
+        }
+    }
+
+    // The edge of the pruner: a failure to make room is logged and never ends what the Recorder is doing. False when it failed.
+    private async Task<bool> PruneSafelyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _pruner.PruneAsync(cancellationToken);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "The recordings could not be pruned");
+            return false;
         }
     }
 
@@ -317,6 +359,9 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         // What the log's header says, and whether a line has shown advanced fields since: only the reading task touches them.
         private LocalLogHeader? _header;
         private bool _advancedSeen;
+
+        // When the room left was last looked at, while a key records. Under the gate.
+        private DateTimeOffset _lastSpaceCheck;
 
         public Follow(string folder, RunRecorder owner)
         {
@@ -587,10 +632,57 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                 }
 
                 ApplyNewRules();
+                if (input is RecordingInput.Tick)
+                {
+                    await CheckSpaceAsync();
+                }
             }
             finally
             {
                 _gate.Release();
+            }
+        }
+
+        // While a key records the room left is looked at: under the floor the oldest Temporary Runs go, and when that
+        // is not enough and under 2 GB is left, the video stops cleanly (the key goes on being logged, and its Run is partial).
+        private async Task CheckSpaceAsync()
+        {
+            if (_open is not { } open)
+            {
+                return;
+            }
+
+            var now = _owner._time.GetUtcNow();
+            if (now - _lastSpaceCheck < SpaceCheckEvery)
+            {
+                return;
+            }
+
+            _lastSpaceCheck = now;
+            try
+            {
+                var folder = _owner._settings.RecordingsFolder;
+                if (await _owner._recordings.FreeSpaceAsync(folder, CancellationToken.None) is not { } free)
+                {
+                    return;
+                }
+
+                if (free < _owner._settings.Storage.FloorBytes)
+                {
+                    await _owner.PruneSafelyAsync(CancellationToken.None);
+                    free = _owner._pruner.Storage?.FreeBytes ?? free;
+                }
+
+                if (free < StorageLimits.StopBytes && open.Capture is not null && open.VideoEnd is null)
+                {
+                    _owner._logger.LogWarning("Only {FreeBytes} bytes are free: stopping the video of Recording {RunId}", free, open.Id);
+                    open.VideoEnd = await _owner._capture.StopRecordingAsync(open.Id, CancellationToken.None);
+                    open.StoppedForSpace = true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _owner._logger.LogWarning(ex, "The room left for Recording {RunId} could not be checked", open.Id);
             }
         }
 
@@ -684,6 +776,11 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                 if (outcomeOfAdd is AddRecordedRunOutcome.Created && open.Capture is not null)
                 {
                     await DeleteSidecarAsync(open);
+                }
+
+                if (outcomeOfAdd is AddRecordedRunOutcome.Created)
+                {
+                    await _owner.PruneSafelyAsync(CancellationToken.None);
                 }
             }
             catch (Exception ex)
@@ -864,7 +961,8 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                 return new FinishedVideo(null, new VideoState.NoVideo(open.NoVideoReason ?? NoVideoReason), null);
             }
 
-            var end = await _owner._capture.StopRecordingAsync(open.Id, CancellationToken.None);
+            // The video may have been stopped already, for want of room.
+            var end = open.VideoEnd ?? await _owner._capture.StopRecordingAsync(open.Id, CancellationToken.None);
             if (end is not CaptureRecordingEnd.Saved saved)
             {
                 var reason = end is CaptureRecordingEnd.Failed failed ? failed.Reason : "The recording did not end";
@@ -900,9 +998,12 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             }
 
             // A capture that ended by itself mid-key leaves a video that stops short of it. The game going away is how a key ends too.
-            VideoState state = saved.EndedEarly is { } why && !_gameGone
-                ? new VideoState.Partial(length ?? default, why)
-                : new VideoState.Recorded();
+            // A video stopped for want of room is partial whatever else: it was Runwind that stopped it, not the game going.
+            VideoState state = open.StoppedForSpace
+                ? new VideoState.Partial(length ?? default, DiskFullReason)
+                : saved.EndedEarly is { } why && !_gameGone
+                    ? new VideoState.Partial(length ?? default, why)
+                    : new VideoState.Recorded();
             return new FinishedVideo(saved.FileName, state, startInVideo);
         }
 
@@ -959,6 +1060,12 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
         /// <summary>Set when capture began a recording for this one.</summary>
         public CaptureOpen? Capture { get; set; }
+
+        /// <summary>What ending the recording came to, once it was ended early for want of room; null while it runs.</summary>
+        public CaptureRecordingEnd? VideoEnd { get; set; }
+
+        /// <summary>True when the video was stopped for want of room: the Run is partial, "disk full".</summary>
+        public bool StoppedForSpace { get; set; }
 
         /// <summary>Why there is no video, when capture didn't begin one.</summary>
         public string? NoVideoReason { get; set; }
