@@ -273,7 +273,7 @@ public class RecorderCaptureTests
         var settings = harness.Capture.Started.ShouldHaveSingleItem();
         settings.Program.ShouldBe("/usr/bin/gpu-screen-recorder");
         settings.RecordingsFolder.ShouldBe(harness.Settings.RecordingsFolder);
-        settings.TokenFile.ShouldBe("/home/you/.local/share/runwind/capture/portal-token");
+        settings.TokenFile.ShouldBe(Path.Combine("/home/you", ".local", "share", "runwind", "capture", "portal-token"));
 
         await harness.Watcher.GoAwayAsync();
         await RecorderHarness.UntilAsync(() => !harness.Capture.IsRunning, "the engine to stop");
