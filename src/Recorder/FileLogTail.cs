@@ -204,6 +204,12 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
         {
             return new FileInfo(file).Length;
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // Deleted between the look for it and the read: not a fault, the next poll finds it gone.
+            logger.LogDebug(ex, "{File} went away before its length was read", file);
+            return null;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "The length of {File} can't be read", file);
@@ -352,6 +358,12 @@ public sealed class FileLogTail(TimeProvider time, ILogger<FileLogTail> logger, 
             }
 
             return (lines, from + lineStart);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // Deleted since its length was read: not a fault, the next poll finds it gone.
+            logger.LogDebug(ex, "{File} went away before it was read", file);
+            return (lines, from);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
