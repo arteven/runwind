@@ -146,4 +146,26 @@ public class StoragePolicyTests
         plan.Delete.ShouldBeEmpty();
         plan.TemporaryBytes.ShouldBe(0);
     }
+
+    private static bool Unmet(long freeGb, params StoredRun[] runs) => StoragePolicy.IsFloorUnmet(new StorageListing(runs, freeGb * Gb), Limits);
+
+    [Fact]
+    public void The_floor_is_not_unmet_while_a_Temporary_Run_that_takes_room_is_left_to_delete()
+    {
+        // As after a delete that failed: still under the floor, but a Run can still make room.
+        Unmet(5, Temporary(A, 1, 3), Saved(B, 2, 100)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void The_floor_is_unmet_when_what_is_left_is_Saved_or_takes_no_room()
+    {
+        Unmet(5, Saved(A, 1, 100), Temporary(B, 2, 0)).ShouldBeTrue();
+        Unmet(5).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void The_floor_is_not_unmet_over_it()
+    {
+        Unmet(10, Saved(A, 1, 100)).ShouldBeFalse();
+    }
 }

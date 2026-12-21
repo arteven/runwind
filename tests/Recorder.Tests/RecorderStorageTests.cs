@@ -288,4 +288,51 @@ public class RecorderStorageTests
         harness.Recordings.Videos.ShouldContainKey((Folder(harness), video));
         harness.Recordings.Videos.ShouldContainKey((Folder(harness), ScriptedCaptureEngine.WrittenAs(harness.Capture.Begun.Single().Run)));
     }
+
+    [Fact]
+    public async Task A_Run_the_user_Saves_while_a_pass_is_under_way_is_not_deleted()
+    {
+        await using var harness = await RecorderHarness.StartedAsync(
+            new RecorderSettings(),
+            Holding((Oldest, 1, 60, false), (Middle, 2, 30, false)));
+        harness.Recorder.Storage.ShouldNotBeNull();
+
+        // The pass has listed the folder and chosen the oldest when the user clicks Save on it.
+        harness.Recordings.AfterNextListing = () => harness.Library.SetSavedAsync(Oldest, true, TestContext.Current.CancellationToken).GetAwaiter().GetResult();
+        await harness.Settings.SetSizeCapAsync(70, TestContext.Current.CancellationToken);
+        await RecorderHarness.UntilAsync(() => harness.Recorder.Storage?.Limits.CapBytes == 70 * Gb, "the new cap to be acted on");
+
+        Has(harness, Oldest).ShouldBeTrue("Saved runs are never deleted to make room");
+        HasVideo(harness, Oldest).ShouldBeTrue();
+        harness.Library.Runs.Single(run => run.Id == Oldest).IsTemporary.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Without_the_free_space_the_cap_still_applies_and_there_is_no_space_line()
+    {
+        await using var harness = await RecorderHarness.StartedAsync(On, harness =>
+        {
+            Holding((Oldest, 1, 60, false), (Middle, 2, 60, false))(harness);
+            harness.Recordings.FreeSpaceUnknown = true;
+        });
+
+        Has(harness, Oldest).ShouldBeFalse("120 GB is over the cap, whether or not the free space can be told");
+        Has(harness, Middle).ShouldBeTrue();
+        harness.Recorder.Storage.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_change_that_is_not_the_cap_or_the_floor_does_not_prune()
+    {
+        await using var harness = await RecorderHarness.StartedAsync(On, Holding((Oldest, 1, 30, false)));
+        var asked = harness.Recordings.FreeSpaceAsked.Count;
+
+        // A Run Saved, a Run added, and a setting that is neither the cap nor the floor.
+        await harness.Library.SetSavedAsync(Oldest, true, TestContext.Current.CancellationToken);
+        await harness.Library.SetSavedAsync(Oldest, false, TestContext.Current.CancellationToken);
+        await harness.Settings.SetAutoRecordAsync(false, TestContext.Current.CancellationToken);
+        await harness.Recorder.StopAsync(TestContext.Current.CancellationToken); // after every change before it has been followed
+
+        harness.Recordings.FreeSpaceAsked.Count.ShouldBe(asked);
+    }
 }

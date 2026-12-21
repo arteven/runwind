@@ -23,6 +23,9 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     // One write of a Run at a time, so that a change can't be overwritten by one begun before it.
     private readonly SemaphoreSlim _writes = new(1, 1);
 
+    // The Runs being removed for room: they can't be Saved any more. Touched on the context the Library was loaded on only.
+    private readonly HashSet<RunId> _removing = [];
+
     // The context the Library was loaded on, the UI's: where a Run added from elsewhere is put in the list.
     private SynchronizationContext? _context;
 
@@ -93,17 +96,24 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
 
     // Runs `action` on the context the Library was loaded on, and waits for it; at once when that is where this already is.
     // A context that doesn't run it within a few seconds (the UI loop has ended: Runwind is closing) is not waited for:
-    // the action then runs here, once, whichever of the two gets to it first.
-    private async Task OnLoadContextAsync(Action action)
+    // the action then runs here, once, whichever of the two gets to it first. That is the one case where the list is touched off its
+    // own thread, and nothing else is using it by then.
+    private Task OnLoadContextAsync(Action action) =>
+        OnLoadContextAsync(() =>
+        {
+            action();
+            return true;
+        });
+
+    private async Task<T> OnLoadContextAsync<T>(Func<T> action)
     {
         if (_context is null || SynchronizationContext.Current == _context)
         {
-            action();
-            return;
+            return action();
         }
 
         var claimed = 0;
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         _context.Post(
             _ =>
             {
@@ -114,8 +124,7 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
 
                 try
                 {
-                    action();
-                    done.SetResult();
+                    done.SetResult(action());
                 }
                 catch (Exception ex)
                 {
@@ -126,24 +135,54 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
 
         if (await Task.WhenAny(done.Task, Task.Delay(ContextWait)) != done.Task && Interlocked.Exchange(ref claimed, 1) == 0)
         {
-            logger.LogWarning("The thread the Library was loaded on did not answer within {Seconds} s: updating the Library here", ContextWait.TotalSeconds);
-            action();
-            return;
+            logger.LogWarning("The thread the Library was loaded on did not answer within {Seconds} s: using the Library here", ContextWait.TotalSeconds);
+            return action();
         }
 
-        await done.Task;
+        return await done.Task;
     }
+
+    /// <summary>The Runs as they are now, read on the thread the Library was loaded on: for what runs elsewhere (the pruner) and must not read the list as it changes.</summary>
+    public Task<IReadOnlyList<RunRecord>> SnapshotAsync() => OnLoadContextAsync<IReadOnlyList<RunRecord>>(() => [.. _runs]);
 
     /// <summary>
     /// Removes a Run from the Library, deleting everything the store keeps of it. It waits for a write of
     /// the Run under way, so that none lands after it.
     /// </summary>
     /// <returns>False when it could not be deleted: the Run stays as it was.</returns>
-    public async Task<bool> RemoveAsync(RunId id, CancellationToken cancellationToken)
+    public async Task<bool> RemoveAsync(RunId id, CancellationToken cancellationToken) =>
+        await RemoveCoreAsync(id, temporaryOnly: false, cancellationToken) is not null;
+
+    /// <summary>
+    /// Removes a Run to make room for Recordings, only if it still has a Recording and is still Temporary when its turn comes: a Run
+    /// the user Saved since it was chosen stays. From the moment it is chosen it can't be Saved (<see cref="SetSavedAsync"/> says no).
+    /// </summary>
+    /// <returns>The Run as it was, which names its Recording's files; null when it stays.</returns>
+    public Task<RunRecord?> RemoveTemporaryAsync(RunId id, CancellationToken cancellationToken) => RemoveCoreAsync(id, temporaryOnly: true, cancellationToken);
+
+    private async Task<RunRecord?> RemoveCoreAsync(RunId id, bool temporaryOnly, CancellationToken cancellationToken)
     {
         await _writes.WaitAsync(cancellationToken);
+        RunRecord? removed = null;
         try
         {
+            removed = await OnLoadContextAsync(() =>
+            {
+                var run = Kept(id);
+                if (run is null || (temporaryOnly && !run.IsTemporary))
+                {
+                    return null;
+                }
+
+                _removing.Add(id);
+                return run;
+            });
+            if (removed is null)
+            {
+                logger.LogDebug("Run {RunId} is gone or no longer Temporary: left alone", id);
+                return null;
+            }
+
             await store.RemoveAsync(id, cancellationToken);
             // The list is the UI's: a Run removed from elsewhere (the pruner's thread) leaves it on the thread the Library was loaded on.
             await OnLoadContextAsync(() => _runs.RemoveAll(run => run.Id == id));
@@ -151,16 +190,17 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogError(ex, "Run {RunId} could not be removed from the Library", id);
-            return false;
+            return null;
         }
         finally
         {
+            await OnLoadContextAsync(() => _removing.Remove(id));
             _writes.Release();
         }
 
         logger.LogInformation("Removed Run {RunId} from the Library", id);
         await OnLoadContextAsync(() => Changed?.Invoke(this, EventArgs.Empty));
-        return true;
+        return removed;
     }
 
     /// <summary>
@@ -300,6 +340,12 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
         if (Kept(id) is not { } run || !run.HasRecording)
         {
             logger.LogWarning("Run {RunId} has no Recording to {Action}", id, saved ? "save" : "make temporary");
+            return false;
+        }
+
+        if (_removing.Contains(id))
+        {
+            logger.LogWarning("Run {RunId} is being deleted to make room: it can't be {Action} now", id, saved ? "Saved" : "made Temporary");
             return false;
         }
 

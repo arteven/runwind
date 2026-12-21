@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Library;
 using Runwind.Core.Recording;
+using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 
 namespace Runwind.Recorder;
@@ -15,7 +16,8 @@ namespace Runwind.Recorder;
 /// <item>Only files a Run of the Library names are counted or deleted. A video with no Run (a Recording in progress, one a crash left,
 /// a file the user put there) and the sidecars are never listed.</item>
 /// <item>One pass at a time; every pass ends by saying what the Temporary recordings and the disk come to now (<see cref="Storage"/>).</item>
-/// <item>A Run that can't be deleted stays, is logged, and doesn't stop the others.</item>
+/// <item>A Run that can't be deleted stays, is logged, and doesn't stop the others; one the user Saved meanwhile is not deleted.</item>
+/// <item>Without the disk's free space the cap is still enforced; the floor is not judged, and there is no <see cref="Storage"/>.</item>
 /// </list>
 /// </remarks>
 public sealed class RecordingPruner(RecorderSettingsSession settings, RunLibrary library, IRecordingsFolder recordings, ILogger<RecordingPruner> logger)
@@ -36,27 +38,26 @@ public sealed class RecordingPruner(RecorderSettingsSession settings, RunLibrary
         {
             var folder = settings.RecordingsFolder;
             var limits = settings.Storage;
-            var listing = await ListAsync(folder, cancellationToken);
-            if (listing is null)
-            {
-                return Publish(null);
-            }
-
-            var plan = StoragePolicy.Plan(listing, limits);
+            var free = await recordings.FreeSpaceAsync(folder, cancellationToken);
+            // Without the free space the floor can't be judged, but the cap needs none: it applies alone.
+            var judged = free is null ? limits with { FloorBytes = 0 } : limits;
+            var listing = await ListAsync(folder, free ?? 0, cancellationToken);
+            var plan = StoragePolicy.Plan(listing, judged);
             foreach (var id in plan.Delete)
             {
                 await DeleteAsync(id, folder, cancellationToken);
             }
 
             // What is there now, whatever the deletions came to.
-            var after = plan.Delete.Count == 0 ? listing : await ListAsync(folder, cancellationToken);
-            if (after is null)
+            var freeNow = plan.Delete.Count == 0 ? free : await recordings.FreeSpaceAsync(folder, cancellationToken);
+            if (freeNow is not { } freeBytes)
             {
                 return Publish(null);
             }
 
+            var after = plan.Delete.Count == 0 ? listing : await ListAsync(folder, freeBytes, cancellationToken);
             var temporary = after.Runs.Where(run => run.Temporary).Sum(run => run.Bytes);
-            return Publish(new RecorderStorage(temporary, limits, after.FreeBytes, FloorUnmet: after.FreeBytes < limits.FloorBytes));
+            return Publish(new RecorderStorage(temporary, limits, after.FreeBytes, FloorUnmet: StoragePolicy.IsFloorUnmet(after, limits)));
         }
         finally
         {
@@ -64,17 +65,11 @@ public sealed class RecordingPruner(RecorderSettingsSession settings, RunLibrary
         }
     }
 
-    private async Task<StorageListing?> ListAsync(string folder, CancellationToken cancellationToken)
+    private async Task<StorageListing> ListAsync(string folder, long freeBytes, CancellationToken cancellationToken)
     {
-        var free = await recordings.FreeSpaceAsync(folder, cancellationToken);
-        if (free is not { } freeBytes)
-        {
-            return null;
-        }
-
         var files = (await recordings.ListFileSizesAsync(folder, cancellationToken)).ToDictionary(file => file.Name, file => file.Bytes, StringComparer.Ordinal);
         var runs = new List<StoredRun>();
-        foreach (var run in library.Runs.ToArray().Where(run => run.HasRecording))
+        foreach (var run in (await library.SnapshotAsync()).Where(run => run.HasRecording))
         {
             var bytes = run.RecordingFiles.Distinct(StringComparer.Ordinal).Sum(name => files.GetValueOrDefault(name));
             runs.Add(new StoredRun(run.Id, run.Summary.CompletedAt, bytes, run.IsTemporary));
@@ -83,19 +78,19 @@ public sealed class RecordingPruner(RecorderSettingsSession settings, RunLibrary
         return new StorageListing(runs, freeBytes);
     }
 
-    private async Task DeleteAsync(Runwind.Core.Runs.RunId id, string folder, CancellationToken cancellationToken)
+    private async Task DeleteAsync(RunId id, string folder, CancellationToken cancellationToken)
     {
-        var files = library.Runs.ToArray().FirstOrDefault(run => run.Id == id)?.RecordingFiles.ToArray() ?? [];
         try
         {
-            if (!await library.RemoveAsync(id, cancellationToken))
+            // The Library says whether the Run is still Temporary now: it may have been Saved since the plan was made.
+            if (await library.RemoveTemporaryAsync(id, cancellationToken) is not { } removed)
             {
-                logger.LogWarning("Run {RunId} could not be deleted to make room: it stays", id);
+                logger.LogInformation("Run {RunId} was not deleted to make room: it stays", id);
                 return;
             }
 
             // The Library's store deletes the video with its Run; this makes sure of it, and does nothing when it is already gone.
-            foreach (var file in files)
+            foreach (var file in removed.RecordingFiles)
             {
                 await recordings.DeleteFileAsync(folder, file, cancellationToken);
             }

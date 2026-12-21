@@ -65,16 +65,31 @@ public sealed class InMemoryRecordingsFolder : IRecordingsFolder
     public Task<IReadOnlyList<string>> ListFilesAsync(string folder, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<string>>([.. Files.Keys.Concat(Videos.Keys).Where(key => key.Folder == folder).Select(key => key.Name).Order(StringComparer.Ordinal)]);
 
-    public Task<IReadOnlyList<FolderFile>> ListFileSizesAsync(string folder, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<FolderFile>>([
+    /// <summary>Set to make the free space unknown: <see cref="FreeSpaceAsync"/> answers null.</summary>
+    public bool FreeSpaceUnknown { get; set; }
+
+    /// <summary>Runs once, the next time the folder's files are listed, after the list is read: something that happens meanwhile.</summary>
+    public Action? AfterNextListing { get; set; }
+
+    public Task<IReadOnlyList<FolderFile>> ListFileSizesAsync(string folder, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<FolderFile> listing = ListedFileSizes(folder);
+        var meanwhile = AfterNextListing;
+        AfterNextListing = null;
+        meanwhile?.Invoke();
+        return Task.FromResult(listing);
+    }
+
+    private FolderFile[] ListedFileSizes(string folder) =>
+        [
             .. Files.Where(file => file.Key.Folder == folder).Select(file => new FolderFile(file.Key.Name, file.Value.Length))
                 .Concat(Videos.Where(video => video.Key.Folder == folder).Select(video => new FolderFile(video.Key.Name, video.Value)))
-                .OrderBy(file => file.Name, StringComparer.Ordinal)]);
+                .OrderBy(file => file.Name, StringComparer.Ordinal)];
 
     public Task<long?> FreeSpaceAsync(string folder, CancellationToken cancellationToken)
     {
         FreeSpaceAsked.Add(folder);
-        return Task.FromResult<long?>(FreeBytes);
+        return Task.FromResult<long?>(FreeSpaceUnknown ? null : FreeBytes);
     }
 
     public Task<byte[]?> ReadFileAsync(string folder, string fileName, CancellationToken cancellationToken) =>

@@ -201,10 +201,68 @@ public class RunLibraryTests
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Warning);
     }
 
+    [Fact]
+    public async Task A_Temporary_Run_is_removed_for_room_and_handed_back()
+    {
+        var (library, recorded) = await LibraryWithARecordedRunAsync();
+
+        var removed = await library.RemoveTemporaryAsync(recorded.Id, Cancel);
+
+        removed.ShouldNotBeNull().Id.ShouldBe(recorded.Id);
+        library.Runs.ShouldNotContain(run => run.Id == recorded.Id);
+        _store.Runs.ShouldNotContain(run => run.Id == recorded.Id);
+    }
+
+    [Fact]
+    public async Task A_Run_Saved_since_it_was_chosen_for_room_stays()
+    {
+        var (library, recorded) = await LibraryWithARecordedRunAsync();
+        await library.SetSavedAsync(recorded.Id, true, Cancel);
+
+        (await library.RemoveTemporaryAsync(recorded.Id, Cancel)).ShouldBeNull();
+
+        library.Runs.ShouldContain(run => run.Id == recorded.Id);
+        _store.Runs.ShouldContain(run => run.Id == recorded.Id);
+    }
+
+    [Fact]
+    public async Task A_Run_with_no_Recording_is_never_removed_for_room()
+    {
+        var (library, raiderIo) = await LibraryWithARunAsync();
+
+        (await library.RemoveTemporaryAsync(raiderIo.Id, Cancel)).ShouldBeNull();
+
+        library.Runs.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task The_Runs_asked_for_from_another_thread_are_read_on_the_thread_the_Library_was_loaded_on()
+    {
+        var context = new QueueContext();
+        var library = new RunLibrary(_store, _logger);
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            await library.LoadAsync(Cancel);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(null);
+        }
+
+        var asking = Task.Run(() => library.SnapshotAsync(), Cancel);
+        context.RunUntil(asking);
+
+        (await asking).ShouldBeEmpty();
+        context.Ran.ShouldBe(1);
+    }
+
     // A context that runs what is posted to it when the test says, on the test's thread: a stand-in for the UI thread.
     private sealed class QueueContext : SynchronizationContext
     {
         private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback, object?)> _queue = [];
+
+        public int Ran { get; private set; }
 
         public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
 
@@ -218,6 +276,7 @@ public class RunLibraryTests
                     if (_queue.TryTake(out var work, 20))
                     {
                         work.Item1(work.Item2);
+                        Ran++;
                     }
                 }
             }

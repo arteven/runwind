@@ -15,9 +15,8 @@ namespace Runwind.Recorder;
 /// start/stop rules, drives the capture engine alongside (it runs while the game does, and records from the start line to the stop),
 /// and hands every finished Recording to <see cref="AddRecordedRunWorkflow"/> as a Run with its video.
 /// At launch, once the Library is loaded and before the log is followed, a Recording Runwind didn't finish is recovered (<see cref="CrashRecovery"/>).
-/// The <see cref="RecordingPruner"/> keeps the recordings within their limits: after crash recovery at launch, after each finished Recording,
-/// whenever the settings or the Library change (so a new cap or floor, a Save or a deleted Run is acted on at once), and while a key records
-/// with the free space under the floor. With under 2 GB free the video of the open Recording stops cleanly, and its Run is partial.
+/// The <see cref="RecordingPruner"/> keeps the recordings within their limits, and only at these times: after crash recovery at launch,
+/// when the cap or the floor is changed, after each finished Recording, and while a key records with the free space under the floor. With under 2 GB free the video of the open Recording stops cleanly, and its Run is partial.
 /// The one module behind its interface: <see cref="StartAsync"/> and <see cref="StopAsync"/> with the host, and
 /// <see cref="IRecorderStatusSource"/> for what it is doing.
 /// </summary>
@@ -64,6 +63,9 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
     private bool _started;
     private bool _recovered;
+
+    // The cap and floor the recordings were last pruned for, since the Recorder started; null before the first pass.
+    private StorageLimits? _prunedFor;
     private Follow? _following;
     private RecorderStatus _status = new RecorderStatus.Stopped();
     private CombatLogFacts? _log;
@@ -119,6 +121,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
         _started = true;
         _recovered = false;
+        _prunedFor = null;
         _settings.Changed += OnSomethingChanged;
         _library.Changed += OnSomethingChanged;
         _logger.LogInformation("The Recorder is starting");
@@ -167,10 +170,15 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                 _recovered = true; // after, so a recovery cancelled partway is tried again
             }
 
-            // Once recovered, and on every change after: a new cap or floor, a Run Saved or deleted. Never while the Library is still loading.
-            if (_started && _recovered && _library.IsLoaded)
+            // Once recovered (launch), and again when the cap or the floor is not what it was pruned for. Not for any other change of
+            // the settings or the Library, and never while the Library is still loading.
+            if (_started && _recovered && _library.IsLoaded && _prunedFor != _settings.Storage)
             {
-                await PruneSafelyAsync(cancellationToken);
+                var limits = _settings.Storage;
+                if (await PruneSafelyAsync(cancellationToken))
+                {
+                    _prunedFor = limits; // after, so a pass that failed is tried again at the next change
+                }
             }
 
             var folder = _started && _settings.AutoRecord && _library.IsLoaded ? _settings.WowLogsFolder : null;
@@ -197,20 +205,18 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         }
     }
 
-    // The edge of the pruner: a failure to make room is logged and never ends what the Recorder is doing.
-    private async Task PruneSafelyAsync(CancellationToken cancellationToken)
+    // The edge of the pruner: a failure to make room is logged and never ends what the Recorder is doing. False when it failed.
+    private async Task<bool> PruneSafelyAsync(CancellationToken cancellationToken)
     {
         try
         {
             await _pruner.PruneAsync(cancellationToken);
+            return true;
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "The recordings could not be pruned");
+            _logger.LogWarning(ex, "The recordings could not be pruned");
+            return false;
         }
     }
 
@@ -574,7 +580,8 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
                 if (free < _owner._settings.Storage.FloorBytes)
                 {
-                    free = (await _owner._pruner.PruneAsync(CancellationToken.None))?.FreeBytes ?? free;
+                    await _owner.PruneSafelyAsync(CancellationToken.None);
+                    free = _owner._pruner.Storage?.FreeBytes ?? free;
                 }
 
                 if (free < StorageLimits.StopBytes && open.Capture is not null && open.VideoEnd is null)

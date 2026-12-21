@@ -47,7 +47,7 @@ public static class StoragePolicy
     public static StoragePlan Plan(StorageListing listing, StorageLimits limits)
     {
         var temporary = listing.Runs
-            .Where(run => run.Temporary && run.Bytes > 0) // a Run with nothing on disk frees nothing by going
+            .Where(CanMakeRoom)
             .OrderBy(run => run.EndedAt)
             .ThenBy(run => run.Id.Value, StringComparer.Ordinal)
             .ToList();
@@ -69,4 +69,14 @@ public static class StoragePolicy
 
         return new StoragePlan(delete, total, free, FloorUnmet: free < limits.FloorBytes);
     }
+
+    /// <summary>
+    /// True when the free space is under the floor and no Temporary Run is left that going would give room back: the listing as it is
+    /// now, after whatever was deleted. A Run that could not be deleted still counts as one left.
+    /// </summary>
+    public static bool IsFloorUnmet(StorageListing listing, StorageLimits limits) =>
+        listing.FreeBytes < limits.FloorBytes && !listing.Runs.Any(CanMakeRoom);
+
+    // A Run with nothing on disk frees nothing by going.
+    private static bool CanMakeRoom(StoredRun run) => run.Temporary && run.Bytes > 0;
 }
