@@ -35,11 +35,20 @@ public class RecorderMidKeyFailureTests
         fail();
         var written = FootageTime.FromSeconds((harness.Time.GetUtcNow() - harness.Capture.Begun.Single().At - harness.Capture.FirstFrameDelay).TotalSeconds);
         harness.Trimmer.Duration = written;
-        await RecorderHarness.UntilAsync(() => harness.Recorder.CaptureFailure is not null, "the failure");
+        await FailureShownAsync(harness);
 
         await harness.PlayAsync(lines.Skip(1500).ToArray(), openFile: false);
         return written;
     }
+
+    // The Recorder holds off a moment before calling the end of capture a failure (the game may be closing), on the clock the tests drive.
+    private static Task FailureShownAsync(RecorderHarness harness) => RecorderHarness.UntilAsync(
+        () =>
+        {
+            harness.Time.Advance(TimeSpan.FromMilliseconds(500));
+            return harness.Recorder.CaptureFailure is not null;
+        },
+        "the failure");
 
     private static async Task<RunRecord> FinishedAsync(RecorderHarness harness)
     {
@@ -92,7 +101,7 @@ public class RecorderMidKeyFailureTests
             harness.Capture.Crash();
         }
 
-        await RecorderHarness.UntilAsync(() => harness.Recorder.CaptureFailure is not null, "the failure");
+        await FailureShownAsync(harness);
         await RecorderHarness.UntilAsync(() => harness.Recorder.Current is RecorderStatus.Recording { VideoStopped: true }, "the status to read video stopped");
 
         harness.Recorder.CaptureFailure.ShouldNotBeNull().Summary.ShouldBe("Screen capture stopped");
@@ -106,7 +115,7 @@ public class RecorderMidKeyFailureTests
         await using var harness = await MidKeyAsync();
 
         harness.Capture.Crash();
-        await RecorderHarness.UntilAsync(() => harness.Recorder.CaptureFailure is not null, "the failure");
+        await FailureShownAsync(harness);
         var run = await FinishedAsync(harness);
 
         harness.Capture.Started.Count.ShouldBe(1);
@@ -120,7 +129,7 @@ public class RecorderMidKeyFailureTests
     {
         await using var harness = await MidKeyAsync();
         harness.Capture.Crash();
-        await RecorderHarness.UntilAsync(() => harness.Recorder.CaptureFailure is not null, "the failure");
+        await FailureShownAsync(harness);
         await FinishedAsync(harness);
 
         // The next key's start line tries once more, and the error goes when capture runs again.
@@ -137,6 +146,22 @@ public class RecorderMidKeyFailureTests
         await using var harness = await MidKeyAsync();
 
         harness.Capture.EndedEarly = "gpu-screen-recorder ended during the key (exit code 0)"; // the window went, so it did too
+        await harness.Watcher.GoAwayAsync();
+        await RecorderHarness.UntilAsync(() => harness.Library.Runs.Count == 1, "the Run");
+
+        harness.Recorder.CaptureFailure.ShouldBeNull();
+        harness.Notifier.Shown.ShouldBeEmpty();
+        harness.Library.Runs.Single().Video.ShouldBeOfType<VideoState.Recorded>();
+    }
+
+    [Fact]
+    public async Task Capture_ending_a_moment_before_the_game_is_seen_to_close_is_not_a_capture_failure()
+    {
+        await using var harness = await MidKeyAsync();
+
+        harness.Capture.EndedEarly = "gpu-screen-recorder ended during the key (exit code 0)";
+        harness.Capture.Crash(); // its window went first, and the Recorder hears of it before the watcher sees the game go
+        harness.Time.Advance(TimeSpan.FromMilliseconds(500));
         await harness.Watcher.GoAwayAsync();
         await RecorderHarness.UntilAsync(() => harness.Library.Runs.Count == 1, "the Run");
 

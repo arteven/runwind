@@ -474,6 +474,9 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         private readonly Queue<DateTimeOffset> _crashes = new();
         private static readonly TimeSpan CrashWindow = TimeSpan.FromMinutes(2);
 
+        // Longer than the game watcher's poll (2 s), so that a game that is closing is seen to be before capture's end is called a failure.
+        private static readonly TimeSpan GameClosingGrace = TimeSpan.FromSeconds(3);
+
         // What the log's header says, and whether a line has shown advanced fields since: only the reading task touches them.
         private LocalLogHeader? _header;
         private bool _advancedSeen;
@@ -1133,12 +1136,47 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             }
         }
 
+        private async Task<bool> InKeyWithVideoAsync()
+        {
+            await _gate.WaitAsync(_followToken);
+            try
+            {
+                return _open?.Capture is not null;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        private bool GameIsRunning
+        {
+            get
+            {
+                lock (_captureLock)
+                {
+                    return _gameRunning;
+                }
+            }
+        }
+
         // Capture ended by itself (the process exited). Outside a key it goes back through the retry; during a key that has video it
         // is not started again for the rest of that key.
         private async Task CaptureEndedAsync()
         {
             try
             {
+                if (await InKeyWithVideoAsync())
+                {
+                    // The capture's window goes with the game, and the game watcher only polls: it is told a moment later that the game
+                    // closed, which is no failure. So the failure waits for the game to be seen to be still there.
+                    await Task.Delay(GameClosingGrace, _owner._time, _followToken);
+                    if (!GameIsRunning)
+                    {
+                        return;
+                    }
+                }
+
                 await _gate.WaitAsync(_followToken);
                 try
                 {
