@@ -177,16 +177,6 @@ public sealed record SnapshotState(
             LibraryWhileRecordingAsync,
             scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().First(border => border.Name == "RecordingIndicator" && border.IsEffectivelyVisible))),
 
-        new("recorder-recording-empty-library",
-            "A key is recording and the Library holds no Run yet: the recording row is the only row of the table",
-            async scene =>
-            {
-                scene.SaveValidClient();
-                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
-                await scene.Shell.StartAsync(CancellationToken.None);
-                scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
-            }),
-
         // Variant F, "close-confirm": × asks first while a key records.
         new("recorder-close-confirm",
             "The window closed while a key records: \"A key is recording. Stop it and quit?\" over the dimmed Library, with Cancel and Stop and quit",
