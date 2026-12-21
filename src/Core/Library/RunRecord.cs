@@ -23,6 +23,13 @@ public sealed record RunRecord(RunId Id, RunOrigin Origin, RunSummary Summary, I
     /// <summary>What became of the video of a recorded Run; null for a Run of any other origin, whose video is somebody else's.</summary>
     public VideoState? Video { get; init; }
 
+    /// <summary>
+    /// The character the user played a recorded Run as: the unit their game flagged as theirs in the Log. Null when the Log
+    /// flags none, and always null for a Run of any other origin, whose player is somebody else: those are matched against
+    /// <see cref="YourCharacters"/> instead.
+    /// </summary>
+    public string? PlayedAs { get; init; }
+
     public static RunRecord From(RunId id, RunFacts facts) => new(id, facts.Origin, RunSummary.From(facts), [.. facts.Footage.Select(RunFootage.From)]);
 
     /// <summary>

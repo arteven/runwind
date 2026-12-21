@@ -31,12 +31,13 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly FootageStatuses _footageStatuses;
     private readonly RefreshStatuses _refreshStatuses;
     private readonly RefreshActions _refreshActions;
+    private readonly YourCharacters _yourCharacters;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<LibraryViewModel> _logger;
     private List<RunRowViewModel> _rows = [];
     private CancellationTokenSource _openings = new();
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, RecordingSettingsViewModel recording, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, YourCharacters yourCharacters, RecordingSettingsViewModel recording, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
     {
         Recording = recording;
         _logger = logger;
@@ -48,10 +49,12 @@ public sealed partial class LibraryViewModel : ObservableObject
         _footageStatuses = footageStatuses;
         _refreshStatuses = refreshStatuses;
         _refreshActions = refreshActions;
+        _yourCharacters = yourCharacters;
         _timeProvider = timeProvider;
         ConnectForm = new ClientFormViewModel(session, changesSavedClient: false);
         session.StatusChanged += (_, _) => RefreshConnection();
         library.Changed += (_, _) => RefreshRuns();
+        yourCharacters.Changed += (_, _) => _rows.ForEach(row => row.YourCharactersChanged());
         RefreshConnection();
     }
 
@@ -314,7 +317,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (row is null)
         {
-            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _logActions, _refreshStatuses.Of(run.Id), _refreshActions, _timeProvider, OpenReplay, AskToRemove);
+            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _logActions, _refreshStatuses.Of(run.Id), _refreshActions, _yourCharacters, _timeProvider, OpenReplay, AskToRemove);
         }
 
         row.Update(run);

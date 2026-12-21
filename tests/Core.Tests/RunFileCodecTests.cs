@@ -36,6 +36,19 @@ public class RunFileCodecTests
     }
 
     [Fact]
+    public void The_character_a_recorded_Run_was_played_as_survives_being_written_and_read_and_is_absent_when_none()
+    {
+        var run = Record(new RaiderIoRunJson());
+
+        var played = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run with { PlayedAs = "Pookiexo" })).ShouldBeOfType<RunFileRead.Read>();
+        var none = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        played.Run.PlayedAs.ShouldBe("Pookiexo");
+        none.Run.PlayedAs.ShouldBeNull();
+        JsonNode.Parse(RunFileCodec.Current.Encode(run))!.AsObject().ContainsKey("playedAs").ShouldBeFalse();
+    }
+
+    [Fact]
     public void Twitch_Footage_gets_its_estimated_Sync_when_the_Run_is_kept_and_YouTube_Footage_none()
     {
         var run = Record(new RaiderIoRunJson

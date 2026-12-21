@@ -62,6 +62,34 @@ public class RecorderSettingsTests
     }
 
     [Fact]
+    public async Task Characters_added_by_hand_are_saved_in_order_and_a_new_session_has_them_back()
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+
+        (await session.AddCharacterAsync("Pookiexo", CancellationToken.None)).ShouldBeTrue();
+        (await session.AddCharacterAsync("Brannox", CancellationToken.None)).ShouldBeTrue();
+        (await session.AddCharacterAsync("pookiexo", CancellationToken.None)).ShouldBeTrue();
+
+        var restarted = NewSession();
+        await restarted.LoadAsync(CancellationToken.None);
+        restarted.AddedCharacters.ShouldBe(["Pookiexo", "Brannox"]);
+        _store.Writes.Count.ShouldBe(2);
+        RecorderSettings.TryParse(_store.Saved.ToJson())!.YourCharacters.ShouldBe(["Pookiexo", "Brannox"]);
+    }
+
+    [Fact]
+    public async Task Blank_and_repeated_names_in_the_saved_file_are_dropped()
+    {
+        _store.Saved = new RecorderSettings(YourCharacters: ["Pookiexo", " ", "POOKIEXO", " Brannox "]);
+        var session = NewSession();
+
+        await session.LoadAsync(CancellationToken.None);
+
+        session.AddedCharacters.ShouldBe(["Pookiexo", "Brannox"]);
+    }
+
+    [Fact]
     public async Task Choosing_the_default_folder_goes_back_to_following_the_default()
     {
         var session = NewSession();

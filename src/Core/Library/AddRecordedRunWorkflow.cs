@@ -34,7 +34,7 @@ public sealed class AddRecordedRunWorkflow(
         ImmutableArray<RunFootage> footage = recording.FootageFile is { } file
             ? [new RunFootage(new FootageLocator.Local(file), null, facts.PointOfView ?? string.Empty, recording.StartInVideo is { } start ? Sync.FromRecording(start) : null)]
             : [];
-        var run = new RunRecord(id, origin, summary, footage, log) { Video = recording.Video };
+        var run = new RunRecord(id, origin, summary, footage, log) { Video = recording.Video, PlayedAs = facts.PointOfView };
         try
         {
             await library.AddAsync(run, [], logFiles, cancellationToken);

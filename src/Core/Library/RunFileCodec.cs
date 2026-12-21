@@ -88,6 +88,11 @@ public sealed class RunFileCodec
             root["video"] = EncodeVideo(video);
         }
 
+        if (run.PlayedAs is { } playedAs)
+        {
+            root["playedAs"] = playedAs;
+        }
+
         if (run.Log is { } log)
         {
             root["log"] = LogRegistry.Encode(log);
@@ -175,6 +180,7 @@ public sealed class RunFileCodec
             // Absent while every player is as their role has them.
             TrackedChanges = root["trackedChanges"] is null ? [] : [.. Array(root, "trackedChanges").Select(DecodeTrackedChange)],
             Video = root["video"] is JsonObject video ? DecodeVideo(video) : null,
+            PlayedAs = root["playedAs"] is null ? null : Str(root, "playedAs"),
         };
     }
 
