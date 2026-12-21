@@ -12,6 +12,8 @@ namespace Runwind.Core.Settings;
 /// <param name="TailSeconds">How long the Recording runs on past a key's end, in seconds; null for the default.</param>
 /// <param name="GraceMinutes">How long a player may be out of the dungeon before the key counts as abandoned, in minutes; null for the default.</param>
 /// <param name="SilenceMinutes">How long the log may stay silent before the Recording stops, in minutes; null for the default.</param>
+/// <param name="SizeCapGb">The most the Temporary recordings may take, in GB; null for the default.</param>
+/// <param name="FreeSpaceFloorGb">The free space to keep on the recordings disk, in GB; null for the default.</param>
 /// <param name="WowLogsFolder">The game's <c>Logs</c> folder, found from the folder the user chose; null when none is chosen.</param>
 /// <param name="YourCharacters">The characters the user added by hand, by name, to the ones recorded Runs give; null for none.</param>
 public sealed record RecorderSettings(
@@ -21,7 +23,9 @@ public sealed record RecorderSettings(
     [property: JsonPropertyName("graceMinutes")] int? GraceMinutes = null,
     [property: JsonPropertyName("silenceMinutes")] int? SilenceMinutes = null,
     [property: JsonPropertyName("wowLogsFolder")] string? WowLogsFolder = null,
-    [property: JsonPropertyName("yourCharacters")] IReadOnlyList<string>? YourCharacters = null)
+    [property: JsonPropertyName("yourCharacters")] IReadOnlyList<string>? YourCharacters = null,
+    [property: JsonPropertyName("sizeCapGb")] int? SizeCapGb = null,
+    [property: JsonPropertyName("freeSpaceFloorGb")] int? FreeSpaceFloorGb = null)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 

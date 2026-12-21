@@ -85,6 +85,45 @@ public class RecorderGroupTests
     }
 
     [Fact]
+    public async Task The_space_line_says_what_the_Temporary_recordings_take_and_the_room_left()
+    {
+        await AutoRecordAsync(true);
+        Group.SpaceLine.ShouldBeNull("the pruner has not looked yet");
+
+        _harness.RecorderSource.Storage = new RecorderStorage(63_400_000_000, StorageLimits.Default, 412_300_000_000, FloorUnmet: false);
+
+        Group.SpaceLine.ShouldBe("Temporary recordings 63 of 100 GB · 412 GB free");
+        Group.SpaceWarning.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Under_the_floor_with_no_Temporary_recording_left_an_amber_warning_names_the_floor_and_drives_the_icon()
+    {
+        _harness.WowLogs.LogsFolders[Wow] = Logs;
+        _harness.FolderPicker.Next = new FolderPick.Chosen(Wow);
+        await AutoRecordAsync(true);
+        await Group.ChooseFolderCommand.ExecuteAsync(null);
+        _harness.RecorderSource.Current = new RecorderStatus.Following();
+
+        _harness.RecorderSource.Storage = new RecorderStorage(0, StorageLimits.Default, 7_400_000_000, FloorUnmet: true);
+
+        Group.SpaceLine.ShouldBe("Temporary recordings 0.0 of 100 GB · 7.4 GB free");
+        Group.SpaceWarning.ShouldBe("Under 10 GB free, no temporary recordings left to delete");
+        _statusBar.Overall.ShouldBe(StatusState.Warning);
+        Group.State.ShouldBe(StatusState.Ok, "the key still records");
+        Group.Overall.ShouldBe(StatusState.Warning);
+    }
+
+    [Fact]
+    public void With_Auto_record_off_there_is_no_space_line()
+    {
+        _harness.RecorderSource.Storage = new RecorderStorage(1, StorageLimits.Default, 1, FloorUnmet: true);
+
+        Group.SpaceLine.ShouldBeNull();
+        Group.SpaceWarning.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task A_cancelled_dialog_changes_nothing()
     {
         await AutoRecordAsync(true);

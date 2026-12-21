@@ -72,6 +72,14 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
     [ObservableProperty]
     public partial string Summary { get; private set; } = string.Empty;
 
+    /// <summary>"Temporary recordings 63 of 100 GB · 412 GB free", or null before the pruner has looked at the disk.</summary>
+    [ObservableProperty]
+    public partial string? SpaceLine { get; private set; }
+
+    /// <summary>"Under 10 GB free, no temporary recordings left to delete" while that holds, or null: an amber row.</summary>
+    [ObservableProperty]
+    public partial string? SpaceWarning { get; private set; }
+
     /// <summary>More on the state (what a warning means), or null.</summary>
     [ObservableProperty]
     public partial string? Detail { get; private set; }
@@ -134,8 +142,23 @@ public sealed partial class RecorderGroupViewModel : ObservableObject
         LogsFolder = _settings.WowLogsFolder;
         CanChooseFolder = IsVisible && LogsFolder is null;
         (State, Summary, Detail) = Describe();
-        Overall = IsVisible && CombatLogging is { IsVisible: true, State: StatusState.Warning } ? StatusState.Warning : State;
+        (SpaceLine, SpaceWarning) = DescribeSpace();
+        Overall = IsVisible && (SpaceWarning is not null || CombatLogging is { IsVisible: true, State: StatusState.Warning }) ? StatusState.Warning : State;
         Refreshed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private (string? Line, string? Warning) DescribeSpace()
+    {
+        if (!IsVisible || _status.Storage is not { } storage)
+        {
+            return (null, null);
+        }
+
+        var line = $"Temporary recordings {StorageText.Gb(storage.TemporaryBytes)} of {StorageText.Gb(storage.Limits.CapBytes)} GB · {StorageText.Gb(storage.FreeBytes)} GB free";
+        var warning = storage.FloorUnmet
+            ? $"Under {StorageText.Gb(storage.Limits.FloorBytes)} GB free, no temporary recordings left to delete"
+            : null;
+        return (line, warning);
     }
 
     private (StatusState State, string Summary, string? Detail) Describe()

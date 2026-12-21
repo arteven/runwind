@@ -227,4 +227,78 @@ public class RecorderSettingsTests
         session.WowLogsFolder.ShouldBeNull();
         _logger.Collector.GetSnapshot().ShouldContain(record => record.Message.Contains("WoW logs folder is not a full path", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task The_size_cap_and_the_floor_start_at_100_and_10_GB_and_are_kept_when_changed()
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+        session.Storage.ShouldBe(new StorageLimits(100_000_000_000, 10_000_000_000));
+
+        (await session.SetSizeCapAsync(250, CancellationToken.None)).ShouldBe(new SettingChange(null, true));
+        (await session.SetFreeSpaceFloorAsync(20, CancellationToken.None)).ShouldBe(new SettingChange(null, true));
+
+        session.Storage.ShouldBe(new StorageLimits(250_000_000_000, 20_000_000_000));
+        _store.Saved.ShouldBe(new RecorderSettings(SizeCapGb: 250, FreeSpaceFloorGb: 20));
+        var next = NewSession();
+        await next.LoadAsync(CancellationToken.None);
+        next.SizeCapGb.ShouldBe(250);
+        next.FreeSpaceFloorGb.ShouldBe(20);
+    }
+
+    [Fact]
+    public async Task Setting_the_defaults_back_clears_the_saved_choice()
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+        await session.SetSizeCapAsync(250, CancellationToken.None);
+
+        await session.SetSizeCapAsync(100, CancellationToken.None);
+
+        _store.Saved.SizeCapGb.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(100_001)]
+    public async Task A_size_cap_that_makes_no_sense_is_refused_and_nothing_changes(int gb)
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+
+        var change = await session.SetSizeCapAsync(gb, CancellationToken.None);
+
+        change.Problem.ShouldNotBeNull();
+        session.SizeCapGb.ShouldBe(100);
+        _store.Writes.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    [InlineData(100_001)]
+    public async Task A_floor_under_the_2_GB_a_Recording_stops_at_is_refused(int gb)
+    {
+        var session = NewSession();
+        await session.LoadAsync(CancellationToken.None);
+
+        var change = await session.SetFreeSpaceFloorAsync(gb, CancellationToken.None);
+
+        change.Problem.ShouldNotBeNull();
+        session.FreeSpaceFloorGb.ShouldBe(10);
+    }
+
+    [Fact]
+    public async Task A_saved_cap_or_floor_that_cannot_be_used_is_ignored_with_a_warning()
+    {
+        _store.Saved = new RecorderSettings(SizeCapGb: 0, FreeSpaceFloorGb: 1);
+        var session = NewSession();
+
+        await session.LoadAsync(CancellationToken.None);
+
+        session.Storage.ShouldBe(StorageLimits.Default);
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Message.Contains("size cap", StringComparison.Ordinal));
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Message.Contains("floor", StringComparison.Ordinal));
+    }
 }

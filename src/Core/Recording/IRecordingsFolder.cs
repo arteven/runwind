@@ -1,6 +1,9 @@
 namespace Runwind.Core.Recording;
 
-/// <summary>The folder recordings are written to: making it, checking that a file can be written there, and the small files kept beside the videos.</summary>
+/// <summary>
+/// The folder recordings are written to: making it, checking that a file can be written there, the small files kept beside the videos,
+/// and what the files take and how much room the disk has left (for rolling storage).
+/// </summary>
 public interface IRecordingsFolder
 {
     /// <summary>
@@ -18,6 +21,12 @@ public interface IRecordingsFolder
     /// <summary>The names of the files in <paramref name="folder"/>; none when the folder isn't there.</summary>
     Task<IReadOnlyList<string>> ListFilesAsync(string folder, CancellationToken cancellationToken);
 
+    /// <summary>The files in <paramref name="folder"/> with what each takes on disk; none when the folder isn't there.</summary>
+    Task<IReadOnlyList<FolderFile>> ListFileSizesAsync(string folder, CancellationToken cancellationToken);
+
+    /// <summary>The free space, in bytes, on the disk <paramref name="folder"/> is on; null when it can't be told.</summary>
+    Task<long?> FreeSpaceAsync(string folder, CancellationToken cancellationToken);
+
     /// <summary>The contents of a small file in <paramref name="folder"/>; null when it isn't there or can't be read.</summary>
     Task<byte[]?> ReadFileAsync(string folder, string fileName, CancellationToken cancellationToken);
 
@@ -34,3 +43,6 @@ public abstract record FolderCheck
 
     public sealed record Unwritable : FolderCheck;
 }
+
+/// <summary>A file in the recordings folder and what it takes on disk.</summary>
+public sealed record FolderFile(string Name, long Bytes);
