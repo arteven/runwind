@@ -38,6 +38,12 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
 
     public bool IsRunning => _session is { Frames.IsCompletedSuccessfully: true, HasEnded: false };
 
+    public CaptureState State { get; private set; }
+
+    private readonly object _stateLock = new();
+
+    public event EventHandler? StateChanged;
+
     public async Task<CaptureStart> StartAsync(CaptureSettings settings, CancellationToken cancellationToken)
     {
         await _control.WaitAsync(cancellationToken);
@@ -152,6 +158,8 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
         {
             if (_session is not { } session)
             {
+                // Declined stays until the engine is started or stopped again, so the user can see what happened.
+                SetState(CaptureState.Idle);
                 return;
             }
 
@@ -184,11 +192,27 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 }
 
                 session.Dispose();
+                SetState(CaptureState.Idle);
             }
         }
         finally
         {
             _control.Release();
+        }
+    }
+
+    // Called from the caller's thread and from the engine's output thread. Raised under the lock, so that listeners hear every change, in order.
+    private void SetState(CaptureState state)
+    {
+        lock (_stateLock)
+        {
+            if (State == state)
+            {
+                return;
+            }
+
+            State = state;
+            StateChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -230,7 +254,11 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
 
         var session = new Session(process, settings, pickerExpected, logger);
         _session = session;
+        session.PickerExpectedRaised += () => SetState(CaptureState.PickerWaiting);
+        session.FramesShown += () => SetState(CaptureState.Running);
+        SetState(pickerExpected ? CaptureState.PickerWaiting : CaptureState.Idle);
         session.Pump = Task.Run(() => session.PumpAsync(CancellationToken.None), CancellationToken.None);
+        _ = EndOfAsync(session);
         try
         {
             return await WaitForFramesAsync(session, cancellationToken);
@@ -241,8 +269,22 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
             session.Process.Kill();
             _session = null;
             session.Dispose();
+            SetState(CaptureState.Idle);
             throw;
         }
+    }
+
+    // When the program ends by itself: with the picker expected and no frame ever, the picker was cancelled; otherwise it is idle again.
+    private async Task EndOfAsync(Session session)
+    {
+        await session.Process.Exited;
+        await session.Pump!;
+        if (session.StopRequested || (_session is { } current && current != session))
+        {
+            return;
+        }
+
+        SetState(session.PickerExpected && !session.Frames.IsCompletedSuccessfully ? CaptureState.Declined : CaptureState.Idle);
     }
 
     // Running means frames: an open socket means nothing.
@@ -386,6 +428,10 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
 
         public Task Frames => _frames.Task;
 
+        public event Action? PickerExpectedRaised;
+
+        public event Action? FramesShown;
+
         public Task? Pump { get; set; }
 
         public bool StopRequested { get; set; }
@@ -405,6 +451,7 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 {
                     PickerExpected = true;
                     logger.LogInformation("gpu-screen-recorder said it is retrying without restore_token: the picker is expected");
+                    PickerExpectedRaised?.Invoke();
                     PickerExpectedChanged.TrySetResult();
                 }
 
@@ -412,7 +459,12 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 {
                     // Every one is logged: the smoke run reads their gaps to tell whether capture kept going while the game was hidden.
                     logger.LogDebug("Capture frame rate: {FrameRate}", frame.Groups["rate"].Value);
-                    _frames.TrySetResult();
+                    // The first one only (this is the one output thread), and told before the start is answered, so the answer never outruns the state.
+                    if (!_frames.Task.IsCompleted)
+                    {
+                        FramesShown?.Invoke();
+                        _frames.TrySetResult();
+                    }
                 }
             }
         }

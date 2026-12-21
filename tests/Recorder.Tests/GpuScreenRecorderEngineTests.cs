@@ -156,6 +156,68 @@ public sealed class GpuScreenRecorderEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cancelled_picker_leaves_the_engine_declined_and_stopping_it_clears_that()
+    {
+        var stub = Stub(Lines(0.3, "gsr warning: the portal request was cancelled"), ("exit_code", 60));
+        await using var engine = new Engine(this); // no token file: the picker is expected
+        var states = new List<CaptureState>();
+        engine.Value.StateChanged += (_, _) => states.Add(engine.Value.State);
+
+        (await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken)).ShouldBeOfType<CaptureStart.Failed>();
+
+        engine.Value.State.ShouldBe(CaptureState.Declined);
+        states.ShouldBe([CaptureState.PickerWaiting, CaptureState.Declined]);
+
+        await engine.Value.StopAsync(TestContext.Current.CancellationToken);
+
+        engine.Value.State.ShouldBe(CaptureState.Idle);
+    }
+
+    [Fact]
+    public async Task A_refused_saved_permission_waits_for_the_picker_and_then_the_engine_runs()
+    {
+        var stub = Stub(Lines(0.05, Transcript("picker-retry.txt")).Concat(Lines(1.5, Transcript("frames.txt"))).ToArray());
+        await using var engine = new Engine(this);
+        SaveToken(stub, "stale");
+        var states = new List<CaptureState>();
+        engine.Value.StateChanged += (_, _) => states.Add(engine.Value.State);
+
+        var starting = engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+        await HarnessUntilAsync(() => engine.Value.State == CaptureState.PickerWaiting);
+        (await starting).ShouldBeOfType<CaptureStart.Running>();
+
+        engine.Value.State.ShouldBe(CaptureState.Running);
+        states.ShouldBe([CaptureState.PickerWaiting, CaptureState.Running]);
+    }
+
+    [Fact]
+    public async Task A_saved_permission_goes_straight_to_running_with_no_waiting_for_the_picker()
+    {
+        var stub = Stub(Lines(0.05, Transcript("frames.txt")));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+        var states = new List<CaptureState>();
+        engine.Value.StateChanged += (_, _) => states.Add(engine.Value.State);
+
+        await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+
+        states.ShouldBe([CaptureState.Running]);
+    }
+
+    [Fact]
+    public async Task An_engine_that_ends_after_running_is_idle_and_not_declined()
+    {
+        var stub = Stub(Lines(0.05, Transcript("frames.txt")), ("exit_code", 1));
+        await using var engine = new Engine(this);
+        SaveToken(stub, "saved");
+
+        await engine.Value.StartAsync(stub.Settings, TestContext.Current.CancellationToken);
+        await HarnessUntilAsync(() => engine.Value.State == CaptureState.Idle);
+
+        engine.Value.State.ShouldBe(CaptureState.Idle);
+    }
+
+    [Fact]
     public async Task While_the_picker_is_expected_there_is_no_10_second_limit()
     {
         var stub = Stub(Lines(1.0, Transcript("frames.txt")));
