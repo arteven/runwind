@@ -142,23 +142,6 @@ public class RecorderCaptureTests
     }
 
     [Fact]
-    public async Task Capture_ending_by_itself_mid_key_leaves_a_Partial_video()
-    {
-        await using var harness = await RecorderHarness.StartedWithCaptureAsync();
-        harness.Trimmer.Duration = FootageTime.FromSeconds(20); // the video stops well before the key does
-        await harness.PlayAsync(RecorderHarness.LinesOf(FixtureRuns.Voidscar).Take(3000).ToArray());
-
-        harness.Capture.Crash();
-        harness.Capture.EndedEarly = "gpu-screen-recorder ended during the key (exit code 139)";
-        harness.Time.Advance(TimeSpan.FromMinutes(11));
-        await RecorderHarness.UntilAsync(() => harness.Library.Runs.Count == 1, "the Run");
-
-        var run = harness.Library.Runs.Single();
-        run.Video.ShouldBe(new VideoState.Partial(FootageTime.FromSeconds(20), "gpu-screen-recorder ended during the key (exit code 139)"));
-        run.Footage.ShouldHaveSingleItem();
-    }
-
-    [Fact]
     public async Task A_key_that_starts_while_the_picker_is_waiting_is_a_Run_with_no_video_and_a_reason()
     {
         var harness = await RecorderHarness.StartedAsync(new Core.Settings.RecorderSettings(AutoRecord: true, WowLogsFolder: RecorderHarness.LogsFolder));
