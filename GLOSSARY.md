@@ -22,7 +22,7 @@ The **Runs** you've opened or recorded, kept on this machine.
 _Avoid_: History, collection, saved runs
 
 **Pull**:
-One combat segment within a **Run**, either a boss or trash. A recorded Run's log doesn't mark trash, so its trash Pulls are cut by "new unit or half dead": a unit first touched long after the last new one, or once half the Pull's units have died, starts the next, and the Pull is named after the unit that took the most party damage.
+One combat segment within a **Run**, either a boss or trash. A recorded Run's log doesn't mark trash, so its trash Pulls are cut by "new pack or half dead": a unit first touched long after the last new one, or once half the Pull's units have died, starts the next, and the Pull is named after the unit that took the most party damage.
 _Avoid_: Fight, encounter, pack
 
 **Enemy ability**:
@@ -74,10 +74,6 @@ Someone else's **External** or **Raid cooldown** as it reached a player: once pe
 **Recorder**:
 The part of Runwind that records keys automatically.
 
-**Recording**:
-What the **Recorder** makes of one key: its video file and the part of your own game's combat log written during the key. Once it is finished it becomes a **Run** of **Origin** recorded, with that video as its **Footage** and that part of the log as its **Log**.
-_Avoid_: Capture, clip
-
 **Footage**:
 A video recording of a **Run**. One **Run** can have several, for example different players' points of view.
 _Avoid_: VOD, stream, clip
@@ -86,7 +82,7 @@ _Avoid_: VOD, stream, clip
 Where a piece of **Footage** lives: the platform and the platform's id of the video, never a stream address; for a recording the **Recorder** made, the name of its file in the recordings folder. It is the Footage's identity, so two pieces of Footage are the same video when their locators are equal. `run.json` keeps it under `locator`.
 
 **Recording**:
-**Footage** that Runwind itself captured of a **Run**. A **Recording** is **Temporary** until you save it. Only recordings are ever deleted by Runwind: when the space they may use runs out, the oldest **Temporary** one goes, and its **Run** goes with it.
+What the **Recorder** makes of one key: its video file and the part of your own game's combat log written during the key. Once it is finished it becomes a **Run** of **Origin** recorded, with that video as its **Footage** and that part of the log as its **Log**. A **Recording** is **Temporary** until you save it. Only recordings are ever deleted by Runwind: when the space they may use runs out, the oldest **Temporary** one goes, and its **Run** goes with it.
 _Avoid_: Capture, clip
 
 **Your characters**:

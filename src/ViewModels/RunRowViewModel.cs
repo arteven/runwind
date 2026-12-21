@@ -216,6 +216,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(DungeonLevel))]
     [NotifyPropertyChangedFor(nameof(Date))]
     [NotifyPropertyChangedFor(nameof(Clear))]
+    [NotifyPropertyChangedFor(nameof(IsClearMuted))]
     [NotifyPropertyChangedFor(nameof(Timer))]
     [NotifyPropertyChangedFor(nameof(OutcomeText))]
     [NotifyPropertyChangedFor(nameof(IsOutcomeMuted))]
@@ -267,6 +268,9 @@ public sealed partial class RunRowViewModel : ObservableObject
 
     /// <summary>True unless the Run was timed: its Outcome shows muted.</summary>
     public bool IsOutcomeMuted => OutcomeDisplay.IsMuted(Run.Summary.Outcome);
+
+    /// <summary>True for an Abandoned or Unknown Run: its Clear time is where the key was left, not a clear, and shows muted.</summary>
+    public bool IsClearMuted => Run.Summary.Outcome is Outcome.Abandoned or Outcome.Unknown;
 
     /// <summary>Why the Outcome is unknown; null for the other Outcomes, which have no tooltip.</summary>
     public string? OutcomeTooltip => OutcomeDisplay.Tooltip(Run.Summary.Outcome);

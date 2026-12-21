@@ -51,6 +51,7 @@ public sealed class RecordedRunTests : IDisposable
         var voidscar = rows.Single(row => row.DungeonLevel == "Voidscar Arena +16");
         voidscar.OutcomeText.ShouldBe("Timed");
         voidscar.IsOutcomeMuted.ShouldBeFalse();
+        voidscar.IsClearMuted.ShouldBeFalse();
         voidscar.Clear.ShouldBe("27:53");
         voidscar.HasTimer.ShouldBeFalse();
         voidscar.Date.ShouldBe("Dec 15");
@@ -61,6 +62,7 @@ public sealed class RecordedRunTests : IDisposable
         var murderRow = rows.Single(row => row.DungeonLevel == "Murder Row +18");
         murderRow.OutcomeText.ShouldBe("Abandoned");
         murderRow.IsOutcomeMuted.ShouldBeTrue();
+        murderRow.IsClearMuted.ShouldBeTrue("an abandoned key's time is where it was left, not a clear");
         murderRow.HasTimer.ShouldBeFalse();
     }
 

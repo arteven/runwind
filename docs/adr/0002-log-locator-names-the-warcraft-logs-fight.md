@@ -6,7 +6,7 @@ Why: the locator is a **Log**'s address, and a Warcraft Logs address is exactly 
 
 The request types and the source seam are Warcraft Logs' own: `WarcraftLogsRequest` and `IWarcraftLogsLogSource`. A second Log host would add its own locator case and its own request type.
 
-**Split, December 2026:** `LogRequest` was split when a local Log (a slice of the player's own combat log, never downloaded) was planned. The Warcraft Logs requests are now `WarcraftLogsRequest` and the source seam is `IWarcraftLogsLogSource`, in `Runwind.Core.WarcraftLogs`. A Log that is never downloaded needs neither a source nor a request, so it can be added without touching them. Only Warcraft Logs locators are handled so far; `LogRegistry`'s storage and matching methods still throw for any other kind. Warcraft Logs downloads behave as before.
+**Split, December 2026:** `LogRequest` was split when a local Log (a slice of the player's own combat log, never downloaded) was planned. The Warcraft Logs requests are now `WarcraftLogsRequest` and the source seam is `IWarcraftLogsLogSource`, in `Runwind.Core.WarcraftLogs`. A Log that is never downloaded needs neither a source nor a request, so it can be added without touching them. `LogRegistry` handles the Warcraft Logs and the local kind (a slice the Recorder kept in the Run's folder); its download is the Warcraft Logs one. Warcraft Logs downloads behave as before.
 
 ## Considered Options
 

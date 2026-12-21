@@ -220,7 +220,7 @@
                 <TextBlock Grid.Column="1" Text="{Binding DungeonLevel}" />
                 <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Clear}" />
+                  <TextBlock Text="{Binding Clear}" Classes.muted="{Binding IsClearMuted}" />
                   <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" IsVisible="{Binding HasTimer}" />
                 </StackPanel>
                 <TextBlock Grid.Column="4" Text="{Binding OutcomeText}" Background="Transparent"

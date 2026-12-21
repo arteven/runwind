@@ -356,15 +356,44 @@ public class RecorderSettingsTests
         _store.Saved.WowLogsFolder.ShouldBe("/mnt/wow/_retail_/Logs");
     }
 
+    [Fact]
+    public async Task A_folder_found_while_the_UI_thread_has_ended_gives_up_when_the_Recorder_is_stopped_instead_of_hanging_shutdown()
+    {
+        var context = new RecordingContext { RunsPosts = false };
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(context);
+        RecorderSettingsSession session;
+        try
+        {
+            session = NewSession();
+            await session.LoadAsync(CancellationToken.None);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        using var stopping = new CancellationTokenSource();
+        var remembering = Task.Run(() => session.RememberWowLogsFolderAsync("/mnt/wow/_retail_/Logs", stopping.Token), CancellationToken.None);
+        await stopping.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(async () => await remembering.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
     // A context that runs what is posted to it at once, on the posting thread, and counts the posts.
     private sealed class RecordingContext : SynchronizationContext
     {
         public int Posted { get; private set; }
 
+        public bool RunsPosts { get; init; } = true;
+
         public override void Post(SendOrPostCallback d, object? state)
         {
             Posted++;
-            d(state);
+            if (RunsPosts)
+            {
+                d(state);
+            }
         }
     }
 }

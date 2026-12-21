@@ -198,7 +198,9 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
                 },
                 TaskScheduler.Default),
             null);
-        return done.Task;
+
+        // The UI's loop may have ended, as when the app quits: stopping the Recorder lets go of the wait instead of hanging shutdown.
+        return done.Task.WaitAsync(cancellationToken);
     }
 
     /// <summary>Adds a character to the ones added by hand and saves it. A name already there changes nothing.</summary>
