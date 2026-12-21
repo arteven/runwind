@@ -38,5 +38,14 @@
         </DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
+
+    <!-- And the question asked before the app quits while a key records. -->
+    <ContentControl Content="{Binding QuitConfirmation}">
+      <ContentControl.DataTemplates>
+        <DataTemplate DataType="vm:QuitWhileRecordingViewModel">
+          <views:QuitWhileRecordingDialog />
+        </DataTemplate>
+      </ContentControl.DataTemplates>
+    </ContentControl>
   </Panel>
 </Window>

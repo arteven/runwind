@@ -15,12 +15,13 @@ public partial class MainWindow : Window
     private readonly MpvFootagePlayer? _player;
     private VideoRenderMode _render = VideoRenderModes.Default;
     private ShellViewModel? _shell;
+    private bool _quitApproved;
 
     public MainWindow()
     {
         InitializeComponent();
         // Wherever the focus is in this window, while it shows a Replay. Not while a question is asked: the keys are its own.
-        ReplayKeys.Attach(this, () => DataContext is ShellViewModel { RemoveConfirmation: null, CurrentScreen: ReplayViewModel replay } ? replay : null);
+        ReplayKeys.Attach(this, () => DataContext is ShellViewModel { RemoveConfirmation: null, QuitConfirmation: null, CurrentScreen: ReplayViewModel replay } ? replay : null);
     }
 
     /// <summary>The window whose video surfaces draw <paramref name="player"/>'s video.</summary>
@@ -41,6 +42,42 @@ public partial class MainWindow : Window
         _render = mode;
         SetValue(VideoSurface.RenderModeProperty, mode);
         VideoWindow?.UseVideoRender(mode);
+    }
+
+    /// <summary>True while a tray icon is there to come back by: minimising then hides the window instead of leaving it in the task bar.</summary>
+    public bool MinimisesToTray { get; set; }
+
+    /// <summary>
+    /// Quits as × does: at once, or after the question while a key records. The window comes forward first, so the question is seen.
+    /// </summary>
+    public void RequestQuit()
+    {
+        BringToFront();
+        Close();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && MinimisesToTray && WindowState == WindowState.Minimized)
+        {
+            Hide();
+        }
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        // The session ending can't be argued with; the app's own quit has been answered already.
+        if (e.CloseReason == WindowCloseReason.OSShutdown || _quitApproved || _shell is not { } shell)
+        {
+            return;
+        }
+
+        if (!shell.RequestQuit())
+        {
+            e.Cancel = true;
+        }
     }
 
     /// <summary>Shows the window and takes focus: what a second launch of the app asks for.</summary>

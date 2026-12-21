@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -15,6 +16,8 @@ public partial class App : Application
     {
         Services = services;
     }
+
+    private TrayController? _tray;
 
     public IServiceProvider Services { get; }
 
@@ -36,6 +39,10 @@ public partial class App : Application
             }
 
             desktop.MainWindow = window;
+            // Not in snapshots, which never reach here: only the running app has a tray.
+            _tray = new TrayController(window, Services.GetRequiredService<Runwind.ViewModels.Recording.RecordingNowViewModel>());
+            TrayIcon.SetIcons(this, [_tray.Icon]);
+            desktop.Exit += (_, _) => _tray.Dispose();
         }
 
         base.OnFrameworkInitializationCompleted();

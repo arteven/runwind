@@ -11,8 +11,8 @@ public abstract record RecorderStatus
     /// <summary>Following the combat log and waiting for a key to start. <paramref name="Warning"/> is set while a key runs that isn't recorded.</summary>
     public sealed record Following(RecordingWarning? Warning = null) : RecorderStatus;
 
-    /// <summary>A key is being recorded.</summary>
-    public sealed record Recording(RecordingKey Key) : RecorderStatus;
+    /// <summary>A key is being recorded, since <paramref name="Since"/> (the Recorder's clock).</summary>
+    public sealed record Recording(RecordingKey Key, DateTimeOffset Since) : RecorderStatus;
 }
 
 /// <summary>The Recorder's status, observable. The one place a screen learns what the Recorder is doing.</summary>

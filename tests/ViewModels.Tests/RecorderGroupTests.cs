@@ -116,7 +116,7 @@ public class RecorderGroupTests
         _harness.RecorderSource.Current = new RecorderStatus.Following(RecordingWarning.KeyRunningWhenLoggingStarted);
         Group.Summary.ShouldBe("Logging started mid-key");
 
-        _harness.RecorderSource.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16));
+        _harness.RecorderSource.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), _harness.Time.GetUtcNow());
         Group.Summary.ShouldBe("Recording Voidscar Arena +16");
         Group.State.ShouldBe(StatusState.Ok);
         Group.Detail.ShouldBeNull();

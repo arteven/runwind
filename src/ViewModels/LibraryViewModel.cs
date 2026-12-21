@@ -37,9 +37,17 @@ public sealed partial class LibraryViewModel : ObservableObject
     private List<RunRowViewModel> _rows = [];
     private CancellationTokenSource _openings = new();
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, YourCharacters yourCharacters, RecordingSettingsViewModel recording, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, YourCharacters yourCharacters, RecordingSettingsViewModel recording, RecordingNowViewModel activeRecording, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
     {
         Recording = recording;
+        ActiveRecording = activeRecording;
+        activeRecording.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RecordingNowViewModel.IsRecording))
+            {
+                OnPropertyChanged(nameof(ShowsTable));
+            }
+        };
         _logger = logger;
         _session = session;
         _library = library;
@@ -67,6 +75,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Raised with the Run when the user chooses Remove from Library on its row.</summary>
     public event EventHandler<RunRecord>? RemoveRequested;
 
+    /// <summary>The recording row that tops the table while a key records.</summary>
+    public RecordingNowViewModel ActiveRecording { get; }
+
     /// <summary>The Auto-record switch on the bar.</summary>
     public RecordingSettingsViewModel Recording { get; }
 
@@ -80,6 +91,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>True when the Library holds any Run at all, shown or not: the table and the filter are there.</summary>
     public bool HasLibraryRuns => _rows.Count > 0;
+
+    /// <summary>True when the table is drawn: the Library holds a Run, or a key records and its row tops an otherwise empty table.</summary>
+    public bool ShowsTable => HasLibraryRuns || ActiveRecording.IsRecording;
 
     /// <summary>True when a filter hides every Run: the table says so instead of showing rows.</summary>
     public bool ShowsNoMatch => HasLibraryRuns && Runs.Count == 0;
@@ -348,6 +362,7 @@ public sealed partial class LibraryViewModel : ObservableObject
 
         OnPropertyChanged(nameof(RunCount));
         OnPropertyChanged(nameof(HasLibraryRuns));
+        OnPropertyChanged(nameof(ShowsTable));
         OnPropertyChanged(nameof(ShowsNoMatch));
     }
 

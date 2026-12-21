@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Runwind.ViewModels.Status"
              xmlns:tools="using:Runwind.ViewModels.Tools"
+             xmlns:rec="using:Runwind.ViewModels.Recording"
              xmlns:controls="using:Runwind.App.Controls"
              x:Class="Runwind.App.Views.StatusBarView"
              x:DataType="vm:StatusBarViewModel">
@@ -12,7 +13,20 @@
         <TextBlock Text="Status" Classes="muted small" VerticalAlignment="Center" />
         <Button x:Name="OverallButton" Classes="plain" Padding="3" MinHeight="0"
                 Command="{Binding ToggleOpenCommand}">
-          <controls:StatusIcon State="{Binding Overall}" />
+          <!-- While a key records the icon is a blinking red dot, with no text; its tooltip says what is recording and for how long.
+               Other components' problems wait in the popover. The panel carries the tooltip, so the dot need not be hit exactly. -->
+          <Panel>
+            <controls:StatusIcon State="{Binding Overall}" IsVisible="{Binding !Recorder.Now.IsRecording}" />
+            <Border x:Name="RecordingIndicator" Width="14" Height="14" Background="Transparent" IsVisible="{Binding Recorder.Now.IsRecording}">
+              <ToolTip.Tip>
+                <StackPanel Spacing="2" DataContext="{Binding Recorder.Now}" x:DataType="rec:RecordingNowViewModel">
+                  <TextBlock Text="{Binding TooltipTitle}" />
+                  <TextBlock Text="{Binding Elapsed}" Classes="muted" />
+                </StackPanel>
+              </ToolTip.Tip>
+              <controls:RecordingDot Size="8" Blinks="True" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </Panel>
         </Button>
         <Popup IsOpen="{Binding IsOpen, Mode=TwoWay}"
                PlacementTarget="{Binding #OverallButton}"
