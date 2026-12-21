@@ -109,4 +109,41 @@ public class RecordingViewTests
         shown.Text.ShouldBe($"Can't write to ~{Path.DirectorySeparatorChar}Videos{Path.DirectorySeparatorChar}Runwind");
         hidden.ShouldBeFalse();
     }
+
+    [Fact]
+    public async Task Add_puts_up_the_name_field_and_Your_characters_shows_the_character_added()
+    {
+        var (before, field, after, text) = await InWindowAsync(new RecorderSettings(AutoRecord: true, YourCharacters: ["Pookiexo"]), scene =>
+        {
+            scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            SnapshotInput.Settle();
+            var box = Named<TextBox>(scene, "NewCharacter");
+            var before = box.IsEffectivelyVisible;
+            Click(scene, Named<Button>(scene, "AddCharacter"));
+            var field = box.IsEffectivelyVisible;
+            scene.Shell.Settings.Recording.NewCharacter = "Brannox";
+            Click(scene, Named<Button>(scene, "ConfirmAddCharacter"));
+            return (before, field, box.IsEffectivelyVisible, Named<TextBlock>(scene, "YourCharacters").Text);
+        });
+
+        before.ShouldBeFalse();
+        field.ShouldBeTrue();
+        after.ShouldBeFalse();
+        text.ShouldBe("Pookiexo, Brannox");
+    }
+
+    [Fact]
+    public async Task The_person_icon_shows_on_the_rows_of_a_character_of_yours_with_its_tooltip()
+    {
+        var (icons, tips) = await InWindowAsync(new RecorderSettings(YourCharacters: ["Healer1"]), scene =>
+        {
+            scene.OpenDesignRunsAsync().GetAwaiter().GetResult();
+            SnapshotInput.Settle();
+            var shown = scene.Window.GetVisualDescendants().OfType<Border>().Where(border => border.Name == "YouIcon" && border.IsEffectivelyVisible).ToList();
+            return (shown.Count, shown.Select(icon => ToolTip.GetTip(icon)).Distinct().ToList());
+        });
+
+        icons.ShouldBe(3);
+        tips.ShouldBe(["You played · Healer1"]);
+    }
 }

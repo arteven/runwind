@@ -54,6 +54,7 @@ th.s{cursor:pointer}th.s:hover{color:var(--ink)}
 th .arr{color:var(--ink);margin-left:4px}
 td{height:31px;padding:0 8px;border-bottom:1px solid var(--hair);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 tr.run{cursor:pointer}
+td.you{padding:0 0 0 4px;overflow:visible}td.you .pi{display:inline-flex;color:var(--muted)}td.you .pi svg{width:14px;height:14px}
 tr.run:hover td,tr.run.hov td{background:var(--hover)}
 td.act{overflow:visible;text-align:right;padding-right:0}
 .acts{display:inline-flex;gap:2px;opacity:0;position:relative;vertical-align:middle}
@@ -63,6 +64,7 @@ tr.run:hover .acts,tr.run.hov .acts,.acts.open,.acts.on{opacity:1}
 .menu div{height:24px;display:flex;align-items:center;padding:0 8px;border-radius:2px;cursor:pointer}
 .menu div:hover{background:#242c31}
 .menu .d{color:#ff8a8a}
+tr.expand .grid{padding-left:36px}
 tr.expand td{padding:0;height:auto;background:var(--surface2);border-bottom:1px solid var(--line);overflow:visible}
 .grid{display:grid;grid-template-columns:160px 1fr;row-gap:6px;padding:8px 8px 10px;align-items:center}
 .grid .k{color:var(--muted)}
@@ -182,7 +184,7 @@ window.RW = {
   // The Library: Runs already opened. Most recent first.
   // log: 'ok' | 'missing' | 'mismatch' ; footage: [{pov, platform, status: 'ok'|'gone'|'unchecked', sync: 'estimated'|'synced'|'unlinked'|'none'}]
   runs: [
-    { id: '01JEX4Q7', dungeon: 'Den of Nalorakk', level: 24, region: 'US', date: 'Dec 5', opened: 'today', clear: '28:27', timer: '33:00', result: 'Timed', upgrade: 1, deaths: 2,
+    { id: '01JEX4Q7', mine: 'Pookiexo', dungeon: 'Den of Nalorakk', level: 24, region: 'US', date: 'Dec 5', opened: 'today', clear: '28:27', timer: '33:00', result: 'Timed', upgrade: 1, deaths: 2,
       roster: [['Vaesarir','Tank','Warrior'],['Pookiexo','Healer','Shaman'],['Charrend','DPS','Rogue'],['Shadarek','DPS','Warlock'],['Cheeklord','DPS','Druid']],
       log: 'ok', footage: [{pov:'Pookiexo', platform:'Twitch', status:'ok', sync:'synced'},{pov:'Charrend', platform:'Twitch', status:'ok', sync:'estimated'},{pov:'Shadarek', platform:'YouTube', status:'ok', sync:'none'}] },
     { id: '01JEX2M1', dungeon: 'Den of Nalorakk', level: 24, region: 'EU', date: 'Dec 4', opened: 'yesterday', clear: '31:52', timer: '33:00', result: 'Timed', upgrade: 1, deaths: 4,
@@ -248,6 +250,7 @@ var I = {
  miss:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="m5.8 5.8 4.4 4.4M10.2 5.8l-4.4 4.4"/></svg>',
  err:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.8v3.6M8 11h.01"/></svg>',
  sliders:'<svg viewBox="0 0 16 16"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg>',
+ person:'<svg viewBox="0 0 16 16"><circle cx="8" cy="5" r="2.1"/><path d="M3.5 13v-.7c0-1.7 1.4-3.1 3.1-3.1h2.8c1.7 0 3.1 1.4 3.1 3.1v.7z"/></svg>',
  dots:'<svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12.5" cy="8" r=".8"/></svg>'
 };
 var state = (new URLSearchParams(location.search).get('state')) || 'library';
@@ -317,7 +320,7 @@ function openRun(r){ if(r.log==='ok') go('replay'); else { mlRunId=r.id; mlLink=
 
 function thead(){
   function th(k,l,w){ var on=sortKey===k; return '<th class="s" style="width:'+w+'" onclick="setSort(\''+k+'\')">'+l+(on?'<span class="arr">'+(sortDir>0?'↓':'↑')+'</span>':'')+'</th>' }
-  return '<thead><tr>'+th('dungeon','Dungeon','200px')+th('date','Date','64px')+th('clear','Clear','104px')+'<th style="width:72px">Result</th><th style="width:112px">Healer</th><th>Party</th><th style="width:176px">Footage</th><th style="width:60px">Log</th><th style="width:96px"></th></tr></thead>';
+  return '<thead><tr><th style="width:28px;padding:0"></th>'+th('dungeon','Dungeon','200px')+th('date','Date','64px')+th('clear','Clear','104px')+'<th style="width:72px">Result</th><th style="width:112px">Healer</th><th>Party</th><th style="width:176px">Footage</th><th style="width:60px">Log</th><th style="width:96px"></th></tr></thead>';
 }
 function setSort(k){ if(sortKey===k) sortDir=-sortDir; else {sortKey=k; sortDir=(k==='dungeon'?-1:1)} render(true) }
 function sorted(){
@@ -329,7 +332,7 @@ function sorted(){
 function runRow(r){
   var m = menuFor===r.id;
   return '<tr class="run'+(forceHov===r.id?' hov':'')+'" onclick="openById(\''+r.id+'\')">'
-   +'<td>'+esc(r.dungeon)+' +'+r.level+'</td><td class="muted">'+r.date+'</td>'
+   +'<td class="you">'+(r.mine?'<span class="pi" title="You played · '+esc(r.mine)+'">'+I.person+'</span>':'')+'</td><td>'+esc(r.dungeon)+' +'+r.level+'</td><td class="muted">'+r.date+'</td>'
    +'<td>'+r.clear+' <span class="muted">/ '+r.timer+'</span></td><td>'+resultHtml(r)+'</td>'
    +'<td>'+healerHtml(r)+'</td><td>'+partyHtml(r)+'</td><td>'+footHtml(r)+'</td>'
    +'<td>'+(r.log==='ok'?'':'<span class="warn" title="Replay is off until a Log is attached">No Log</span>')+'</td>'
@@ -365,10 +368,10 @@ function libraryPage(){
   var op = isOpening(), o = RW.opening;
   var rows = '';
   if(op){
-    rows += '<tr class="run" style="cursor:default"><td>'+o.dungeon+' +'+o.level+'</td><td class="muted">'+o.date+'</td><td>'+o.clear+' <span class="muted">/ '+o.timer+'</span></td><td>+'+o.upgrade+'</td>'
+    rows += '<tr class="run" style="cursor:default"><td class="you"></td><td>'+o.dungeon+' +'+o.level+'</td><td class="muted">'+o.date+'</td><td>'+o.clear+' <span class="muted">/ '+o.timer+'</span></td><td>+'+o.upgrade+'</td>'
      +'<td>'+healerHtml({roster:o.roster})+'</td><td>'+partyHtml({roster:o.roster})+'</td><td class="muted">Twitch, YouTube</td><td></td>'
      +'<td class="act"><button class="tbtn" '+(openingReady?'style="color:var(--accent)" onclick="go(\'replay\')"':'disabled style="color:var(--muted);cursor:default"')+'>Open</button></td></tr>';
-    rows += '<tr class="expand"><td colspan="9"><div class="grid">'
+    rows += '<tr class="expand"><td colspan="10"><div class="grid">'
      +'<span class="k">Log</span><span class="v">'+(state==='rate-limited'?sIcon('outdated')+'<span class="warn">Warcraft Logs points used up · resumes 14:32</span><span class="prog" style="opacity:.4"><i style="width:43%"></i></span>':openingReady?'Attached':'<span class="spin"></span>Downloading 3 of 7…<span class="prog"><i style="width:43%"></i></span>')+'</span>'
      + o.footage.map(function(f){
         return '<span class="k">'+f.pov+' · '+f.platform+'</span><span class="v">'+(state==='tool-missing'?sIcon('missing')+'<span class="bad">yt-dlp not found</span><a class="link">Set path</a>':(openingReady||state==='rate-limited')?'Available':'<span class="spin"></span>Checking…')+'</span>';
@@ -376,7 +379,7 @@ function libraryPage(){
      +'</div></td></tr>';
   }
   rows += sorted().map(runRow).join('');
-  if(!rows) rows='<tr class="empty"><td colspan="9">No Run matches “'+esc(filter)+'”.</td></tr>';
+  if(!rows) rows='<tr class="empty"><td colspan="10">No Run matches “'+esc(filter)+'”.</td></tr>';
   
   return libBar(false)+'<div class="twrap"><table class="lib">'+thead()+'<tbody>'+rows+'</tbody></table></div>';
 }
