@@ -14,6 +14,7 @@ namespace Runwind.Recorder;
 /// The Recorder: follows the game's combat log while Auto-record is on and the WoW folder is known, feeds each line to the
 /// start/stop rules, drives the capture engine alongside (it runs while the game does, and records from the start line to the stop),
 /// and hands every finished Recording to <see cref="AddRecordedRunWorkflow"/> as a Run with its video.
+/// At launch, once the Library is loaded and before the log is followed, a Recording Runwind didn't finish is recovered (<see cref="CrashRecovery"/>).
 /// The one module behind its interface: <see cref="StartAsync"/> and <see cref="StopAsync"/> with the host, and
 /// <see cref="IRecorderStatusSource"/> for what it is doing.
 /// </summary>
@@ -43,6 +44,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
     private readonly RunLibrary _library;
     private readonly ILogTail _tail;
     private readonly AddRecordedRunWorkflow _addRun;
+    private readonly CrashRecovery _recovery;
     private readonly ICaptureEngine _capture;
     private readonly IGameProcessWatcher _watcher;
     private readonly IFootageTrimmer _trimmer;
@@ -53,6 +55,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
     private readonly ILogger<RunRecorder> _logger;
 
     private bool _started;
+    private bool _recovered;
     private Follow? _following;
     private RecorderStatus _status = new RecorderStatus.Stopped();
     private CombatLogFacts? _log;
@@ -62,6 +65,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         RunLibrary library,
         ILogTail tail,
         AddRecordedRunWorkflow addRun,
+        CrashRecovery recovery,
         ICaptureEngine capture,
         IGameProcessWatcher watcher,
         IFootageTrimmer trimmer,
@@ -75,6 +79,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         _library = library;
         _tail = tail;
         _addRun = addRun;
+        _recovery = recovery;
         _capture = capture;
         _watcher = watcher;
         _trimmer = trimmer;
@@ -100,6 +105,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         }
 
         _started = true;
+        _recovered = false;
         _settings.Changed += OnSomethingChanged;
         _library.Changed += OnSomethingChanged;
         _logger.LogInformation("The Recorder is starting");
@@ -141,6 +147,13 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
         await _control.WaitAsync(cancellationToken);
         try
         {
+            // Startup order: the Library scan, then crash recovery, then following the log. Recovery is once per start.
+            if (_started && _library.IsLoaded && !_recovered)
+            {
+                _recovered = true;
+                await _recovery.RecoverAsync(_settings.RecordingsFolder, cancellationToken);
+            }
+
             var folder = _started && _settings.AutoRecord && _library.IsLoaded ? _settings.WowLogsFolder : null;
             if (_following is { } running && running.Folder != folder)
             {
@@ -699,7 +712,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
             switch (await _owner._capture.StartRecordingAsync(open.Id, cancellationToken))
             {
                 case CaptureRecordingStart.Started started:
-                    open.Capture = new CaptureOpen(started.ProcessId, started.FirstFrameAt);
+                    open.Capture = new CaptureOpen(started.ProcessId, started.FirstFrameAt, started.VideoFile);
                     await WriteSidecarAsync(open, started.FirstFrameAt);
                     break;
                 case CaptureRecordingStart.Failed failed:
@@ -783,7 +796,8 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
                 open.Start.File,
                 open.Start.Offset,
                 firstFrame is { } at ? (at - DateTimeOffset.UnixEpoch).Ticks / (TimeSpan.TicksPerMillisecond / 1000) : null,
-                open.Capture?.ProcessId);
+                open.Capture?.ProcessId,
+                open.Capture?.VideoFile);
             try
             {
                 await _owner._recordings.WriteFileAsync(_owner._settings.RecordingsFolder, RecordingSidecar.FileNameOf(open.Id.Value), sidecar.Encode(), CancellationToken.None);
@@ -809,7 +823,7 @@ public sealed class RunRecorder : IRecorderStatusSource, IAsyncDisposable
 
     private sealed record FinishedVideo(string? File, VideoState State, FootageTime? StartInVideo);
 
-    private sealed record CaptureOpen(int ProcessId, DateTimeOffset? FirstFrameAt);
+    private sealed record CaptureOpen(int ProcessId, DateTimeOffset? FirstFrameAt, string? VideoFile);
 
     // The Recording being made: where it started in the log, and where each line since ended, so that it can be cut at an instant.
     private sealed class OpenRecording(RunId id, RecordingKey key, LogPosition start, DateTimeOffset startedAt)

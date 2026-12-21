@@ -45,4 +45,34 @@ public sealed class FileRecordingsFolder(ILogger<FileRecordingsFolder> logger) :
         logger.LogDebug("Deleted {File} from the recordings folder", fileName);
         return Task.CompletedTask;
     }
+
+    public Task<IReadOnlyList<string>> ListFilesAsync(string folder, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        IReadOnlyList<string> names = Directory.Exists(folder)
+            ? [.. Directory.EnumerateFiles(folder).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)]
+            : [];
+        return Task.FromResult(names);
+    }
+
+    public async Task<byte[]?> ReadFileAsync(string folder, string fileName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await File.ReadAllBytesAsync(Path.Combine(folder, fileName), cancellationToken);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "{File} in the recordings folder could not be read", fileName);
+            return null;
+        }
+    }
+
+    public Task MoveFileAsync(string folder, string fileName, string newFileName, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        File.Move(Path.Combine(folder, fileName), Path.Combine(folder, newFileName), overwrite: true);
+        logger.LogDebug("Renamed {File} to {NewFile} in the recordings folder", fileName, newFileName);
+        return Task.CompletedTask;
+    }
 }

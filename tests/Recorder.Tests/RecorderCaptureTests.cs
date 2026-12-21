@@ -252,6 +252,7 @@ public class RecorderCaptureTests
         sidecar.LogFile.ShouldBe(RecorderHarness.LogFile);
         sidecar.StartOffset.ShouldBe(Encoding.UTF8.GetByteCount(lines[0] + "\n"));
         sidecar.CapturePid.ShouldBe(ScriptedCaptureEngine.ProcessId);
+        sidecar.VideoFile.ShouldBe(ScriptedCaptureEngine.WrittenAs(run));
         sidecar.StartedAt.ShouldBe(harness.Capture.Begun.Single().At);
         sidecar.VideoClockMark.ShouldBe((harness.Capture.Begun.Single().At + harness.Capture.FirstFrameDelay - DateTimeOffset.UnixEpoch).Ticks / 10);
 

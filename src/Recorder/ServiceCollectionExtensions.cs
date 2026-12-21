@@ -21,6 +21,8 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ICaptureEngine, GpuScreenRecorderEngine>();
         services.TryAddSingleton<IGameProcessWatcher>(provider => new ProcGameProcessWatcher(provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<ILogger<ProcGameProcessWatcher>>()));
         services.TryAddSingleton<IFootageTrimmer, FfmpegFootageTrimmer>();
+        services.TryAddSingleton<ILeftoverCaptureStopper, ProcLeftoverCaptureStopper>();
+        services.AddSingleton<CrashRecovery>();
         services.AddSingleton<RunRecorder>();
         services.AddSingleton<IRecorderStatusSource>(provider => provider.GetRequiredService<RunRecorder>());
         services.AddHostedService<RecorderService>();

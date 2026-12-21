@@ -57,6 +57,10 @@ public sealed class ScriptedLogTail : ILogTail
         }
     }
 
+    /// <summary>Puts a file with these lines on disk, as a log that was written before this run of the program: nothing follows it.</summary>
+    public void Preload(string file, IEnumerable<string> lines) =>
+        _files[file] = [.. Encoding.UTF8.GetBytes(string.Concat(lines.Select(line => line + "\n")))];
+
     /// <summary>Makes the follower's enumeration throw <paramref name="failure"/> in place of the next item, as a tailer that failed would.</summary>
     public async Task FailAsync(Exception failure) => await Enqueue(null, failure);
 

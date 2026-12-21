@@ -14,6 +14,15 @@ public interface IRecordingsFolder
 
     /// <summary>Deletes a file from <paramref name="folder"/>. Nothing happens when it isn't there.</summary>
     Task DeleteFileAsync(string folder, string fileName, CancellationToken cancellationToken);
+
+    /// <summary>The names of the files in <paramref name="folder"/>; none when the folder isn't there.</summary>
+    Task<IReadOnlyList<string>> ListFilesAsync(string folder, CancellationToken cancellationToken);
+
+    /// <summary>The contents of a small file in <paramref name="folder"/>; null when it isn't there or can't be read.</summary>
+    Task<byte[]?> ReadFileAsync(string folder, string fileName, CancellationToken cancellationToken);
+
+    /// <summary>Renames a file in <paramref name="folder"/>, replacing one of the new name.</summary>
+    Task MoveFileAsync(string folder, string fileName, string newFileName, CancellationToken cancellationToken);
 }
 
 /// <summary>What checking the recordings folder came to. A closed type.</summary>
