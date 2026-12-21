@@ -31,6 +31,7 @@ public sealed partial class StatusBarViewModel : ObservableObject
         gameData.Refreshed += (_, _) => RefreshOverall();
         tools.Refreshed += (_, _) => RefreshOverall();
         recorder.Refreshed += (_, _) => RefreshOverall();
+        recorder.SetupRequested += (_, _) => Open();
         Refresh();
     }
 
@@ -66,13 +67,26 @@ public sealed partial class StatusBarViewModel : ObservableObject
     [RelayCommand]
     private void ToggleOpen()
     {
+        if (IsOpen)
+        {
+            IsOpen = false;
+        }
+        else
+        {
+            Open();
+        }
+    }
+
+    // Looks again at what the popover shows, so that it is current, and opens it.
+    private void Open()
+    {
         if (!IsOpen)
         {
             GameData.Refresh();
             Tools.Recheck();
         }
 
-        IsOpen = !IsOpen;
+        IsOpen = true;
     }
 
     [RelayCommand]

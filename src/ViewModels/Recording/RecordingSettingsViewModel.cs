@@ -21,6 +21,9 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
     private readonly AppLocations _locations;
     private readonly YourCharacters _yourCharacters;
 
+    // The recordings folder last looked at, so that a folder saved with Auto-record already on is checked once at launch.
+    private string? _checkedFolder;
+
     public RecordingSettingsViewModel(RecorderSettingsSession settings, IRecordingsFolder folder, IFolderOpener opener, IFolderPicker picker, AppLocations locations, YourCharacters yourCharacters)
     {
         _yourCharacters = yourCharacters;
@@ -243,6 +246,7 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
     private async Task CheckFolderAsync(CancellationToken cancellationToken)
     {
         var folder = _settings.RecordingsFolder;
+        _checkedFolder = folder;
         var check = await _folder.EnsureWritableAsync(folder, cancellationToken);
 
         // The folder or the switch changed while it was being checked: that answer is of something else.
@@ -266,6 +270,12 @@ public sealed partial class RecordingSettingsViewModel : ObservableObject
 
     private void OnSettingsChanged()
     {
+        if (AutoRecord && _checkedFolder != _settings.RecordingsFolder)
+        {
+            // Turning it on, or the settings being read at launch with it on: the folder is made and checked now, not at a key.
+            _ = CheckFolderAsync(CancellationToken.None);
+        }
+
         OnPropertyChanged(nameof(AutoRecord));
         OnPropertyChanged(nameof(AutoRecordTooltip));
         OnPropertyChanged(nameof(ShowsDetails));

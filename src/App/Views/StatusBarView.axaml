@@ -40,31 +40,35 @@
               <!-- The Recorder group is first: it is the one a player acts on. Listed only while Auto-record is on. -->
               <StackPanel x:Name="RecorderGroup" Spacing="4" IsVisible="{Binding Recorder.IsVisible}">
                 <TextBlock Text="Recorder" Classes="muted small" />
-                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Background="Transparent"
-                      DataContext="{Binding Recorder}" x:DataType="vm:RecorderGroupViewModel">
-                  <ToolTip.Tip>
-                    <TextBlock Text="{Binding LogsFolder, StringFormat='Following the combat log in {0}'}" MaxWidth="320" TextWrapping="Wrap"
-                               IsVisible="{Binding LogsFolder, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                  </ToolTip.Tip>
+                <!-- The checks in the order they are fixed, each with its fix on its row: fixing one unblocks the next. -->
+                <ItemsControl x:Name="RecorderRows" ItemsSource="{Binding Recorder.Rows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RecorderRowViewModel">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" Background="Transparent" Margin="0,2">
+                        <ToolTip.Tip>
+                          <TextBlock Text="{Binding Tooltip}" MaxWidth="320" TextWrapping="Wrap" />
+                        </ToolTip.Tip>
+                        <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding Value}" HorizontalAlignment="Right" TextAlignment="Right" Classes="muted small"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button Grid.Column="3" Classes="link" Content="{Binding FixLabel}" Command="{Binding Fix}"
+                                IsVisible="{Binding Fix, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Message}" TextWrapping="Wrap" Classes="small"
+                                   Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}"
+                                   IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Hint}" TextWrapping="Wrap" Classes="small muted"
+                                   IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <!-- What the Recorder is doing, once the game's folder is known: following, recording, or a key that isn't recorded. -->
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" Background="Transparent"
+                      DataContext="{Binding Recorder}" x:DataType="vm:RecorderGroupViewModel" IsVisible="{Binding HasActivity}">
                   <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="1" Text="{Binding Summary}" TextWrapping="Wrap" />
-                  <Button Grid.Column="2" Classes="link" Content="Choose folder…" Command="{Binding ChooseFolderCommand}"
-                          IsVisible="{Binding CanChooseFolder}" />
-                  <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Detail}" TextWrapping="Wrap"
-                             Classes="small muted" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                </Grid>
-                <!-- Combat logging: the Runwind addon, and what is wrong with the log it reads, with its fix on the row. -->
-                <Grid x:Name="CombatLoggingRow" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8"
-                      DataContext="{Binding Recorder.CombatLogging}" x:DataType="vm:CombatLoggingViewModel" IsVisible="{Binding IsVisible}">
-                  <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Text="Combat logging" />
-                  <TextBlock Grid.Column="2" Text="{Binding Summary}" HorizontalAlignment="Right" TextAlignment="Right" Classes="muted"
-                             IsVisible="{Binding !IsWarning}" />
-                  <Button Grid.Column="3" Classes="link" Content="Install addon" Command="{Binding InstallCommand}"
-                          IsVisible="{Binding CanInstall}" />
-                  <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Summary}" TextWrapping="Wrap"
-                             Classes="small warning" IsVisible="{Binding IsWarning}" />
-                  <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Detail}" TextWrapping="Wrap"
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Detail}" TextWrapping="Wrap"
                              Classes="small muted" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </Grid>
               </StackPanel>

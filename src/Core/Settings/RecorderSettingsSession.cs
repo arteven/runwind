@@ -15,7 +15,8 @@ public readonly record struct SettingChange(string? Problem, bool Saved)
 /// <summary>
 /// The recorder settings the running app goes by: read once at start, changed from Settings or the Library bar and
 /// saved as they change. A change applies at once, whether or not it can be saved. Used from one thread, the UI's, and
-/// its events are raised on it.
+/// its events are raised on it; the one change the Recorder makes from its own thread (<see cref="RememberWowLogsFolderAsync"/>)
+/// is handed to that thread first.
 /// </summary>
 public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLocations locations, ILogger<RecorderSettingsSession> logger)
 {
@@ -23,6 +24,9 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
     private readonly SemaphoreSlim _saving = new(1, 1);
 
     private RecorderSettings _settings = new();
+
+    // The context the session was loaded on (the UI's), where a change from another thread is made.
+    private SynchronizationContext? _context;
 
     /// <summary>Whether Runwind records every key it sees start.</summary>
     public bool AutoRecord => _settings.AutoRecord ?? false;
@@ -44,8 +48,15 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
     /// <summary>Raised when any recorder setting takes a new value.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>
+    /// Raised once in the life of the settings, when Auto-record is turned on for the first time: setup is not a wizard, so the
+    /// Status popover opens by itself to show what still needs fixing.
+    /// </summary>
+    public event EventHandler? AutoRecordFirstTurnedOn;
+
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
+        _context = SynchronizationContext.Current;
         var saved = await store.LoadAsync(cancellationToken);
         var folder = saved.RecordingsFolder;
         if (folder is not null && !Path.IsPathRooted(folder))
@@ -85,9 +96,17 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
             return true;
         }
 
+        // The switch has never been touched: null, not off.
+        var first = on && _settings.AutoRecord is null;
         logger.LogInformation("Auto-record turned {State}", on ? "on" : "off");
         _settings = _settings with { AutoRecord = on };
         Changed?.Invoke(this, EventArgs.Empty);
+        if (first)
+        {
+            logger.LogInformation("Auto-record was turned on for the first time");
+            AutoRecordFirstTurnedOn?.Invoke(this, EventArgs.Empty);
+        }
+
         return await SaveAsync(cancellationToken);
     }
 
@@ -119,6 +138,41 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
         _settings = _settings with { WowLogsFolder = logsFolder };
         Changed?.Invoke(this, EventArgs.Empty);
         return await SaveAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Follows the combat log in the <c>Logs</c> folder the Recorder found from the running game, replacing the one kept (the game now
+    /// runs from another folder), and saves it. Called from the Recorder's own thread: the change is made on the UI's.
+    /// </summary>
+    /// <returns>False when it could not be saved.</returns>
+    public Task<bool> RememberWowLogsFolderAsync(string logsFolder, CancellationToken cancellationToken)
+    {
+        if (_context is null || SynchronizationContext.Current == _context)
+        {
+            return SetWowLogsFolderAsync(logsFolder, cancellationToken);
+        }
+
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _context.Post(
+            _ => SetWowLogsFolderAsync(logsFolder, cancellationToken).ContinueWith(
+                finished =>
+                {
+                    if (finished.IsFaulted)
+                    {
+                        done.SetException(finished.Exception.InnerExceptions);
+                    }
+                    else if (finished.IsCanceled)
+                    {
+                        done.SetCanceled(cancellationToken);
+                    }
+                    else
+                    {
+                        done.SetResult(finished.Result);
+                    }
+                },
+                TaskScheduler.Default),
+            null);
+        return done.Task;
     }
 
     /// <summary>Adds a character to the ones added by hand and saves it. A name already there changes nothing.</summary>

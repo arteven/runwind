@@ -1,7 +1,9 @@
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Locations;
 using Runwind.Core.Recording;
 using Runwind.Core.Settings;
+using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
 using Runwind.Testing;
 using Runwind.ViewModels.Status;
@@ -37,7 +39,6 @@ public class RecorderGroupTests
     public void With_Auto_record_off_the_group_is_not_listed_and_does_not_touch_the_icon()
     {
         Group.IsVisible.ShouldBeFalse();
-        Group.CanChooseFolder.ShouldBeFalse();
         _statusBar.Overall.ShouldBe(StatusState.Ok);
     }
 
@@ -47,9 +48,11 @@ public class RecorderGroupTests
         await AutoRecordAsync(true);
 
         Group.IsVisible.ShouldBeTrue();
-        Group.State.ShouldBe(StatusState.Warning);
-        Group.Summary.ShouldBe("Not found · start WoW, or choose it");
-        Group.CanChooseFolder.ShouldBeTrue();
+        Group.WowFolder.State.ShouldBe(StatusState.Warning);
+        Group.WowFolder.Message.ShouldBe("Not found · start WoW, or choose it");
+        Group.WowFolder.FixLabel.ShouldBe("Choose folder…");
+        Group.WowFolder.Fix.ShouldNotBeNull();
+        Group.HasActivity.ShouldBeFalse();
         _statusBar.Overall.ShouldBe(StatusState.Warning);
     }
 
@@ -63,7 +66,9 @@ public class RecorderGroupTests
         await Group.ChooseFolderCommand.ExecuteAsync(null);
 
         _harness.RecorderSettings.WowLogsFolder.ShouldBe(Logs);
-        Group.CanChooseFolder.ShouldBeFalse();
+        Group.WowFolder.State.ShouldBe(StatusState.Ok);
+        Group.WowFolder.Fix.ShouldBeNull();
+        Group.WowFolder.Tooltip.ShouldBe($"Following the combat log in {Logs}");
         Group.LogsFolder.ShouldBe(Logs);
         Group.State.ShouldBe(StatusState.Ok);
         Group.FolderError.ShouldBeNull();
@@ -80,8 +85,8 @@ public class RecorderGroupTests
 
         _harness.RecorderSettings.WowLogsFolder.ShouldBeNull();
         Group.FolderError.ShouldNotBeNull().ShouldContain("isn't a WoW folder");
-        Group.Detail.ShouldBe(Group.FolderError);
-        Group.CanChooseFolder.ShouldBeTrue();
+        Group.WowFolder.Hint.ShouldBe(Group.FolderError);
+        Group.WowFolder.Fix.ShouldNotBeNull();
     }
 
     [Fact]
@@ -130,5 +135,174 @@ public class RecorderGroupTests
 
         Group.IsVisible.ShouldBeFalse();
         _statusBar.Overall.ShouldBe(StatusState.Ok);
+    }
+
+    [Fact]
+    public async Task The_rows_are_listed_in_the_order_they_are_fixed()
+    {
+        await AutoRecordAsync(true);
+
+        Group.Rows.Select(row => row.Name).ShouldBe(["WoW folder", "Combat logging", "gpu-screen-recorder", "ffmpeg", "Screen capture", "Disk space"]);
+    }
+
+    [Fact]
+    public async Task Until_the_WoW_folder_is_known_Combat_logging_waits_for_it_and_drives_nothing()
+    {
+        await AutoRecordAsync(true);
+
+        Group.CombatLoggingRow.State.ShouldBe(StatusState.Ok);
+        Group.CombatLoggingRow.Value.ShouldBe("Needs the WoW folder");
+        Group.CombatLoggingRow.Fix.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task The_Combat_logging_row_carries_its_fix_and_its_warning_is_amber()
+    {
+        _harness.Addon.State = new AddonState(AddonInstall.NotInstalled, []);
+        await AutoRecordAsync(true);
+        await _harness.RecorderSettings.SetWowLogsFolderAsync(Logs, TestContext.Current.CancellationToken);
+        await _harness.AddonSession.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Group.CombatLoggingRow.State.ShouldBe(StatusState.Warning);
+        Group.CombatLoggingRow.Message.ShouldBe("Runwind's addon isn't installed");
+        Group.CombatLoggingRow.FixLabel.ShouldBe("Install addon");
+        await ((IAsyncRelayCommand)Group.CombatLoggingRow.Fix.ShouldNotBeNull()).ExecuteAsync(null);
+        _harness.Addon.Copies.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_tool_that_is_found_is_calm_with_its_version()
+    {
+        await AutoRecordAsync(true);
+        await _harness.ToolSession.CheckAllAsync(TestContext.Current.CancellationToken);
+
+        Group.GpuScreenRecorder.State.ShouldBe(StatusState.Ok);
+        Group.GpuScreenRecorder.Value.ShouldBe("6.1.7");
+        Group.Ffmpeg.State.ShouldBe(StatusState.Ok);
+        Group.Ffmpeg.Value.ShouldBe("7.1.1");
+        Group.GpuScreenRecorder.Fix.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task A_missing_tool_is_red_Not_found_with_an_install_hint_and_Change_on_its_row_and_turns_the_icon_red()
+    {
+        _harness.Ffmpeg.Installed = new ToolState.Missing("ffmpeg is not on PATH.");
+        await AutoRecordAsync(true);
+        await _harness.ToolSession.CheckAllAsync(TestContext.Current.CancellationToken);
+
+        Group.Ffmpeg.State.ShouldBe(StatusState.Missing);
+        Group.Ffmpeg.Message.ShouldBe("Not found");
+        Group.Ffmpeg.Hint.ShouldBe("Install ffmpeg with your package manager, or choose where it is.");
+        Group.Ffmpeg.FixLabel.ShouldBe("Change…");
+        Group.Ffmpeg.Fix.ShouldNotBeNull();
+        Group.GpuScreenRecorder.State.ShouldBe(StatusState.Ok);
+        _statusBar.Overall.ShouldBe(StatusState.Error);
+    }
+
+    [Fact]
+    public async Task A_gpu_screen_recorder_older_than_6_1_7_is_red_Too_old()
+    {
+        _harness.GpuScreenRecorder.Installed = new ToolState.TooOld("/usr/bin/gpu-screen-recorder", "6.1.6", "6.1.7");
+        await AutoRecordAsync(true);
+        await _harness.ToolSession.CheckAllAsync(TestContext.Current.CancellationToken);
+
+        Group.GpuScreenRecorder.State.ShouldBe(StatusState.Missing);
+        Group.GpuScreenRecorder.Message.ShouldBe("Too old: 6.1.7 or newer is needed");
+        Group.GpuScreenRecorder.Hint.ShouldBeNull();
+        _statusBar.Overall.ShouldBe(StatusState.Error);
+    }
+
+    [Fact]
+    public async Task The_tools_do_not_touch_the_icon_with_Auto_record_off()
+    {
+        _harness.Ffmpeg.Installed = new ToolState.Missing("ffmpeg is not on PATH.");
+        await _harness.ToolSession.CheckAllAsync(TestContext.Current.CancellationToken);
+
+        _statusBar.Overall.ShouldBe(StatusState.Ok);
+    }
+
+    [Fact]
+    public async Task The_Screen_capture_row_is_neutral_and_says_that_KDE_asks()
+    {
+        await AutoRecordAsync(true);
+
+        Group.ScreenCapture.State.ShouldBe(StatusState.Ok);
+        Group.ScreenCapture.Value.ShouldBe("KDE asks which window to record when WoW starts");
+    }
+
+    [Fact]
+    public async Task A_recordings_folder_that_cannot_be_written_is_a_red_Disk_space_row_with_Change()
+    {
+        _harness.RecordingsFolder.Unwritable.Add(_harness.RecorderSettings.RecordingsFolder);
+        await AutoRecordAsync(true);
+        await _harness.Recording.SaveTask;
+
+        Group.DiskSpace.State.ShouldBe(StatusState.Error);
+        Group.DiskSpace.Message.ShouldBe("Can't write to ~/Videos/Runwind");
+        Group.DiskSpace.FixLabel.ShouldBe("Change…");
+        _statusBar.Overall.ShouldBe(StatusState.Error);
+    }
+
+    [Fact]
+    public async Task A_writable_recordings_folder_is_a_calm_Disk_space_row()
+    {
+        await AutoRecordAsync(true);
+        await _harness.Recording.SaveTask;
+
+        Group.DiskSpace.State.ShouldBe(StatusState.Ok);
+        Group.DiskSpace.Message.ShouldBeNull();
+        Group.DiskSpace.Value.ShouldBe("~/Videos/Runwind");
+    }
+
+    [Fact]
+    public async Task Everything_fixed_leaves_the_icon_calm_and_the_group_follows_the_log()
+    {
+        _harness.Addon.State = new AddonState(AddonInstall.Current, []);
+        _harness.RecorderSource.Log = new CombatLogFacts("12.1.7", true);
+        await AutoRecordAsync(true);
+        await _harness.RecorderSettings.SetWowLogsFolderAsync(Logs, TestContext.Current.CancellationToken);
+        await _harness.AddonSession.RefreshAsync(TestContext.Current.CancellationToken);
+        await _harness.ToolSession.CheckAllAsync(TestContext.Current.CancellationToken);
+        _harness.RecorderSource.Current = new RecorderStatus.Following();
+
+        Group.Rows.ShouldAllBe(row => row.State == StatusState.Ok);
+        Group.Overall.ShouldBe(StatusState.Ok);
+        _statusBar.Overall.ShouldBe(StatusState.Ok);
+    }
+
+    [Fact]
+    public async Task An_error_wins_over_a_warning_on_the_icon()
+    {
+        _harness.GpuScreenRecorder.Installed = new ToolState.Missing("gpu-screen-recorder is not on PATH.");
+        await AutoRecordAsync(true); // no WoW folder: amber
+        await _harness.ToolSession.CheckAllAsync(TestContext.Current.CancellationToken);
+
+        Group.WowFolder.State.ShouldBe(StatusState.Warning);
+        _statusBar.Overall.ShouldBe(StatusState.Error);
+    }
+
+    [Fact]
+    public async Task The_popover_opens_by_itself_the_first_time_Auto_record_is_turned_on_and_not_again()
+    {
+        _statusBar.IsOpen.ShouldBeFalse();
+
+        await AutoRecordAsync(true);
+        _statusBar.IsOpen.ShouldBeTrue();
+
+        _statusBar.IsOpen = false;
+        await AutoRecordAsync(false);
+        await AutoRecordAsync(true);
+        _statusBar.IsOpen.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Auto_record_stays_on_while_checks_fail()
+    {
+        _harness.Ffmpeg.Installed = new ToolState.Missing("ffmpeg is not on PATH.");
+        await AutoRecordAsync(true);
+        await _harness.ToolSession.CheckAllAsync(TestContext.Current.CancellationToken);
+
+        _harness.RecorderSettings.AutoRecord.ShouldBeTrue();
+        _statusBar.Overall.ShouldBe(StatusState.Error);
     }
 }
