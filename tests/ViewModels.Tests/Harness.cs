@@ -103,6 +103,11 @@ internal sealed class Harness
 
     public InMemoryWowLogsLocator WowLogs { get; } = new();
 
+    /// <summary>The capture engine the Screen capture row follows, and what its buttons ask.</summary>
+    public ScriptedCaptureEngine Capture { get; private set; } = null!;
+
+    public InMemoryCaptureControl CaptureControl { get; } = new();
+
     /// <summary>The Runwind addon in a made-up game folder, and the game's process.</summary>
     public InMemoryRunwindAddon Addon { get; } = new();
 
@@ -238,7 +243,8 @@ internal sealed class Harness
         ToolsView = new ToolsViewModel(ToolSession, Locations, Files);
         AddonSession = new RunwindAddonSession(RecorderSettings, Addon, Game, RecorderSource, NullLogger<RunwindAddonSession>.Instance);
         RecordingNow = new RecordingNowViewModel(RecorderSource, Time);
-        RecorderView = new RecorderGroupViewModel(RecorderSettings, RecorderSource, FolderPicker, WowLogs, new CombatLoggingViewModel(AddonSession, RecorderSource), ToolsView, Recording, RecordingNow, NullLogger<RecorderGroupViewModel>.Instance);
+        Capture = new ScriptedCaptureEngine(Time);
+        RecorderView = new RecorderGroupViewModel(RecorderSettings, RecorderSource, Capture, CaptureControl, ToolSession, FolderPicker, WowLogs, new CombatLoggingViewModel(AddonSession, RecorderSource), ToolsView, Recording, RecordingNow, NullLogger<RecorderGroupViewModel>.Instance);
         GameData = new GameDataSession(
             _hasGameData ? [GameDataSource, OmniCdSource, BossModsSource, MdtSource] : [],
             new GameDataReaderRegistry([
