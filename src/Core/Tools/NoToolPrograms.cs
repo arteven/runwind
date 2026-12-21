@@ -14,6 +14,8 @@ public sealed class NoToolPrograms : IToolPrograms
         remove { }
     }
 
+    public GpuScreenRecorderInfo? RecorderInfo => null;
+
     public string? UserPathOf(Tool tool) => null;
 
     public string? LocationOf(Tool tool) => null;

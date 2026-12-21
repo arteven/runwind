@@ -43,6 +43,19 @@ public sealed class InMemoryRecorderStatusSource : IRecorderStatusSource
         }
     }
 
+    private VideoCodec? _codecFallbackFrom;
+
+    /// <summary>The codec capture couldn't use and went to H.264 from: none, until a test or a scene says otherwise.</summary>
+    public VideoCodec? CodecFallbackFrom
+    {
+        get => _codecFallbackFrom;
+        set
+        {
+            _codecFallbackFrom = value;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private CaptureFailure? _captureFailure;
 
     /// <summary>Why capture didn't start: nothing, until a test or a scene says otherwise.</summary>

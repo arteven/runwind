@@ -49,6 +49,9 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
     /// <summary>The free space to keep on the recordings disk, in GB.</summary>
     public int FreeSpaceFloorGb => _settings.FreeSpaceFloorGb ?? StorageLimits.DefaultFloorGb;
 
+    /// <summary>The video and audio settings the capture engine starts with. A change applies from the next key.</summary>
+    public CaptureFormat Format { get; private set; } = new();
+
     public string DefaultRecordingsFolder => locations.DefaultRecordingsDir;
 
     /// <summary>The times the start/stop rules wait.</summary>
@@ -93,6 +96,7 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
             saved = saved with { FreeSpaceFloorGb = null };
         }
 
+        saved = ReadFormat(saved, out var format);
         var rules = RulesOf(saved);
         if (rules.Problem() is { } problem)
         {
@@ -105,6 +109,7 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
         var characters = saved.YourCharacters?.Select(name => name.Trim()).Where(name => name.Length > 0).Distinct(CharacterNames.Comparer).ToList();
         _settings = saved with { RecordingsFolder = folder, WowLogsFolder = logs, YourCharacters = characters is { Count: > 0 } ? characters : null };
         Rules = rules;
+        Format = format;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -247,6 +252,84 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
         _settings = _settings with { FreeSpaceFloorGb = gb == StorageLimits.DefaultFloorGb ? null : gb };
         Changed?.Invoke(this, EventArgs.Empty);
         return new SettingChange(null, await SaveAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// The video and audio settings the capture engine records with, saved. Whatever a Recording is doing, it goes on with what it
+    /// started with: the Recorder takes the change up at the next key.
+    /// </summary>
+    /// <returns>False when it could not be saved.</returns>
+    public async Task<bool> SetFormatAsync(CaptureFormat format, CancellationToken cancellationToken)
+    {
+        if (format == Format)
+        {
+            return true;
+        }
+
+        logger.LogInformation(
+            "Video and audio settings set to {Resolution}, {FrameRate} fps, {Codec}, {Quality}, sound from {Sound}, microphone {Microphone}",
+            format.Resolution, format.FrameRate, format.Codec, format.Quality, format.Sound, format.Microphone);
+        Format = format;
+        var defaults = new CaptureFormat();
+        _settings = _settings with
+        {
+            Resolution = format.Resolution == defaults.Resolution ? null : format.Resolution.ToString(),
+            FrameRate = format.FrameRate == defaults.FrameRate ? null : format.FrameRate,
+            Codec = format.Codec == defaults.Codec ? null : format.Codec.ToString(),
+            Quality = format.Quality == defaults.Quality ? null : format.Quality.ToString(),
+            SoundFrom = format.Sound == defaults.Sound ? null : format.Sound.ToString(),
+            Microphone = format.Microphone == defaults.Microphone ? null : format.Microphone,
+        };
+        Changed?.Invoke(this, EventArgs.Empty);
+        return await SaveAsync(cancellationToken);
+    }
+
+    // What a hand-edited file can't be read as is the default, with a line in the log, and is dropped from what is kept.
+    private RecorderSettings ReadFormat(RecorderSettings saved, out CaptureFormat format)
+    {
+        var defaults = new CaptureFormat();
+        var resolution = ReadName(saved.Resolution, "resolution", defaults.Resolution);
+        var codec = ReadName(saved.Codec, "codec", defaults.Codec);
+        var quality = ReadName(saved.Quality, "quality", defaults.Quality);
+        var sound = ReadName(saved.SoundFrom, "sound source", defaults.Sound);
+        var frameRate = defaults.FrameRate;
+        if (saved.FrameRate is { } rate)
+        {
+            if (CaptureFormat.FrameRates.Contains(rate))
+            {
+                frameRate = rate;
+            }
+            else
+            {
+                logger.LogWarning("The saved frame rate of {FrameRate} is not one of {Rates}, using the default", rate, CaptureFormat.FrameRates);
+            }
+        }
+
+        format = new CaptureFormat(resolution, frameRate, codec, quality, sound, saved.Microphone ?? defaults.Microphone);
+        return saved with
+        {
+            Resolution = resolution == defaults.Resolution ? null : saved.Resolution,
+            Codec = codec == defaults.Codec ? null : saved.Codec,
+            Quality = quality == defaults.Quality ? null : saved.Quality,
+            SoundFrom = sound == defaults.Sound ? null : saved.SoundFrom,
+            FrameRate = frameRate == defaults.FrameRate ? null : saved.FrameRate,
+        };
+    }
+
+    private T ReadName<T>(string? name, string what, T fallback) where T : struct, Enum
+    {
+        if (name is null)
+        {
+            return fallback;
+        }
+
+        if (Enum.TryParse<T>(name, ignoreCase: true, out var value) && Enum.IsDefined(value))
+        {
+            return value;
+        }
+
+        logger.LogWarning("The saved {What} {Name} is not one Runwind knows, using the default", what, name);
+        return fallback;
     }
 
     private const int MostGb = 100_000;

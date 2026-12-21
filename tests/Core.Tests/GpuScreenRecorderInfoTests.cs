@@ -1,3 +1,4 @@
+using Runwind.Core.Recording;
 using Runwind.Core.Tools;
 using Shouldly;
 
@@ -38,5 +39,21 @@ public class GpuScreenRecorderInfoTests
     public void Nothing_readable_is_nothing_offered()
     {
         GpuScreenRecorderInfo.Parse("gibberish").ShouldBe(new GpuScreenRecorderInfo(RecorderCodecs.None, RecorderCaptureOptions.None));
+    }
+
+    [Fact]
+    public void The_codecs_offered_are_the_plain_ones_the_GPU_encodes_in_the_order_of_the_list_with_the_variants_left_out()
+    {
+        var info = GpuScreenRecorderInfo.Parse("section=video_codecs\nh264\nh264_vulkan\nhevc\nhevc_hdr\nhevc_10bit\nav1_hdr\nvp9\n");
+
+        info.EncodedCodecs.ShouldBe([VideoCodec.H264, VideoCodec.Hevc]);
+        info.Encodes(VideoCodec.Av1).ShouldBeFalse("only its hdr variant is listed");
+        info.Encodes(VideoCodec.Hevc).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void A_GPU_that_encodes_nothing_plain_offers_no_codec()
+    {
+        GpuScreenRecorderInfo.Parse("section=video_codecs\nh264_software\n").EncodedCodecs.ShouldBeEmpty();
     }
 }

@@ -132,6 +132,37 @@ public class RecorderGroupTests
         Group.Overall.ShouldBe(StatusState.Warning);
     }
 
+    [Theory]
+    [InlineData(VideoCodec.Hevc, "HEVC isn't available, recording in H.264")]
+    [InlineData(VideoCodec.Av1, "AV1 isn't available, recording in H.264")]
+    public async Task A_codec_that_fell_back_to_H264_is_an_amber_warning_that_drives_the_icon_and_the_key_still_records(VideoCodec from, string warning)
+    {
+        _harness.WowLogs.LogsFolders[Wow] = Logs;
+        _harness.FolderPicker.Next = new FolderPick.Chosen(Wow);
+        await AutoRecordAsync(true);
+        await Group.ChooseFolderCommand.ExecuteAsync(null);
+        _harness.RecorderSource.Current = new RecorderStatus.Following();
+        Group.CodecWarning.ShouldBeNull();
+
+        _harness.RecorderSource.CodecFallbackFrom = from;
+
+        Group.CodecWarning.ShouldBe(warning);
+        Group.Overall.ShouldBe(StatusState.Warning);
+        Group.State.ShouldBe(StatusState.Ok, "the key still records");
+
+        _harness.RecorderSource.CodecFallbackFrom = null;
+
+        Group.CodecWarning.ShouldBeNull();
+    }
+
+    [Fact]
+    public void With_Auto_record_off_a_codec_fallback_shows_nothing()
+    {
+        _harness.RecorderSource.CodecFallbackFrom = VideoCodec.Hevc;
+
+        Group.CodecWarning.ShouldBeNull();
+    }
+
     [Fact]
     public void With_Auto_record_off_there_is_no_space_line()
     {
@@ -384,7 +415,7 @@ public class RecorderGroupTests
         await MakeAllElseCalmAsync();
         _harness.Capture.ShowPicker();
 
-        await _harness.Capture.StartAsync(new CaptureSettings("gsr", "/rec", "/token", "/sock"), TestContext.Current.CancellationToken);
+        await _harness.Capture.StartAsync(new CaptureSettings("gsr", "/rec", "/token", "/sock", new CaptureFormat()), TestContext.Current.CancellationToken);
 
         Group.ScreenCapture.State.ShouldBe(StatusState.Ok);
         Group.ScreenCapture.Message.ShouldBeNull();

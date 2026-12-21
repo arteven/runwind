@@ -14,6 +14,12 @@ namespace Runwind.Core.Settings;
 /// <param name="SilenceMinutes">How long the log may stay silent before the Recording stops, in minutes; null for the default.</param>
 /// <param name="SizeCapGb">The most the Temporary recordings may take, in GB; null for the default.</param>
 /// <param name="FreeSpaceFloorGb">The free space to keep on the recordings disk, in GB; null for the default.</param>
+/// <param name="Resolution">The most the video is as tall as, by <see cref="Recording.CaptureResolution"/> name; null for the default (Native).</param>
+/// <param name="FrameRate">Frames a second; null for the default.</param>
+/// <param name="Codec">The video codec, by <see cref="Recording.VideoCodec"/> name; null for the default (H.264).</param>
+/// <param name="Quality">The quality step, by <see cref="Recording.CaptureQuality"/> name; null for the default (High).</param>
+/// <param name="SoundFrom">Whose sound is recorded, by <see cref="Recording.SoundSource"/> name; null for the default (everything you hear).</param>
+/// <param name="Microphone">Whether the microphone is mixed in; null for off.</param>
 /// <param name="WowLogsFolder">The game's <c>Logs</c> folder, found from the folder the user chose; null when none is chosen.</param>
 /// <param name="YourCharacters">The characters the user added by hand, by name, to the ones recorded Runs give; null for none.</param>
 public sealed record RecorderSettings(
@@ -25,7 +31,13 @@ public sealed record RecorderSettings(
     [property: JsonPropertyName("wowLogsFolder")] string? WowLogsFolder = null,
     [property: JsonPropertyName("yourCharacters")] IReadOnlyList<string>? YourCharacters = null,
     [property: JsonPropertyName("sizeCapGb")] int? SizeCapGb = null,
-    [property: JsonPropertyName("freeSpaceFloorGb")] int? FreeSpaceFloorGb = null)
+    [property: JsonPropertyName("freeSpaceFloorGb")] int? FreeSpaceFloorGb = null,
+    [property: JsonPropertyName("resolution")] string? Resolution = null,
+    [property: JsonPropertyName("frameRate")] int? FrameRate = null,
+    [property: JsonPropertyName("codec")] string? Codec = null,
+    [property: JsonPropertyName("quality")] string? Quality = null,
+    [property: JsonPropertyName("soundFrom")] string? SoundFrom = null,
+    [property: JsonPropertyName("microphone")] bool? Microphone = null)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
