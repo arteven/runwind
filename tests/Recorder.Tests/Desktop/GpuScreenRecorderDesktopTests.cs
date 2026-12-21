@@ -34,7 +34,7 @@ public sealed class GpuScreenRecorderDesktopTests : IDisposable
 
     private string TokenFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "runwind-desktop-test", "portal-token");
 
-    private CaptureSettings Settings => new(Program, Path.Combine(_work, "recordings"), TokenFile, Path.Combine(_work, "gsr.sock"));
+    private CaptureSettings Settings => new(Program, Path.Combine(_work, "recordings"), TokenFile, Path.Combine(_work, "gsr.sock"), new CaptureFormat());
 
     public void Dispose()
     {

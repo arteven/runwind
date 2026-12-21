@@ -77,6 +77,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
     private GameFolderDetector? _detector;
     private RecorderStatus _status = new RecorderStatus.Stopped();
     private CombatLogFacts? _log;
+    private VideoCodec? _codecFallbackFrom;
 
     public RunRecorder(
         RecorderSettingsSession settings,
@@ -120,6 +121,8 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
     public RecorderStorage? Storage => _pruner.Storage;
 
     public CombatLogFacts? Log => _log;
+
+    public VideoCodec? CodecFallbackFrom => _codecFallbackFrom;
 
     public CaptureFailure? CaptureFailure { get; private set; }
 
@@ -325,6 +328,17 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    private void PublishCodecFallback(VideoCodec? from)
+    {
+        if (from == _codecFallbackFrom)
+        {
+            return;
+        }
+
+        _codecFallbackFrom = from;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     private void PublishLog(CombatLogFacts? facts)
     {
         if (facts == _log)
@@ -445,6 +459,10 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         private bool _gameRunning;
         private CancellationTokenSource? _captureStop;
         private Task _captureStart = Task.CompletedTask;
+
+        // The format the capture engine was last started with (what was chosen, not what it fell back to): a change of the choice
+        // restarts it between keys.
+        private volatile CaptureFormat? _launchedFormat;
 
         // True while Runwind itself ends the engine: its going idle is then no crash. Under _captureLock.
         private bool _stoppingCapture;
@@ -734,6 +752,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                 }
 
                 ApplyNewRules();
+                ApplyNewFormat();
                 if (input is RecordingInput.Tick)
                 {
                     await CheckSpaceAsync();
@@ -905,7 +924,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         }
 
         // The game appeared (or was there when following began): the capture engine starts, in the background, since the system's picker can wait for the user.
-        private void StartCapture(CancellationToken followToken, int attempts)
+        private void StartCapture(CancellationToken followToken, int attempts, bool restart = false)
         {
             lock (_captureLock)
             {
@@ -913,7 +932,39 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                 _captureStop?.Dispose();
                 var stop = CancellationTokenSource.CreateLinkedTokenSource(followToken);
                 _captureStop = stop;
-                _captureStart = Task.Run(() => StartCaptureAsync(attempts, stop.Token), CancellationToken.None);
+                _captureStart = Task.Run(
+                    async () =>
+                    {
+                        if (restart)
+                        {
+                            await StopEngineAsync();
+                        }
+
+                        await StartCaptureAsync(attempts, stop.Token);
+                    },
+                    CancellationToken.None);
+            }
+        }
+
+        // The video and audio settings were changed in Settings: with no Recording open, capture starts again with them, so a key
+        // is never recorded with half of one set and half of another. A change made during a key waits for it to end.
+        private void ApplyNewFormat()
+        {
+            var wanted = _owner._settings.Format;
+            if (_open is not null || !_captureSetUp || _launchedFormat is not { } launched || launched == wanted)
+            {
+                return;
+            }
+
+            lock (_captureLock)
+            {
+                if (!_gameRunning || !_captureStart.IsCompleted || _followToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                _owner._logger.LogInformation("The video and audio settings changed: starting capture again with {Format}", wanted);
+                StartCapture(_followToken, SingleAttempt, restart: true);
             }
         }
 
@@ -949,23 +1000,44 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             }
 
             _captureSetUp = true;
-            var settings = new CaptureSettings(
-                program,
-                _owner._settings.RecordingsFolder,
-                _owner.TokenFile,
-                Path.Combine(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? runtime : Path.GetTempPath(), $"runwind-{Environment.ProcessId}.sock"));
+            var wanted = _owner._settings.Format;
+            _launchedFormat = wanted;
+            var recordings = _owner._settings.RecordingsFolder;
+            var token = _owner.TokenFile;
+            var socket = Path.Combine(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? runtime : Path.GetTempPath(), $"runwind-{Environment.ProcessId}.sock");
+
+            // A codec the GPU is known not to encode is not tried: H.264 is, with the warning.
+            var format = wanted;
+            if (wanted.Codec != VideoCodec.H264 && _owner._tools.RecorderInfo is { } info && !info.Encodes(wanted.Codec))
+            {
+                logger.LogWarning("{Codec} is not among the codecs gpu-screen-recorder encodes: recording in H.264", wanted.Codec);
+                format = wanted with { Codec = VideoCodec.H264 };
+            }
+
             try
             {
                 for (var attempt = 1; ; attempt++)
                 {
-                    var result = await StartOnceAsync(settings, cancellationToken);
+                    var used = format;
+                    var result = await StartOnceAsync(new CaptureSettings(program, recordings, token, socket, used), cancellationToken);
+
+                    // The codec was offered and the engine would not run with it: the same key goes on in H.264, never lost over a codec.
+                    if (result is CaptureStart.Failed { Rejected: true } rejected && used.Codec != VideoCodec.H264)
+                    {
+                        logger.LogWarning("Capture would not start with {Codec} ({Reason}): trying H.264", used.Codec, rejected.Reason);
+                        used = used with { Codec = VideoCodec.H264 };
+                        result = await StartOnceAsync(new CaptureSettings(program, recordings, token, socket, used), cancellationToken);
+                    }
+
                     if (result is CaptureStart.Running)
                     {
+                        _owner.PublishCodecFallback(used.Codec == wanted.Codec ? null : wanted.Codec);
                         await _owner.SetCaptureFailureAsync(null, cancellationToken);
                         await ConsiderVideoAsync(cancellationToken);
                         return;
                     }
 
+                    _owner.PublishCodecFallback(null);
                     var reason = ((CaptureStart.Failed)result).Reason;
                     if (_owner._capture.State == CaptureState.Declined)
                     {
@@ -1188,6 +1260,12 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
 
             await _captureStart;
             stop?.Dispose();
+            await StopEngineAsync();
+            _owner.PublishCodecFallback(null);
+        }
+
+        private async Task StopEngineAsync()
+        {
             lock (_captureLock)
             {
                 _stoppingCapture = true;

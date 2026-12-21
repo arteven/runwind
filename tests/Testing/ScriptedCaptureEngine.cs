@@ -14,6 +14,12 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
     /// <summary>What <see cref="StartAsync"/> answers. A running one makes <see cref="IsRunning"/> true.</summary>
     public CaptureStart StartResult { get; set; } = new CaptureStart.Running(ProcessId);
 
+    /// <summary>
+    /// When set, <see cref="StartAsync"/> fails, as an engine does that ended on its own before a frame, when asked to record in this
+    /// codec; started in another it runs.
+    /// </summary>
+    public VideoCodec? RejectedCodec { get; set; }
+
     /// <summary>What the next starts answer, one each, before <see cref="StartResult"/> is used again: a start that fails once and then works.</summary>
     public Queue<CaptureStart> StartResults { get; } = new();
 
@@ -65,6 +71,12 @@ public sealed class ScriptedCaptureEngine(TimeProvider time) : ICaptureEngine
     public async Task<CaptureStart> StartAsync(CaptureSettings settings, CancellationToken cancellationToken)
     {
         Started.Add(settings);
+        if (RejectedCodec is { } rejected && settings.Format.Codec == rejected)
+        {
+            IsRunning = false;
+            return new CaptureStart.Failed($"gpu-screen-recorder ended before it captured a frame (exit code 1)", Rejected: true);
+        }
+
         if (PickerGate is { } gate)
         {
             Become(CaptureState.PickerWaiting);

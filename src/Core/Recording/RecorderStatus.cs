@@ -42,9 +42,15 @@ public interface IRecorderStatusSource
     /// <summary>What the Temporary recordings take and how much room the disk has, as the pruner last found it; null before it first has, or when the room can't be told.</summary>
     RecorderStorage? Storage { get; }
 
+    /// <summary>
+    /// The codec the user chose when capture couldn't use it and records in H.264 instead, until the game closes or capture starts
+    /// again; null when capture records in the codec chosen, or isn't running.
+    /// </summary>
+    VideoCodec? CodecFallbackFrom { get; }
+
     /// <summary>Why screen capture of the running game didn't start, once the automatic retry failed too; null while it runs, is starting, or isn't wanted.</summary>
     CaptureFailure? CaptureFailure { get; }
 
-    /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/>, <see cref="Log"/>, <see cref="Storage"/> or <see cref="CaptureFailure"/> changed.</summary>
+    /// <summary>Raised, on whatever thread the Recorder works on, when <see cref="Current"/>, <see cref="Log"/>, <see cref="Storage"/>, <see cref="CaptureFailure"/> or <see cref="CodecFallbackFrom"/> changed.</summary>
     event EventHandler? Changed;
 }

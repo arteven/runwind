@@ -11,6 +11,9 @@ public sealed class InMemoryToolPrograms : IToolPrograms
     /// <summary>Where each tool was found, when no path was set.</summary>
     public Dictionary<Tool, string> Found { get; } = [];
 
+    /// <summary>What gpu-screen-recorder said it can do: nothing, until a test says otherwise.</summary>
+    public GpuScreenRecorderInfo? RecorderInfo { get; set; }
+
     public event EventHandler? Changed;
 
     /// <summary>Finds <paramref name="tool"/> at <paramref name="location"/>, as a check that turns it up does.</summary>

@@ -31,12 +31,35 @@ public class RecordingViewTests
 
     private static void Click(SnapshotScene scene, Control control)
     {
+        // The page is longer than the window: the control is scrolled into view, as a person would, before it is clicked.
+        control.BringIntoView();
+        SnapshotInput.Settle();
         var middle = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), scene.Window)!.Value;
         scene.Window.MouseMove(middle);
         SnapshotInput.Settle();
         scene.Window.MouseDown(middle, MouseButton.Left);
         scene.Window.MouseUp(middle, MouseButton.Left);
         SnapshotInput.Settle();
+    }
+
+    [Fact]
+    public async Task The_video_and_audio_lines_follow_the_free_space_floor_in_the_spec_order_and_a_choice_reaches_the_settings()
+    {
+        var (order, format) = await InWindowAsync(new RecorderSettings(AutoRecord: true), scene =>
+        {
+            scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            SnapshotInput.Settle();
+            string[] names = ["FreeSpaceFloorGb", "Resolution", "FrameRate", "Codec", "Quality", "Sound", "Microphone", "AppliesFromNextKey", "TailSeconds"];
+            var rows = names.Select(name => scene.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name)).ToList();
+            var tops = rows.Select(row => row.TranslatePoint(default, scene.Window)!.Value.Y).ToList();
+            var combo = Named<ComboBox>(scene, "Quality");
+            combo.SelectedIndex = 3;
+            SnapshotInput.Settle();
+            return (tops.SequenceEqual(tops.Order()), scene.Shell.Settings.VideoAudio.Quality.Label);
+        });
+
+        order.ShouldBeTrue();
+        format.ShouldBe("Ultra");
     }
 
     [Fact]

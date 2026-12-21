@@ -15,7 +15,7 @@ namespace Runwind.Recorder.Capture;
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item>The settings are fixed: hybrid MP4, one mixed Opus track, constant-quality bitrate, the engine's own colour range and frame-rate mode, and the cursor always recorded.</item>
+/// <item>Fixed: hybrid MP4, one mixed Opus track, constant-quality bitrate, the engine's own colour range and frame-rate mode, and the cursor always recorded. The rest, the <see cref="CaptureFormat"/>, is the user's, and is set for as long as the engine runs.</item>
 /// <item>It counts as running only after its first frame-rate line; 10 s without one is a failure, except while the system's picker is expected (no saved permission, or it said <c>retrying without restore_token</c>).</item>
 /// <item>The permission token is Runwind's own file, never gpu-screen-recorder's.</item>
 /// <item>The engine writes a file named after the time; it is renamed to the Run's id once the recording ends, and the engine's first-frame time file is read and removed.</item>
@@ -234,25 +234,8 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
         Directory.CreateDirectory(Path.GetDirectoryName(settings.TokenFile) ?? ".");
         File.Delete(settings.SocketFile);
         var pickerExpected = !File.Exists(settings.TokenFile);
-        string[] arguments =
-        [
-            "-w", "portal",
-            "-restore-portal-session", "yes",
-            "-portal-session-token-filepath", settings.TokenFile,
-            "-f", "60",
-            "-k", "h264",
-            "-c", "mp4",
-            "-bm", "qp",
-            "-q", "high",
-            "-a", "default_output",
-            "-cursor", "yes",
-            "-r", "5",
-            "-o", settings.RecordingsFolder,
-            "-ro", settings.RecordingsFolder,
-            "-ipc", settings.SocketFile,
-            "-write-first-frame-ts", "yes",
-        ];
-        logger.LogInformation("Starting gpu-screen-recorder {Program} for {Folder}, {Picker}", settings.Program, settings.RecordingsFolder, pickerExpected ? "the picker is expected (no saved permission)" : "with its saved permission");
+        var arguments = ArgumentsOf(settings);
+        logger.LogInformation("Starting gpu-screen-recorder {Program} for {Folder} as {Format}, {Picker}", settings.Program, settings.RecordingsFolder, settings.Format, pickerExpected ? "the picker is expected (no saved permission)" : "with its saved permission");
         IChildProcess process;
         try
         {
@@ -289,6 +272,77 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
             SetState(CaptureState.Idle);
             throw;
         }
+    }
+
+    // The settings that are not the user's are fixed: hybrid MP4, one Opus track, constant-quality bitrate, the engine's own colour range and
+    // frame-rate mode, and the cursor always recorded. The user's are the format: size, frame rate, codec, quality and sound.
+    private static List<string> ArgumentsOf(CaptureSettings settings)
+    {
+        var format = settings.Format;
+        List<string> arguments =
+        [
+            "-w", "portal",
+            "-restore-portal-session", "yes",
+            "-portal-session-token-filepath", settings.TokenFile,
+            "-f", format.FrameRate.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "-k", CodecName(format.Codec),
+            "-c", "mp4",
+            "-bm", "qp",
+            "-q", QualityName(format.Quality),
+            "-a", AudioOf(format),
+            "-cursor", "yes",
+            "-r", "5",
+            "-o", settings.RecordingsFolder,
+            "-ro", settings.RecordingsFolder,
+            "-ipc", settings.SocketFile,
+            "-write-first-frame-ts", "yes",
+        ];
+
+        // Native has no limit; the others are limits on a 16:9 box, which the engine fits the window's aspect into and never scales up to.
+        if (LimitOf(format.Resolution) is { } limit)
+        {
+            arguments.AddRange(["-s", limit]);
+        }
+
+        return arguments;
+    }
+
+    private static string CodecName(VideoCodec codec) => codec switch
+    {
+        VideoCodec.H264 => "h264",
+        VideoCodec.Hevc => "hevc",
+        VideoCodec.Av1 => "av1",
+        _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, "No such codec."),
+    };
+
+    private static string QualityName(CaptureQuality quality) => quality switch
+    {
+        CaptureQuality.Medium => "medium",
+        CaptureQuality.High => "high",
+        CaptureQuality.VeryHigh => "very_high",
+        CaptureQuality.Ultra => "ultra",
+        _ => throw new ArgumentOutOfRangeException(nameof(quality), quality, "No such quality."),
+    };
+
+    private static string? LimitOf(CaptureResolution resolution) => resolution switch
+    {
+        CaptureResolution.Native => null,
+        CaptureResolution.P1440 => "2560x1440",
+        CaptureResolution.P1080 => "1920x1080",
+        CaptureResolution.P720 => "1280x720",
+        _ => throw new ArgumentOutOfRangeException(nameof(resolution), resolution, "No such resolution."),
+    };
+
+    // One mixed track: the sources are joined with a bar.
+    private static string AudioOf(CaptureFormat format)
+    {
+        var sound = format.Sound switch
+        {
+            SoundSource.Everything => "default_output",
+            SoundSource.WorldOfWarcraft => "app:World of Warcraft",
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format.Sound, "No such sound source."),
+        };
+        return format.Microphone ? sound + "|default_input" : sound;
     }
 
     // Nothing awaits the end of the program, so a fault in reading its end is logged here.
@@ -349,7 +403,9 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 logger.LogWarning("gpu-screen-recorder ended with exit code {ExitCode} {When}", code, session.Frames.IsCompletedSuccessfully ? "right after its first frame" : "before it captured a frame");
                 _session = null;
                 session.Dispose();
-                return new CaptureStart.Failed($"gpu-screen-recorder ended {(session.Frames.IsCompletedSuccessfully ? "right after its first frame" : "before it captured a frame")} (exit code {code})");
+                // Ended on its own before any frame, with the picker never in it: what it was asked to record with is the likely cause.
+                var rejected = !session.Frames.IsCompletedSuccessfully && !session.PickerExpected && !session.StopRequested;
+                return new CaptureStart.Failed($"gpu-screen-recorder ended {(session.Frames.IsCompletedSuccessfully ? "right after its first frame" : "before it captured a frame")} (exit code {code})", rejected);
             }
 
             if (finished == session.PickerExpectedChanged.Task)
