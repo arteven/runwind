@@ -124,7 +124,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
     {
         if (_following is { } following)
         {
-            await following.RestartCaptureAsync(cancellationToken);
+            await following.RestartCaptureAsync(onlyWhileIdle: false, cancellationToken);
         }
     }
 
@@ -135,16 +135,20 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         {
             File.Delete(TokenFile);
         }
+        catch (DirectoryNotFoundException)
+        {
+            // Nothing made the capture folder yet, so there is no token to forget.
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.LogWarning(ex, "The saved window choice {File} could not be deleted", TokenFile);
+            _logger.LogError(ex, "The saved window choice {File} could not be deleted", TokenFile);
             return;
         }
 
         _logger.LogInformation("The saved window choice was deleted: KDE asks again at the next capture start");
         if (_following is { } following)
         {
-            await following.RestartCaptureAsync(cancellationToken, onlyWhileIdle: true);
+            await following.RestartCaptureAsync(onlyWhileIdle: true, cancellationToken);
         }
     }
 
@@ -891,39 +895,60 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         /// Ends the engine and starts it again for the running game, so the system's picker comes again. With <paramref name="onlyWhileIdle"/>
         /// a capture that is running is left alone while a key records: it asks again at the next start.
         /// </summary>
-        public async Task RestartCaptureAsync(CancellationToken cancellationToken, bool onlyWhileIdle = false)
+        public async Task RestartCaptureAsync(bool onlyWhileIdle, CancellationToken cancellationToken)
         {
-            bool gameRunning;
-            lock (_captureLock)
-            {
-                gameRunning = _gameRunning;
-            }
-
-            if (!gameRunning || _followToken.IsCancellationRequested)
+            if (!IsGameRunning || _followToken.IsCancellationRequested)
             {
                 return;
             }
 
-            if (onlyWhileIdle)
+            if (!onlyWhileIdle)
             {
-                await _gate.WaitAsync(cancellationToken);
-                try
-                {
-                    if (_open?.Capture is not null)
-                    {
-                        _owner._logger.LogInformation("A key is recording: capture starts again, and KDE asks, when the game next starts");
-                        return;
-                    }
-                }
-                finally
-                {
-                    _gate.Release();
-                }
+                await RestartCaptureNowAsync();
+                return;
             }
 
+            // The gate is held to the end, so that a key can't begin a recording between the look and the restart that would end it.
+            await _gate.WaitAsync(cancellationToken);
+            try
+            {
+                if (_open?.Capture is not null)
+                {
+                    _owner._logger.LogInformation("A key is recording: capture starts again, and KDE asks, when the game next starts");
+                    return;
+                }
+
+                await RestartCaptureNowAsync();
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        private bool IsGameRunning
+        {
+            get
+            {
+                lock (_captureLock)
+                {
+                    return _gameRunning;
+                }
+            }
+        }
+
+        private async Task RestartCaptureNowAsync()
+        {
             _owner._logger.LogInformation("Capture of the running game is starting again");
             await StopCaptureAsync();
-            StartCapture(_followToken);
+            lock (_captureLock)
+            {
+                // The game may have closed while the engine was stopping: capture starts for a game that is there.
+                if (_gameRunning && !_followToken.IsCancellationRequested)
+                {
+                    StartCapture(_followToken);
+                }
+            }
         }
 
         private async Task StopCaptureAsync()
