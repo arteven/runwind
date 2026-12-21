@@ -45,6 +45,80 @@ public class RunLibraryTests
         kept.Summary.HasLog.ShouldBeTrue();
     }
 
+    private async Task<(RunLibrary Library, RunRecord Run)> LibraryWithARecordedRunAsync()
+    {
+        var (library, raiderIo) = await LibraryWithARunAsync();
+        var recorded = raiderIo with
+        {
+            Id = RunId.Parse("01J0KEYBBBBBBBBBBBBBBBBBBB"),
+            Footage = [new RunFootage(new FootageLocator.Local("01J0KEYBBBBBBBBBBBBBBBBBBB.mp4"), null, "Healer1", null)],
+            Video = new VideoState.Recorded(),
+        };
+        await library.AddAsync(recorded, [], Cancel);
+        return (library, recorded);
+    }
+
+    [Fact]
+    public async Task A_recorded_Run_is_Temporary_until_it_is_Saved_and_a_Saved_one_can_be_made_Temporary_again()
+    {
+        var (library, run) = await LibraryWithARecordedRunAsync();
+        library.Runs.Single(kept => kept.Id == run.Id).IsTemporary.ShouldBeTrue();
+
+        (await library.SetSavedAsync(run.Id, true, Cancel)).ShouldBeTrue();
+        library.Runs.Single(kept => kept.Id == run.Id).IsTemporary.ShouldBeFalse();
+        _store.Runs.Single(kept => kept.Id == run.Id).Saved.ShouldBeTrue();
+
+        (await library.SetSavedAsync(run.Id, false, Cancel)).ShouldBeTrue();
+        library.Runs.Single(kept => kept.Id == run.Id).IsTemporary.ShouldBeTrue();
+        _store.Runs.Single(kept => kept.Id == run.Id).Saved.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Saving_announces_the_change_so_the_row_follows()
+    {
+        var (library, run) = await LibraryWithARecordedRunAsync();
+        var changes = 0;
+        library.Changed += (_, _) => changes++;
+
+        await library.SetSavedAsync(run.Id, true, Cancel);
+
+        changes.ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task A_Run_with_no_Recording_cannot_be_Saved_or_made_Temporary()
+    {
+        var (library, raiderIo) = await LibraryWithARunAsync();
+
+        (await library.SetSavedAsync(raiderIo.Id, true, Cancel)).ShouldBeFalse();
+
+        library.Runs.ShouldHaveSingleItem().Saved.ShouldBeFalse();
+        _store.Runs.ShouldHaveSingleItem().Saved.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_Run_with_no_video_is_never_Temporary()
+    {
+        var (library, recorded) = await LibraryWithARecordedRunAsync();
+        var noVideo = recorded with { Id = RunId.Parse("01J0KEYCCCCCCCCCCCCCCCCCCC"), Footage = [], Video = new VideoState.NoVideo("capture didn't start") };
+        await library.AddAsync(noVideo, [], Cancel);
+
+        library.Runs.Single(kept => kept.Id == noVideo.Id).IsTemporary.ShouldBeFalse();
+        (await library.SetSavedAsync(noVideo.Id, true, Cancel)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task A_Save_that_cannot_be_written_holds_in_memory_and_is_logged()
+    {
+        var (library, run) = await LibraryWithARecordedRunAsync();
+        _store.SaveFailure = new UnauthorizedAccessException("read-only");
+
+        (await library.SetSavedAsync(run.Id, true, Cancel)).ShouldBeFalse();
+
+        library.Runs.Single(kept => kept.Id == run.Id).Saved.ShouldBeTrue();
+        _logger.Collector.GetSnapshot().ShouldContain(record => record.Level == LogLevel.Error && record.Exception is UnauthorizedAccessException);
+    }
+
     [Fact]
     public async Task A_Sync_that_cannot_be_written_holds_in_memory_and_is_logged()
     {

@@ -75,6 +75,8 @@ public sealed class LocalFootageResolverTests : IDisposable
     [InlineData("")]
     [InlineData("../secret.mp4")]
     [InlineData("sub/clip.mp4")]
+    [InlineData(".")]
+    [InlineData("..")]
     public async Task A_name_that_is_not_a_bare_file_name_never_leaves_the_folder(string name)
     {
         (await Resolver().ResolveAsync(new FootageLocator.Local(name), Cancel)).ShouldBeOfType<FootageResolution.Unavailable>();

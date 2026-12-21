@@ -331,7 +331,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (row is null)
         {
-            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _logActions, _refreshStatuses.Of(run.Id), _refreshActions, _yourCharacters, _timeProvider, OpenReplay, AskToRemove);
+            return new RunRowViewModel(run, _library, _logStatuses.Of(run.Id), _logActions, _refreshStatuses.Of(run.Id), _refreshActions, _yourCharacters, _timeProvider, OpenReplay, AskToRemove);
         }
 
         row.Update(run);

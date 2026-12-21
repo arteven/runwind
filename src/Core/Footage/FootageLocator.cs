@@ -24,6 +24,9 @@ public abstract record FootageLocator
     /// <summary>The video's id on its platform: what the logs call it.</summary>
     public abstract string Id { get; }
 
+    /// <summary>The name of the Recording in the recordings folder when this is one; null for Footage on a platform.</summary>
+    public virtual string? RecordingFile => null;
+
     public sealed record Twitch(string VideoId) : FootageLocator
     {
         public override FootagePlatform Platform => FootagePlatform.Twitch;
@@ -44,6 +47,15 @@ public abstract record FootageLocator
         public override FootagePlatform Platform => FootagePlatform.Local;
 
         public override string Id => FileName;
+
+        public override string? RecordingFile => FileName;
+
+        /// <summary>
+        /// True when <paramref name="name"/> is a bare file name: not empty, not "." or "..", and with no folder in it, so that
+        /// it can't point outside the recordings folder.
+        /// </summary>
+        public static bool IsPlainFileName(string name) =>
+            name.Length > 0 && name is not ("." or "..") && Path.GetFileName(name) == name;
     }
 
     public static FootageLocator For(FootagePlatform platform, string videoId) => platform switch

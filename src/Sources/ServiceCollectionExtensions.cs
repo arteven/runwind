@@ -138,6 +138,8 @@ public static class ServiceCollectionExtensions
         });
         services.AddSingleton<ILibraryStore>(provider => new FolderLibraryStore(
             provider.GetRequiredService<AppLocations>().LibraryDir,
+            // Read on every removal: the Recordings folder setting can change while Runwind runs.
+            () => provider.GetRequiredService<RecorderSettingsSession>().RecordingsFolder,
             RunFileCodec.Current,
             provider.GetRequiredService<ILogger<FolderLibraryStore>>()));
         return services;

@@ -26,7 +26,7 @@ public sealed class RecordedRunStoreTests : IDisposable
         }
     }
 
-    private FolderLibraryStore Store() => new(_library, RunFileCodec.Current, new FakeLogger<FolderLibraryStore>());
+    private FolderLibraryStore Store() => new(_library, () => Path.Combine(Path.GetDirectoryName(_library)!, "recordings"), RunFileCodec.Current, new FakeLogger<FolderLibraryStore>());
 
     private static async Task<RunRecord> RecordedAsync(RunLibrary library)
     {
