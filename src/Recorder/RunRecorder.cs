@@ -466,6 +466,12 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         // restarts it between keys.
         private volatile CaptureFormat? _launchedFormat;
 
+        // The folder the engine was started into. It takes the folder once, at launch, so what a key records is in it whatever
+        // the setting says by then; a change of the setting restarts capture between keys, like the format.
+        private volatile string? _launchedFolder;
+
+        private string CaptureFolder => _launchedFolder ?? _owner._settings.RecordingsFolder;
+
         // True while Runwind itself ends the engine: its going idle is then no crash. Under _captureLock.
         private bool _stoppingCapture;
 
@@ -957,7 +963,8 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         private void ApplyNewFormat()
         {
             var wanted = _owner._settings.Format;
-            if (_open is not null || !_captureSetUp || _launchedFormat is not { } launched || launched == wanted)
+            var wantedFolder = _owner._settings.RecordingsFolder;
+            if (_open is not null || !_captureSetUp || _launchedFormat is not { } launched || (launched == wanted && _launchedFolder == wantedFolder))
             {
                 return;
             }
@@ -969,7 +976,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                     return;
                 }
 
-                _owner._logger.LogInformation("The video and audio settings changed: starting capture again with {Format}", wanted);
+                _owner._logger.LogInformation("The video and audio settings or the Recordings folder changed: starting capture again with {Format} into {Folder}", wanted, wantedFolder);
                 StartCapture(_followToken, SingleAttempt, restart: true);
             }
         }
@@ -1009,6 +1016,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             var wanted = _owner._settings.Format;
             _launchedFormat = wanted;
             var recordings = _owner._settings.RecordingsFolder;
+            _launchedFolder = recordings;
             var token = _owner.TokenFile;
             var socket = Path.Combine(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? runtime : Path.GetTempPath(), $"runwind-{Environment.ProcessId}.sock");
 
@@ -1459,7 +1467,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                 return new FinishedVideo(null, new VideoState.NoVideo(reason), null);
             }
 
-            var path = Path.Combine(_owner._settings.RecordingsFolder, saved.FileName);
+            var path = Path.Combine(CaptureFolder, saved.FileName);
             var firstFrame = saved.FirstFrameAt ?? capture.FirstFrameAt;
             if (firstFrame is not null && saved.FirstFrameAt is not null && saved.FirstFrameAt != capture.FirstFrameAt)
             {
@@ -1514,7 +1522,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                 open.Capture?.VideoFile);
             try
             {
-                await _owner._recordings.WriteFileAsync(_owner._settings.RecordingsFolder, RecordingSidecar.FileNameOf(open.Id.Value), sidecar.Encode(), CancellationToken.None);
+                await _owner._recordings.WriteFileAsync(CaptureFolder, RecordingSidecar.FileNameOf(open.Id.Value), sidecar.Encode(), CancellationToken.None);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -1526,7 +1534,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         {
             try
             {
-                await _owner._recordings.DeleteFileAsync(_owner._settings.RecordingsFolder, RecordingSidecar.FileNameOf(open.Id.Value), CancellationToken.None);
+                await _owner._recordings.DeleteFileAsync(CaptureFolder, RecordingSidecar.FileNameOf(open.Id.Value), CancellationToken.None);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

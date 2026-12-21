@@ -151,6 +151,40 @@ public class RecorderFormatTests
     }
 
     [Fact]
+    public async Task A_new_recordings_folder_chosen_between_keys_starts_capture_again_into_it()
+    {
+        await using var harness = await RecorderHarness.StartedWithCaptureAsync();
+        var first = harness.Capture.Started.ShouldHaveSingleItem().RecordingsFolder;
+
+        await harness.Settings.SetRecordingsFolderAsync("/mnt/video", CancellationToken.None);
+        harness.Time.Advance(TimeSpan.FromSeconds(1));
+        await RecorderHarness.UntilAsync(() => harness.Capture.Started.Count == 2, "capture to start again");
+
+        harness.Capture.Started[1].RecordingsFolder.ShouldBe("/mnt/video");
+        harness.Capture.Started[1].RecordingsFolder.ShouldNotBe(first);
+    }
+
+    [Fact]
+    public async Task A_new_recordings_folder_chosen_during_a_key_leaves_that_keys_files_in_the_folder_it_began_in()
+    {
+        await using var harness = await RecorderHarness.StartedWithCaptureAsync();
+        var launchedInto = harness.Capture.Started.ShouldHaveSingleItem().RecordingsFolder;
+        var lines = RecorderHarness.LinesOf(FixtureRuns.Voidscar);
+        await harness.PlayAsync(lines.Take(3000).ToArray());
+        await RecorderHarness.UntilAsync(() => harness.Recordings.Files.Keys.Any(file => file.Folder == launchedInto), "the sidecar");
+
+        await harness.Settings.SetRecordingsFolderAsync("/mnt/video", CancellationToken.None);
+        harness.Time.Advance(TimeSpan.FromSeconds(1));
+        harness.Capture.Started.ShouldHaveSingleItem("the change waits for the key to end");
+        await harness.PlayAsync(lines.Skip(3000).ToArray(), openFile: false);
+        harness.Time.Advance(TimeSpan.FromSeconds(8));
+        await RecorderHarness.UntilAsync(() => harness.Library.Runs.Count == 1, "the Run");
+
+        harness.Recordings.Files.Keys.ShouldNotContain(file => file.Folder == launchedInto, "the sidecar was removed where it was written");
+        harness.Recordings.Files.Keys.ShouldNotContain(file => file.Folder == "/mnt/video");
+    }
+
+    [Fact]
     public async Task A_change_that_leaves_the_settings_as_they_were_does_not_restart_capture()
     {
         await using var harness = await StartedAsync(Hevc1080, AllCodecs);
