@@ -17,6 +17,7 @@ namespace Runwind.Recorder.Capture;
 /// <list type="bullet">
 /// <item>The settings are fixed: hybrid MP4, one mixed Opus track, constant-quality bitrate, the engine's own colour range and frame-rate mode, and the cursor always recorded.</item>
 /// <item>It counts as running only after its first frame-rate line; 10 s without one is a failure, except while the system's picker is expected (no saved permission, or it said <c>retrying without restore_token</c>).</item>
+/// <item>Once running, 10 s without a frame-rate line while the program is alive is a stall: the engine is stopped, which finalises the MP4 it was writing.</item>
 /// <item>The permission token is Runwind's own file, never gpu-screen-recorder's.</item>
 /// <item>The engine writes a file named after the time; it is renamed to the Run's id once the recording ends, and the engine's first-frame time file is read and removed.</item>
 /// </list>
@@ -28,6 +29,9 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
 
     /// <summary>The exit code gpu-screen-recorder ends with when the system's window picker was cancelled. Any other exit before a frame is a failure, not a decline.</summary>
     public const int PickerCancelledExitCode = 60;
+
+    /// <summary>How long a running engine may go without a frame-rate line before it counts as stalled.</summary>
+    public static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(10);
 
     private static readonly TimeSpan SocketTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(5);
@@ -116,8 +120,10 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
             string? path = recording.Path;
             if (session.HasEnded)
             {
-                endedEarly = $"gpu-screen-recorder ended during the key (exit code {session.ExitCode})";
-                logger.LogWarning("gpu-screen-recorder had ended before Recording {RunId} was stopped, with exit code {ExitCode}", run, session.ExitCode);
+                endedEarly = session.Stalled
+                    ? $"gpu-screen-recorder showed no frame-rate line for {StallLimit.TotalSeconds:0} s and was stopped"
+                    : $"gpu-screen-recorder ended during the key (exit code {session.ExitCode})";
+                logger.LogWarning("gpu-screen-recorder had ended before Recording {RunId} was stopped, {Why}", run, session.Stalled ? "having stalled" : $"with exit code {session.ExitCode}");
             }
             else
             {
@@ -264,7 +270,7 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
             return new CaptureStart.Failed("gpu-screen-recorder could not be started");
         }
 
-        var session = new Session(process, settings, pickerExpected, logger);
+        var session = new Session(process, settings, pickerExpected, logger, time);
         lock (_stateLock)
         {
             session.Generation = ++_generation;
@@ -272,7 +278,11 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
 
         _session = session;
         session.PickerExpectedRaised += () => SetState(CaptureState.PickerWaiting);
-        session.FramesShown += () => SetState(CaptureState.Running);
+        session.FramesShown += () =>
+        {
+            SetState(CaptureState.Running);
+            _ = WatchForStallAsync(session);
+        };
         SetState(pickerExpected ? CaptureState.PickerWaiting : CaptureState.Idle);
         session.Pump = Task.Run(() => session.PumpAsync(CancellationToken.None), CancellationToken.None);
         _ = ObserveEndAsync(session);
@@ -320,6 +330,46 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
 
             var declined = session.PickerExpected && !session.Frames.IsCompletedSuccessfully && code == PickerCancelledExitCode;
             SetState(declined ? CaptureState.Declined : CaptureState.Idle);
+        }
+    }
+
+    // From the first frame-rate line on, a program that is alive but prints none for the stall limit is stopped, which finalises its MP4.
+    // Its end is then seen like a crash: the state goes idle and a recording stopped later says it ended early.
+    private async Task WatchForStallAsync(Session session)
+    {
+        try
+        {
+            var lifetime = session.Lifetime.Token;
+            while (!session.HasEnded && !session.StopRequested && !lifetime.IsCancellationRequested)
+            {
+                var left = StallLimit - time.GetElapsedTime(session.LastFrame);
+                if (left <= TimeSpan.Zero)
+                {
+                    await EndStalledAsync(session);
+                    return;
+                }
+
+                await Task.WhenAny(Task.Delay(left, time, lifetime), session.Process.Exited);
+            }
+        }
+        catch (Exception ex)
+        {
+            // The edge of a background task: nothing awaits it.
+            logger.LogError(ex, "Watching gpu-screen-recorder for a stall failed");
+        }
+    }
+
+    private async Task EndStalledAsync(Session session)
+    {
+        logger.LogWarning("gpu-screen-recorder printed no frame-rate line for {Seconds} s: stopping it to finish its video", StallLimit.TotalSeconds);
+        session.Stalled = true;
+        await CallAsync(session, "stop", CancellationToken.None);
+        await Task.WhenAny(session.Process.Exited, Task.Delay(StopTimeout, time, CancellationToken.None));
+        if (!session.HasEnded && !session.StopRequested)
+        {
+            logger.LogWarning("The stalled gpu-screen-recorder did not stop when asked: ending it");
+            session.Process.Kill();
+            await session.Process.Exited;
         }
     }
 
@@ -450,9 +500,10 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
     private sealed record OpenRecording(RunId Run, string? Path, HashSet<string> Before);
 
     // One launch of gpu-screen-recorder and what its output has shown.
-    private sealed class Session(IChildProcess process, CaptureSettings settings, bool pickerExpected, ILogger logger) : IDisposable
+    private sealed class Session(IChildProcess process, CaptureSettings settings, bool pickerExpected, ILogger logger, TimeProvider time) : IDisposable
     {
         private readonly TaskCompletionSource _frames = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private long _lastFrame = time.GetTimestamp();
 
         public IChildProcess Process { get; } = process;
 
@@ -476,6 +527,15 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
 
         public int LastRequest { get; set; }
 
+        /// <summary>True when the program was stopped because it showed no frame for the stall limit.</summary>
+        public bool Stalled { get; set; }
+
+        /// <summary>The time provider's timestamp of the latest frame-rate line (of the launch, before one).</summary>
+        public long LastFrame => Volatile.Read(ref _lastFrame);
+
+        /// <summary>Cancelled when the session is let go, so that what watches it ends.</summary>
+        public CancellationTokenSource Lifetime { get; } = new();
+
         public bool HasEnded => Process.Exited.IsCompleted;
 
         public int ExitCode => Process.Exited.IsCompletedSuccessfully ? Process.Exited.Result : -1;
@@ -497,6 +557,7 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
                 {
                     // Every one is logged: the smoke run reads their gaps to tell whether capture kept going while the game was hidden.
                     logger.LogDebug("Capture frame rate: {FrameRate}", frame.Groups["rate"].Value);
+                    Volatile.Write(ref _lastFrame, time.GetTimestamp());
                     // The first one only (this is the one output thread), and told before the start is answered, so the answer never outruns the state.
                     if (!_frames.Task.IsCompleted)
                     {
@@ -507,7 +568,12 @@ public sealed partial class GpuScreenRecorderEngine(IChildProcessHost host, Time
             }
         }
 
-        public void Dispose() => Process.Dispose();
+        public void Dispose()
+        {
+            Lifetime.Cancel();
+            Lifetime.Dispose();
+            Process.Dispose();
+        }
     }
 
     private sealed record Reply(bool Ok, string? Path, string? Result)

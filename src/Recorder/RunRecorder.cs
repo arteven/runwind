@@ -341,7 +341,7 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    // Screen capture of the running game didn't start (failure) or runs again, or the game went (null). One notification per failure:
+    // Screen capture of the running game didn't start or stopped mid-key (failure) or runs again, or the game went (null). One notification per failure:
     // it is shown when a failure begins, never again while it lasts, and a failure that comes after capture ran again is a new one.
     private async Task SetCaptureFailureAsync(CaptureFailure? failure, CancellationToken cancellationToken)
     {
@@ -367,7 +367,9 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         {
             try
             {
-                await _notifier.NotifyAsync("Runwind isn't recording video", "screen capture didn't start", cancellationToken);
+                await (failure!.Summary == CaptureFailure.Stopped
+                    ? _notifier.NotifyAsync("Runwind stopped recording video", "screen capture stopped", cancellationToken)
+                    : _notifier.NotifyAsync("Runwind isn't recording video", "screen capture didn't start", cancellationToken));
             }
             catch (OperationCanceledException)
             {
@@ -746,7 +748,8 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
         }
 
         // The key being recorded, and "Log only" while no video is being made for it.
-        private RecorderStatus.Recording ShownRecording() => _recordingStatus! with { LogOnly = _open is not null && _open.Capture is null };
+        private RecorderStatus.Recording ShownRecording() =>
+            _recordingStatus! with { LogOnly = _open is not null && _open.Capture is null, VideoStopped = _open is { CaptureStopped: true } };
 
         // The video of the open key began or was given up: the status says so, when a key is being shown.
         private void RepublishRecording()
@@ -1069,7 +1072,11 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
                 {
                     if (_open?.Capture is not null)
                     {
+                        // A crash or a stall, the same to Runwind: the video is kept up to here, and the engine is not started again for this key.
                         _owner._logger.LogWarning("Capture ended during Recording {RunId}: not started again for the rest of the key", _open.Id);
+                        _open.CaptureStopped = true;
+                        await _owner.SetCaptureFailureAsync(new CaptureFailure("gpu-screen-recorder stopped during the key", CaptureFailure.Stopped), _followToken);
+                        RepublishRecording();
                         return;
                     }
 
@@ -1368,9 +1375,15 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
             VideoState state = open.StoppedForSpace
                 ? new VideoState.Partial(length ?? default, DiskFullReason)
                 : saved.EndedEarly is { } why && !_gameGone
-                    ? new VideoState.Partial(length ?? default, why)
+                    ? PartialBecauseCaptureStopped(open, length, why)
                     : new VideoState.Recorded();
             return new FinishedVideo(saved.FileName, state, startInVideo);
+        }
+
+        private VideoState PartialBecauseCaptureStopped(OpenRecording open, FootageTime? length, string engineSaid)
+        {
+            _owner._logger.LogWarning("The video of Recording {RunId} stops at {StopsAt} because capture stopped: {EngineSaid}", open.Id, length, engineSaid);
+            return new VideoState.Partial(length ?? default, CaptureFailure.StoppedReason);
         }
 
         private async Task WriteSidecarAsync(OpenRecording open, DateTimeOffset? firstFrame)
@@ -1432,6 +1445,9 @@ public sealed class RunRecorder : IRecorderStatusSource, ICaptureControl, IAsync
 
         /// <summary>True when the video was stopped for want of room: the Run is partial, "disk full".</summary>
         public bool StoppedForSpace { get; set; }
+
+        /// <summary>True when capture ended by itself (crashed or stalled) while this key was recorded: the video stops short.</summary>
+        public bool CaptureStopped { get; set; }
 
         /// <summary>Why there is no video, when capture didn't begin one.</summary>
         public string? NoVideoReason { get; set; }
