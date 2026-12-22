@@ -197,8 +197,8 @@ public class RecordingSettingsTests
     public async Task The_start_stop_times_start_at_the_rules_defaults_and_are_saved_when_changed()
     {
         Recording.TailSeconds.ShouldBe(5);
-        Recording.GraceMinutes.ShouldBe(2);
-        Recording.SilenceMinutes.ShouldBe(10);
+        Recording.GraceMinutes.ShouldBe(1);
+        Recording.SilenceMinutes.ShouldBe(2);
 
         Recording.TailSeconds = 8;
         await Recording.SaveTask;
@@ -262,9 +262,11 @@ public class RecordingSettingsTests
 
         Recording.TimesError.ShouldBe("Grace after leaving must be shorter than Stop after silence.");
         Recording.ShowsTimesError.ShouldBeTrue();
-        _harness.RecorderSettings.Rules.Grace.ShouldBe(TimeSpan.FromMinutes(2));
+        _harness.RecorderSettings.Rules.Grace.ShouldBe(TimeSpan.FromMinutes(1));
         _harness.RecorderSettingsStore.Writes.ShouldBeEmpty();
 
+        Recording.SilenceMinutes = 10;
+        await Recording.SaveTask;
         Recording.GraceMinutes = 4;
         await Recording.SaveTask;
 
@@ -343,6 +345,6 @@ public class RecordingSettingsTests
 
         Recording.ShowsFolderError.ShouldBeFalse();
         Recording.ShowsTimesError.ShouldBeFalse();
-        Recording.GraceMinutes.ShouldBe(2);
+        Recording.GraceMinutes.ShouldBe(1);
     }
 }

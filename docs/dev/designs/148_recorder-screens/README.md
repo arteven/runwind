@@ -29,7 +29,7 @@ These come from the spec's Screens section and apply to every recorder state.
 **Settings → Recording** (#173)
 - Auto-record is a switch. The rest of the section shows only while it is on.
 - Recordings folder: the path (`~/Videos/Runwind` by default, the home folder written `~`), Open folder, Change…. The folder is created when Auto-record is first turned on. If it can't be written, a red "Can't write to <folder>" sits under the line, with Change… on it. Auto-record stays on meanwhile.
-- Tail after the end (s), Grace after leaving (min) and Stop after silence (min) are plain number fields. A value the start/stop rules can't work with (a tail over 60 s, a grace that isn't shorter than the silence) is refused with one red line, and the setting keeps its old value.
+- Tail after the end (s), Grace after leaving (min) and Stop after silence (min) are plain number fields (defaults 5 s, 1 min and 2 min: a key in progress writes a line every few seconds, and only an abandon vote leaves the log quiet for longer). A value the start/stop rules can't work with (a tail over 60 s, a grace that isn't shorter than the silence) is refused with one red line, and the setting keeps its old value.
 - Recorder settings are kept apart from the view settings: Reset view settings leaves them alone.
 
 **Your characters and the person column** (#189)

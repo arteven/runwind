@@ -35,7 +35,7 @@ The Recorder can't be proved by CI: it needs the game, a desktop and a real key.
 
 Then finish the key (timed or over time). Wait for the completion screen and a few seconds more: the Run appears in the Library.
 
-**Key 2: an abandoned key.** Start another key (any level, any dungeon), and after the countdown and a pull or two, leave the dungeon and **don't come back**. Wait for the Run to appear in the Library (the 2-minute grace, then the video is trimmed to the exit plus 10 s).
+**Key 2: an abandoned key.** Start another key (any level, any dungeon), and after the countdown and a pull or two, leave the dungeon and **don't come back**. Wait for the Run to appear in the Library (the 1-minute grace, then the video is trimmed to the exit plus 10 s).
 
 ## Reading the result
 

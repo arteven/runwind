@@ -72,14 +72,21 @@ internal sealed class RecorderHarness : IAsyncDisposable
 
     public RunRecorder Recorder { get; }
 
+    /// <summary>
+    /// Auto-record on and the WoW folder chosen, with the log allowed 10 minutes of silence: the cut sample Runs have gaps of
+    /// minutes that a real key never has, and the clock jumps across them. A test of the app's own silence passes the plain
+    /// <see cref="RecorderSettings"/> of <see cref="LogsFolder"/> instead.
+    /// </summary>
+    public static RecorderSettings CutFixtureSettings { get; } = new(AutoRecord: true, WowLogsFolder: LogsFolder, SilenceMinutes: 10);
+
     /// <summary>A Recorder with Auto-record on and the WoW folder chosen, started, with the Library loaded.</summary>
     public static Task<RecorderHarness> StartedAsync() =>
-        StartedAsync(new RecorderSettings(AutoRecord: true, WowLogsFolder: LogsFolder));
+        StartedAsync(CutFixtureSettings);
 
     /// <summary>As <see cref="StartedAsync()"/>, with gpu-screen-recorder found and the game running, so capture is on once the engine has started.</summary>
-    public static async Task<RecorderHarness> StartedWithCaptureAsync(Action<RecorderHarness>? before = null)
+    public static async Task<RecorderHarness> StartedWithCaptureAsync(Action<RecorderHarness>? before = null, RecorderSettings? saved = null)
     {
-        var harness = await StartedAsync(new RecorderSettings(AutoRecord: true, WowLogsFolder: LogsFolder), withTools: true, before);
+        var harness = await StartedAsync(saved ?? CutFixtureSettings, withTools: true, before);
         await harness.Watcher.AppearAsync();
         await UntilAsync(() => harness.Capture.IsRunning, "capture to run");
         return harness;
@@ -89,7 +96,7 @@ internal sealed class RecorderHarness : IAsyncDisposable
 
     /// <summary>As <see cref="StartedAsync()"/>, with <paramref name="before"/> run after the Library is loaded and just before the Recorder starts: what an earlier run of Runwind left behind.</summary>
     public static Task<RecorderHarness> StartedAsync(Action<RecorderHarness> before) =>
-        StartedAsync(new RecorderSettings(AutoRecord: true, WowLogsFolder: LogsFolder), before);
+        StartedAsync(CutFixtureSettings, before);
 
     /// <summary>As <see cref="StartedAsync(Action{RecorderHarness})"/>, with these saved settings.</summary>
     public static Task<RecorderHarness> StartedAsync(RecorderSettings saved, Action<RecorderHarness> before) =>

@@ -144,7 +144,7 @@ public class RecorderCaptureTests
     [Fact]
     public async Task A_key_that_starts_while_the_picker_is_waiting_is_a_Run_with_no_video_and_a_reason()
     {
-        var harness = await RecorderHarness.StartedAsync(new Core.Settings.RecorderSettings(AutoRecord: true, WowLogsFolder: RecorderHarness.LogsFolder));
+        var harness = await RecorderHarness.StartedAsync(RecorderHarness.CutFixtureSettings);
         await using var _ = harness;
         harness.Tools.Found[Core.Tools.Tool.GpuScreenRecorder] = "/usr/bin/gpu-screen-recorder";
         harness.Capture.PickerGate = new TaskCompletionSource();

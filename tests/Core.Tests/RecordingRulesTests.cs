@@ -95,10 +95,10 @@ public class RecordingRulesTests
     {
         Start();
         Zone(City);
-        Wait(Seconds(60));
+        Wait(Seconds(30));
         Start().ShouldBeEmpty();
         Zone(Key.InstanceId);
-        Wait(Seconds(120));
+        Wait(Seconds(60));
 
         ShouldNotStop(Tick());
     }
@@ -147,7 +147,7 @@ public class RecordingRulesTests
     public void A_zeroed_end_line_closes_the_Recording_as_Abandoned()
     {
         Start();
-        Wait(Seconds(200));
+        Play(200);
 
         var actions = ZeroedEnd();
 
@@ -312,7 +312,7 @@ public class RecordingRulesTests
         var exit = Now;
         ShouldNotStop(Zone(City));
 
-        Wait(Seconds(119));
+        Wait(Seconds(59));
         ShouldNotStop(Line());
         Wait(Seconds(1));
         var stop = OnlyStop(Tick());
@@ -331,7 +331,7 @@ public class RecordingRulesTests
         var exit = Now;
         Zone(City);
 
-        for (var second = 0; second < 119; second++)
+        for (var second = 0; second < 59; second++)
         {
             Wait(Seconds(1));
             ShouldNotStop(Tick());
@@ -350,7 +350,7 @@ public class RecordingRulesTests
         Start();
         Play(600);
         Zone(City);
-        Wait(Seconds(100));
+        Wait(Seconds(40));
         ShouldNotStop(Zone(Key.InstanceId));
 
         Play(600);
@@ -363,13 +363,13 @@ public class RecordingRulesTests
     {
         Start();
         Zone(City);
-        Wait(Seconds(100));
+        Wait(Seconds(40));
         Zone(Key.InstanceId);
-        Wait(Seconds(100));
+        Wait(Seconds(40));
         var secondExit = Now;
         Zone(City);
 
-        Wait(Seconds(119));
+        Wait(Seconds(59));
         ShouldNotStop(Line());
         Wait(Seconds(1));
 
@@ -382,7 +382,7 @@ public class RecordingRulesTests
         Start();
         var exit = Now;
         Zone(City);
-        Wait(Seconds(100));
+        Wait(Seconds(40));
         Zone(City + 1);
         Wait(Seconds(20));
 
@@ -401,11 +401,28 @@ public class RecordingRulesTests
     }
 
     [Fact]
+    public void A_zone_change_out_read_late_counts_the_grace_from_its_own_time()
+    {
+        // The game wrote the teleport out 40 s before the host read it (a batched write): only 20 s of the grace are left.
+        Start();
+        Play(90);
+        var exit = Now;
+        Wait(Seconds(40));
+        Send(new RecordingInput.ZoneChange(City, exit));
+
+        Wait(Seconds(19));
+        ShouldNotStop(Tick());
+        Wait(Seconds(1));
+
+        OnlyStop(Tick()).ShouldBe(new RecordingAction.Stop(new Outcome.Abandoned(), exit, exit + Seconds(10)));
+    }
+
+    [Fact]
     public void A_late_zone_change_back_after_the_grace_ran_out_does_not_save_the_Recording()
     {
         Start();
         Zone(City);
-        Wait(Seconds(150)); // no tick arrived in time
+        Wait(Seconds(90)); // no tick arrived in time
 
         OnlyStop(Zone(Key.InstanceId)).Outcome.ShouldBe(new Outcome.Abandoned());
     }
@@ -416,11 +433,10 @@ public class RecordingRulesTests
     public void A_silent_log_stops_as_Unknown_ending_at_the_last_line_and_trimmed_to_it()
     {
         Start();
-        Wait(Seconds(300));
+        Play(300);
         var lastLine = Now;
-        Line();
 
-        Wait(Seconds(599));
+        Wait(Seconds(119));
         ShouldNotStop(Tick());
         Wait(Seconds(1));
         var stop = OnlyStop(Tick());
@@ -435,7 +451,7 @@ public class RecordingRulesTests
         Start();
         for (var i = 0; i < 5; i++)
         {
-            Wait(Seconds(500));
+            Wait(Seconds(100));
             Line();
             ShouldNotStop(Tick());
         }
@@ -479,9 +495,8 @@ public class RecordingRulesTests
     public void The_game_disappearing_stops_as_Unknown_ending_at_the_last_line_with_nothing_trimmed()
     {
         Start();
-        Wait(Seconds(300));
+        Play(300);
         var lastLine = Now;
-        Line();
         Wait(Seconds(8));
 
         var stop = OnlyStop(Send(new RecordingInput.GameGone()));

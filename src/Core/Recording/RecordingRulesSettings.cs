@@ -7,10 +7,10 @@ public sealed record RecordingRulesSettings
     public TimeSpan Tail { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>How long a player may be out of the dungeon before the key counts as abandoned. Shorter than <see cref="Silence"/>.</summary>
-    public TimeSpan Grace { get; init; } = TimeSpan.FromMinutes(2);
+    public TimeSpan Grace { get; init; } = TimeSpan.FromMinutes(1);
 
-    /// <summary>How long the log may stay silent before the Recording stops with an unknown Outcome.</summary>
-    public TimeSpan Silence { get; init; } = TimeSpan.FromMinutes(10);
+    /// <summary>How long the log may stay silent before the Recording stops with an unknown Outcome. A key in progress writes a line every few seconds; only an abandon vote leaves the log silent for longer.</summary>
+    public TimeSpan Silence { get; init; } = TimeSpan.FromMinutes(2);
 
     /// <summary>Why these times can't be used, in a line for the screen; null when they can.</summary>
     public string? Problem() => this switch

@@ -149,7 +149,7 @@ public sealed class RecordingRules
             }
             else if (_left is null)
             {
-                _left = (zone.At, _time.GetUtcNow() + _settings.Grace);
+                _left = (zone.At, zone.At + _settings.Grace); // from the line's own time: a batched write may reach the host late
             }
         }
         else if (_status is RecordingStatus.Idle { Warning: not null } && zone.InstanceId != _warningInstanceId)
