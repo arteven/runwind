@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Runwind.Core.Locations;
 using Runwind.Core.Recording;
+using Runwind.Core.Threading;
 
 namespace Runwind.Core.Settings;
 
@@ -18,7 +19,7 @@ public readonly record struct SettingChange(string? Problem, bool Saved)
 /// its events are raised on it; the one change the Recorder makes from its own thread (<see cref="RememberWowLogsFolderAsync"/>)
 /// is handed to that thread first.
 /// </summary>
-public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLocations locations, ILogger<RecorderSettingsSession> logger)
+public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLocations locations, ILogger<RecorderSettingsSession> logger) : IUiLoopBound
 {
     // One save at a time: each writes the whole file.
     private readonly SemaphoreSlim _saving = new(1, 1);
@@ -29,6 +30,12 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
     private static readonly TimeSpan ContextWait = TimeSpan.FromSeconds(2);
 
     private SynchronizationContext? _context;
+
+    // Set once the UI's loop has ended: nothing runs what is posted to the context any more, so nothing is posted.
+    private volatile bool _loopEnded;
+
+    /// <inheritdoc/>
+    public void UiLoopEnded() => _loopEnded = true;
 
     /// <summary>Whether Runwind records every key it sees start.</summary>
     public bool AutoRecord => _settings.AutoRecord ?? false;
@@ -175,7 +182,7 @@ public sealed class RecorderSettingsSession(IRecorderSettingsStore store, AppLoc
     /// <returns>False when it could not be saved.</returns>
     public Task<bool> RememberWowLogsFolderAsync(string logsFolder, CancellationToken cancellationToken)
     {
-        if (_context is null || SynchronizationContext.Current == _context)
+        if (_context is null || _loopEnded || SynchronizationContext.Current == _context)
         {
             return SetWowLogsFolderAsync(logsFolder, cancellationToken);
         }

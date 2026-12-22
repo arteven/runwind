@@ -56,6 +56,13 @@ public partial class MainWindow : Window
         Close();
     }
 
+    /// <summary>Quits without the question, for a quit nobody is at the window to answer: the host is stopping (Ctrl+C, SIGTERM).</summary>
+    public void QuitWithoutAsking()
+    {
+        _quitApproved = true;
+        Close();
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);

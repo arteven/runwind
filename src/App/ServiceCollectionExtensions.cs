@@ -15,6 +15,7 @@ using Runwind.Core.Recording;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
+using Runwind.Core.Threading;
 using Runwind.Core.Time;
 using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
@@ -53,6 +54,7 @@ public static class ServiceCollectionExtensions
         return services
             .AddSingleton<ViewSettingsSession>()
             .AddSingleton<RecorderSettingsSession>()
+            .AddSingleton<IUiLoopBound>(provider => provider.GetRequiredService<RecorderSettingsSession>())
             .AddSingleton<RunwindAddonSession>()
             .AddSingleton<YourCharacters>()
             .AddSingleton<ToolsSession>()
@@ -75,6 +77,7 @@ public static class ServiceCollectionExtensions
             .AddSingleton<RunOriginRegistry>()
             .AddSingleton<RunFactsReaderRegistry>()
             .AddSingleton<RunLibrary>()
+            .AddSingleton<IUiLoopBound>(provider => provider.GetRequiredService<RunLibrary>())
             .AddSingleton<OpenRunWorkflow>()
             .AddSingleton<OpenRunWithLogWorkflow>()
             .AddSingleton<AddRecordedRunWorkflow>()

@@ -43,8 +43,9 @@ public partial class App : Application
             Services.GetRequiredService<Runwind.Core.Recording.INotifier>().Clicked += (_, _) => Dispatcher.UIThread.Post(window.BringToFront);
 
             // Ctrl+C or SIGTERM in the terminal: the console lifetime swallows the signal and only calls StopApplication, so the window is
-            // closed here, by the same way × and the tray's Quit take. The signal arrives on another thread.
-            Services.GetService<IHostApplicationLifetime>()?.ApplicationStopping.Register(() => Dispatcher.UIThread.Post(window.RequestQuit));
+            // closed here without the question a key's recording would raise: nobody is at the window to answer, and the Recorder keeps
+            // the key as the app goes down. The signal arrives on another thread.
+            Services.GetService<IHostApplicationLifetime>()?.ApplicationStopping.Register(() => Dispatcher.UIThread.Post(window.QuitWithoutAsking));
 
             desktop.MainWindow = window;
             // Not in snapshots, which never reach here: only the running app has a tray.

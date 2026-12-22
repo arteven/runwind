@@ -24,7 +24,7 @@ internal sealed class RecorderHarness : IAsyncDisposable
     {
         SettingsStore = new InMemoryRecorderSettingsStore { Saved = saved };
         Settings = new RecorderSettingsSession(SettingsStore, AppLocations(), new FakeLogger<RecorderSettingsSession>());
-        Library = new RunLibrary(Store, new FakeLogger<RunLibrary>());
+        Library = new RunLibrary(Store, LibraryLog);
         var workflow = new AddRecordedRunWorkflow(
             new RunFactsReaderRegistry([new RaiderIoRunFactsReader(), new RecordedRunFactsReader()]),
             Library,
@@ -66,6 +66,8 @@ internal sealed class RecorderHarness : IAsyncDisposable
 
     public RecorderSettingsSession Settings { get; }
 
+    public FakeLogger<RunLibrary> LibraryLog { get; } = new();
+
     public RunLibrary Library { get; }
 
     public RecordingPruner Pruner { get; }
@@ -84,9 +86,9 @@ internal sealed class RecorderHarness : IAsyncDisposable
         StartedAsync(CutFixtureSettings);
 
     /// <summary>As <see cref="StartedAsync()"/>, with gpu-screen-recorder found and the game running, so capture is on once the engine has started.</summary>
-    public static async Task<RecorderHarness> StartedWithCaptureAsync(Action<RecorderHarness>? before = null, RecorderSettings? saved = null)
+    public static async Task<RecorderHarness> StartedWithCaptureAsync(Action<RecorderHarness>? before = null, RecorderSettings? saved = null, SynchronizationContext? uiContext = null)
     {
-        var harness = await StartedAsync(saved ?? CutFixtureSettings, withTools: true, before);
+        var harness = await StartedAsync(saved ?? CutFixtureSettings, withTools: true, before, uiContext);
         await harness.Watcher.AppearAsync();
         await UntilAsync(() => harness.Capture.IsRunning, "capture to run");
         return harness;
@@ -102,7 +104,7 @@ internal sealed class RecorderHarness : IAsyncDisposable
     public static Task<RecorderHarness> StartedAsync(RecorderSettings saved, Action<RecorderHarness> before) =>
         StartedAsync(saved, withTools: false, before);
 
-    private static async Task<RecorderHarness> StartedAsync(RecorderSettings saved, bool withTools, Action<RecorderHarness>? before = null)
+    private static async Task<RecorderHarness> StartedAsync(RecorderSettings saved, bool withTools, Action<RecorderHarness>? before = null, SynchronizationContext? uiContext = null)
     {
         var harness = new RecorderHarness(saved);
         if (withTools)
@@ -111,8 +113,26 @@ internal sealed class RecorderHarness : IAsyncDisposable
         }
 
         var cancel = TestContext.Current.CancellationToken;
-        await harness.Settings.LoadAsync(cancel);
-        await harness.Library.LoadAsync(cancel);
+        if (uiContext is null)
+        {
+            await harness.Settings.LoadAsync(cancel);
+            await harness.Library.LoadAsync(cancel);
+        }
+        else
+        {
+            // As the app loads them: on the UI's thread, whose context is what the sessions remember.
+            await Task.Factory.StartNew(
+                () =>
+                {
+                    SynchronizationContext.SetSynchronizationContext(uiContext);
+                    harness.Settings.LoadAsync(cancel).GetAwaiter().GetResult();
+                    harness.Library.LoadAsync(cancel).GetAwaiter().GetResult();
+                },
+                cancel,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
+        }
+
         before?.Invoke(harness);
         await harness.Recorder.StartAsync(cancel);
         return harness;

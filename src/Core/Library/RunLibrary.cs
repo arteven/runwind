@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Runwind.Core.Footage;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
+using Runwind.Core.Threading;
 using Runwind.Core.Time;
 
 namespace Runwind.Core.Library;
@@ -14,7 +15,7 @@ namespace Runwind.Core.Library;
 /// Raises <see cref="Changed"/> on whatever thread ran the awaiting caller, which is the UI thread for a user action.
 /// A Run added from another thread (the Recorder's) is put in the list and announced on the thread the Library was loaded on.
 /// </remarks>
-public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
+public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger) : IUiLoopBound
 {
     private readonly List<RunRecord> _runs = [];
 
@@ -29,7 +30,13 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     // The context the Library was loaded on, the UI's: where a Run added from elsewhere is put in the list.
     private SynchronizationContext? _context;
 
+    // Set once the UI's loop has ended: nothing runs what is posted to the context any more, so nothing is posted.
+    private volatile bool _loopEnded;
+
     public event EventHandler? Changed;
+
+    /// <inheritdoc/>
+    public void UiLoopEnded() => _loopEnded = true;
 
     /// <summary>
     /// Raised, after <see cref="Changed"/>, with the Run's id when a Run that had a Log has been given another
@@ -95,7 +102,7 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
     }
 
     // Runs `action` on the context the Library was loaded on, and waits for it; at once when that is where this already is.
-    // A context that doesn't run it within a few seconds (the UI loop has ended: Runwind is closing) is not waited for:
+    // A loop that has ended (Runwind is closing: see UiLoopEnded) is not posted to. A context that is alive but doesn't run it within a few seconds is not waited for:
     // the action then runs here, once, whichever of the two gets to it first. That is the one case where the list is touched off its
     // own thread, and nothing else is using it by then.
     private Task OnLoadContextAsync(Action action) =>
@@ -107,7 +114,7 @@ public sealed class RunLibrary(ILibraryStore store, ILogger<RunLibrary> logger)
 
     private async Task<T> OnLoadContextAsync<T>(Func<T> action)
     {
-        if (_context is null || SynchronizationContext.Current == _context)
+        if (_context is null || _loopEnded || SynchronizationContext.Current == _context)
         {
             return action();
         }

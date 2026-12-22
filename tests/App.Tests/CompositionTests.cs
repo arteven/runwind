@@ -36,6 +36,8 @@ public class CompositionTests
 
         provider.GetRequiredService<ShellViewModel>().ShouldNotBeNull();
         provider.GetRequiredService<RunRecorder>().ShouldBeSameAs(provider.GetRequiredService<IRecorderStatusSource>());
+        // What the shutdown tells the UI's loop has ended: both sessions that post to it.
+        provider.GetServices<Runwind.Core.Threading.IUiLoopBound>().ShouldBe([provider.GetRequiredService<Runwind.Core.Settings.RecorderSettingsSession>(), provider.GetRequiredService<RunLibrary>()], ignoreOrder: true);
         provider.GetServices<IHostedService>().ShouldHaveSingleItem().ShouldBeOfType<RecorderService>();
         provider.GetRequiredService<WarcraftLogsSession>().ShouldBeSameAs(provider.GetRequiredService<WarcraftLogsSession>());
         provider.GetRequiredService<IWarcraftLogsAuthSource>().ShouldNotBeNull();

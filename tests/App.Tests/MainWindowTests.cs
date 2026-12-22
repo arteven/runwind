@@ -127,6 +127,27 @@ public class MainWindowTests
     }
 
     [Fact]
+    public async Task A_quit_the_host_asks_for_closes_the_window_during_a_key_without_asking()
+    {
+        // Ctrl+C or SIGTERM: nobody is at the window to answer, and the Recorder keeps the key as the app goes down.
+        var state = await TestApp.OnUiThread(() =>
+        {
+            using var scene = SnapshotScene.Create();
+            scene.Window.Show();
+            scene.RecorderStatus.Current = new RecorderStatus.Recording(Key, DateTimeOffset.UtcNow);
+            var closed = false;
+            scene.Window.Closed += (_, _) => closed = true;
+
+            scene.Window.QuitWithoutAsking();
+
+            return Task.FromResult((closed, asked: scene.Shell.QuitConfirmation is not null));
+        });
+
+        state.closed.ShouldBeTrue();
+        state.asked.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Closing_with_nothing_recording_closes_at_once()
     {
         var closed = await TestApp.OnUiThread(() =>
