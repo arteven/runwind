@@ -156,7 +156,7 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
             run.Summary.Roster,
             SelectFootageCommand,
             footageStatuses.SetPathCommand,
-            footage => FootageProblemText.Kept(footage.Platform.ToString(), footage.Check, timeProvider));
+            footage => FootageProblemText.Kept(FootagePlatformName.Of(footage.Platform), footage.Check, timeProvider));
         FootageTask = Task.CompletedTask;
         ChecksTask = Task.CompletedTask;
         Footage.PropertyChanged += OnFootageSelectionChanged;
@@ -190,19 +190,22 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     /// <summary>"Den of Nalorakk +24".</summary>
     public string Title => $"{_run.Summary.Dungeon} +{_run.Summary.Level}";
 
-    /// <summary>"US · Dec 5 · Clear 28:27".</summary>
-    public string Subtitle =>
-        $"{_run.Summary.Region} · {TimeZoneInfo.ConvertTime(_run.Summary.CompletedAt, _timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture)} · Clear {(int)_run.Summary.ClearTime.TotalMinutes}:{_run.Summary.ClearTime.Seconds:00}";
-
-    /// <summary>"Timed" or "Depleted".</summary>
-    public string ResultText => _run.Summary.Result switch
+    /// <summary>"US · Dec 5 · Clear 28:27"; a Run with no region (a recorded Run) starts at the date.</summary>
+    public string Subtitle => string.Join(" · ", new[]
     {
-        RunResult.Timed => "Timed",
-        RunResult.Depleted => "Depleted",
-        var other => throw new InvalidOperationException($"Unhandled result {other.GetType().Name}"),
-    };
+        _run.Summary.Region,
+        TimeZoneInfo.ConvertTime(_run.Summary.CompletedAt, _timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture),
+        $"Clear {(int)_run.Summary.ClearTime.TotalMinutes}:{_run.Summary.ClearTime.Seconds:00}",
+    }.Where(part => part.Length > 0));
 
-    public bool IsDepleted => _run.Summary.Result is RunResult.Depleted;
+    /// <summary>"Timed", "Over time", "Abandoned" or "Unknown".</summary>
+    public string OutcomeText => OutcomeDisplay.Name(_run.Summary.Outcome);
+
+    /// <summary>True unless the Run was timed: the chip shows muted.</summary>
+    public bool IsOutcomeMuted => OutcomeDisplay.IsMuted(_run.Summary.Outcome);
+
+    /// <summary>Why the Outcome is unknown; null for the other Outcomes, which have no tooltip.</summary>
+    public string? OutcomeTooltip => OutcomeDisplay.Tooltip(_run.Summary.Outcome);
 
     /// <summary>The Run's model, once built. Replaced whole, never changed.</summary>
     [ObservableProperty]
@@ -350,8 +353,11 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private Task RefreshAsync(CancellationToken cancellationToken) => _refreshActions.RefreshAsync(_run, cancellationToken);
 
-    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a Log.</summary>
-    public bool ShowsLogItems => _run.Log is not null;
+    /// <summary>True when the ⋯ menu holds Refresh from Raider.IO: a recorded Run has no Raider.IO to ask.</summary>
+    public bool ShowsRefresh => _refreshActions.CanRefresh(_run);
+
+    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a downloaded Log, not a local one.</summary>
+    public bool ShowsLogItems => LogActions.CanChange(_run);
 
     /// <summary>True unless a Log action or a refresh is running for this Run: Remove from Library is then disabled.</summary>
     public bool CanRemove => !LogStatus.IsUnderWay && !RefreshStatus.IsUnderWay;
@@ -453,12 +459,15 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsEstimatedSync))]
     [NotifyPropertyChangedFor(nameof(ShowsSetSync))]
+    [NotifyPropertyChangedFor(nameof(ShowsRecordedSync))]
     [NotifyPropertyChangedFor(nameof(ShowsUnlinked))]
     public partial SyncStatus? SyncStatus { get; private set; }
 
     public bool ShowsEstimatedSync => SyncStatus is { State: SyncState.Estimated };
 
     public bool ShowsSetSync => SyncStatus is { State: SyncState.SetByUser };
+
+    public bool ShowsRecordedSync => SyncStatus is { State: SyncState.Recorded };
 
     public bool ShowsUnlinked => SyncStatus is { State: SyncState.Unlinked };
 
@@ -1326,8 +1335,8 @@ public sealed partial class ReplayViewModel : ObservableObject, IDisposable
         _run = refreshed;
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Subtitle));
-        OnPropertyChanged(nameof(ResultText));
-        OnPropertyChanged(nameof(IsDepleted));
+        OnPropertyChanged(nameof(OutcomeText));
+        OnPropertyChanged(nameof(IsOutcomeMuted));
         Footage.Update(refreshed.Footage.Where(_openFootage.CanOpen), refreshed.Summary.Roster);
         OnPropertyChanged(nameof(ShowsFootagePicker));
         OnPropertyChanged(nameof(ShowsFootageBar));

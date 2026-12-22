@@ -30,7 +30,7 @@ public class OpenRunWithLogWorkflowTests
 
     private readonly InMemoryRunOriginSource _origin = new();
     private readonly InMemoryLibraryStore _store = new();
-    private readonly InMemoryLogSource _logSource = new();
+    private readonly InMemoryWarcraftLogsLogSource _logSource = new();
     private readonly FakeLoggerProvider _loggers = new();
     private readonly OpenRunWithLogWorkflow _workflow;
     private readonly RunLibrary _library;
@@ -42,8 +42,8 @@ public class OpenRunWithLogWorkflowTests
         _library = new RunLibrary(_store, NullLogger<RunLibrary>.Instance);
         var loggerFactory = new LoggerFactory([_loggers]);
         var logs = new LogRegistry([new PastedLinkLogFinder()], [_logSource], new WarcraftLogsBudget(TimeProvider.System, NullLogger<WarcraftLogsBudget>.Instance), TimeProvider.System, loggerFactory);
-        var open = new OpenRunWorkflow(new RunOriginRegistry([_origin]), _library, new FakeTimeProvider(), NullLogger<OpenRunWorkflow>.Instance);
-        var attach = new AttachLogWorkflow(_library, logs, new LoadReplayWorkflow(_store, new RunOriginRegistry([_origin]), new LogParserRegistry([new WarcraftLogsLogParser()]), [new LogPromotionRule()], TimeProvider.System, NullLogger<LoadReplayWorkflow>.Instance), loggerFactory.CreateLogger<AttachLogWorkflow>());
+        var open = new OpenRunWorkflow(new RunOriginRegistry([_origin]), new RunFactsReaderRegistry([new RaiderIoRunFactsReader()]), _library, new FakeTimeProvider(), NullLogger<OpenRunWorkflow>.Instance);
+        var attach = new AttachLogWorkflow(_library, logs, new LoadReplayWorkflow(_store, new RunFactsReaderRegistry([new RaiderIoRunFactsReader()]), new LogParserRegistry([new WarcraftLogsLogParser()]), [new LogPromotionRule()], TimeProvider.System, NullLogger<LoadReplayWorkflow>.Instance), loggerFactory.CreateLogger<AttachLogWorkflow>());
         _workflow = new OpenRunWithLogWorkflow(open, attach);
     }
 

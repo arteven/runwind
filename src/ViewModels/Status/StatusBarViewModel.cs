@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Runwind.Core.WarcraftLogs;
+using Runwind.ViewModels.Recording;
 using Runwind.ViewModels.Tools;
 
 namespace Runwind.ViewModels.Status;
@@ -14,9 +15,10 @@ public sealed partial class StatusBarViewModel : ObservableObject
     private readonly WarcraftLogsBudget _budget;
     private readonly TimeProvider _timeProvider;
 
-    public StatusBarViewModel(WarcraftLogsSession session, WarcraftLogsBudget budget, TimeProvider timeProvider, AppInfo appInfo, GameDataViewModel gameData, ToolsViewModel tools)
+    public StatusBarViewModel(WarcraftLogsSession session, WarcraftLogsBudget budget, TimeProvider timeProvider, AppInfo appInfo, GameDataViewModel gameData, ToolsViewModel tools, RecorderGroupViewModel recorder)
     {
         GameData = gameData;
+        Recorder = recorder;
         Tools = tools;
         _session = session;
         _budget = budget;
@@ -29,6 +31,15 @@ public sealed partial class StatusBarViewModel : ObservableObject
         budget.Changed += (_, _) => Refresh();
         gameData.Refreshed += (_, _) => RefreshOverall();
         tools.Refreshed += (_, _) => RefreshOverall();
+        recorder.Refreshed += (_, _) => RefreshOverall();
+        recorder.Now.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(RecordingNowViewModel.IsLogOnly) or nameof(RecordingNowViewModel.IsVideoStopped))
+            {
+                RefreshOverall();
+            }
+        };
+        recorder.SetupRequested += (_, _) => Open();
         Refresh();
     }
 
@@ -43,6 +54,9 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
     /// <summary>The game-data sources' lines, and "Update game data".</summary>
     public GameDataViewModel GameData { get; }
+
+    /// <summary>The Recorder group: first in the popover, and listed only while Auto-record is on.</summary>
+    public RecorderGroupViewModel Recorder { get; }
 
     /// <summary>The tools' lines.</summary>
     public ToolsViewModel Tools { get; }
@@ -61,13 +75,26 @@ public sealed partial class StatusBarViewModel : ObservableObject
     [RelayCommand]
     private void ToggleOpen()
     {
+        if (IsOpen)
+        {
+            IsOpen = false;
+        }
+        else
+        {
+            Open();
+        }
+    }
+
+    // Looks again at what the popover shows, so that it is current, and opens it.
+    private void Open()
+    {
         if (!IsOpen)
         {
             GameData.Refresh();
             Tools.Recheck();
         }
 
-        IsOpen = !IsOpen;
+        IsOpen = true;
     }
 
     [RelayCommand]
@@ -85,7 +112,8 @@ public sealed partial class StatusBarViewModel : ObservableObject
 
     private void RefreshOverall() => Overall = GameData.Sources.Any(source => source.State == StatusState.Busy)
         ? StatusState.Busy
-        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)).Append(Tools.Overall));
+        : Worst(Components.Select(component => component.State).Concat(GameData.Sources.Select(source => source.Overall)).Append(Tools.Overall).Append(Recorder.IsVisible ? Recorder.Overall : StatusState.Ok)
+            .Append(Recorder.Now.ShowsErrorIcon ? StatusState.Error : StatusState.Ok)); // a key without video, or whose video stopped: the error icon replaces the red dot
 
     private static StatusState Worst(IEnumerable<StatusState> states)
     {

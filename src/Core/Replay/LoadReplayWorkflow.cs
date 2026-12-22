@@ -15,7 +15,7 @@ namespace Runwind.Core.Replay;
 /// </summary>
 public sealed class LoadReplayWorkflow(
     ILibraryStore store,
-    RunOriginRegistry origins,
+    RunFactsReaderRegistry readers,
     LogParserRegistry parsers,
     IEnumerable<IDangerRule> dangerRules,
     TimeProvider timeProvider,
@@ -58,7 +58,7 @@ public sealed class LoadReplayWorkflow(
     /// <summary>
     /// Builds the model of <paramref name="run"/> from Log responses that are not in the Library yet, to
     /// see that they can be: a new copy of a Log is only kept once this says <see cref="ReplayLoadOutcome.Loaded"/>.
-    /// The parsing and the build run on a thread-pool thread. Reading the Raider.IO snapshot is the only I/O.
+    /// The parsing and the build run on a thread-pool thread. Reading the Run's raw files is the only I/O.
     /// </summary>
     internal async Task<ReplayLoadOutcome> BuildAsync(
         RunRecord run,
@@ -69,18 +69,18 @@ public sealed class LoadReplayWorkflow(
         GameDataCatalog? catalog,
         CancellationToken cancellationToken)
     {
-        var snapshot = await store.ReadSnapshotAsync(run.Id, cancellationToken);
-        return await BuildAsync(run, log, snapshot, files, nearDeathAt, cooldownFrom, catalog, cancellationToken);
+        var rawFiles = await ReadRawFilesAsync(run, cancellationToken);
+        return await BuildAsync(run, log, rawFiles, files, nearDeathAt, cooldownFrom, catalog, cancellationToken);
     }
 
     /// <summary>
-    /// The same from a Raider.IO snapshot that is not in the Library yet either: a new one is only kept once this says
+    /// The same from raw files that are not in the Library yet either: new ones are only kept once this says
     /// <see cref="ReplayLoadOutcome.Loaded"/>. No I/O.
     /// </summary>
     internal async Task<ReplayLoadOutcome> BuildAsync(
         RunRecord run,
         LogLocator log,
-        byte[] snapshot,
+        IReadOnlyList<RawFile> rawFiles,
         IReadOnlyList<LogFile> files,
         NearDeathThreshold nearDeathAt,
         CooldownThreshold cooldownFrom,
@@ -90,7 +90,7 @@ public sealed class LoadReplayWorkflow(
         var started = timeProvider.GetTimestamp();
 
         // Off the caller's thread, which is the UI's: nothing past this point touches it.
-        var outcome = await Task.Run(() => Build(run, log, snapshot, files, nearDeathAt, cooldownFrom, catalog), cancellationToken);
+        var outcome = await Task.Run(() => Build(run, log, rawFiles, files, nearDeathAt, cooldownFrom, catalog), cancellationToken);
         switch (outcome)
         {
             case ReplayLoadOutcome.Loaded loaded:
@@ -122,18 +122,30 @@ public sealed class LoadReplayWorkflow(
         return outcome;
     }
 
-    // Only a help for finding the Log: a snapshot that can't be read leaves the links out and nothing else.
+    // The raw files the Run's facts are read from, as the Library keeps them.
+    private async Task<IReadOnlyList<RawFile>> ReadRawFilesAsync(RunRecord run, CancellationToken cancellationToken)
+    {
+        var files = new List<RawFile>();
+        foreach (var name in readers.RawFileNames(run.Origin))
+        {
+            files.Add(new RawFile(name, await store.ReadFileAsync(run.Id, name, cancellationToken)));
+        }
+
+        return files;
+    }
+
+    // Only a help for finding the Log: facts that can't be read leave the links out and nothing else.
     private async Task<ImmutableArray<LogSearchLink>> FindLinksAsync(RunRecord run, CancellationToken cancellationToken)
     {
         try
         {
-            var snapshot = await store.ReadSnapshotAsync(run.Id, cancellationToken);
-            if (origins.Parse(run.Origin, snapshot) is RunFactsResult.Parsed { Facts: var facts })
+            var rawFiles = await ReadRawFilesAsync(run, cancellationToken);
+            if (readers.Read(run.Origin, rawFiles) is RunFactsResult.Parsed { Facts: var facts })
             {
                 return [.. facts.CharactersToSearch().Select(character => new LogSearchLink(character.Name, LogLinks.CharacterPage(character)))];
             }
 
-            logger.LogWarning("The Raider.IO snapshot of {RunId} can't be read, so there is nobody to search for", run.Id);
+            logger.LogWarning("The facts of {RunId} can't be read, so there is nobody to search for", run.Id);
         }
         catch (OperationCanceledException)
         {
@@ -141,17 +153,23 @@ public sealed class LoadReplayWorkflow(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "The Raider.IO snapshot of {RunId} can't be read, so there is nobody to search for", run.Id);
+            logger.LogWarning(ex, "The facts of {RunId} can't be read, so there is nobody to search for", run.Id);
         }
 
         return [];
     }
 
-    private ReplayLoadOutcome Build(RunRecord run, LogLocator log, byte[] snapshot, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt, CooldownThreshold cooldownFrom, GameDataCatalog? catalog)
+    private ReplayLoadOutcome Build(RunRecord run, LogLocator log, IReadOnlyList<RawFile> rawFiles, IReadOnlyList<LogFile> files, NearDeathThreshold nearDeathAt, CooldownThreshold cooldownFrom, GameDataCatalog? catalog)
     {
-        if (origins.Parse(run.Origin, snapshot) is not RunFactsResult.Parsed { Facts: var facts })
+        if (readers.Read(run.Origin, rawFiles, files) is not RunFactsResult.Parsed { Facts: var facts, Events: var readEvents })
         {
-            return new ReplayLoadOutcome.Unreadable("The Raider.IO snapshot can't be read");
+            return new ReplayLoadOutcome.Unreadable("The facts of the Run can't be read");
+        }
+
+        // A reader that read the Log for the facts has the events already: the Log is read once.
+        if (readEvents is not null)
+        {
+            return new ReplayLoadOutcome.Loaded(RunModel.Build(facts, readEvents, catalog, nearDeathAt, dangerRules, cooldownFrom));
         }
 
         return parsers.ParserFor(log).Parse(files) switch

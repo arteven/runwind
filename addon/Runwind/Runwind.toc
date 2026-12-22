@@ -1,0 +1,9 @@
+## Interface: 120107
+## Title: Runwind
+## Notes: Turns on combat logging with advanced detail for Mythic+ keys, for Runwind. Trimmed from SimpleCombatLogger by Chris Sutcliff (Unlicense).
+## Author: Runwind
+## Version: 1.0.0
+## SavedVariables: RunwindDB
+## Category: Combat
+
+Runwind.lua

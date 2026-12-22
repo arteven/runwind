@@ -1,9 +1,13 @@
 using System.Collections.Immutable;
+using Runwind.Core.Footage;
 using Runwind.Core.Time;
 
 namespace Runwind.Core.Runs;
 
-/// <summary>What a Run is, as its origin says: parsed from the raw response, never stored.</summary>
+/// <summary>
+/// What a Run is, as its origin says: parsed from the raw response, never stored. <c>Timer</c> is null when the origin has no par
+/// time (a recorded Run), and <c>Region</c> is empty when it has no region.
+/// </summary>
 public sealed record RunFacts(
     RunOrigin Origin,
     string Dungeon,
@@ -12,14 +16,20 @@ public sealed record RunFacts(
     string Region,
     ImmutableArray<RosterMember> Roster,
     TimeSpan ClearTime,
-    TimeSpan Timer,
-    RunResult Result,
+    TimeSpan? Timer,
+    Outcome Outcome,
     ImmutableArray<string> Loggers,
     ImmutableArray<FootageOffer> Footage,
     ImmutableArray<RunCharacter> Characters)
 {
     /// <summary>The game's map id of the dungeon (its challenge-mode map), or 0 when the origin doesn't say.</summary>
     public int MapId { get; init; }
+
+    /// <summary>
+    /// The character whose point of view the Footage is, when the origin knows it: a recorded Run's is the player whose game wrote the Log
+    /// (the unit flagged as mine). Null when it doesn't say.
+    /// </summary>
+    public string? PointOfView { get; init; }
 
     /// <summary>
     /// The characters whose pages may list this Run's Log: those who logged the Run, else everyone in it.
@@ -54,21 +64,37 @@ public sealed record RosterMember(string Name, PartyRole Role, string Spec, stri
 }
 
 /// <summary>How a Run ended. A closed type.</summary>
-public abstract record RunResult
+public abstract record Outcome
 {
-    private RunResult() { }
+    private Outcome() { }
 
-    /// <summary>Finished in time, upgrading the key by <paramref name="Upgrades"/> levels (+1 to +3).</summary>
-    public sealed record Timed(int Upgrades) : RunResult;
+    /// <summary>
+    /// Finished in time. <paramref name="Upgrades"/> is how many levels it upgraded the key (+1 to +3), or null when the
+    /// origin doesn't say: a Raider.IO Run has it, a recorded Run has none.
+    /// </summary>
+    public sealed record Timed(int? Upgrades = null) : Outcome;
 
     /// <summary>Finished, but over the timer.</summary>
-    public sealed record Depleted : RunResult;
+    public sealed record OverTime : Outcome;
+
+    /// <summary>Left before the key was finished.</summary>
+    public sealed record Abandoned : Outcome;
+
+    /// <summary>It is not known how the key ended; <paramref name="Reason"/> says why.</summary>
+    public sealed record Unknown(UnknownReason Reason) : Outcome;
 }
 
-public enum FootagePlatform
+/// <summary>Why the <see cref="Outcome.Unknown"/> Outcome is not known.</summary>
+public enum UnknownReason
 {
-    Twitch,
-    YouTube,
+    /// <summary>The log stopped growing and never said how the key ended.</summary>
+    LogWentSilent,
+
+    /// <summary>The game closed during the key.</summary>
+    GameClosed,
+
+    /// <summary>Runwind found the Recording left behind by a crash.</summary>
+    RecoveredAfterCrash,
 }
 
 /// <summary>
@@ -76,4 +102,4 @@ public enum FootagePlatform
 /// point of view of. <paramref name="TwitchStart"/> is where in a Twitch video the Run begins; null
 /// when the origin doesn't say, and always null for YouTube.
 /// </summary>
-public sealed record FootageOffer(FootagePlatform Platform, string VideoId, FootageTime? TwitchStart, string Pov);
+public sealed record FootageOffer(FootageLocator Locator, FootageTime? TwitchStart, string Pov);

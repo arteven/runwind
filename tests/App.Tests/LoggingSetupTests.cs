@@ -69,4 +69,25 @@ public sealed class LoggingSetupTests : IDisposable
 
         File.ReadAllText(Directory.GetFiles(_folder).Single()).ShouldContain("noise");
     }
+
+    [Fact]
+    public void The_Recorders_lines_also_go_to_a_file_of_their_own_that_holds_nothing_else()
+    {
+        var logger = LoggingSetup.CreateLogger(_folder, LogEventLevel.Information);
+        logger.ForContext("SourceContext", LoggingSetup.RecorderSource).Information("the recorder saw a key");
+        logger.ForContext("SourceContext", LoggingSetup.RecorderSource + ".FileLogTail").Information("the tailer opened a file");
+        logger.ForContext("SourceContext", "Runwind.Core.Library.RunLibrary").Information("the library loaded");
+        (logger as IDisposable)!.Dispose();
+
+        var recorderFile = Directory.GetFiles(_folder, "recorder-*.log").ShouldHaveSingleItem();
+        Path.GetFileName(recorderFile).ShouldMatch(@"^recorder-\d{8}\.log$");
+        var recorderText = File.ReadAllText(recorderFile);
+        recorderText.ShouldContain("the recorder saw a key");
+        recorderText.ShouldContain("the tailer opened a file");
+        recorderText.ShouldNotContain("the library loaded");
+
+        var mainText = File.ReadAllText(Directory.GetFiles(_folder, "runwind-*.log").ShouldHaveSingleItem());
+        mainText.ShouldContain("the recorder saw a key");
+        mainText.ShouldContain("the library loaded");
+    }
 }

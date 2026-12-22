@@ -44,6 +44,7 @@ All boards are 1280×720 at 1×, dark, except the two component boards. The eigh
 - **Sync status icon:**
   - amber ≈ **Estimated** (Twitch, from the Raider.IO offset − 1.7 s)
   - teal ✓ **Synced by you**
+  - teal ✓ **Synced from the recording** (a recorded Run: the recording's clock, good to about 0.2 s; Resync turns it into Synced by you)
   - grey broken link **Unlinked**
   - Each state has its own tooltip, shown on `SyncIcons.png`.
 - Menus are one line per item, with no descriptions. Explanations belong in tooltips.

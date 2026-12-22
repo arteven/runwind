@@ -14,4 +14,13 @@ public abstract record RunOrigin
     {
         public override string ToString() => $"raiderio:{Season}/{Id}";
     }
+
+    /// <summary>
+    /// A key the Recorder recorded from the player's own game. It carries the Run's own id, so it is never equal to
+    /// another origin: a recorded Run is not deduplicated against a Raider.IO Run of the same key.
+    /// </summary>
+    public sealed record Recorded(RunId Id) : RunOrigin
+    {
+        public override string ToString() => $"recorded:{Id}";
+    }
 }

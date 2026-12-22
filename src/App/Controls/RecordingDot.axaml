@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Runwind.App.Controls.RecordingDot"
+             x:Name="Root">
+  <!-- The red dot of a key being recorded. In the status bar it blinks, about once a second; in the Library row it is still. -->
+  <Ellipse Width="{Binding #Root.Size}" Height="{Binding #Root.Size}" Fill="{DynamicResource ErrorBrush}"
+           Classes.blink="{Binding #Root.IsBlinking}">
+    <Ellipse.Styles>
+      <Style Selector="Ellipse.blink">
+        <Style.Animations>
+          <Animation Duration="0:0:1" IterationCount="Infinite">
+            <KeyFrame Cue="0%">
+              <Setter Property="Opacity" Value="1" />
+            </KeyFrame>
+            <KeyFrame Cue="50%">
+              <Setter Property="Opacity" Value="1" />
+            </KeyFrame>
+            <KeyFrame Cue="51%">
+              <Setter Property="Opacity" Value="0.15" />
+            </KeyFrame>
+            <KeyFrame Cue="100%">
+              <Setter Property="Opacity" Value="0.15" />
+            </KeyFrame>
+          </Animation>
+        </Style.Animations>
+      </Style>
+    </Ellipse.Styles>
+  </Ellipse>
+</UserControl>

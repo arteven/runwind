@@ -2,15 +2,20 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
+using Runwind.Core.Logs;
 using Runwind.Core.Runs;
+using Runwind.ViewModels.Replay;
 
 namespace Runwind.ViewModels;
 
 /// <summary>One Footage in a row's Footage column.</summary>
 /// <param name="Platform">"Twitch" or "YouTube".</param>
 /// <param name="IsUnavailable">True when the last check found the video can't be played: it shows struck through.</param>
-public sealed record FootageCell(string Platform, bool IsUnavailable);
+/// <param name="IsTemporary">True for a Recording the user hasn't Saved: it shows with a muted hourglass.</param>
+/// <param name="IsPartial">True for a Recording whose video stops before the key does: it shows with a warning mark.</param>
+public sealed record FootageCell(string Platform, bool IsUnavailable, bool IsTemporary = false, bool IsPartial = false);
 
 /// <summary>
 /// One row of the Library table: a Run's summary as text, and the status lines under it: the Log's
@@ -20,24 +25,32 @@ public sealed record FootageCell(string Platform, bool IsUnavailable);
 public sealed partial class RunRowViewModel : ObservableObject
 {
     private const string NoFootageText = "—";
+    private const string NoVideoText = "No video";
+
+    /// <summary>What the hourglass on a Temporary Recording says.</summary>
+    public const string TemporaryText = "Temporary · deleted with its Run when space runs out";
 
     private readonly Action<RunRecord> _open;
     private readonly Action<RunRecord> _remove;
+    private readonly RunLibrary _library;
     private readonly LogActions _logActions;
     private readonly RefreshActions _refreshActions;
     private readonly TimeProvider _timeProvider;
+    private readonly YourCharacters _yourCharacters;
 
     // True from the Run being opened from a link until it is opened or the Library is left.
     private bool _isOpening;
 
     /// <param name="open">What Open does: the Library shows the Run's Replay.</param>
     /// <param name="remove">What Remove from Library does: the app asks before the Run goes.</param>
-    public RunRowViewModel(RunRecord run, LogStatus logStatus, LogActions logActions, RefreshStatus refreshStatus, RefreshActions refreshActions, TimeProvider timeProvider, Action<RunRecord> open, Action<RunRecord> remove)
+    public RunRowViewModel(RunRecord run, RunLibrary library, LogStatus logStatus, LogActions logActions, RefreshStatus refreshStatus, RefreshActions refreshActions, YourCharacters yourCharacters, TimeProvider timeProvider, Action<RunRecord> open, Action<RunRecord> remove)
     {
         _open = open;
         _remove = remove;
+        _library = library;
         _logActions = logActions;
         _refreshActions = refreshActions;
+        _yourCharacters = yourCharacters;
         _timeProvider = timeProvider;
         LogStatus = logStatus;
         logStatus.PropertyChanged += OnLogStatusChanged;
@@ -71,8 +84,11 @@ public sealed partial class RunRowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private Task RefreshAsync(CancellationToken cancellationToken) => _refreshActions.RefreshAsync(Run, cancellationToken);
 
-    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a Log.</summary>
-    public bool ShowsLogItems => HasLog;
+    /// <summary>True when the ⋯ menu holds Refresh from Raider.IO: a recorded Run has no Raider.IO to ask.</summary>
+    public bool ShowsRefresh => _refreshActions.CanRefresh(Run);
+
+    /// <summary>True when the ⋯ menu holds the Log items: they are for a Run that has a downloaded Log, not a local one.</summary>
+    public bool ShowsLogItems => LogActions.CanChange(Run);
 
     /// <summary>True unless a Log action or a refresh is running for this Run: Remove from Library is then disabled.</summary>
     public bool CanRemove => !LogStatus.IsUnderWay && !RefreshStatus.IsUnderWay;
@@ -80,6 +96,20 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>Asks to remove the Run from the Library.</summary>
     [RelayCommand(CanExecute = nameof(CanRemove))]
     private void Remove() => _remove(Run);
+
+    /// <summary>True on a Temporary row: Save is on its hover.</summary>
+    public bool ShowsSave => Run.IsTemporary;
+
+    /// <summary>True on a Saved row: Make temporary is in its ⋯ menu. A Run with no Recording has neither.</summary>
+    public bool ShowsMakeTemporary => Run.Saved && Run.HasRecording;
+
+    /// <summary>Keeps the Run's Recording: it is no longer deleted with its Run when space runs out.</summary>
+    [RelayCommand]
+    private Task SaveAsync(CancellationToken cancellationToken) => _library.SetSavedAsync(Run.Id, true, cancellationToken);
+
+    /// <summary>Takes a Saved Run's Recording back to Temporary.</summary>
+    [RelayCommand]
+    private Task MakeTemporaryAsync(CancellationToken cancellationToken) => _library.SetSavedAsync(Run.Id, false, cancellationToken);
 
     /// <summary>True unless a Log action is running for this Run: the Log items are then disabled.</summary>
     public bool CanChangeLog => HasLog && !LogStatus.IsUnderWay;
@@ -181,13 +211,16 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>The Run as the Library keeps it. Replaced, with the cells that depend on it, when a Log is attached or it is refreshed.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Id))]
+    [NotifyPropertyChangedFor(nameof(IsYours))]
+    [NotifyPropertyChangedFor(nameof(YouPlayedTooltip))]
     [NotifyPropertyChangedFor(nameof(DungeonLevel))]
-    [NotifyPropertyChangedFor(nameof(Region))]
     [NotifyPropertyChangedFor(nameof(Date))]
     [NotifyPropertyChangedFor(nameof(Clear))]
+    [NotifyPropertyChangedFor(nameof(IsClearMuted))]
     [NotifyPropertyChangedFor(nameof(Timer))]
-    [NotifyPropertyChangedFor(nameof(Result))]
-    [NotifyPropertyChangedFor(nameof(IsDepleted))]
+    [NotifyPropertyChangedFor(nameof(OutcomeText))]
+    [NotifyPropertyChangedFor(nameof(IsOutcomeMuted))]
+    [NotifyPropertyChangedFor(nameof(OutcomeTooltip))]
     [NotifyPropertyChangedFor(nameof(HealerName))]
     [NotifyPropertyChangedFor(nameof(HealerClassSlug))]
     [NotifyPropertyChangedFor(nameof(HealerTooltip))]
@@ -195,14 +228,28 @@ public sealed partial class RunRowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FootageCells))]
     [NotifyPropertyChangedFor(nameof(FootagePlatforms))]
     [NotifyPropertyChangedFor(nameof(FootageTooltip))]
+    [NotifyPropertyChangedFor(nameof(HasTimer))]
+    [NotifyPropertyChangedFor(nameof(ShowsSave))]
+    [NotifyPropertyChangedFor(nameof(ShowsMakeTemporary))]
     public partial RunRecord Run { get; private set; }
 
     public RunId Id => Run.Id;
 
+    /// <summary>True when the user played this Run: the person icon in the first column. Every recorded Run, and a Raider.IO Run whose roster holds one of Your characters.</summary>
+    public bool IsYours => _yourCharacters.Of(Run) is not null;
+
+    /// <summary>"You played · Pookiexo"; just "You played" for a recorded Run whose Log flagged no character.</summary>
+    public string YouPlayedTooltip => _yourCharacters.Of(Run) is { Character: { } character } ? $"You played · {character}" : "You played";
+
+    /// <summary>Says the icon may be different: Your characters changed.</summary>
+    public void YourCharactersChanged()
+    {
+        OnPropertyChanged(nameof(IsYours));
+        OnPropertyChanged(nameof(YouPlayedTooltip));
+    }
+
     /// <summary>"Den of Nalorakk +24".</summary>
     public string DungeonLevel => $"{Run.Summary.Dungeon} +{Run.Summary.Level}";
-
-    public string Region => Run.Summary.Region;
 
     /// <summary>Month and day, in the user's time zone: "Dec 5".</summary>
     public string Date => TimeZoneInfo.ConvertTime(Run.Summary.CompletedAt, _timeProvider.LocalTimeZone).ToString("MMM d", CultureInfo.InvariantCulture);
@@ -210,19 +257,23 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// <summary>"28:27".</summary>
     public string Clear => Duration(Run.Summary.ClearTime);
 
-    /// <summary>"33:00".</summary>
-    public string Timer => Duration(Run.Summary.Timer);
+    /// <summary>"33:00"; empty for a Run with no par time (a recorded Run).</summary>
+    public string Timer => Run.Summary.Timer is { } timer ? Duration(timer) : string.Empty;
 
-    /// <summary>"+1" to "+3" when timed, "Depleted" when not.</summary>
-    public string Result => Run.Summary.Result switch
-    {
-        RunResult.Timed timed => $"+{timed.Upgrades}",
-        RunResult.Depleted => "Depleted",
-        var other => throw new InvalidOperationException($"Unhandled result {other.GetType().Name}"),
-    };
+    /// <summary>True when the Run has a timer to show beside its Clear time.</summary>
+    public bool HasTimer => Run.Summary.Timer is not null;
 
-    /// <summary>True when the Run ran over the timer: its result shows muted.</summary>
-    public bool IsDepleted => Run.Summary.Result is RunResult.Depleted;
+    /// <summary>"+1" to "+3" when timed with upgrades, "Timed" without, "Over time", "Abandoned", or "?" when unknown.</summary>
+    public string OutcomeText => OutcomeDisplay.Cell(Run.Summary.Outcome);
+
+    /// <summary>True unless the Run was timed: its Outcome shows muted.</summary>
+    public bool IsOutcomeMuted => OutcomeDisplay.IsMuted(Run.Summary.Outcome);
+
+    /// <summary>True for an Abandoned or Unknown Run: its Clear time is where the key was left, not a clear, and shows muted.</summary>
+    public bool IsClearMuted => Run.Summary.Outcome is Outcome.Abandoned or Outcome.Unknown;
+
+    /// <summary>Why the Outcome is unknown; null for the other Outcomes, which have no tooltip.</summary>
+    public string? OutcomeTooltip => OutcomeDisplay.Tooltip(Run.Summary.Outcome);
 
     public string HealerName => Healer?.Name ?? string.Empty;
 
@@ -240,22 +291,55 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// The Footage column, none for a Run without: each platform once, or twice when some of its Footage
     /// can't play and some can, so that a struck name is never cut off the end of a long list.
     /// </summary>
-    public IReadOnlyList<FootageCell> FootageCells =>
-    [
-        .. Run.Footage
-            .Select(footage => new FootageCell(PlatformName(footage.Platform), footage.Check?.Problem is not null))
-            .GroupBy(cell => cell.Platform)
-            .SelectMany(platform => platform.Distinct()),
-    ];
+    public IReadOnlyList<FootageCell> FootageCells => Run.Video is VideoState.NoVideo
+        ? [new FootageCell(NoVideoText, false)]
+        :
+        [
+            .. Run.Footage
+                .Select(footage => new FootageCell(FootagePlatformName.Of(footage.Platform), footage.Check?.Problem is not null, Run.IsTemporary && footage.IsRecording, Run.Video is VideoState.Partial && footage.IsRecording))
+                .GroupBy(cell => cell.Platform)
+                .SelectMany(platform => platform.Distinct()),
+        ];
 
     /// <summary>The Footage column as text, for the filter: "Twitch, YouTube", or "—" for none.</summary>
-    public string FootagePlatforms => Run.Footage.Length == 0 ? NoFootageText : string.Join(", ", FootageCells.Select(cell => cell.Platform));
+    public string FootagePlatforms => FootageCells.Count == 0 ? NoFootageText : string.Join(", ", FootageCells.Select(cell => cell.Platform));
 
-    /// <summary>One line per Footage: "Healer1 · Twitch", with why and when for one that can't play.</summary>
-    public string FootageTooltip => string.Join(Environment.NewLine, Run.Footage.Select(footage =>
-        FootageProblemText.Kept(PlatformName(footage.Platform), footage.Check, _timeProvider) is { } problem
-            ? $"{footage.Pov} · {problem}"
-            : $"{footage.Pov} · {PlatformName(footage.Platform)}"));
+    /// <summary>
+    /// One line per Footage: "Healer1 · Twitch", with why and when for one that can't play; what Temporary means for a Recording
+    /// that is; where the video of a Recording stops and why, when it stops before the key does ("Video stops at 12:40 · capture stopped");
+    /// for a Run with no video, why there is none.
+    /// </summary>
+    public string FootageTooltip => Run.Video is VideoState.NoVideo noVideo
+        ? noVideo.Reason
+        : string.Join(Environment.NewLine, Run.Footage.SelectMany(FootageTooltipLines));
+
+    private IEnumerable<string> FootageTooltipLines(RunFootage footage)
+    {
+        if (FootageProblemText.Kept(FootagePlatformName.Of(footage.Platform), footage.Check, _timeProvider) is { } problem)
+        {
+            yield return $"{footage.Pov} · {problem}";
+            yield break;
+        }
+
+        var partial = footage.IsRecording && Run.Video is VideoState.Partial stops ? stops : null;
+        if (partial is not null)
+        {
+            yield return PartialText(partial);
+        }
+
+        if (Run.IsTemporary && footage.IsRecording)
+        {
+            yield return TemporaryText;
+        }
+        else if (partial is null)
+        {
+            yield return $"{footage.Pov} · {FootagePlatformName.Of(footage.Platform)}";
+        }
+    }
+
+    /// <summary>"Video stops at 12:40 · capture stopped".</summary>
+    public static string PartialText(VideoState.Partial partial) =>
+        $"Video stops at {ReplayTime.Length(TimeSpan.FromMilliseconds(partial.StopsAt.Milliseconds))} · {partial.Reason}";
 
     /// <summary>The Footage lines under a Run being opened: each goes once its Footage checks out.</summary>
     public ObservableCollection<FootageStatus> FootageLines { get; } = [];
@@ -318,7 +402,7 @@ public sealed partial class RunRowViewModel : ObservableObject
     /// The text of the row's cells in one string, as they read on screen, for the filter to search.
     /// Computed, because a Log attaching changes the Log cell.
     /// </summary>
-    public string SearchText => string.Join(' ', DungeonLevel, Region, Date, Result, HealerName, Party, Run.Footage.Length == 0 ? string.Empty : FootagePlatforms, ShowsNoLog ? "No Log" : string.Empty);
+    public string SearchText => string.Join(' ', DungeonLevel, Date, OutcomeText, HealerName, Party, Run.Footage.Length == 0 ? string.Empty : FootagePlatforms, ShowsNoLog ? "No Log" : string.Empty);
 
     /// <summary>True when every word of <paramref name="terms"/> is in the row's text, ignoring case.</summary>
     public bool Matches(IReadOnlyList<string> terms)
@@ -391,13 +475,6 @@ public sealed partial class RunRowViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowsOpenWithoutHover));
         OnPropertyChanged(nameof(ShowsOpenButton));
     }
-
-    private static string PlatformName(FootagePlatform platform) => platform switch
-    {
-        FootagePlatform.Twitch => "Twitch",
-        FootagePlatform.YouTube => "YouTube",
-        _ => throw new InvalidOperationException($"Unhandled platform {platform}"),
-    };
 
     private static string Duration(TimeSpan time) => $"{(int)time.TotalMinutes}:{time.Seconds:00}";
 }

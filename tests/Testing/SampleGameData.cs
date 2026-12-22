@@ -80,8 +80,8 @@ public static class SampleGameData
             ["SpellName"] = Table("ID,Name_lang", spells.Select(spell => $"{spell.Id},{Quoted(spell.Name)}")),
             ["Spell"] = Table("ID,Description_lang,AuraDescription_lang", spells.Select(spell => $"{spell.Id},{Quoted(spell.Description)},{Quoted(spell.Aura)}")),
             ["SpellMisc"] = Table(
-                "SpellID,DifficultyID,CastingTimeIndex,DurationIndex",
-                spells.Select(spell => $"{spell.Id},0,{casts.IndexOf(spell.CastMs) + 1},{durations.IndexOf(spell.DurationMs) + 1}")),
+                "SpellID,DifficultyID,CastingTimeIndex,DurationIndex,SpellIconFileDataID",
+                spells.Select(spell => $"{spell.Id},0,{casts.IndexOf(spell.CastMs) + 1},{durations.IndexOf(spell.DurationMs) + 1},0")),
             // Effect 1 is damage, so its number is never shown; effect 2 is a percentage.
             ["SpellEffect"] = Table(
                 "SpellID,DifficultyID,EffectIndex,Effect,EffectAura,EffectBasePointsF,Coefficient,BonusCoefficientFromAP,EffectBonusCoefficient,EffectAuraPeriod,EffectRadiusIndex_0,EffectRadiusIndex_1,EffectAmplitude,EffectChainTargets",

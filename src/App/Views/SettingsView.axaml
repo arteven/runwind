@@ -5,6 +5,7 @@
              xmlns:controls="using:Runwind.App.Controls"
              xmlns:status="using:Runwind.ViewModels.Status"
              xmlns:tools="using:Runwind.ViewModels.Tools"
+             xmlns:vmr="using:Runwind.ViewModels.Recording"
              x:Class="Runwind.App.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
   <UserControl.Styles>
@@ -44,7 +45,8 @@
 
     <Border DockPanel.Dock="Left" Width="176" BorderThickness="0,0,1,0" Classes="hairline" Background="#121619">
       <StackPanel x:Name="Categories" Margin="8,12">
-        <Button Classes="plain category on" Content="Warcraft Logs" Tag="WarcraftLogsSection" Click="OnCategoryChosen" />
+        <Button Classes="plain category on" Content="Recording" Tag="RecordingSection" Click="OnCategoryChosen" />
+        <Button Classes="plain category" Content="Warcraft Logs" Tag="WarcraftLogsSection" Click="OnCategoryChosen" />
         <Button Classes="plain category" Content="Tools" Tag="ToolsSection" Click="OnCategoryChosen" IsVisible="{Binding Tools.HasItems}" />
         <Button Classes="plain category" Content="Game data" Tag="GameDataSection" Click="OnCategoryChosen" IsVisible="{Binding GameData.HasSources}" />
         <Button Classes="plain category" Content="Timeline" Tag="TimelineSection" Click="OnCategoryChosen" />
@@ -56,6 +58,125 @@
     <!-- The sections are stacked in one scroll, in the order of the categories. -->
     <ScrollViewer x:Name="Sections" ScrollChanged="OnSectionsScrolled">
       <StackPanel x:Name="Stack" Margin="24,20,24,24" Spacing="28" HorizontalAlignment="Left">
+        <!-- Recording: Auto-record is the same setting as the switch on the Library bar; with it off, nothing else shows. -->
+        <StackPanel x:Name="RecordingSection" Spacing="12">
+          <TextBlock Text="Recording" Classes="title" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Auto-record" Classes="muted" Width="140" VerticalAlignment="Center" />
+            <ToggleSwitch x:Name="AutoRecordSwitch" IsChecked="{Binding Recording.AutoRecord, Mode=TwoWay}" OnContent="" OffContent="" VerticalAlignment="Center" />
+            <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding Recording.ShowsSaveError}">
+              <ToolTip.Tip>
+                <TextBlock Text="{Binding Recording.SaveError}" />
+              </ToolTip.Tip>
+            </controls:StatusIcon>
+          </StackPanel>
+          <StackPanel x:Name="RecordingDetails" Spacing="12" IsVisible="{Binding Recording.ShowsDetails}">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Recordings folder" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Recording.FolderShown}" FontFamily="monospace" FontSize="12" MaxWidth="360" TextTrimming="CharacterEllipsis"
+                         ToolTip.Tip="{Binding Recording.FolderPath}" VerticalAlignment="Center" />
+              <Button Classes="link" Content="Open folder" Command="{Binding Recording.OpenFolderCommand}" VerticalAlignment="Center" />
+              <Button x:Name="ChangeRecordingsFolder" Content="Change…" Command="{Binding Recording.ChangeFolderCommand}" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock x:Name="RecordingsFolderError" Text="{Binding Recording.FolderError}" Classes="small error" Margin="152,-6,0,0"
+                       IsVisible="{Binding Recording.ShowsFolderError}" />
+            <!-- Rolling storage: the cap on the Temporary recordings with what they take, and the floor with the room left. -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Size cap for temporary recordings" Classes="muted" Width="140" TextWrapping="Wrap" VerticalAlignment="Center"
+                         ToolTip.Tip="The oldest temporary recording is deleted, with its Run, when they take more. Saved Runs are outside the cap." />
+              <TextBox x:Name="SizeCapGb" Text="{Binding Recording.SizeCapGb, Mode=TwoWay}" Width="64" TextAlignment="Right" />
+              <TextBlock Text="GB" Classes="muted" VerticalAlignment="Center" />
+              <TextBlock x:Name="UsedText" Text="{Binding Recording.UsedText}" Classes="small muted" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Free-space floor" Classes="muted" Width="140" VerticalAlignment="Center"
+                         ToolTip.Tip="Temporary recordings are deleted, oldest first, to keep this much free on the recordings disk. Saved Runs are never deleted." />
+              <TextBox x:Name="FreeSpaceFloorGb" Text="{Binding Recording.FreeSpaceFloorGb, Mode=TwoWay}" Width="64" TextAlignment="Right" />
+              <TextBlock Text="GB" Classes="muted" VerticalAlignment="Center" />
+              <TextBlock x:Name="FreeText" Text="{Binding Recording.FreeText}" Classes="small muted" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock x:Name="RecordingStorageError" Text="{Binding Recording.StorageError}" Classes="small error" Margin="152,-6,0,0"
+                       IsVisible="{Binding Recording.ShowsStorageError}" />
+            <!-- Video and audio: what capture records with. A change applies from the next key. -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Resolution" Classes="muted" Width="140" VerticalAlignment="Center"
+                         ToolTip.Tip="The most the video is as tall as. The window's shape is kept and the picture is never scaled up." />
+              <ComboBox x:Name="Resolution" ItemsSource="{Binding VideoAudio.Resolutions}" SelectedItem="{Binding VideoAudio.Resolution, Mode=TwoWay}" MinWidth="168" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Frame rate" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <ComboBox x:Name="FrameRate" ItemsSource="{Binding VideoAudio.FrameRates}" SelectedItem="{Binding VideoAudio.FrameRate, Mode=TwoWay}" MinWidth="168" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Codec" Classes="muted" Width="140" VerticalAlignment="Center"
+                         ToolTip.Tip="Only the codecs your GPU encodes are listed." />
+              <ComboBox x:Name="Codec" ItemsSource="{Binding VideoAudio.Codecs}" SelectedItem="{Binding VideoAudio.Codec, Mode=TwoWay}" MinWidth="168"
+                        IsEnabled="{Binding VideoAudio.CodecEnabled}" ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding VideoAudio.CodecTooltip}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Quality" Classes="muted" Width="140" VerticalAlignment="Center"
+                         ToolTip.Tip="Higher is sharper and bigger. The size swings with what is on screen." />
+              <ComboBox x:Name="Quality" ItemsSource="{Binding VideoAudio.Qualities}" SelectedItem="{Binding VideoAudio.Quality, Mode=TwoWay}" MinWidth="168" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Record sound from" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <ComboBox x:Name="Sound" ItemsSource="{Binding VideoAudio.Sounds}" SelectedItem="{Binding VideoAudio.Sound, Mode=TwoWay}" MinWidth="168" />
+            </StackPanel>
+            <TextBlock x:Name="BackgroundSilenceHint" Text="{x:Static vmr:VideoAudioSettingsViewModel.BackgroundSilenceHint}" Classes="small muted"
+                       Margin="152,-6,0,0" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Left" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Microphone" Classes="muted" Width="140" VerticalAlignment="Center"
+                         ToolTip.Tip="The default microphone, mixed into the same track." />
+              <ToggleSwitch x:Name="Microphone" IsChecked="{Binding VideoAudio.Microphone, Mode=TwoWay}" OnContent="" OffContent="" VerticalAlignment="Center" />
+              <controls:StatusIcon State="Error" VerticalAlignment="Center" IsVisible="{Binding VideoAudio.ShowsSaveError}">
+                <ToolTip.Tip>
+                  <TextBlock Text="{Binding VideoAudio.SaveError}" />
+                </ToolTip.Tip>
+              </controls:StatusIcon>
+            </StackPanel>
+            <TextBlock x:Name="AppliesFromNextKey" Text="{x:Static vmr:VideoAudioSettingsViewModel.AppliesFromNextKey}" Classes="small muted" Margin="152,-6,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Tail after the end" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <TextBox x:Name="TailSeconds" Text="{Binding Recording.TailSeconds, Mode=TwoWay}" Width="64" TextAlignment="Right" />
+              <TextBlock Text="s" Classes="muted" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Grace after leaving" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <TextBox x:Name="GraceMinutes" Text="{Binding Recording.GraceMinutes, Mode=TwoWay}" Width="64" TextAlignment="Right" />
+              <TextBlock Text="min" Classes="muted" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Stop after silence" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <TextBox x:Name="SilenceMinutes" Text="{Binding Recording.SilenceMinutes, Mode=TwoWay}" Width="64" TextAlignment="Right" />
+              <TextBlock Text="min" Classes="muted" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock x:Name="RecordingTimesError" Text="{Binding Recording.TimesError}" Classes="small error" Margin="152,-6,0,0"
+                       IsVisible="{Binding Recording.ShowsTimesError}" />
+            <!-- Your characters: the ones recorded Runs give, then those added here. Add… puts up a field for a name. -->
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="Your characters" Classes="muted" Width="140" VerticalAlignment="Center" />
+              <TextBlock x:Name="YourCharacters" Text="{Binding Recording.CharactersText}" MaxWidth="360" TextTrimming="CharacterEllipsis"
+                         Classes.muted="{Binding Recording.HasNoCharacters}" VerticalAlignment="Center"
+                         ToolTip.Tip="{Binding Recording.CharactersText}" />
+              <Button x:Name="AddCharacter" Classes="link" Content="Add…" Command="{Binding Recording.BeginAddCharacterCommand}"
+                      IsVisible="{Binding Recording.ShowsAddLink}" VerticalAlignment="Center" />
+              <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Recording.IsAddingCharacter}">
+                <TextBox x:Name="NewCharacter" Width="160" Text="{Binding Recording.NewCharacter, Mode=TwoWay}" PlaceholderText="Character name"
+                         controls:FocusOnShow.Enabled="True" Classes.invalid="{Binding Recording.ShowsCharacterError}">
+                  <TextBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding Recording.AddCharacterCommand}" />
+                    <KeyBinding Gesture="Escape" Command="{Binding Recording.CancelAddCharacterCommand}" />
+                  </TextBox.KeyBindings>
+                </TextBox>
+                <Button x:Name="ConfirmAddCharacter" Classes="primary" Content="Add" Command="{Binding Recording.AddCharacterCommand}" VerticalAlignment="Center" />
+                <Button x:Name="CancelAddCharacter" Classes="plain" Content="Cancel" Command="{Binding Recording.CancelAddCharacterCommand}" VerticalAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+            <TextBlock x:Name="CharacterError" Text="{Binding Recording.CharacterError}" Classes="small error" Margin="152,-6,0,0"
+                       IsVisible="{Binding Recording.ShowsCharacterError}" />
+          </StackPanel>
+        </StackPanel>
+
         <StackPanel x:Name="WarcraftLogsSection" Spacing="12">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock Text="Warcraft Logs" Classes="title" />

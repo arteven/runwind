@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Runwind.ViewModels.Status"
              xmlns:tools="using:Runwind.ViewModels.Tools"
+             xmlns:rec="using:Runwind.ViewModels.Recording"
              xmlns:controls="using:Runwind.App.Controls"
              x:Class="Runwind.App.Views.StatusBarView"
              x:DataType="vm:StatusBarViewModel">
@@ -12,7 +13,30 @@
         <TextBlock Text="Status" Classes="muted small" VerticalAlignment="Center" />
         <Button x:Name="OverallButton" Classes="plain" Padding="3" MinHeight="0"
                 Command="{Binding ToggleOpenCommand}">
-          <controls:StatusIcon State="{Binding Overall}" />
+          <!-- While a key records the icon is a blinking red dot, with no text; its tooltip says what is recording and for how long.
+               Other components' problems wait in the popover. The panel carries the tooltip, so the dot need not be hit exactly.
+               While no video is made for the key, or capture stopped during it, the error icon takes the dot's place, with the same tooltip. -->
+          <Panel>
+            <controls:StatusIcon State="{Binding Overall}" IsVisible="{Binding !Recorder.Now.IsRecording}" />
+            <Border x:Name="LogOnlyIndicator" Background="Transparent" IsVisible="{Binding Recorder.Now.ShowsErrorIcon}">
+              <ToolTip.Tip>
+                <StackPanel Spacing="2" DataContext="{Binding Recorder.Now}" x:DataType="rec:RecordingNowViewModel">
+                  <TextBlock Text="{Binding TooltipTitle}" />
+                  <TextBlock Text="{Binding Elapsed}" Classes="muted" />
+                </StackPanel>
+              </ToolTip.Tip>
+              <controls:StatusIcon State="{Binding Overall}" />
+            </Border>
+            <Border x:Name="RecordingIndicator" Width="14" Height="14" Background="Transparent" IsVisible="{Binding Recorder.Now.ShowsDot}">
+              <ToolTip.Tip>
+                <StackPanel Spacing="2" DataContext="{Binding Recorder.Now}" x:DataType="rec:RecordingNowViewModel">
+                  <TextBlock Text="{Binding TooltipTitle}" />
+                  <TextBlock Text="{Binding Elapsed}" Classes="muted" />
+                </StackPanel>
+              </ToolTip.Tip>
+              <controls:RecordingDot Size="8" Blinks="True" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </Panel>
         </Button>
         <Popup IsOpen="{Binding IsOpen, Mode=TwoWay}"
                PlacementTarget="{Binding #OverallButton}"
@@ -23,6 +47,47 @@
           <Border Width="420" Padding="11" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="1">
             <StackPanel Spacing="8">
+              <!-- The Recorder group is first: it is the one a player acts on. Listed only while Auto-record is on. -->
+              <StackPanel x:Name="RecorderGroup" Spacing="4" IsVisible="{Binding Recorder.IsVisible}">
+                <TextBlock Text="Recorder" Classes="muted small" />
+                <!-- The checks in the order they are fixed, each with its fix on its row: fixing one unblocks the next. -->
+                <ItemsControl x:Name="RecorderRows" ItemsSource="{Binding Recorder.Rows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RecorderRowViewModel">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" Background="Transparent" Margin="0,2">
+                        <ToolTip.Tip>
+                          <TextBlock Text="{Binding Tooltip}" MaxWidth="320" TextWrapping="Wrap" />
+                        </ToolTip.Tip>
+                        <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding Value}" HorizontalAlignment="Right" TextAlignment="Right" Classes="muted small"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button Grid.Column="3" Classes="link" Content="{Binding FixLabel}" Command="{Binding Fix}"
+                                IsVisible="{Binding Fix, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Message}" TextWrapping="Wrap" Classes="small"
+                                   Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}"
+                                   IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Text="{Binding Hint}" TextWrapping="Wrap" Classes="small muted"
+                                   IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <!-- What the Recorder is doing, once the game's folder is known: following, recording, or a key that isn't recorded. -->
+                <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" Background="Transparent"
+                      DataContext="{Binding Recorder}" x:DataType="vm:RecorderGroupViewModel" IsVisible="{Binding HasActivity}">
+                  <controls:StatusIcon State="{Binding State}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Summary}" TextWrapping="Wrap" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Detail}" TextWrapping="Wrap"
+                             Classes="small muted" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </Grid>
+                <!-- Capture fell back to H.264 for want of the codec chosen: amber, and the key is still recorded. -->
+                <Grid x:Name="CodecRows" ColumnDefinitions="Auto,*" ColumnSpacing="8" DataContext="{Binding Recorder}" x:DataType="vm:RecorderGroupViewModel"
+                      IsVisible="{Binding CodecWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <controls:StatusIcon State="Warning" VerticalAlignment="Center" />
+                  <TextBlock x:Name="CodecWarning" Grid.Column="1" Text="{Binding CodecWarning}" Classes="small warning" TextWrapping="Wrap" />
+                </Grid>
+              </StackPanel>
               <ItemsControl ItemsSource="{Binding Components}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:StatusComponentViewModel">
@@ -66,9 +131,9 @@
                 </ItemsControl>
               </StackPanel>
               <!-- A tool per line: its name, its version at the right, and a second line only when it can't be used. -->
-              <StackPanel Spacing="4" IsVisible="{Binding Tools.HasItems}">
+              <StackPanel Spacing="4" IsVisible="{Binding Tools.HasStatusItems}">
                 <TextBlock Text="Tools" Classes="muted small" />
-                <ItemsControl ItemsSource="{Binding Tools.Items}">
+                <ItemsControl ItemsSource="{Binding Tools.StatusItems}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="tools:ToolViewModel">
                       <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" Background="Transparent">

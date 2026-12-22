@@ -73,6 +73,41 @@ public sealed class Db2GameDataReaderTests
     public void A_spell_has_its_dispel_type(int spell, DispelType dispel) =>
         Spell(spell).Dispel.ShouldBe(dispel);
 
+    // SpellMisc.SpellIconFileDataID, then ManifestInterfaceData's name for that file.
+    [Theory]
+    [InlineData(33206, "spell_holy_painsupression")]
+    [InlineData(2825, "spell_nature_bloodlust")]
+    [InlineData(102342, "spell_druid_ironbark")]
+    public void A_spell_has_the_icon_its_file_id_names(int spell, string icon) =>
+        Spell(spell).Icon.ShouldBe(IconName.Of(icon));
+
+    [Fact]
+    public void A_spell_whose_icon_file_the_manifest_does_not_list_has_no_icon()
+    {
+        var files = FixtureGameData.Db2Tables();
+        files["ManifestInterfaceData"] = "ID,FilePath,FileName\n999,Interface\\ICONS\\,Other.blp\n";
+
+        Load(new InMemoryGameDataFiles(files)).Spell(33206)!.Icon.ShouldBeNull();
+    }
+
+    [Fact]
+    public void A_download_without_the_manifest_still_reads_and_gives_no_icons()
+    {
+        var files = FixtureGameData.Db2Tables();
+        files.Remove("ManifestInterfaceData");
+
+        Load(new InMemoryGameDataFiles(files)).Spell(33206)!.Icon.ShouldBeNull();
+    }
+
+    [Fact]
+    public void The_catalog_names_a_spells_icon()
+    {
+        var catalog = new GameDataCatalog([Load(FixtureGameData.Db2())]);
+
+        catalog.IconOf(33206).ShouldBe(IconName.Of("Spell_Holy_PainSupression.blp"));
+        catalog.IconOf(999_999_999).ShouldBeNull();
+    }
+
     [Fact]
     public void The_part_says_it_knows_dispel_types_and_knows_nothing_of_a_spell_the_tables_lack()
     {

@@ -1,5 +1,6 @@
 using Serilog;
 using Serilog.Events;
+using Serilog.Filters;
 
 namespace Runwind.App.Logging;
 
@@ -9,6 +10,9 @@ public static class LoggingSetup
     public const string LevelVariable = "RUNWIND_LOG_LEVEL";
 
     private const int DaysKept = 14;
+
+    /// <summary>The namespace the Recorder's loggers are named by.</summary>
+    public const string RecorderSource = "Runwind.Recorder";
 
     /// <summary>
     /// The minimum level: <c>RUNWIND_LOG_LEVEL</c> wins over the view settings value, and
@@ -27,7 +31,7 @@ public static class LoggingSetup
         return LogEventLevel.Information;
     }
 
-    /// <summary>A daily rolling file in <paramref name="logDirectory"/> kept 14 days, plus the console in debug builds.</summary>
+    /// <summary>A daily rolling file in <paramref name="logDirectory"/> kept 14 days, the Recorder's lines also in a file of their own, plus the console in debug builds.</summary>
     public static Serilog.ILogger CreateLogger(string logDirectory, LogEventLevel level)
     {
         var configuration = new LoggerConfiguration()
@@ -37,7 +41,15 @@ public static class LoggingSetup
                 Path.Combine(logDirectory, "runwind-.log"),
                 rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: DaysKept,
-                shared: false);
+                shared: false)
+            // The Recorder's own log, as well: what it saw in the combat log and what it did, for reading on its own.
+            .WriteTo.Logger(recorder => recorder
+                .Filter.ByIncludingOnly(Matching.FromSource(RecorderSource))
+                .WriteTo.File(
+                    Path.Combine(logDirectory, "recorder-.log"),
+                    rollingInterval: RollingInterval.Day,
+                    retainedFileCountLimit: DaysKept,
+                    shared: false));
 #if DEBUG
         configuration.WriteTo.Console();
 #endif

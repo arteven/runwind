@@ -1,6 +1,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
+using Runwind.Core.Footage;
+using Runwind.Core.Replay;
 using Runwind.Core.Time;
 
 namespace Runwind.Core.Runs;
@@ -45,7 +47,7 @@ public static class RaiderIoRunParser
                 return new RunFactsResult.Unreadable("The response has no roster");
             }
 
-            RunResult result = chests.Value > 0 ? new RunResult.Timed((int)chests.Value) : new RunResult.Depleted();
+            Outcome outcome = chests.Value > 0 ? new Outcome.Timed((int)chests.Value) : new Outcome.OverTime();
             return new RunFactsResult.Parsed(new RunFacts(
                 origin,
                 dungeon,
@@ -55,7 +57,7 @@ public static class RaiderIoRunParser
                 roster,
                 TimeSpan.FromMilliseconds(clearMs.Value),
                 TimeSpan.FromMilliseconds(timerMs.Value),
-                result,
+                outcome,
                 ReadLoggers(root),
                 ReadFootage(root),
                 ReadCharacters(root))
@@ -158,7 +160,7 @@ public static class RaiderIoRunParser
             FootageTime? twitchStart = platform == FootagePlatform.Twitch && Double(video, "startVideoTimeSeconds") is { } seconds
                 ? FootageTime.FromSeconds(seconds)
                 : null;
-            offers.Add(new FootageOffer(platform.Value, videoId, twitchStart, Text(video, "character", "name") ?? string.Empty));
+            offers.Add(new FootageOffer(FootageLocator.For(platform.Value, videoId), twitchStart, Text(video, "character", "name") ?? string.Empty));
         }
 
         return offers.ToImmutable();
@@ -204,7 +206,12 @@ public abstract record RunFactsResult
 {
     private RunFactsResult() { }
 
-    public sealed record Parsed(RunFacts Facts) : RunFactsResult;
+    /// <param name="Facts">What the Run is.</param>
+    /// <param name="Events">
+    /// What happened in the Run, when reading the facts read the Log too (a recorded Run's facts come from its Log slice, so the
+    /// events come with them); null when the Log is read on its own.
+    /// </param>
+    public sealed record Parsed(RunFacts Facts, CombatEvents? Events = null) : RunFactsResult;
 
     /// <summary>The response is not what the origin is meant to send.</summary>
     public sealed record Unreadable(string Reason) : RunFactsResult;

@@ -4,6 +4,7 @@ using Runwind.Core.Locations;
 using Runwind.Core.Replay;
 using Runwind.Core.Settings;
 using Runwind.Core.WarcraftLogs;
+using Runwind.ViewModels.Recording;
 using Runwind.ViewModels.Status;
 using Runwind.ViewModels.Tools;
 
@@ -20,8 +21,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly WarcraftLogsSession _session;
     private readonly ViewSettingsSession _viewSettings;
 
-    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings, GameDataViewModel gameData, ToolsViewModel tools, AppLocations locations, IFolderOpener folders)
+    public SettingsViewModel(WarcraftLogsSession session, ViewSettingsSession viewSettings, GameDataViewModel gameData, ToolsViewModel tools, RecordingSettingsViewModel recording, VideoAudioSettingsViewModel videoAudio, AppLocations locations, IFolderOpener folders)
     {
+        Recording = recording;
+        VideoAudio = videoAudio;
         _session = session;
         StorageFolders =
         [
@@ -60,6 +63,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>The Warcraft Logs section's status icon, with the reason behind it for the tooltip.</summary>
     public StatusComponentViewModel WarcraftLogsStatus { get; }
+
+    /// <summary>The Recording section: Auto-record, the recordings folder and the start/stop times. Not part of the view settings, so a reset leaves it be.</summary>
+    public RecordingSettingsViewModel Recording { get; }
+
+    /// <summary>The video and audio lines of the Recording section: Resolution, Frame rate, Codec, Quality, Record sound from and Microphone.</summary>
+    public VideoAudioSettingsViewModel VideoAudio { get; }
 
     /// <summary>The Tools section: a line per tool with its path, version and "Change…".</summary>
     public ToolsViewModel Tools { get; }
@@ -301,6 +310,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         WarcraftLogsForm.Reset();
         GameData.Refresh();
         Tools.Recheck();
+        Recording.Opened();
         foreach (var tool in Tools.Items)
         {
             tool.ClearError();

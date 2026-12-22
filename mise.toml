@@ -10,11 +10,11 @@ deno = "2.9.8"
 "pipx:yt-dlp" = "2026.12.6"
 
 [env]
-# Trait filter for `mise run test`: `Live` tests (network) never run here. Where libmpv and
-# golden images can't work (Windows), `Native` and golden-image tests are excluded too.
-# Tests tag themselves with [Live], [Native] and [GoldenImage]. The trait strings are defined in
+# Trait filter for `mise run test`: `Live` tests (network) and `Desktop` tests (the owner's own desktop) never run here.
+# Where libmpv and golden images can't work (Windows), `Native` and golden-image tests are excluded too.
+# Tests tag themselves with [Live], [Desktop], [Native] and [GoldenImage]. The trait strings are defined in
 # tests/TestTraits.cs: change them in both places.
-RUNWIND_TEST_FILTER = "{% if os() == 'windows' %}--filter-not-trait Category=Live --filter-not-trait Category=Golden --filter-not-trait Native=true{% else %}--filter-not-trait Category=Live{% endif %}"
+RUNWIND_TEST_FILTER = "{% if os() == 'windows' %}--filter-not-trait Category=Live --filter-not-trait Category=Desktop --filter-not-trait Category=Golden --filter-not-trait Native=true{% else %}--filter-not-trait Category=Live --filter-not-trait Category=Desktop{% endif %}"
 
 [tasks.run]
 description = "Launch the app"
@@ -43,8 +43,12 @@ description = "Regenerate every golden image from the design-data states (local 
 run = "dotnet run --project src/App/App.csproj -- --snapshot-all --out tests/App.Tests/Goldens"
 
 [tasks.fixtures]
-description = "Download the sample Runs from Raider.IO, pseudonymise them and write them to tests/fixtures (needs the network)"
+description = "Download the sample Runs from Raider.IO, pseudonymise them and write them to tests/fixtures (needs the network). With `-- --log <combat log> --key \"Murder Row +18\" --key \"Voidscar Arena +16\"` it writes the recorded sample Runs from your own combat log instead (no network)"
 run = "dotnet run --project tools/Fixtures/Fixtures.csproj"
+
+[tasks."recorder-report"]
+description = "Read the Recorder's diagnostic log and the new Runs of a smoke session, print pass/fail per check and save the frames around Key start as PNGs: `mise run recorder-report -- --countdown-zero 9.4`. Writes nothing into the repo. See docs/dev/recorder-smoke.md"
+run = "dotnet run --project tools/RecorderReport/RecorderReport.csproj --"
 
 [tasks.restore]
 description = "Restore NuGet packages in locked mode (fails if a lock file is out of date)"
@@ -70,6 +74,12 @@ description = "Run only the Live tests (network; local use only, never in CI)"
 depends = ["build"]
 # Exit code 8 is "zero tests ran", which each test project without a `Live` test reports.
 run = "dotnet test --solution Runwind.slnx --no-build --filter-trait Category=Live --ignore-exit-code 8"
+
+[tasks."test:desktop"]
+description = "Drive the real gpu-screen-recorder against any window, with its own token file (the owner's machine only: never CI or the sandbox; no game needed). A KDE picker opens: choose a window when asked, and cancel it when asked. `RUNWIND_REFRESH_TRANSCRIPTS=1` rewrites the stand-in's transcripts in tests/fixtures/gpu-screen-recorder. See docs/dev/recorder-smoke.md"
+depends = ["build"]
+# Exit code 8 is "zero tests ran", which each test project without a `Desktop` test reports.
+run = "dotnet test --solution Runwind.slnx --no-build --filter-trait Category=Desktop --ignore-exit-code 8"
 
 [tasks.ci]
 description = "Everything CI checks: locked restore, format check, build, tests excluding Live"

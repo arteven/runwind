@@ -1,8 +1,8 @@
 # Runwind
 
-Runwind is a desktop tool for reviewing World of Warcraft Mythic+ **Runs**, with a healer focus. A **Replay** plays a Run back along its **Log** (the Warcraft Logs data that covers the Run). When the Run has **Footage** (the video recording), Runwind holds it in **Sync** with the Log, so you can see on screen what happened next to what the Log says happened. The terms in bold are defined in [`GLOSSARY.md`](GLOSSARY.md).
+Runwind is a desktop tool for reviewing World of Warcraft Mythic+ **Runs**, with a healer focus. A **Replay** plays a Run back along its **Log** (the Warcraft Logs data that covers the Run, or the slice of your own combat log the **Recorder** kept). When the Run has **Footage** (the video recording), Runwind holds it in **Sync** with the Log, so you can see on screen what happened next to what the Log says happened. The terms in bold are defined in [`GLOSSARY.md`](GLOSSARY.md).
 
-Runwind is early. Today you connect it to Warcraft Logs with your own API client (create one at warcraftlogs.com/api/clients), open a Run from its Raider.IO link into the Library, attach its Log, and watch its Replay: the party and the enemies on a timeline, in Sync with the Run's Twitch or YouTube Footage.
+Runwind is early. With Auto-record on, the Recorder follows your game's combat log, records each Mythic+ key's video with gpu-screen-recorder (trimmed with ffmpeg) and files it in the Library as a Run. Or you connect it to Warcraft Logs with your own API client (create one at warcraftlogs.com/api/clients), open a Run from its Raider.IO link into the Library, attach its Log, and watch its Replay: the party and the enemies on a timeline, in Sync with the Run's Twitch or YouTube Footage.
 
 Runwind writes its files to the XDG data, config, cache and state folders on Linux (`%APPDATA%` and `%LOCALAPPDATA%` on Windows). The Warcraft Logs client id and secret live in `credentials.json` in the config folder, readable only by you. Logs are in `logs/` in the state folder; set `RUNWIND_LOG_LEVEL=Debug` for more detail.
 

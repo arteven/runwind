@@ -21,6 +21,12 @@ public sealed class ScriptedFootageResolver : IFootageResolver
     /// <summary>False leaves YouTube unhandled.</summary>
     public bool HandlesYouTube { get; set; } = true;
 
+    /// <summary>
+    /// The recordings folder a local recording is looked for in, as the real adapter does: a file there resolves to itself, any
+    /// other is unavailable. Null leaves every recording missing.
+    /// </summary>
+    public string? RecordingsFolder { get; set; }
+
     /// <summary>While set, a resolve waits for this task.</summary>
     public Task? Gate { get; set; }
 
@@ -57,11 +63,17 @@ public sealed class ScriptedFootageResolver : IFootageResolver
     {
         FootageLocator.Twitch => HandlesTwitch,
         FootageLocator.YouTube => HandlesYouTube,
+        FootageLocator.Local => true,
         _ => false,
     };
 
     public IReadOnlyList<Tool> ToolsFor(FootageLocator locator) =>
-        locator is FootageLocator.YouTube ? [Tool.YtDlp, Tool.Deno] : [Tool.YtDlp];
+        locator switch
+        {
+            FootageLocator.YouTube => [Tool.YtDlp, Tool.Deno],
+            FootageLocator.Local => [],
+            _ => [Tool.YtDlp],
+        };
 
     public async Task<FootageResolution> ResolveAsync(FootageLocator locator, CancellationToken cancellationToken)
     {
@@ -76,6 +88,13 @@ public sealed class ScriptedFootageResolver : IFootageResolver
             return answer;
         }
 
+        if (locator is FootageLocator.Local local)
+        {
+            return RecordingFile(local) is { } file
+                ? new FootageResolution.LocalFile(file)
+                : new FootageResolution.Unavailable(MissingRecording);
+        }
+
         var stream = locator switch
         {
             FootageLocator.Twitch twitch => StreamOf(twitch.VideoId),
@@ -84,6 +103,11 @@ public sealed class ScriptedFootageResolver : IFootageResolver
         };
         return new FootageResolution.Resolved(stream.Address, stream.Audio);
     }
+
+    private const string MissingRecording = "the recording isn't in the recordings folder";
+
+    private string? RecordingFile(FootageLocator.Local local) =>
+        RecordingsFolder is { } folder && Path.Combine(folder, local.FileName) is var path && File.Exists(path) ? path : null;
 
     public async Task<FootageAvailability> CheckAsync(FootageLocator locator, CancellationToken cancellationToken)
     {
@@ -96,6 +120,11 @@ public sealed class ScriptedFootageResolver : IFootageResolver
         if (_checks.TryGetValue(locator, out var check))
         {
             return check;
+        }
+
+        if (locator is FootageLocator.Local local)
+        {
+            return RecordingFile(local) is null ? new FootageAvailability.Gone(MissingRecording) : new FootageAvailability.Available();
         }
 
         return _answers.GetValueOrDefault(locator) switch

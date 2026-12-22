@@ -8,6 +8,7 @@ using Runwind.Core.GameData;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
+using Runwind.Core.Recording;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Tools;
@@ -41,13 +42,20 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IViewSettingsStore>(provider => new FileViewSettingsStore(
             provider.GetRequiredService<AppLocations>().ViewSettingsFile,
             provider.GetRequiredService<ILogger<FileViewSettingsStore>>()));
+        services.AddSingleton<IRecorderSettingsStore>(provider => new FileRecorderSettingsStore(
+            provider.GetRequiredService<AppLocations>().RecorderSettingsFile,
+            provider.GetRequiredService<ILogger<FileRecorderSettingsStore>>()));
+        services.AddSingleton<IRecordingsFolder>(provider => new FileRecordingsFolder(provider.GetRequiredService<ILogger<FileRecordingsFolder>>()));
+        services.AddSingleton<IWowLogsLocator>(provider => new FileWowLogsLocator(provider.GetRequiredService<ILogger<FileWowLogsLocator>>()));
+        services.AddSingleton<IRunwindAddon>(provider => new FileRunwindAddon(provider.GetRequiredService<ILogger<FileRunwindAddon>>()));
+        services.AddSingleton<IWowProcess>(provider => new SystemWowProcess(provider.GetRequiredService<ILogger<SystemWowProcess>>()));
         services.AddSingleton<IFolderOpener>(provider => new SystemFolderOpener(provider.GetRequiredService<ILogger<SystemFolderOpener>>()));
         services.AddSingleton<IRunOriginSource>(provider => new HttpRaiderIoRunOriginSource(
             new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
             provider.GetRequiredService<TimeProvider>(),
             UserAgent(),
             provider.GetRequiredService<ILogger<HttpRaiderIoRunOriginSource>>()));
-        services.AddSingleton<ILogSource>(provider => new HttpWarcraftLogsLogSource(
+        services.AddSingleton<IWarcraftLogsLogSource>(provider => new HttpWarcraftLogsLogSource(
             new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
             provider.GetRequiredService<WarcraftLogsSession>(),
             provider.GetRequiredService<TimeProvider>(),
@@ -102,10 +110,36 @@ public static class ServiceCollectionExtensions
             File.Exists,
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<ProcessToolProbe>>()));
+        services.AddSingleton<IToolProbe>(provider => new GpuScreenRecorderProbe(
+            new ProcessToolProbe(
+                ProgramSpec.GpuScreenRecorder,
+                provider.GetRequiredService<IProcessRunner>(),
+                Environment.GetEnvironmentVariable,
+                File.Exists,
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ILogger<ProcessToolProbe>>()),
+            provider.GetRequiredService<IProcessRunner>(),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<GpuScreenRecorderProbe>>()));
+        services.AddSingleton<IToolProbe>(provider => new ProcessToolProbe(
+            ProgramSpec.Ffmpeg,
+            provider.GetRequiredService<IProcessRunner>(),
+            Environment.GetEnvironmentVariable,
+            File.Exists,
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<ProcessToolProbe>>()));
         services.AddSingleton<IFootageResolver, YtDlpTwitchResolver>();
         services.AddSingleton<IFootageResolver, YtDlpYouTubeResolver>();
+        services.AddSingleton<IFootageResolver>(provider =>
+        {
+            // Read on every resolve: the Recordings folder setting can change while Runwind runs.
+            var settings = provider.GetRequiredService<RecorderSettingsSession>();
+            return new LocalFootageResolver(() => settings.RecordingsFolder, provider.GetRequiredService<ILogger<LocalFootageResolver>>());
+        });
         services.AddSingleton<ILibraryStore>(provider => new FolderLibraryStore(
             provider.GetRequiredService<AppLocations>().LibraryDir,
+            // Read on every removal: the Recordings folder setting can change while Runwind runs.
+            () => provider.GetRequiredService<RecorderSettingsSession>().RecordingsFolder,
             RunFileCodec.Current,
             provider.GetRequiredService<ILogger<FolderLibraryStore>>()));
         return services;

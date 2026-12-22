@@ -33,12 +33,13 @@ All boards are 1280×720 at 1×, dark, except `StatusIcons.png` (1000×430). Eve
 - The Settings gear sits only on the Library bar.
 - Settings is a full page with a back arrow. The Replay's sliders icon stays View settings.
 
-**The Library bar.** Title and count, the Raider.IO paste field and Open, the filter, the gear. The optional Warcraft Logs strip appears once a link is typed.
+**The Library bar.** Title and count, the Raider.IO paste field and Open, the filter, the Auto-record dot (muted when off, teal when on; see [`../148_recorder-screens`](../148_recorder-screens/README.md)), the gear. The optional Warcraft Logs strip appears once a link is typed.
 
 **Status bar.** On every screen, a 24 px bar at the very bottom of the window. At the left, the muted label "Status" and one overall icon: muted when all is well, amber when something needs attention, red on an error, a teal ring while something downloads. Clicking it (not hover) opens a popover above it, with one line per component: Warcraft Logs, each game-data source, and the tools (yt-dlp, Deno, libmpv). Only problems get a state in words. Its footer has "Update game data" and "Open Settings". At the right, the app version. The content above shrinks by the bar's height.
 
 **Table columns**
-- Dungeon +level, Region, Date (sorted descending), Clear / timer, Result (+n or Depleted, as text), Healer (with the only class bar), Party (muted), Footage (platform names; an unavailable one is struck through; "—" for none), Log (empty when attached, amber "No Log").
+- A narrow person column first, with no title: a small muted person icon on your Runs, tooltip "You played · <character>" ("You played" alone when a recorded Run's Log flagged no character). Every recorded Run has it, and so does a Raider.IO Run whose party holds one of Your characters (Settings → Recording). `screens.html` draws it on the Den of Nalorakk +24 row, where Pookiexo is the healer. Built by [#189](https://github.com/arteven/runwind/issues/189), golden `library-your-runs`.
+- Dungeon +level, Date (sorted descending), Clear / timer, Outcome (+n or Over time, as text; Abandoned and Unknown muted, Unknown as a grey ? with its reason in a tooltip), Healer (with the only class bar), Party (muted), Footage (platform names; an unavailable one is struck through; "—" for none), Log (empty when attached, amber "No Log").
 - There is no Sync status in the Library.
 - Row hover shows Open and ⋯. The ⋯ menu holds Remove from Library, which asks for confirmation, then deletes the Run's folder. There is no undo.
 

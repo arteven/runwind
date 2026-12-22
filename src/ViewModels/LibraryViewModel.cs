@@ -6,6 +6,7 @@ using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
+using Runwind.ViewModels.Recording;
 
 namespace Runwind.ViewModels;
 
@@ -30,13 +31,23 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly FootageStatuses _footageStatuses;
     private readonly RefreshStatuses _refreshStatuses;
     private readonly RefreshActions _refreshActions;
+    private readonly YourCharacters _yourCharacters;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<LibraryViewModel> _logger;
     private List<RunRowViewModel> _rows = [];
     private CancellationTokenSource _openings = new();
 
-    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
+    public LibraryViewModel(WarcraftLogsSession session, RunLibrary library, OpenRunWithLogWorkflow openRun, LogStatuses logStatuses, LogActions logActions, FootageStatuses footageStatuses, RefreshStatuses refreshStatuses, RefreshActions refreshActions, YourCharacters yourCharacters, RecordingSettingsViewModel recording, RecordingNowViewModel activeRecording, TimeProvider timeProvider, ILogger<LibraryViewModel> logger)
     {
+        Recording = recording;
+        ActiveRecording = activeRecording;
+        activeRecording.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RecordingNowViewModel.IsRecording))
+            {
+                OnPropertyChanged(nameof(ShowsTable));
+            }
+        };
         _logger = logger;
         _session = session;
         _library = library;
@@ -46,10 +57,12 @@ public sealed partial class LibraryViewModel : ObservableObject
         _footageStatuses = footageStatuses;
         _refreshStatuses = refreshStatuses;
         _refreshActions = refreshActions;
+        _yourCharacters = yourCharacters;
         _timeProvider = timeProvider;
         ConnectForm = new ClientFormViewModel(session, changesSavedClient: false);
         session.StatusChanged += (_, _) => RefreshConnection();
         library.Changed += (_, _) => RefreshRuns();
+        yourCharacters.Changed += (_, _) => _rows.ForEach(row => row.YourCharactersChanged());
         RefreshConnection();
     }
 
@@ -62,6 +75,12 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Raised with the Run when the user chooses Remove from Library on its row.</summary>
     public event EventHandler<RunRecord>? RemoveRequested;
 
+    /// <summary>The recording row that tops the table while a key records.</summary>
+    public RecordingNowViewModel ActiveRecording { get; }
+
+    /// <summary>The Auto-record switch on the bar.</summary>
+    public RecordingSettingsViewModel Recording { get; }
+
     public ClientFormViewModel ConnectForm { get; }
 
     /// <summary>The table, newest first: the Runs that match <see cref="Filter"/>.</summary>
@@ -72,6 +91,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>True when the Library holds any Run at all, shown or not: the table and the filter are there.</summary>
     public bool HasLibraryRuns => _rows.Count > 0;
+
+    /// <summary>True when the table is drawn: the Library holds a Run, or a key records and its row tops an otherwise empty table.</summary>
+    public bool ShowsTable => HasLibraryRuns || ActiveRecording.IsRecording;
 
     /// <summary>True when a filter hides every Run: the table says so instead of showing rows.</summary>
     public bool ShowsNoMatch => HasLibraryRuns && Runs.Count == 0;
@@ -309,7 +331,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (row is null)
         {
-            return new RunRowViewModel(run, _logStatuses.Of(run.Id), _logActions, _refreshStatuses.Of(run.Id), _refreshActions, _timeProvider, OpenReplay, AskToRemove);
+            return new RunRowViewModel(run, _library, _logStatuses.Of(run.Id), _logActions, _refreshStatuses.Of(run.Id), _refreshActions, _yourCharacters, _timeProvider, OpenReplay, AskToRemove);
         }
 
         row.Update(run);
@@ -340,6 +362,7 @@ public sealed partial class LibraryViewModel : ObservableObject
 
         OnPropertyChanged(nameof(RunCount));
         OnPropertyChanged(nameof(HasLibraryRuns));
+        OnPropertyChanged(nameof(ShowsTable));
         OnPropertyChanged(nameof(ShowsNoMatch));
     }
 

@@ -17,6 +17,12 @@ using Runwind.Testing;
 // pseudonymises them and writes them as a Library folder into tests/fixtures/. Run it from the repo
 // root; pass another folder to write elsewhere. The Logs need a Warcraft Logs access token in
 // $WCL_TOKEN (the sandbox has one; elsewhere, a client-credentials token of your own).
+// `mise run fixtures -- --log <combat log> --key "Murder Row +18" …` writes the recorded sample Runs from your own combat log instead.
+if (args.Contains("--log"))
+{
+    return await Runwind.Fixtures.LocalFixtures.RunAsync(args);
+}
+
 var token = Environment.GetEnvironmentVariable("WCL_TOKEN");
 if (string.IsNullOrWhiteSpace(token))
 {
@@ -29,8 +35,9 @@ var runsFolder = Path.Combine(output, "runs");
 
 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 var source = new HttpRaiderIoRunOriginSource(http, TimeProvider.System, "Runwind-fixtures/0", NullLogger<HttpRaiderIoRunOriginSource>.Instance);
-var registry = new RunOriginRegistry([source]);
-var store = new FolderLibraryStore(runsFolder, RunFileCodec.Current, NullLogger<FolderLibraryStore>.Instance);
+var readers = new RunFactsReaderRegistry([new RaiderIoRunFactsReader()]);
+// These tools only add Runs, never remove one, so the recordings folder is never read.
+var store = new FolderLibraryStore(runsFolder, () => Path.Combine(output, "recordings"), RunFileCodec.Current, NullLogger<FolderLibraryStore>.Instance);
 
 // The real Log source over a session that always holds the one token we were given.
 var session = new WarcraftLogsSession(
@@ -57,7 +64,8 @@ foreach (var fixture in FixtureRuns.All)
     var pseudonymised = RunPseudonymiser.Apply(fetched.Body);
     denied.UnionWith(pseudonymised.DeniedHashes);
 
-    if (registry.Parse(fixture.Origin, pseudonymised.Body) is not RunFactsResult.Parsed parsed)
+    var rawFiles = readers.RawFilesFrom(fixture.Origin, pseudonymised.Body);
+    if (readers.Read(fixture.Origin, rawFiles) is not RunFactsResult.Parsed parsed)
     {
         Console.Error.WriteLine($"{fixture.Origin} does not parse after pseudonymising.");
         return 1;
@@ -69,7 +77,7 @@ foreach (var fixture in FixtureRuns.All)
         Directory.Delete(folder, recursive: true);
     }
 
-    await store.AddAsync(RunRecord.From(fixture.Id, parsed.Facts), pseudonymised.Body, CancellationToken.None);
+    await store.AddAsync(RunRecord.From(fixture.Id, parsed.Facts), rawFiles, CancellationToken.None);
     written.Add((fixture, pseudonymised.Body));
     Console.WriteLine($"Wrote {folder}");
 

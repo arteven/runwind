@@ -10,6 +10,7 @@ namespace Runwind.Core.Library;
 /// </summary>
 public sealed class OpenRunWorkflow(
     RunOriginRegistry origins,
+    RunFactsReaderRegistry readers,
     RunLibrary library,
     TimeProvider timeProvider,
     ILogger<OpenRunWorkflow> logger)
@@ -60,7 +61,8 @@ public sealed class OpenRunWorkflow(
             return Unanswered(origin, response);
         }
 
-        var parsed = origins.Parse(origin, body);
+        var files = readers.RawFilesFrom(origin, body);
+        var parsed = readers.Read(origin, files);
         if (parsed is not RunFactsResult.Parsed { Facts: var facts })
         {
             logger.LogError("The response for {Origin} could not be read: {Reason}", origin, ((RunFactsResult.Unreadable)parsed).Reason);
@@ -70,7 +72,7 @@ public sealed class OpenRunWorkflow(
         var run = RunRecord.From(RunId.New(timeProvider), facts);
         try
         {
-            await library.AddAsync(run, body, cancellationToken);
+            await library.AddAsync(run, files, cancellationToken);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

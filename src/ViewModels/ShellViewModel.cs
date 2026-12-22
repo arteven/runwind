@@ -5,6 +5,7 @@ using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
+using Runwind.ViewModels.Recording;
 using Runwind.ViewModels.Replay;
 using Runwind.ViewModels.Status;
 
@@ -42,6 +43,14 @@ public sealed partial class ShellViewModel : ObservableObject
         StatusBar = statusBar;
         CurrentScreen = library;
 
+        // The question is about a key that records: once it has ended there is nothing to stop, so the question goes.
+        library.ActiveRecording.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RecordingNowViewModel.IsRecording) && !library.ActiveRecording.IsRecording)
+            {
+                QuitConfirmation = null;
+            }
+        };
         library.SettingsRequested += (_, _) => ShowSettings();
         footageStatuses.SetPathRequested += (_, _) => ShowSettings(SettingsSection.Tools);
         statusBar.SettingsRequested += (_, _) => ShowSettings();
@@ -71,6 +80,40 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty]
     public partial RemoveRunViewModel? RemoveConfirmation { get; private set; }
 
+    /// <summary>The question asked before the app quits while a key records, over whatever screen is shown; null when nothing is asked.</summary>
+    [ObservableProperty]
+    public partial QuitWhileRecordingViewModel? QuitConfirmation { get; private set; }
+
+    /// <summary>Raised when the app may quit now: nothing was recording, or the user chose Stop and quit.</summary>
+    public event EventHandler? QuitApproved;
+
+    /// <summary>
+    /// Asks to quit, from × on the window or Quit in the tray. Returns true when nothing records, so the caller closes the window at once.
+    /// While a key records it returns false and puts <see cref="QuitConfirmation"/> up instead: Stop and quit then raises
+    /// <see cref="QuitApproved"/>, Cancel takes the question down and leaves the key recording.
+    /// </summary>
+    public bool RequestQuit()
+    {
+        if (!Library.ActiveRecording.IsRecording)
+        {
+            return true;
+        }
+
+        if (QuitConfirmation is null)
+        {
+            var confirmation = new QuitWhileRecordingViewModel();
+            confirmation.Cancelled += (_, _) => QuitConfirmation = null;
+            confirmation.Confirmed += (_, _) =>
+            {
+                QuitConfirmation = null;
+                QuitApproved?.Invoke(this, EventArgs.Empty);
+            };
+            QuitConfirmation = confirmation;
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Starts the app: reads the view settings, the Library and the game data from disk, then the saved Warcraft Logs
     /// client, and checks it. Game data that is missing or old downloads in the background meanwhile
@@ -79,6 +122,7 @@ public sealed partial class ShellViewModel : ObservableObject
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         await _viewSettings.LoadAsync(cancellationToken);
+        await Settings.Recording.LoadAsync(cancellationToken);
         // The tools are looked for in the background: what needs one waits for its own.
         _ = _tools.CheckAllAsync(cancellationToken);
         await Library.LoadAsync(cancellationToken);

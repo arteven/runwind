@@ -9,6 +9,7 @@ using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
+using Runwind.Core.Recording;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
 using Runwind.Core.Time;
@@ -127,13 +128,25 @@ public sealed class SnapshotScene : IDisposable
         Credentials = new InMemoryCredentialsStore();
         RunOrigin = new InMemoryRunOriginSource();
         LibraryStore = new InMemoryLibraryStore();
-        LogSource = new InMemoryLogSource();
+        LogSource = new InMemoryWarcraftLogsLogSource();
         ViewSettingsStore = new InMemoryViewSettingsStore();
         Folders = new InMemoryFolderOpener();
         Files = new InMemoryFilePicker();
+        RecorderSettingsStore = new InMemoryRecorderSettingsStore();
+        RecordingsFolder = new InMemoryRecordingsFolder();
+        RecorderStatus = new InMemoryRecorderStatusSource();
+        Capture = new ScriptedCaptureEngine(TimeProvider.System);
+        CaptureControl = new InMemoryCaptureControl();
+        WowLogs = new InMemoryWowLogsLocator();
+        // Installed and current with no other addon, so that the recorder states are calm unless one says otherwise.
+        Addon = new InMemoryRunwindAddon { State = new AddonState(AddonInstall.Current, []) };
+        Game = new InMemoryWowProcess();
+        FolderPicker = new InMemoryFolderPicker();
         YtDlp = new InMemoryToolProbe(Tool.YtDlp);
         Deno = new InMemoryToolProbe(Tool.Deno);
         Libmpv = new InMemoryToolProbe(Tool.Libmpv);
+        GpuScreenRecorder = new InMemoryToolProbe(Tool.GpuScreenRecorder);
+        Ffmpeg = new InMemoryToolProbe(Tool.Ffmpeg);
         GameDataSource = new InMemoryGameDataSource();
         OmniCdSource = new InMemoryGameDataSource(GameDataSourceId.OmniCd) { Files = FixtureGameData.EmptyOmniCd };
         BossModsSource = new InMemoryGameDataSource(GameDataSourceId.BossMods) { Files = SampleBossMods.Files() };
@@ -161,7 +174,7 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<ICredentialsStore>(Credentials)
             .AddSingleton<IRunOriginSource>(RunOrigin)
             .AddSingleton<ILibraryStore>(LibraryStore)
-            .AddSingleton<ILogSource>(LogSource)
+            .AddSingleton<IWarcraftLogsLogSource>(LogSource)
             .AddSingleton<IViewSettingsStore>(ViewSettingsStore)
             .AddSingleton<IGameDataSource>(GameDataSource)
             .AddSingleton<IGameDataSource>(OmniCdSource)
@@ -184,7 +197,18 @@ public sealed class SnapshotScene : IDisposable
             .AddSingleton<IToolProbe>(YtDlp)
             .AddSingleton<IToolProbe>(Deno)
             .AddSingleton<IToolProbe>(Libmpv)
+            .AddSingleton<IToolProbe>(GpuScreenRecorder)
+            .AddSingleton<IToolProbe>(Ffmpeg)
             .AddSingleton<IFilePicker>(Files)
+            .AddSingleton<IFolderPicker>(FolderPicker)
+            .AddSingleton<IRecorderSettingsStore>(RecorderSettingsStore)
+            .AddSingleton<IRecordingsFolder>(RecordingsFolder)
+            .AddSingleton<IRecorderStatusSource>(RecorderStatus)
+            .AddSingleton<ICaptureEngine>(Capture)
+            .AddSingleton<ICaptureControl>(CaptureControl)
+            .AddSingleton<IWowLogsLocator>(WowLogs)
+            .AddSingleton<IRunwindAddon>(Addon)
+            .AddSingleton<IWowProcess>(Game)
             .AddSingleton<IFootagePlayer>(Player)
             .AddSingleton<IFootageResolver>(Resolver)
             .AddRunwindViewModels()
@@ -207,7 +231,7 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryLibraryStore LibraryStore { get; }
 
-    public InMemoryLogSource LogSource { get; }
+    public InMemoryWarcraftLogsLogSource LogSource { get; }
 
     public InMemoryViewSettingsStore ViewSettingsStore { get; }
 
@@ -215,12 +239,45 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryFilePicker Files { get; }
 
+    public InMemoryFolderPicker FolderPicker { get; }
+
+    /// <summary>Where the recorder settings are kept: off, with the default folder, until a state says otherwise.</summary>
+    public InMemoryRecorderSettingsStore RecorderSettingsStore { get; }
+
+    /// <summary>The recordings folder; every folder can be written to until a state says otherwise.</summary>
+    public InMemoryRecordingsFolder RecordingsFolder { get; }
+
+    /// <summary>What the Recorder is doing: nothing, until a state says otherwise.</summary>
+    public InMemoryRecorderStatusSource RecorderStatus { get; }
+
+    /// <summary>The capture engine's side of KDE's picker: idle until a state says otherwise.</summary>
+    public ScriptedCaptureEngine Capture { get; }
+
+    /// <summary>What the Screen capture row's buttons ask: nothing happens.</summary>
+    public InMemoryCaptureControl CaptureControl { get; }
+
+    /// <summary>What the WoW folder finder knows: no folder, until a state says otherwise.</summary>
+    public InMemoryWowLogsLocator WowLogs { get; }
+
+    /// <summary>The Runwind addon in a made-up game folder: installed and current, with no other combat logging addon, until a state says otherwise.</summary>
+    public InMemoryRunwindAddon Addon { get; }
+
+    /// <summary>The game's process: not running until a state says otherwise.</summary>
+    public InMemoryWowProcess Game { get; }
+
+    /// <summary>The default recordings folder of the made-up user.</summary>
+    public static string DefaultRecordingsFolder => DesignLocations.DefaultRecordingsDir;
+
     /// <summary>The tools, all installed and new enough until a state says otherwise.</summary>
     public InMemoryToolProbe YtDlp { get; }
 
     public InMemoryToolProbe Deno { get; }
 
     public InMemoryToolProbe Libmpv { get; }
+
+    public InMemoryToolProbe GpuScreenRecorder { get; }
+
+    public InMemoryToolProbe Ffmpeg { get; }
 
     public InMemoryGameDataSource GameDataSource { get; }
 
@@ -235,6 +292,8 @@ public sealed class SnapshotScene : IDisposable
 
     public InMemoryIconSource IconSource { get; }
 
+    public RunLibrary RunLibrary => _services.GetRequiredService<RunLibrary>();
+
     /// <summary>The game data the scene's app goes by.</summary>
     public GameDataSession GameData => _services.GetRequiredService<GameDataSession>();
 
@@ -243,6 +302,8 @@ public sealed class SnapshotScene : IDisposable
     public ScriptedFootagePlayer Player { get; }
 
     public ScriptedFootageResolver Resolver { get; }
+
+    public RunwindAddonSession AddonSession => _services.GetRequiredService<RunwindAddonSession>();
 
     public ShellViewModel Shell { get; }
 
@@ -336,13 +397,18 @@ public sealed class SnapshotScene : IDisposable
     /// <summary>
     /// The user opens the design Runs with the first one's Log, then its Replay from its row, and the
     /// Replay is built. Returns it. With <paramref name="logGate"/> set, the Log is not read until it
-    /// completes, so the Replay is left loading.
+    /// completes, so the Replay is left loading. <paramref name="beforeReplay"/> runs once the Runs are kept, before the Replay opens.
     /// </summary>
-    public async Task<Runwind.ViewModels.Replay.ReplayViewModel> OpenDesignReplayAsync(Task? logGate = null)
+    public async Task<Runwind.ViewModels.Replay.ReplayViewModel> OpenDesignReplayAsync(Task? logGate = null, Func<Task>? beforeReplay = null)
     {
         await OpenDesignRunAsync(2);
         await OpenDesignRunAsync(1);
         await OpenDesignRunAsync(0, DesignLogLink);
+        if (beforeReplay is not null)
+        {
+            await beforeReplay();
+        }
+
         LibraryStore.ReadLogGate = logGate;
         Shell.Library.Runs[0].OpenCommand.Execute(null);
         var replay = (Runwind.ViewModels.Replay.ReplayViewModel)Shell.CurrentScreen;
@@ -357,6 +423,22 @@ public sealed class SnapshotScene : IDisposable
             }
         }
 
+        return replay;
+    }
+
+    /// <summary>
+    /// The Recorder keeps a sample recorded Run, and the user opens its Replay from its row. Returns it, built, with its icons in.
+    /// </summary>
+    public async Task<Runwind.ViewModels.Replay.ReplayViewModel> OpenRecordedReplayAsync(RecordedFixtureRun fixture)
+    {
+        var added = await _services.GetRequiredService<AddRecordedRunWorkflow>().AddAsync(
+            new RecordedRun(fixture.Id, FixtureRuns.ReadSlice(fixture), fixture.FootageFile, new VideoState.Recorded(), null, null),
+            CancellationToken.None);
+        _ = added as AddRecordedRunOutcome.Created ?? throw new InvalidOperationException("The sample recorded Run was not kept.");
+        Shell.Library.Runs.Single().OpenCommand.Execute(null);
+        var replay = (Runwind.ViewModels.Replay.ReplayViewModel)Shell.CurrentScreen;
+        await replay.LoadTask;
+        await replay.IconsTask;
         return replay;
     }
 

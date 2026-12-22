@@ -7,19 +7,19 @@ namespace Runwind.Core.Logs;
 
 /// <summary>
 /// Picks the finder for a <see cref="LogSearch"/> and the source for a <see cref="LogLocator"/>,
-/// knows how each kind of Log is downloaded, and how a locator is written to and read from
-/// <c>run.json</c>. The one place that switches on the locator type.
+/// knows how a downloaded kind of Log is downloaded (only Warcraft Logs so far), and how a locator is written to and read from
+/// <c>run.json</c>. The one place that switches on the locator type. No kind of Log other than Warcraft Logs is handled yet.
 /// </summary>
 public sealed class LogRegistry(
     IEnumerable<ILogFinder> finders,
-    IEnumerable<ILogSource> sources,
+    IEnumerable<IWarcraftLogsLogSource> sources,
     WarcraftLogsBudget budget,
     TimeProvider timeProvider,
     ILoggerFactory loggerFactory)
 {
     private readonly WarcraftLogsDownload _warcraftLogsDownload = new(budget, timeProvider, loggerFactory.CreateLogger<WarcraftLogsDownload>());
     private readonly ILogFinder[] _finders = [.. finders];
-    private readonly ILogSource[] _sources = [.. sources];
+    private readonly IWarcraftLogsLogSource[] _sources = [.. sources];
 
     /// <exception cref="InvalidOperationException">No adapter finds Logs from this kind of search.</exception>
     public ILogFinder FinderFor(LogSearch search) =>
@@ -27,7 +27,7 @@ public sealed class LogRegistry(
         ?? throw new InvalidOperationException($"No Log finder for {search.GetType().Name}.");
 
     /// <exception cref="InvalidOperationException">No adapter fetches this kind of Log.</exception>
-    public ILogSource SourceFor(LogLocator locator) =>
+    public IWarcraftLogsLogSource SourceFor(LogLocator locator) =>
         _sources.FirstOrDefault(source => source.Handles(locator))
         ?? throw new InvalidOperationException($"No Log source for {locator.GetType().Name} ({locator}).");
 
@@ -41,6 +41,9 @@ public sealed class LogRegistry(
             LogLocator.WarcraftLogs warcraftLogs => _warcraftLogsDownload.RunAsync(warcraftLogs, run, SourceFor(locator), progress, cancellationToken),
             _ => throw new InvalidOperationException($"No Log download for {locator.GetType().Name} ({locator})."),
         };
+
+    /// <summary>True when this kind of Log can be downloaded: a local Log has nothing to download it from.</summary>
+    public static bool CanDownload(LogLocator locator) => locator is LogLocator.WarcraftLogs;
 
     /// <summary>
     /// How a kept Log differs from <paramref name="run"/>, from its raw responses alone: empty when it is still this Run's,
@@ -56,6 +59,7 @@ public sealed class LogRegistry(
     public static JsonObject Encode(LogLocator locator) => locator switch
     {
         LogLocator.WarcraftLogs { Fight: { } fight } warcraftLogs => new JsonObject { ["type"] = "warcraftlogs", ["report"] = warcraftLogs.ReportCode, ["fight"] = fight },
+        LogLocator.Local => new JsonObject { ["type"] = "local" },
         _ => throw new InvalidOperationException($"Cannot save a Log of locator {locator}."),
     };
 
@@ -63,6 +67,7 @@ public sealed class LogRegistry(
     public static LogLocator Decode(JsonObject locator) => Str(locator, "type") switch
     {
         "warcraftlogs" => new LogLocator.WarcraftLogs(Str(locator, "report"), Int(locator, "fight")),
+        "local" => new LogLocator.Local(),
         var type => throw new FormatException($"unknown Log type '{type}'"),
     };
 
@@ -70,6 +75,18 @@ public sealed class LogRegistry(
     public static string FolderName(LogLocator locator) => locator switch
     {
         LogLocator.WarcraftLogs { Fight: { } fight } warcraftLogs => $"{warcraftLogs.ReportCode}-{fight}",
+        LogLocator.Local => "local",
         _ => throw new InvalidOperationException($"Cannot keep a Log of locator {locator}."),
     };
+
+    /// <summary>The extension a kept Log's files have before the <c>.gz</c>: a Warcraft Logs response is JSON, a slice of the game's combat log is text.</summary>
+    public static string FileExtension(LogLocator locator) => locator switch
+    {
+        LogLocator.WarcraftLogs => ".json",
+        LogLocator.Local => ".txt",
+        _ => throw new InvalidOperationException($"Cannot keep a Log of locator {locator}."),
+    };
+
+    /// <summary>What the slice of a recorded Run's combat log is called in its <see cref="LogFile"/>s (<c>slice.txt.gz</c> on disk).</summary>
+    public const string LocalSliceName = "slice";
 }

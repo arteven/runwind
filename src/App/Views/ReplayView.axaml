@@ -16,14 +16,14 @@
       <Setter Property="Padding" Value="8,1" />
       <Setter Property="Background" Value="#12302b" />
     </Style>
-    <Style Selector="Border.chip.depleted">
+    <Style Selector="Border.chip.muted">
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
     </Style>
     <Style Selector="Border.chip > TextBlock">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
-    <Style Selector="Border.chip.depleted > TextBlock">
+    <Style Selector="Border.chip.muted > TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="Button.play">
@@ -75,7 +75,7 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
-    <!-- The Sync status icon: amber while the Sync is estimated, teal once the user set it, grey while unlinked. -->
+    <!-- The Sync status icon: amber while the Sync is estimated, teal once the user set it or the recording's clock gave it, grey while unlinked. -->
     <Style Selector="Button.sync">
       <Setter Property="Height" Value="28" />
       <Setter Property="MinHeight" Value="28" />
@@ -96,7 +96,7 @@
       <Setter Property="BorderBrush" Value="#4a3c14" />
       <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
     </Style>
-    <Style Selector="Button.sync.set /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.sync.set /template/ ContentPresenter#PART_ContentPresenter, Button.sync.recorded /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#12302b" />
       <Setter Property="BorderBrush" Value="#1d4a42" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
@@ -243,8 +243,9 @@
           </Button>
           <TextBlock Text="{Binding Title}" Classes="title" VerticalAlignment="Center" />
           <TextBlock Text="{Binding Subtitle}" Classes="muted small" VerticalAlignment="Center" />
-          <Border Classes="chip" Classes.depleted="{Binding IsDepleted}" VerticalAlignment="Center">
-            <TextBlock Text="{Binding ResultText}" />
+          <Border Classes="chip" Classes.muted="{Binding IsOutcomeMuted}" VerticalAlignment="Center"
+                  ToolTip.Tip="{Binding OutcomeTooltip}">
+            <TextBlock Text="{Binding OutcomeText}" />
           </Border>
           <TextBlock x:Name="NoLog" Text="No Log" Classes="small" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center"
                      IsVisible="{Binding IsAwaitingLog}" />
@@ -270,7 +271,7 @@
               <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu">
                 <StackPanel Width="160">
                   <Button Classes="plain menu-item" Content="Refresh from Raider.IO" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
-                          Command="{Binding RefreshCommand}" Click="OnRunMenuChosen" />
+                          Command="{Binding RefreshCommand}" Click="OnRunMenuChosen" IsVisible="{Binding ShowsRefresh}" />
                   <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                           Command="{Binding RedownloadLogCommand}" Click="OnRunMenuChosen" IsVisible="{Binding ShowsLogItems}" />
                   <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
@@ -368,12 +369,13 @@
       <DockPanel Margin="12,0,16,0">
       <Panel DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"
              IsVisible="{Binding SyncStatus, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <Button x:Name="SyncIcon" Classes="sync" Classes.estimated="{Binding ShowsEstimatedSync}" Classes.set="{Binding ShowsSetSync}"
+        <Button x:Name="SyncIcon" Classes="sync" Classes.estimated="{Binding ShowsEstimatedSync}" Classes.set="{Binding ShowsSetSync}" Classes.recorded="{Binding ShowsRecordedSync}"
                 Focusable="False" IsVisible="{Binding !ShowsUnlinked}">
           <StackPanel Orientation="Horizontal" Spacing="4">
             <Panel Width="16" Height="16">
               <PathIcon Width="16" Height="16" Data="{StaticResource Icon.SyncEstimated}" IsVisible="{Binding ShowsEstimatedSync}" />
               <PathIcon Width="16" Height="16" Data="{StaticResource Icon.CheckmarkCircle}" IsVisible="{Binding ShowsSetSync}" />
+              <PathIcon Width="16" Height="16" Data="{StaticResource Icon.CheckmarkCircle}" IsVisible="{Binding ShowsRecordedSync}" />
             </Panel>
             <PathIcon Width="10" Height="10" Data="{StaticResource Icon.ChevronDown}" VerticalAlignment="Center" />
           </StackPanel>
@@ -390,6 +392,8 @@
                            Foreground="{DynamicResource WarningBrush}" IsVisible="{Binding ShowsEstimatedSync}" />
                 <TextBlock Text="{Binding SyncStatus.Title}" Classes="small" FontWeight="SemiBold" Margin="10,6"
                            Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding ShowsSetSync}" />
+                <TextBlock Text="{Binding SyncStatus.Title}" Classes="small" FontWeight="SemiBold" Margin="10,6"
+                           Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding ShowsRecordedSync}" />
                 <Border Height="1" Margin="0,0,0,4" Background="{DynamicResource LineBrush}" />
                 <Button Classes="plain menu-item" Content="Resync" FontSize="12" Focusable="False" Command="{Binding ResyncCommand}" Click="OnSyncChosen"
                         ToolTip.Tip="Moves video and timeline separately, to match them by hand" />

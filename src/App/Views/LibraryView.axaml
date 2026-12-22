@@ -3,6 +3,7 @@
              xmlns:vm="using:Runwind.ViewModels"
              xmlns:views="using:Runwind.App.Views"
              xmlns:controls="using:Runwind.App.Controls"
+             xmlns:rec="using:Runwind.ViewModels.Recording"
              x:Class="Runwind.App.Views.LibraryView"
              x:DataType="vm:LibraryViewModel">
   <UserControl.Styles>
@@ -71,6 +72,25 @@
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
+    <!-- Save is quieter than Open: muted until the pointer is on it. -->
+    <Style Selector="Button.openRow.quiet /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.openRow.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.autorecord">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.autorecord.on">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.autorecord /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.autorecord.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
     <Style Selector="Grid.row > TextBlock">
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -80,7 +100,7 @@
   <DockPanel>
     <!-- The Library bar: title and count, the paste field with Open, the filter, then the gear. -->
     <Border DockPanel.Dock="Top" Height="44" BorderThickness="0,0,0,1" Classes="hairline">
-      <Grid ColumnDefinitions="160,Auto,Auto,*,Auto,Auto" Margin="16,0,8,0" ColumnSpacing="12">
+      <Grid ColumnDefinitions="160,Auto,Auto,*,Auto,Auto,Auto" Margin="16,0,8,0" ColumnSpacing="12">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <TextBlock Text="Library" Classes="title" />
           <TextBlock Text="{Binding RunCount}" Classes="muted small" VerticalAlignment="Center" />
@@ -99,7 +119,13 @@
                  Text="{Binding Filter, Mode=TwoWay}"
                  PlaceholderText="Filter"
                  IsEnabled="{Binding HasLibraryRuns}" />
-        <Button Grid.Column="5" Classes="plain" Command="{Binding OpenSettingsCommand}"
+        <!-- Auto-record: teal when on, muted when off. The same setting as the first line of Settings → Recording. -->
+        <Button x:Name="AutoRecord" Grid.Column="5" Classes="plain autorecord" Classes.on="{Binding Recording.AutoRecord}"
+                Command="{Binding Recording.ToggleAutoRecordCommand}"
+                ToolTip.Tip="{Binding Recording.AutoRecordTooltip}" VerticalAlignment="Center">
+          <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Record}" />
+        </Button>
+        <Button Grid.Column="6" Classes="plain" Command="{Binding OpenSettingsCommand}"
                 ToolTip.Tip="Settings" VerticalAlignment="Center">
           <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Settings}" />
         </Button>
@@ -147,18 +173,35 @@
     </StackPanel>
 
     <!-- The table. Every row shares the column widths of the header. -->
-    <DockPanel IsVisible="{Binding HasLibraryRuns}" Margin="0,8,0,0">
+    <DockPanel IsVisible="{Binding ShowsTable}" Margin="0,8,0,0">
       <Border DockPanel.Dock="Top" Height="28" BorderThickness="0,0,0,1" Classes="hairline" Padding="16,0,16,0">
-        <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60,64,28" Classes="row">
-          <TextBlock Grid.Column="0" Text="Dungeon" Classes="muted small" />
-          <TextBlock Grid.Column="1" Text="Region" Classes="muted small" />
+        <Grid ColumnDefinitions="36,200,64,104,84,112,*,176,60,64,28" Classes="row">
+          <TextBlock Grid.Column="1" Text="Dungeon" Classes="muted small" />
           <TextBlock Grid.Column="2" Text="Date" Classes="muted small" />
           <TextBlock Grid.Column="3" Text="Clear" Classes="muted small" />
-          <TextBlock Grid.Column="4" Text="Result" Classes="muted small" />
+          <TextBlock Grid.Column="4" Text="Outcome" Classes="muted small" />
           <TextBlock Grid.Column="5" Text="Healer" Classes="muted small" />
           <TextBlock Grid.Column="6" Text="Party" Classes="muted small" />
           <TextBlock Grid.Column="7" Text="Footage" Classes="muted small" />
           <TextBlock Grid.Column="8" Text="Log" Classes="muted small" />
+        </Grid>
+      </Border>
+      <!-- The recording row tops the table while a key records: no Open, no ⋯, and the red dot in the Footage cell ("Log only", with no dot, while no video is made). -->
+      <Border x:Name="RecordingRow" DockPanel.Dock="Top" Height="31" BorderThickness="0,0,0,1" Classes="hairline" Background="#1a1011"
+              IsVisible="{Binding ActiveRecording.IsRecording}">
+        <Grid ColumnDefinitions="36,200,64,104,84,112,*,176,60,64,28" Classes="row" Margin="16,0,16,0"
+              DataContext="{Binding ActiveRecording}" x:DataType="rec:RecordingNowViewModel">
+          <Border Grid.Column="0" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip.Tip="You played">
+            <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Person}" Foreground="{DynamicResource MutedBrush}" />
+          </Border>
+          <TextBlock Grid.Column="1" Text="{Binding Dungeon}" />
+          <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
+          <TextBlock Grid.Column="3" Text="{Binding Elapsed}" />
+          <TextBlock Grid.Column="6" Text="{Binding Roster}" Classes="muted" Margin="0,0,12,0" />
+          <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <controls:RecordingDot Size="8" IsVisible="{Binding ShowsDot}" />
+            <TextBlock Text="{Binding FootageText}" VerticalAlignment="Center" />
+          </StackPanel>
         </Grid>
       </Border>
       <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="16,24,16,0"
@@ -168,16 +211,21 @@
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:RunRowViewModel">
             <StackPanel>
-              <Grid ColumnDefinitions="200,56,64,104,72,112,*,176,60,64,28" Classes="row" Margin="16,0,16,0" Height="30">
-                <TextBlock Grid.Column="0" Text="{Binding DungeonLevel}" />
-                <TextBlock Grid.Column="1" Text="{Binding Region}" Classes="muted" />
+              <Grid ColumnDefinitions="36,200,64,104,84,112,*,176,60,64,28" Classes="row" Margin="16,0,16,0" Height="30">
+                <!-- Your Runs: every recorded Run, and a Raider.IO Run with one of Your characters in its party. The panel carries the tooltip. -->
+                <Border x:Name="YouIcon" Grid.Column="0" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center"
+                        IsVisible="{Binding IsYours}" ToolTip.Tip="{Binding YouPlayedTooltip}">
+                  <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Person}" Foreground="{DynamicResource MutedBrush}" />
+                </Border>
+                <TextBlock Grid.Column="1" Text="{Binding DungeonLevel}" />
                 <TextBlock Grid.Column="2" Text="{Binding Date}" Classes="muted" />
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Clear}" />
-                  <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" />
+                  <TextBlock Text="{Binding Clear}" Classes.muted="{Binding IsClearMuted}" />
+                  <TextBlock Text="{Binding Timer, StringFormat='/ {0}'}" Classes="muted" IsVisible="{Binding HasTimer}" />
                 </StackPanel>
-                <TextBlock Grid.Column="4" Text="{Binding Result}"
-                           Classes.muted="{Binding IsDepleted}" />
+                <TextBlock Grid.Column="4" Text="{Binding OutcomeText}" Background="Transparent"
+                           Classes.muted="{Binding IsOutcomeMuted}"
+                           ToolTip.Tip="{Binding OutcomeTooltip}" />
                 <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
                             ToolTip.Tip="{Binding HealerTooltip}">
                   <Border Width="3" Height="12" Background="{Binding HealerClassSlug, Converter={x:Static controls:ClassColors.Brush}}" />
@@ -195,6 +243,10 @@
                              controls:FootageCellsText.Cells="{Binding FootageCells}"
                              ToolTip.Tip="{Binding FootageTooltip}" />
                 </DockPanel>
+                <!-- A Temporary Recording's Save, on the hovered row beside Open: keeps it from being deleted with its Run. -->
+                <Button x:Name="SaveRecording" Grid.Column="8" Classes="openRow quiet" Content="Save" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Command="{Binding SaveCommand}" IsVisible="{Binding ShowsSave}"
+                        ToolTip.Tip="Keep this recording" />
                 <TextBlock Grid.Column="8" Text="No Log" Foreground="{DynamicResource WarningBrush}"
                            IsVisible="{Binding ShowsNoLog}"
                            ToolTip.Tip="Open the Run to attach a Log" />
@@ -215,11 +267,14 @@
                     <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="menu" Opened="OnMenuOpened">
                       <StackPanel Width="160">
                         <Button Classes="plain menu-item" Content="Refresh from Raider.IO" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
-                                Command="{Binding RefreshCommand}" Click="OnMenuChosen" />
+                                Command="{Binding RefreshCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsRefresh}" />
                         <Button Classes="plain menu-item" Content="Re-download Log" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                                 Command="{Binding RedownloadLogCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsLogItems}" />
                         <Button Classes="plain menu-item" Content="Replace Log…" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                                 Command="{Binding ReplaceLogCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsLogItems}" />
+                        <Button Classes="plain menu-item" Content="Make temporary" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
+                                Command="{Binding MakeTemporaryCommand}" Click="OnMenuChosen" IsVisible="{Binding ShowsMakeTemporary}"
+                                ToolTip.Tip="Delete its recording with the Run when space runs out" />
                         <Border Classes="menu-separator" />
                         <Button Classes="plain menu-item danger" Content="Remove from Library" FontSize="12" Focusable="False" VerticalContentAlignment="Center"
                                 Command="{Binding RemoveCommand}" Click="OnRemoveChosen" />
@@ -231,7 +286,7 @@
 
               <!-- The status lines: the Log's, then while the Run is being opened one per Footage still being
                    checked or with a problem. A line that has nothing to say is gone. -->
-              <StackPanel Margin="16,0,16,8" IsVisible="{Binding ShowsStatusLines}">
+              <StackPanel Margin="52,0,16,8" IsVisible="{Binding ShowsStatusLines}">
                 <!-- Replace Log…: the field for the new link, next to the row, with the refusal under it. -->
                 <Grid ColumnDefinitions="200,*" ColumnSpacing="8" Margin="0,0,0,4" IsVisible="{Binding IsReplacing}">
                   <TextBlock Text="Replace Log" Classes="muted" VerticalAlignment="Center" />

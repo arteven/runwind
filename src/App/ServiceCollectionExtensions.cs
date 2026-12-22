@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Runwind.App.Platform;
+using Runwind.Core.CombatLog;
 using Runwind.Core.Footage;
 using Runwind.Core.GameData;
 using Runwind.Core.GameData.BossMods;
@@ -10,9 +11,11 @@ using Runwind.Core.GameData.OmniCd;
 using Runwind.Core.Library;
 using Runwind.Core.Locations;
 using Runwind.Core.Logs;
+using Runwind.Core.Recording;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
+using Runwind.Core.Threading;
 using Runwind.Core.Time;
 using Runwind.Core.Tools;
 using Runwind.Core.WarcraftLogs;
@@ -28,8 +31,12 @@ public static class ServiceCollectionExtensions
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IFilePicker, AvaloniaFilePicker>();
+        services.TryAddSingleton<IFolderPicker, AvaloniaFolderPicker>();
+        services.AddSingleton<IRunFactsReader, RaiderIoRunFactsReader>();
+        services.AddSingleton<IRunFactsReader, RecordedRunFactsReader>();
         services.AddSingleton<ILogFinder, PastedLinkLogFinder>();
         services.AddSingleton<ILogParser, WarcraftLogsLogParser>();
+        services.AddSingleton<ILogParser, LocalLogSliceParser>();
         services.AddSingleton<IDangerRule, LogPromotionRule>();
         services.AddSingleton<IDangerRule, BossModDangerRule>();
         services.AddSingleton<IDangerRule, EncounterJournalDangerRule>();
@@ -46,6 +53,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IPlayheadClockFactory, InternalPlayheadClockFactory>();
         return services
             .AddSingleton<ViewSettingsSession>()
+            .AddSingleton<RecorderSettingsSession>()
+            .AddSingleton<IUiLoopBound>(provider => provider.GetRequiredService<RecorderSettingsSession>())
+            .AddSingleton<RunwindAddonSession>()
+            .AddSingleton<YourCharacters>()
             .AddSingleton<ToolsSession>()
             .AddSingleton<IToolPrograms>(provider => provider.GetRequiredService<ToolsSession>())
             .AddSingleton<WarcraftLogsSession>()
@@ -64,9 +75,12 @@ public static class ServiceCollectionExtensions
             .AddSingleton<RedownloadLogWorkflow>()
             .AddSingleton<RefreshRunWorkflow>()
             .AddSingleton<RunOriginRegistry>()
+            .AddSingleton<RunFactsReaderRegistry>()
             .AddSingleton<RunLibrary>()
+            .AddSingleton<IUiLoopBound>(provider => provider.GetRequiredService<RunLibrary>())
             .AddSingleton<OpenRunWorkflow>()
             .AddSingleton<OpenRunWithLogWorkflow>()
+            .AddSingleton<AddRecordedRunWorkflow>()
             .AddSingleton<MainWindow>();
     }
 }

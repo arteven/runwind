@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
@@ -35,6 +36,19 @@ public class RunFileCodecTests
     }
 
     [Fact]
+    public void The_character_a_recorded_Run_was_played_as_survives_being_written_and_read_and_is_absent_when_none()
+    {
+        var run = Record(new RaiderIoRunJson());
+
+        var played = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run with { Summary = run.Summary with { PlayedAs = "Pookiexo" } })).ShouldBeOfType<RunFileRead.Read>();
+        var none = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        played.Run.Summary.PlayedAs.ShouldBe("Pookiexo");
+        none.Run.Summary.PlayedAs.ShouldBeNull();
+        JsonNode.Parse(RunFileCodec.Current.Encode(run))!.AsObject()["summary"]!.AsObject().ContainsKey("playedAs").ShouldBeFalse();
+    }
+
+    [Fact]
     public void Twitch_Footage_gets_its_estimated_Sync_when_the_Run_is_kept_and_YouTube_Footage_none()
     {
         var run = Record(new RaiderIoRunJson
@@ -59,6 +73,31 @@ public class RunFileCodecTests
 
         read.Run.Footage[0].Sync.ShouldBe(Sync.EstimateTwitch(new FootageTime(95_000)));
         read.Run.Footage[1].Sync.ShouldBe(set);
+    }
+
+    [Fact]
+    public void A_Sync_from_a_recording_is_kept_in_the_file_with_a_negative_Anchor_too()
+    {
+        var run = Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95), new("twitch", "2100000002", "Tank1", 30)] });
+        var late = Sync.FromRecording(new FootageTime(-4_500));
+        run = run with { Footage = run.Footage.SetItem(0, run.Footage[0] with { Sync = Sync.FromRecording(new FootageTime(31_200)) }).SetItem(1, run.Footage[1] with { Sync = late }) };
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Run.Footage[0].Sync.ShouldBe(Sync.FromRecording(new FootageTime(31_200)));
+        read.Run.Footage[1].Sync.ShouldBe(late);
+    }
+
+    [Fact]
+    public void A_Saved_Run_reads_back_Saved_and_a_Temporary_one_has_no_saved_field()
+    {
+        var run = Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95)] });
+
+        JsonNode.Parse(RunFileCodec.Current.Encode(run))!.AsObject().ContainsKey("saved").ShouldBeFalse();
+        var saved = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run with { Saved = true })).ShouldBeOfType<RunFileRead.Read>();
+
+        saved.Run.Saved.ShouldBeTrue();
+        RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>().Run.Saved.ShouldBeFalse();
     }
 
     [Fact]
@@ -146,12 +185,68 @@ public class RunFileCodecTests
         RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(root.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
     }
 
-    [Fact]
-    public void A_depleted_Run_survives_too()
+    public static TheoryData<Outcome> Outcomes => new()
     {
-        var run = Record(new RaiderIoRunJson { Chests = 0 });
+        new Outcome.Timed(2),
+        new Outcome.Timed(),
+        new Outcome.OverTime(),
+        new Outcome.Abandoned(),
+        new Outcome.Unknown(UnknownReason.LogWentSilent),
+        new Outcome.Unknown(UnknownReason.GameClosed),
+        new Outcome.Unknown(UnknownReason.RecoveredAfterCrash),
+    };
 
-        RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>().Run.Summary.Result.ShouldBeOfType<RunResult.Depleted>();
+    [Theory]
+    [MemberData(nameof(Outcomes))]
+    public void Every_Outcome_survives_being_written_and_read(Outcome outcome)
+    {
+        var run = Record(new RaiderIoRunJson());
+        run = run with { Summary = run.Summary with { Outcome = outcome } };
+
+        var read = RunFileCodec.Current.Decode(RunFileCodec.Current.Encode(run)).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Upgraded.ShouldBeFalse();
+        read.Run.Summary.Outcome.ShouldBe(outcome);
+    }
+
+    [Fact]
+    public void A_Timed_without_an_upgrade_count_is_written_without_one()
+    {
+        var run = Record(new RaiderIoRunJson());
+        run = run with { Summary = run.Summary with { Outcome = new Outcome.Timed() } };
+
+        var outcome = JsonNode.Parse(RunFileCodec.Current.Encode(run))!["summary"]!["outcome"]!.AsObject();
+
+        outcome["kind"]!.GetValue<string>().ShouldBe("timed");
+        outcome.ContainsKey("upgrades").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("""{ "kind": "timed", "upgrades": 3 }""", 3)]
+    [InlineData("""{ "kind": "depleted" }""", null)]
+    public void A_file_from_before_the_Outcome_still_reads(string result, int? upgrades)
+    {
+        // The old file keeps it under "result", with the kinds "timed" and "depleted".
+        var root = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!.AsObject();
+        var summary = root["summary"]!.AsObject();
+        summary.Remove("outcome");
+        summary["result"] = JsonNode.Parse(result);
+
+        var read = RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(root.ToJsonString())).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Run.Summary.Outcome.ShouldBe(upgrades is { } count ? new Outcome.Timed(count) : new Outcome.OverTime());
+    }
+
+    [Theory]
+    [InlineData("""{ "kind": "sunk" }""")]
+    [InlineData("""{ "kind": "unknown", "reason": "aliens" }""")]
+    [InlineData("""{ "kind": "unknown" }""")]
+    public void An_Outcome_of_an_unknown_kind_or_reason_makes_the_file_unreadable(string outcome)
+    {
+        var root = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!.AsObject();
+        root["summary"]!["outcome"] = JsonNode.Parse(outcome);
+
+        RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(root.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
     }
 
     [Theory]
@@ -179,6 +274,51 @@ public class RunFileCodecTests
     }
 
     [Fact]
+    public void Footage_is_written_by_its_locator()
+    {
+        var run = Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95), new("youtube", "abcDEF12345", "Tank1")] });
+
+        var footage = JsonNode.Parse(RunFileCodec.Current.Encode(run))!["footage"]!.AsArray();
+
+        footage[0]!["locator"]!.ToJsonString().ShouldBe("""{"type":"twitch","videoId":"2100000001"}""");
+        footage[1]!["locator"]!.ToJsonString().ShouldBe("""{"type":"youtube","videoId":"abcDEF12345"}""");
+        footage[0]!.AsObject().ContainsKey("platform").ShouldBeFalse();
+        footage[0]!.AsObject().ContainsKey("videoId").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void A_file_written_with_a_platform_and_a_video_id_is_upgraded_to_a_locator()
+    {
+        var run = Record(new RaiderIoRunJson { Videos = [new("twitch", "2100000001", "Healer1", 95), new("youtube", "abcDEF12345", "Tank1")] });
+        var old = JsonNode.Parse(RunFileCodec.Current.Encode(run))!.AsObject();
+        old["schemaVersion"] = 1;
+        foreach (var footage in old["footage"]!.AsArray().Select(node => node!.AsObject()))
+        {
+            var locator = footage["locator"]!.AsObject();
+            footage["platform"] = locator["type"]!.GetValue<string>();
+            footage["videoId"] = locator["videoId"]!.GetValue<string>();
+            footage.Remove("locator");
+        }
+
+        var read = RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(old.ToJsonString())).ShouldBeOfType<RunFileRead.Read>();
+
+        read.Upgraded.ShouldBeTrue();
+        read.FromVersion.ShouldBe(1);
+        read.Run.Footage.ShouldBe(run.Footage);
+        read.Run.Footage.Select(footage => footage.Locator)
+            .ShouldBe([new FootageLocator.Twitch("2100000001"), new FootageLocator.YouTube("abcDEF12345")]);
+    }
+
+    [Fact]
+    public void Footage_of_an_unknown_type_makes_the_file_unreadable()
+    {
+        var file = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson { Videos = [new("youtube", "abcDEF12345", "Tank1")] })))!.AsObject();
+        file["footage"]![0]!["locator"]!["type"] = "vimeo";
+
+        RunFileCodec.Current.Decode(Encoding.UTF8.GetBytes(file.ToJsonString())).ShouldBeOfType<RunFileRead.Unreadable>();
+    }
+
+    [Fact]
     public void The_file_names_its_schema_version()
     {
         var json = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson())))!;
@@ -196,6 +336,7 @@ public class RunFileCodecTests
             new RunFileUpgrade(2, file => { Rename((JsonObject)file["summary"]!, "dungeonName", "dungeon"); return file; }),
         ]);
         var old = JsonNode.Parse(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson { Dungeon = "Darkflame Cleft" })))!.AsObject();
+        old["schemaVersion"] = 1;
 
         var read = codec.Decode(Encoding.UTF8.GetBytes(old.ToJsonString())).ShouldBeOfType<RunFileRead.Read>();
 
@@ -208,7 +349,7 @@ public class RunFileCodecTests
     [Fact]
     public void A_file_with_no_upgrade_for_its_version_is_unreadable()
     {
-        var codec = new RunFileCodec(2, []);
+        var codec = new RunFileCodec(RunFileCodec.CurrentVersion + 1, []);
 
         codec.Decode(RunFileCodec.Current.Encode(Record(new RaiderIoRunJson()))).ShouldBeOfType<RunFileRead.Unreadable>();
     }
@@ -276,7 +417,7 @@ public class RunFileCodecTests
             && x.Id == y.Id && x.Origin == y.Origin
             && x.Summary.Dungeon == y.Summary.Dungeon && x.Summary.Level == y.Summary.Level && x.Summary.Region == y.Summary.Region
             && x.Summary.CompletedAt == y.Summary.CompletedAt && x.Summary.ClearTime == y.Summary.ClearTime && x.Summary.Timer == y.Summary.Timer
-            && x.Summary.Result == y.Summary.Result && x.Summary.HasLog == y.Summary.HasLog
+            && x.Summary.Outcome == y.Summary.Outcome && x.Summary.HasLog == y.Summary.HasLog
             && x.Summary.Roster.SequenceEqual(y.Summary.Roster);
 
         public int GetHashCode(RunRecord obj) => obj.Id.GetHashCode();

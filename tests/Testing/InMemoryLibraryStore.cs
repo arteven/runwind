@@ -7,7 +7,7 @@ namespace Runwind.Testing;
 /// <summary>A Library store that lives in memory. Set <see cref="AddFailure"/> to make keeping a Run fail.</summary>
 public sealed class InMemoryLibraryStore : ILibraryStore
 {
-    private readonly Dictionary<RunId, (RunRecord Run, byte[] Snapshot)> _runs = [];
+    private readonly Dictionary<RunId, (RunRecord Run, Dictionary<string, RawFile> Files)> _runs = [];
 
     /// <summary>Thrown by <see cref="AddAsync"/> while set.</summary>
     public Exception? AddFailure { get; set; }
@@ -15,8 +15,8 @@ public sealed class InMemoryLibraryStore : ILibraryStore
     /// <summary>Thrown by <see cref="SaveAsync"/> while set, after nothing has been kept.</summary>
     public Exception? SaveFailure { get; set; }
 
-    /// <summary>Thrown by <see cref="ReplaceSnapshotAsync"/> while set, after nothing has been kept.</summary>
-    public Exception? ReplaceSnapshotFailure { get; set; }
+    /// <summary>Thrown by <see cref="ReplaceFilesAsync"/> while set, after nothing has been kept.</summary>
+    public Exception? ReplaceFilesFailure { get; set; }
 
     /// <summary>Thrown by <see cref="ScanAsync"/> while set.</summary>
     public Exception? ScanFailure { get; set; }
@@ -42,22 +42,39 @@ public sealed class InMemoryLibraryStore : ILibraryStore
     /// <summary>The Runs kept so far.</summary>
     public IReadOnlyCollection<RunRecord> Runs => [.. _runs.Values.Select(entry => entry.Run)];
 
-    /// <summary>Keeps a Run as if an earlier session had opened it.</summary>
-    public void Seed(RunRecord run, byte[] snapshot) => _runs[run.Id] = (run, snapshot);
+    /// <summary>Keeps a Run and its raw files as if an earlier session had opened it.</summary>
+    public void Seed(RunRecord run, params RawFile[] files) => _runs[run.Id] = (run, ByName(files));
+
+    /// <summary>Keeps a Run opened from Raider.IO, with its snapshot, as if an earlier session had opened it.</summary>
+    public void Seed(RunRecord run, byte[] raiderIoSnapshot) => Seed(run, new RawFile(RaiderIoRunFactsReader.SnapshotFileName, raiderIoSnapshot));
+
+    private static Dictionary<string, RawFile> ByName(IReadOnlyList<RawFile> files) => files.ToDictionary(file => file.Name, StringComparer.Ordinal);
 
     public Task<IReadOnlyList<RunRecord>> ScanAsync(CancellationToken cancellationToken) =>
         ScanFailure is not null
             ? Task.FromException<IReadOnlyList<RunRecord>>(ScanFailure)
             : Task.FromResult<IReadOnlyList<RunRecord>>([.. _runs.Values.Select(entry => entry.Run)]);
 
-    public Task AddAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
+    public Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken) => AddAsync(run, files, [], cancellationToken);
+
+    public Task AddAsync(RunRecord run, IReadOnlyList<RawFile> files, IReadOnlyList<LogFile> logFiles, CancellationToken cancellationToken)
     {
         if (AddFailure is not null)
         {
             return Task.FromException(AddFailure);
         }
 
-        _runs[run.Id] = (run, raiderIoSnapshot);
+        if (logFiles.Count > 0 && run.Log is null)
+        {
+            return Task.FromException(new ArgumentException("The Run names no Log for these Log files.", nameof(run)));
+        }
+
+        _runs[run.Id] = (run, ByName(files));
+        if (logFiles.Count > 0)
+        {
+            LogFiles[run.Id] = logFiles;
+        }
+
         return Task.CompletedTask;
     }
 
@@ -73,28 +90,47 @@ public sealed class InMemoryLibraryStore : ILibraryStore
             return Task.FromException(new FileNotFoundException($"No Run {run.Id}"));
         }
 
-        _runs[run.Id] = (run, entry.Snapshot);
+        _runs[run.Id] = (run, entry.Files);
         return Task.CompletedTask;
     }
 
-    public Task ReplaceSnapshotAsync(RunRecord run, byte[] raiderIoSnapshot, CancellationToken cancellationToken)
+    public Task ReplaceFilesAsync(RunRecord run, IReadOnlyList<RawFile> files, CancellationToken cancellationToken)
     {
-        if (ReplaceSnapshotFailure is not null)
+        if (ReplaceFilesFailure is not null)
         {
-            return Task.FromException(ReplaceSnapshotFailure);
+            return Task.FromException(ReplaceFilesFailure);
         }
 
-        if (!_runs.ContainsKey(run.Id))
+        if (!_runs.TryGetValue(run.Id, out var entry))
         {
             return Task.FromException(new FileNotFoundException($"No Run {run.Id}"));
         }
 
-        _runs[run.Id] = (run, raiderIoSnapshot);
+        var replaced = new Dictionary<string, RawFile>(entry.Files, StringComparer.Ordinal);
+        foreach (var file in ByName(files))
+        {
+            replaced[file.Key] = file.Value;
+        }
+
+        _runs[run.Id] = (run, replaced);
         return Task.CompletedTask;
     }
 
-    public Task<byte[]> ReadSnapshotAsync(RunId id, CancellationToken cancellationToken) =>
-        _runs.TryGetValue(id, out var entry) ? Task.FromResult(entry.Snapshot) : Task.FromException<byte[]>(new FileNotFoundException($"No Run {id}"));
+    public Task<byte[]> ReadFileAsync(RunId id, string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            RawFile.CheckName(name);
+        }
+        catch (ArgumentException ex)
+        {
+            return Task.FromException<byte[]>(ex);
+        }
+
+        return _runs.TryGetValue(id, out var entry) && entry.Files.TryGetValue(name, out var file)
+            ? Task.FromResult(file.Body)
+            : Task.FromException<byte[]>(new FileNotFoundException($"No file {name} for Run {id}"));
+    }
 
     public Task AttachLogAsync(RunRecord run, IReadOnlyList<LogFile> files, CancellationToken cancellationToken)
     {
@@ -108,7 +144,7 @@ public sealed class InMemoryLibraryStore : ILibraryStore
             return Task.FromException(new FileNotFoundException($"No Run {run.Id}"));
         }
 
-        _runs[run.Id] = (run, entry.Snapshot);
+        _runs[run.Id] = (run, entry.Files);
         LogFiles[run.Id] = files;
         return Task.CompletedTask;
     }

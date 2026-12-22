@@ -5,11 +5,11 @@ using Runwind.Core.WarcraftLogs;
 namespace Runwind.Testing;
 
 /// <summary>
-/// A Log source that lives in memory: it answers for the reports added with <see cref="Add"/> and
+/// A Warcraft Logs Log source that lives in memory: it answers for the reports added with <see cref="Add"/> and
 /// says a report it doesn't know doesn't exist. Set <see cref="Forced"/> to make every request
 /// answer the same.
 /// </summary>
-public sealed class InMemoryLogSource : ILogSource
+public sealed class InMemoryWarcraftLogsLogSource : IWarcraftLogsLogSource
 {
     private readonly Dictionary<string, WarcraftLogsReportJson> _reports = [];
     private readonly HashSet<string> _private = [];
@@ -38,7 +38,7 @@ public sealed class InMemoryLogSource : ILogSource
     public double PointsLimit { get; set; } = 3600;
 
     /// <summary>The requests asked, in order, including the ones refused for points.</summary>
-    public List<LogRequest> Requests { get; } = [];
+    public List<WarcraftLogsRequest> Requests { get; } = [];
 
     /// <summary>
     /// Uses the hour's points up once <paramref name="answered"/> requests have been answered: the next request is
@@ -56,7 +56,7 @@ public sealed class InMemoryLogSource : ILogSource
 
     public bool Handles(LogLocator locator) => locator is LogLocator.WarcraftLogs;
 
-    public async Task<LogResponse> FetchAsync(LogRequest request, CancellationToken cancellationToken)
+    public async Task<LogResponse> FetchAsync(WarcraftLogsRequest request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
         if (Gate is not null && Requests.Count > RequestsBeforeGate)
@@ -83,10 +83,10 @@ public sealed class InMemoryLogSource : ILogSource
 
         var code = request switch
         {
-            LogRequest.ReportFights fights => fights.ReportCode,
-            LogRequest.FightHeader header => header.ReportCode,
-            LogRequest.Abilities abilities => abilities.ReportCode,
-            LogRequest.Events events => events.ReportCode,
+            WarcraftLogsRequest.ReportFights fights => fights.ReportCode,
+            WarcraftLogsRequest.FightHeader header => header.ReportCode,
+            WarcraftLogsRequest.Abilities abilities => abilities.ReportCode,
+            WarcraftLogsRequest.Events events => events.ReportCode,
             _ => throw new InvalidOperationException($"Unhandled log request {request.GetType().Name}"),
         };
 
@@ -102,10 +102,10 @@ public sealed class InMemoryLogSource : ILogSource
 
         var body = request switch
         {
-            LogRequest.ReportFights => report.FightsAnswer(),
-            LogRequest.FightHeader header => report.FightHeaderAnswer(header.Fight),
-            LogRequest.Abilities => report.AbilitiesAnswer(),
-            LogRequest.Events events => EventsPage(report, events),
+            WarcraftLogsRequest.ReportFights => report.FightsAnswer(),
+            WarcraftLogsRequest.FightHeader header => report.FightHeaderAnswer(header.Fight),
+            WarcraftLogsRequest.Abilities => report.AbilitiesAnswer(),
+            WarcraftLogsRequest.Events events => EventsPage(report, events),
             _ => throw new InvalidOperationException($"Unhandled log request {request.GetType().Name}"),
         };
         _answered++;
@@ -113,7 +113,7 @@ public sealed class InMemoryLogSource : ILogSource
     }
 
     // One page of a stream: what the report holds of it, and nothing for the streams no test needs yet.
-    private JsonObject EventsPage(WarcraftLogsReportJson report, LogRequest.Events request)
+    private JsonObject EventsPage(WarcraftLogsReportJson report, WarcraftLogsRequest.Events request)
     {
         var fight = report.Fights.First(candidate => candidate.Id == request.Fight);
         var next = NextPage(request);
@@ -137,7 +137,7 @@ public sealed class InMemoryLogSource : ILogSource
     }
 
     // Pages are a minute of the fight long, so the page a request is on is how far it is from the fight's start.
-    private long? NextPage(LogRequest.Events events)
+    private long? NextPage(WarcraftLogsRequest.Events events)
     {
         var page = (events.From - _reports[events.ReportCode].Fights.First(fight => fight.Id == events.Fight).Start) / 60000 + 1;
         return page < PagesPerStream ? events.From + 60000 : null;

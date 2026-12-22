@@ -15,12 +15,14 @@ public partial class MainWindow
         if (_shell is not null)
         {
             _shell.PropertyChanged -= OnShellChanged;
+            _shell.QuitApproved -= OnQuitApproved;
         }
 
         _shell = DataContext as ShellViewModel;
         if (_shell is not null)
         {
             _shell.PropertyChanged += OnShellChanged;
+            _shell.QuitApproved += OnQuitApproved;
         }
 
         ShowVideoWindowFor(_shell?.DetachedReplay);
@@ -30,6 +32,13 @@ public partial class MainWindow
     {
         CloseVideoWindow();
         base.OnClosed(e);
+    }
+
+    // Stop and quit was chosen: the Recorder stops the Recording cleanly as the app goes down, so the window just closes.
+    private void OnQuitApproved(object? sender, EventArgs e)
+    {
+        _quitApproved = true;
+        Close();
     }
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
@@ -53,7 +62,7 @@ public partial class MainWindow
             return;
         }
 
-        var window = new VideoWindow(_player, _render) { DataContext = replay, IsAsking = () => _shell?.RemoveConfirmation is not null };
+        var window = new VideoWindow(_player, _render) { DataContext = replay, IsAsking = () => _shell?.RemoveConfirmation is not null || _shell?.QuitConfirmation is not null };
         // Closing it by its own close button docks the video, as Dock does.
         window.Closed += (_, _) =>
         {

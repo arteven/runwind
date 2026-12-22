@@ -7,8 +7,11 @@ Runwind is a personal tool for reviewing World of Warcraft Mythic+ runs, healer-
 ### The run
 
 **Run**:
-One Mythic+ keystone attempt, however it ended. Raider.IO need not know about it.
+One Mythic+ keystone attempt, as identified by Raider.IO or, for one the **Recorder** kept, by the id Runwind gave it.
 _Avoid_: Key, dungeon, attempt
+
+**Origin**:
+Where a **Run** came from: a Raider.IO link, or recorded by Runwind. A **Run** of one **Origin** is never the same **Run** as one of another, even for the same key.
 
 **Outcome**:
 How a **Run** ended: **Timed**, **Over time** (completed past the timer), **Abandoned** (you left the dungeon and did not come back) or **Unknown** (the recording stopped without the game saying: the log went silent, the game closed, or the file was recovered after a crash). A **Run** you recorded has no upgrade count.
@@ -19,7 +22,7 @@ The **Runs** you've opened or recorded, kept on this machine.
 _Avoid_: History, collection, saved runs
 
 **Pull**:
-One combat segment within a **Run**, either a boss or trash.
+One combat segment within a **Run**, either a boss or trash. A recorded Run's log doesn't mark trash, so its trash Pulls are cut by "new pack or half dead": a unit first touched long after the last new one, or once half the Pull's units have died, starts the next, and the Pull is named after the unit that took the most party damage.
 _Avoid_: Fight, encounter, pack
 
 **Enemy ability**:
@@ -39,7 +42,7 @@ A moment in a **Run** when a player's health fell to a sliver (10% by default) a
 _Avoid_: Close call, low health
 
 **Spike**:
-A short stretch of a **Run** when the whole party takes heavy damage at once. Spikes that overlap or nearly touch count as one.
+A short stretch of a **Run** when the whole party takes heavy damage at once: a 5 s window of the party's damage that reaches the 95th percentile of that Run's own windows, so every Run has Spikes at its hardest moments. Spikes that overlap or nearly touch count as one.
 _Avoid_: Burst, damage window, big pull
 
 **Lust window**:
@@ -68,13 +71,23 @@ Someone else's **External** or **Raid cooldown** as it reached a player: once pe
 
 ### Sources
 
+**Recorder**:
+The part of Runwind that records keys automatically.
+
 **Footage**:
 A video recording of a **Run**. One **Run** can have several, for example different players' points of view.
 _Avoid_: VOD, stream, clip
 
+**Footage locator**:
+Where a piece of **Footage** lives: the platform and the platform's id of the video, never a stream address; for a recording the **Recorder** made, the name of its file in the recordings folder. It is the Footage's identity, so two pieces of Footage are the same video when their locators are equal. `run.json` keeps it under `locator`.
+
 **Recording**:
-**Footage** that Runwind itself captured of a **Run**. A **Recording** is **Temporary** until you save it. Only recordings are ever deleted by Runwind: when the space they may use runs out, the oldest **Temporary** one goes, and its **Run** goes with it.
+What the **Recorder** makes of one key: its video file and the part of your own game's combat log written during the key. Once it is finished it becomes a **Run** of **Origin** recorded, with that video as its **Footage** and that part of the log as its **Log**. A **Recording** is **Temporary** until you save it. Only recordings are ever deleted by Runwind: when the space they may use runs out, the oldest **Temporary** one goes, and its **Run** goes with it.
 _Avoid_: Capture, clip
+
+**Your characters**:
+The characters you play: the ones your own game flagged as yours in the **Runs** the **Recorder** recorded, and the ones you add by hand in Settings. A **Run** of yours carries the person icon in the **Library**: every recorded **Run**, and any other **Run** whose roster holds one of them.
+_Avoid_: My characters, alts, roster
 
 **Temporary**:
 A recorded **Run** you haven't saved. When space runs out, the oldest **Temporary** **Run** is deleted with its **Recording**, without notice. Every **Recording** starts **Temporary**.
@@ -88,15 +101,15 @@ Asking whether a piece of **Footage** can still be played, without playing it. I
 _Avoid_: Validation, health check
 
 **Log**:
-The combat log data that covers a **Run**, from Warcraft Logs or from your own game.
-_Avoid_: Report, combat log, parse
+What a **Run**'s events are read from: the Warcraft Logs report data that covers it or, for a recorded **Run**, the part of your own game's combat log written during its key.
+_Avoid_: Report, parse, and "combat log" for anything but that own file
 
 **Runwind addon**:
 The small in-game addon Runwind installs into World of Warcraft so the game writes the combat log, with advanced detail, for every key. It is the only part of Runwind that runs inside the game.
 _Avoid_: Logger, SimpleCombatLogger, plugin
 
 **Log locator**:
-Where a **Log** lives: for Warcraft Logs, the report code and the fight in it (the one place the host's own words, _report_ and _fight_, are kept: see `docs/adr/0002-log-locator-names-the-warcraft-logs-fight.md`). A **Run** keeps the locator of the fight that matched it, which may not be the fight the pasted link named.
+Where a **Log** lives: for Warcraft Logs, the report code and the fight in it (the one place the host's own words, _report_ and _fight_, are kept: see `docs/adr/0002-log-locator-names-the-warcraft-logs-fight.md`). A **Run** keeps the locator of the fight that matched it, which may not be the fight the pasted link named. A recorded **Run**'s locator names the slice of your own combat log kept with it, which is never downloaded.
 
 **Log status line**:
 The line under a **Run**'s row while its **Log** downloads (a ring and how far it is) or when it failed to attach (red, with the reason). The **Replay** of a **Run** without a **Log** shows the same line under its attach field. It vanishes when the **Log** is in.

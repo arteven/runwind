@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Runwind.Core.Footage;
 using Runwind.Core.Logs;
 using Runwind.Core.Runs;
 using Runwind.Core.Time;
@@ -20,10 +21,12 @@ public sealed record RunFileUpgrade(int From, Func<JsonObject, JsonObject> Apply
 public sealed class RunFileCodec
 {
     /// <summary>The schema this build writes.</summary>
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
-    /// <summary>The codec the app uses. Version 1 is the first schema, so it has nothing to upgrade yet.</summary>
-    public static RunFileCodec Current { get; } = new(CurrentVersion, []);
+    /// <summary>
+    /// The codec the app uses. Version 2 names each Footage by a locator, where version 1 had its platform and video id apart.
+    /// </summary>
+    public static RunFileCodec Current { get; } = new(CurrentVersion, [new RunFileUpgrade(1, FootageLocatorFirst)]);
 
     private readonly int _currentVersion;
     private readonly Dictionary<int, RunFileUpgrade> _upgrades;
@@ -36,28 +39,68 @@ public sealed class RunFileCodec
         _upgrades = upgrades.ToDictionary(upgrade => upgrade.From);
     }
 
+    // Version 1 to 2: each Footage's "platform" and "videoId" become its "locator".
+    private static JsonObject FootageLocatorFirst(JsonObject file)
+    {
+        foreach (var footage in Array(file, "footage"))
+        {
+            var platform = footage["platform"] ?? throw new FormatException("a Footage with no platform");
+            var videoId = footage["videoId"] ?? throw new FormatException("a Footage with no video id");
+            footage.Remove("platform");
+            footage.Remove("videoId");
+            footage["locator"] = new JsonObject { ["type"] = platform.DeepClone(), ["videoId"] = videoId.DeepClone() };
+        }
+
+        return file;
+    }
+
     public byte[] Encode(RunRecord run)
     {
         var summary = run.Summary;
+        var summaryNode = new JsonObject
+        {
+            ["dungeon"] = summary.Dungeon,
+            ["level"] = summary.Level,
+            ["region"] = summary.Region,
+            ["completedAt"] = summary.CompletedAt.ToString("O", CultureInfo.InvariantCulture),
+            ["clearTimeMs"] = (long)summary.ClearTime.TotalMilliseconds,
+        };
+
+        // Absent for a Run with no par time.
+        if (summary.Timer is { } timer)
+        {
+            summaryNode["timerMs"] = (long)timer.TotalMilliseconds;
+        }
+
+        summaryNode["outcome"] = EncodeOutcome(summary.Outcome);
+        summaryNode["roster"] = new JsonArray([.. summary.Roster.Select(EncodeMember)]);
+        summaryNode["hasLog"] = summary.HasLog;
+
+        // Absent unless a recorded Run's Log flagged the user's unit.
+        if (summary.PlayedAs is { } playedAs)
+        {
+            summaryNode["playedAs"] = playedAs;
+        }
+
         var root = new JsonObject
         {
             ["schemaVersion"] = _currentVersion,
             ["id"] = run.Id.Value,
             ["origin"] = RunOriginRegistry.Encode(run.Origin),
-            ["summary"] = new JsonObject
-            {
-                ["dungeon"] = summary.Dungeon,
-                ["level"] = summary.Level,
-                ["region"] = summary.Region,
-                ["completedAt"] = summary.CompletedAt.ToString("O", CultureInfo.InvariantCulture),
-                ["clearTimeMs"] = (long)summary.ClearTime.TotalMilliseconds,
-                ["timerMs"] = (long)summary.Timer.TotalMilliseconds,
-                ["result"] = EncodeResult(summary.Result),
-                ["roster"] = new JsonArray([.. summary.Roster.Select(EncodeMember)]),
-                ["hasLog"] = summary.HasLog,
-            },
+            ["summary"] = summaryNode,
             ["footage"] = new JsonArray([.. run.Footage.Select(EncodeFootage)]),
         };
+        if (run.Video is { } video)
+        {
+            root["video"] = EncodeVideo(video);
+        }
+
+        // Absent is Temporary.
+        if (run.Saved)
+        {
+            root["saved"] = true;
+        }
+
         if (run.Log is { } log)
         {
             root["log"] = LogRegistry.Encode(log);
@@ -135,17 +178,38 @@ public sealed class RunFileCodec
                 Str(summary, "region"),
                 DateTimeOffset.Parse(Str(summary, "completedAt"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
                 TimeSpan.FromMilliseconds(Long(summary, "clearTimeMs")),
-                TimeSpan.FromMilliseconds(Long(summary, "timerMs")),
-                DecodeResult(Object(summary, "result")),
+                summary["timerMs"] is null ? null : TimeSpan.FromMilliseconds(Long(summary, "timerMs")),
+                DecodeOutcome(summary["outcome"] as JsonObject ?? Object(summary, "result")),
                 [.. Array(summary, "roster").Select(DecodeMember)],
-                Bool(summary, "hasLog")),
+                Bool(summary, "hasLog"))
+            {
+                PlayedAs = summary["playedAs"] is null ? null : Str(summary, "playedAs"),
+            },
             [.. Array(root, "footage").Select(DecodeFootage)],
             root["log"] is JsonObject log ? LogRegistry.Decode(log) : null)
         {
             // Absent while every player is as their role has them.
             TrackedChanges = root["trackedChanges"] is null ? [] : [.. Array(root, "trackedChanges").Select(DecodeTrackedChange)],
+            Video = root["video"] is JsonObject video ? DecodeVideo(video) : null,
+            Saved = root["saved"] is not null && Bool(root, "saved"),
         };
     }
+
+    private static JsonObject EncodeVideo(VideoState video) => video switch
+    {
+        VideoState.Recorded => new JsonObject { ["kind"] = "recorded" },
+        VideoState.Partial partial => new JsonObject { ["kind"] = "partial", ["stopsAtMs"] = partial.StopsAt.Milliseconds, ["reason"] = partial.Reason },
+        VideoState.NoVideo noVideo => new JsonObject { ["kind"] = "noVideo", ["reason"] = noVideo.Reason },
+        _ => throw new InvalidOperationException($"Cannot save a video state of {video.GetType().Name}."),
+    };
+
+    private static VideoState DecodeVideo(JsonObject video) => Str(video, "kind") switch
+    {
+        "recorded" => new VideoState.Recorded(),
+        "partial" => new VideoState.Partial(new FootageTime(Long(video, "stopsAtMs")), Str(video, "reason")),
+        "noVideo" => new VideoState.NoVideo(Str(video, "reason")),
+        var kind => throw new FormatException($"unknown video state '{kind}'"),
+    };
 
     private static JsonObject EncodeTrackedChange(TrackedChange change) => new()
     {
@@ -156,18 +220,41 @@ public sealed class RunFileCodec
 
     private static TrackedChange DecodeTrackedChange(JsonObject change) => new(Str(change, "name"), Str(change, "realm"), Bool(change, "tracked"));
 
-    private static JsonObject EncodeResult(RunResult result) => result switch
+    private static JsonObject EncodeOutcome(Outcome outcome) => outcome switch
     {
-        RunResult.Timed timed => new JsonObject { ["kind"] = "timed", ["upgrades"] = timed.Upgrades },
-        RunResult.Depleted => new JsonObject { ["kind"] = "depleted" },
-        _ => throw new InvalidOperationException($"Cannot save a result of {result.GetType().Name}."),
+        // A Timed without upgrades has no "upgrades" field.
+        Outcome.Timed { Upgrades: { } upgrades } => new JsonObject { ["kind"] = "timed", ["upgrades"] = upgrades },
+        Outcome.Timed => new JsonObject { ["kind"] = "timed" },
+        Outcome.OverTime => new JsonObject { ["kind"] = "overTime" },
+        Outcome.Abandoned => new JsonObject { ["kind"] = "abandoned" },
+        Outcome.Unknown unknown => new JsonObject { ["kind"] = "unknown", ["reason"] = EncodeReason(unknown.Reason) },
+        _ => throw new InvalidOperationException($"Cannot save an Outcome of {outcome.GetType().Name}."),
     };
 
-    private static RunResult DecodeResult(JsonObject result) => Str(result, "kind") switch
+    // A file from before the Outcome keeps it under "result", where Over time is called "depleted" and Timed always has its upgrades.
+    private static Outcome DecodeOutcome(JsonObject outcome) => Str(outcome, "kind") switch
     {
-        "timed" => new RunResult.Timed(Int(result, "upgrades")),
-        "depleted" => new RunResult.Depleted(),
-        var kind => throw new FormatException($"unknown result '{kind}'"),
+        "timed" => new Outcome.Timed(outcome["upgrades"] is null ? null : Int(outcome, "upgrades")),
+        "overTime" or "depleted" => new Outcome.OverTime(),
+        "abandoned" => new Outcome.Abandoned(),
+        "unknown" => new Outcome.Unknown(DecodeReason(Str(outcome, "reason"))),
+        var kind => throw new FormatException($"unknown Outcome '{kind}'"),
+    };
+
+    private static string EncodeReason(UnknownReason reason) => reason switch
+    {
+        UnknownReason.LogWentSilent => "logWentSilent",
+        UnknownReason.GameClosed => "gameClosed",
+        UnknownReason.RecoveredAfterCrash => "recoveredAfterCrash",
+        _ => throw new InvalidOperationException($"Cannot save an Unknown reason {reason}."),
+    };
+
+    private static UnknownReason DecodeReason(string reason) => reason switch
+    {
+        "logWentSilent" => UnknownReason.LogWentSilent,
+        "gameClosed" => UnknownReason.GameClosed,
+        "recoveredAfterCrash" => UnknownReason.RecoveredAfterCrash,
+        _ => throw new FormatException($"unknown Unknown reason '{reason}'"),
     };
 
     private static JsonObject EncodeMember(RosterMember member)
@@ -209,8 +296,7 @@ public sealed class RunFileCodec
     {
         var node = new JsonObject
         {
-            ["platform"] = footage.Platform.ToString().ToLowerInvariant(),
-            ["videoId"] = footage.VideoId,
+            ["locator"] = FootageResolverRegistry.Encode(footage.Locator),
             ["pov"] = footage.Pov,
         };
         if (footage.TwitchStart is { } start)
@@ -234,13 +320,7 @@ public sealed class RunFileCodec
     private static RunFootage DecodeFootage(JsonObject footage)
     {
         var read = RunFootage.From(new FootageOffer(
-            Str(footage, "platform") switch
-            {
-                "twitch" => FootagePlatform.Twitch,
-                "youtube" => FootagePlatform.YouTube,
-                var platform => throw new FormatException($"unknown platform '{platform}'"),
-            },
-            Str(footage, "videoId"),
+            FootageResolverRegistry.Decode(Object(footage, "locator")),
             footage["twitchStartMs"] is { } start ? new FootageTime(start.GetValue<long>()) : null,
             Str(footage, "pov")));
 
@@ -293,6 +373,7 @@ public sealed class RunFileCodec
         {
             SyncOrigin.Estimated => "estimated",
             SyncOrigin.Set => "set",
+            SyncOrigin.Recorded => "recorded",
             _ => throw new InvalidOperationException($"Cannot save a Sync of origin {sync.Origin}."),
         },
         ["anchors"] = new JsonArray(new JsonObject { ["footageMs"] = sync.Anchor.Footage.Milliseconds, ["logMs"] = sync.Anchor.Log.Milliseconds }),
@@ -305,6 +386,7 @@ public sealed class RunFileCodec
         {
             "estimated" => SyncOrigin.Estimated,
             "set" => SyncOrigin.Set,
+            "recorded" => SyncOrigin.Recorded,
             var other => throw new FormatException($"unknown Sync origin '{other}'"),
         };
         SyncSetting? setting = null;

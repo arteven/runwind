@@ -119,7 +119,7 @@ public sealed class Db2DescriptionTemplateTests
             ["SpellDispelType"] = "ID,Name_lang\n1,Magic\n2,Curse\n3,Disease\n4,Poison\n9,Enrage\n11,Bleed\n",
             ["SpellName"] = "ID,Name_lang\n1,Main\n2,Other\n",
             ["Spell"] = $"ID,Description_lang,AuraDescription_lang\n1,\"{template}\",\n2,Adds $s1.,\n",
-            ["SpellMisc"] = "SpellID,DifficultyID,CastingTimeIndex,DurationIndex\n1,0,0,1\n",
+            ["SpellMisc"] = "SpellID,DifficultyID,CastingTimeIndex,DurationIndex,SpellIconFileDataID\n1,0,0,1,0\n",
             ["SpellEffect"] = "SpellID,DifficultyID,EffectIndex,Effect,EffectAura,EffectBasePointsF,Coefficient,BonusCoefficientFromAP,EffectBonusCoefficient,EffectAuraPeriod,EffectRadiusIndex_0,EffectRadiusIndex_1,EffectAmplitude,EffectChainTargets\n" + rows,
             ["SpellCooldowns"] = "SpellID,DifficultyID,RecoveryTime,CategoryRecoveryTime\n",
             ["SpellCategories"] = "SpellID,DifficultyID,DispelType,ChargeCategory\n",

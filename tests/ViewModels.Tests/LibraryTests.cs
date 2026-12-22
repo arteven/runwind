@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using Runwind.Core.Footage;
 using Runwind.Core.Library;
 using Runwind.Core.Runs;
 using Runwind.Core.WarcraftLogs;
@@ -151,12 +152,11 @@ public class LibraryTests
     [Theory]
     [InlineData("BLINDING", "Blinding Vale +18")]
     [InlineData("+24", "Den of Nalorakk +24")]
-    [InlineData("eu", "Blinding Vale +18")]
     [InlineData("dps2", "Den of Nalorakk +24")]
     [InlineData("twitch", "Den of Nalorakk +24")]
-    [InlineData("depleted", "Blinding Vale +18")]
+    [InlineData("over time", "Blinding Vale +18")]
     [InlineData("dec 5", "Den of Nalorakk +24")]
-    [InlineData("  vale   eu  ", "Blinding Vale +18")]
+    [InlineData("  vale   over  time  ", "Blinding Vale +18")]
     public async Task The_filter_matches_what_the_table_shows_ignoring_case_and_extra_spaces(string filter, string expected)
     {
         await ConnectedAsync();
@@ -166,6 +166,20 @@ public class LibraryTests
         Library.Filter = filter;
 
         Library.Runs.Select(row => row.DungeonLevel).ShouldBe([expected]);
+    }
+
+    [Theory]
+    [InlineData("eu")]
+    [InlineData("us")]
+    public async Task The_filter_does_not_search_the_Region(string filter)
+    {
+        await ConnectedAsync();
+        await OpenAsync(Depleted.Link);
+        await OpenAsync(Timed.Link);
+
+        Library.Filter = filter;
+
+        Library.Runs.ShouldBeEmpty();
     }
 
     [Fact]
@@ -312,11 +326,10 @@ public class LibraryTests
 
         var row = Library.Runs.Single();
         row.DungeonLevel.ShouldBe("Den of Nalorakk +24");
-        row.Region.ShouldBe("US");
         row.Date.ShouldBe("Dec 5");
         row.Clear.ShouldBe("28:27");
         row.Timer.ShouldBe("33:00");
-        row.Result.ShouldBe("+1");
+        row.OutcomeText.ShouldBe("+1");
         row.HealerName.ShouldBe("Healer1");
         row.HealerClassSlug.ShouldBe("shaman");
         row.Party.ShouldBe("Tank1  Dps1  Dps2  Dps3");
@@ -326,14 +339,14 @@ public class LibraryTests
     }
 
     [Fact]
-    public async Task A_depleted_Run_without_Footage_says_so_as_text()
+    public async Task An_over_time_Run_without_Footage_says_so_as_text()
     {
         await ConnectedAsync();
 
         await OpenAsync(Depleted.Link);
 
         var row = Library.Runs.Single();
-        row.Result.ShouldBe("Depleted");
+        row.OutcomeText.ShouldBe("Over time");
         row.Clear.ShouldBe("36:02");
         row.FootagePlatforms.ShouldBe("—");
         row.HealerClassSlug.ShouldBe("monk");
@@ -363,7 +376,7 @@ public class LibraryTests
         var row = Library.Runs.ShouldHaveSingleItem();
         row.DungeonLevel.ShouldBe("Den of Nalorakk +24");
         row.FootagePlatforms.ShouldBe("Twitch, YouTube");
-        (await _harness.Store.ReadSnapshotAsync(row.Id, Cancel)).ShouldBe(Timed.ToBytes());
+        (await _harness.Store.ReadFileAsync(row.Id, RaiderIoRunFactsReader.SnapshotFileName, Cancel)).ShouldBe(Timed.ToBytes());
     }
 
     [Fact]

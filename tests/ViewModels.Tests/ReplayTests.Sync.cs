@@ -19,7 +19,7 @@ public partial class ReplayTests
     }
 
     private Sync KeptSync(string videoId = HealerVideo) =>
-        _harness.Store.Runs.Single().Footage.Single(footage => footage.VideoId == videoId).Sync.ShouldNotBeNull();
+        _harness.Store.Runs.Single().Footage.Single(footage => footage.Locator.Id == videoId).Sync.ShouldNotBeNull();
 
     // The same Library after the app was closed, with the Run's Replay open again.
     private async Task<ReplayViewModel> ReopenAfterRestartAsync()

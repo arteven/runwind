@@ -13,6 +13,9 @@ wago.tools serves, so the parsers read it as they read the whole table.
   point at (`SpellCategory`, `SpellCastTimes`, `SpellDuration`, `SpellRadius`). `SpellDispelType` is whole.
   `SpellLabel` holds the labels of Bloodlust and Sated, and every row of label 933, which the debuffs a Lust
   leaves share.
+- **`ManifestInterfaceData`**, from `https://wago.tools/db2/ManifestInterfaceData/csv?build=12.1.7.71586` on 2026-12-22: only the
+  rows of the icon files that `SpellMisc.SpellIconFileDataID` names for the spells above. In the whole table (about 143,000
+  rows) it maps a file id to the icon's name (`Spell_Holy_FlashHeal.blp`).
 
 The spell data is Blizzard's. Runwind never ships it: the app downloads it to the user's own machine.
 

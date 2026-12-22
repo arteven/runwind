@@ -7,6 +7,9 @@ using Avalonia.VisualTree;
 using Runwind.App.Controls;
 using Runwind.App.Controls.Timeline;
 using Runwind.Core.Footage;
+using Runwind.Core.Library;
+using Runwind.Core.Logs;
+using Runwind.Core.Recording;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
 using Runwind.Core.Settings;
@@ -65,6 +68,138 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
             }),
 
+        // Variant F of the recorder screens, "off": the record dot is muted, and nothing else of the recorder shows.
+        new("recorder-off",
+            "The Library with Auto-record off: the record dot at the left of the gear is muted, and nothing else of the recorder shows (the board's off state)",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+            },
+            OpenStatus),
+
+        new("recorder-on",
+            "The Library with Auto-record on: the record dot is teal, its tooltip \"Auto-record on\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                await scene.OpenDesignRunsAsync();
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Button>().First(button => button.Name == "AutoRecord"))),
+
+        // Variant F, "settings": Recording is the first category.
+        new("recorder-settings",
+            "Settings → Recording with Auto-record on: the recordings folder with Open folder and Change…, and the three times",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        // Rolling storage: the cap and the floor, each with what the pruner found beside it.
+        new("recorder-settings-storage",
+            "Settings → Recording with the pruner's findings: Size cap 100 GB with \"63 GB used\", Free-space floor 10 GB with \"412 GB free\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Storage = new RecorderStorage(63_400_000_000, StorageLimits.Default, 412_300_000_000, FloorUnmet: false);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        new("recorder-settings-storage-error",
+            "Settings → Recording after a floor under 2 GB was typed: the red line says why it is refused and the box shows the floor in use",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Storage = new RecorderStorage(63_400_000_000, StorageLimits.Default, 412_300_000_000, FloorUnmet: false);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+                scene.Shell.Settings.Recording.FreeSpaceFloorGb = 1;
+                await scene.Shell.Settings.Recording.SaveTask;
+            }),
+
+        // Video and audio settings: the six lines after the free-space floor, then the muted "Applies from the next key".
+        new("recorder-settings-video-audio",
+            "Settings → Recording with 1080p, 30 fps, HEVC, Very high, World of Warcraft only and the microphone on: the six video and audio lines with the background-silence hint under the sound line",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(
+                    AutoRecord: true, Resolution: nameof(CaptureResolution.P1080), FrameRate: 30, Codec: nameof(VideoCodec.Hevc), Quality: nameof(CaptureQuality.VeryHigh),
+                    SoundFrom: nameof(SoundSource.WorldOfWarcraft), Microphone: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        new("recorder-settings-video-audio-end",
+            "Settings → Recording scrolled down: Microphone, the muted \"Applies from the next key\", the three times and Your characters, with the defaults",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            scene =>
+            {
+                var sections = scene.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(viewer => viewer.Name == "Sections");
+                sections.Offset = new Vector(0, 240);
+                SnapshotInput.Settle();
+                return Task.CompletedTask;
+            }),
+
+        new("recorder-settings-codec-needs-tool",
+            "Settings → Recording with no gpu-screen-recorder: Codec shows H.264, disabled, with the tooltip \"Needs gpu-screen-recorder\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.GpuScreenRecorder.Installed = new ToolState.Missing("gpu-screen-recorder is not on PATH.");
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<ComboBox>().Single(box => box.Name == "Codec"))),
+
+        // Story 54: Pookiexo is Your character because a recorded Run says so; Brannox was added by hand.
+        new("recorder-settings-your-characters",
+            "Settings → Recording with two recorded Runs and Brannox added by hand: Your characters reads \"Pookiexo, Brannox\" with Add… after it",
+            async scene =>
+            {
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, YourCharacters: ["Brannox"]);
+                await LibraryWithRecordedRunsAsync(scene);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            }),
+
+        new("recorder-settings-add-character",
+            "Settings → Recording after Add…: a field for the character's name, with Add and Cancel, beside Your characters",
+            async scene =>
+            {
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, YourCharacters: ["Brannox"]);
+                await LibraryWithRecordedRunsAsync(scene);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+                scene.Shell.Settings.Recording.BeginAddCharacterCommand.Execute(null);
+            }),
+
+        new("recorder-settings-folder-error",
+            "Settings → Recording when the recordings folder can't be written: a red \"Can't write to ~/Videos/Runwind\" under the folder line, with Change… on it",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                scene.RecordingsFolder.Unwritable.Add(SnapshotScene.DefaultRecordingsFolder);
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+                await scene.Shell.Settings.Recording.CheckTask;
+            }),
+
         new("library-runs",
             "A connected Library with three Runs opened from Raider.IO links, the last opened on top and selected",
             async scene =>
@@ -72,6 +207,96 @@ public sealed record SnapshotState(
                 scene.SaveValidClient();
                 await scene.Shell.StartAsync(CancellationToken.None);
                 await scene.OpenDesignRunsAsync();
+            }),
+
+        // Outcomes a Raider.IO Run never has: Abandoned and Unknown show muted, Unknown as a "?" with its reason in a tooltip.
+        new("library-outcomes",
+            "The Library with an Abandoned Run and a Run of Unknown Outcome (a grey ?) below the three Raider.IO Runs",
+            LibraryWithOtherOutcomesAsync),
+
+        new("library-outcome-unknown-hover",
+            "The pointer on the ? of a Run of Unknown Outcome: its tooltip gives the reason",
+            LibraryWithOtherOutcomesAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "?"))),
+
+        // A recorded Run has no Region, no timer and no upgrades: Clear stands alone, the Outcome is plain text, and its Footage reads "Recorded".
+        // A Recording is Temporary, with a muted hourglass, until it is Saved.
+        new("library-recorded-runs",
+            "The Library with two recorded Runs, a timed Voidscar Arena (Saved) and an abandoned Murder Row (Temporary), below the three Raider.IO Runs: no timer beside Clear, Outcome as plain text, Footage \"Recorded\", with the muted hourglass on the Temporary one",
+            LibraryWithRecordedRunsAsync),
+
+        // Story 51 to 52 and 88: the Footage cell of a Temporary Recording, a Saved one and a Run with no video.
+        new("library-temporary-saved-no-video",
+            "The Library with its three kinds of recorded Footage: \"Recorded\" with a muted hourglass while Temporary (Murder Row), plain \"Recorded\" once Saved (Voidscar Arena), and \"No video\" for a key that was only logged (Den of Nalorakk)",
+            LibraryWithTemporarySavedAndNoVideoAsync),
+
+        new("library-temporary-hover",
+            "The pointer on the Footage of the Temporary Murder Row: the tooltip \"Temporary · deleted with its Run when space runs out\", and Save with Open on its hovered row",
+            LibraryWithTemporarySavedAndNoVideoAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => FootageCellOf(window, cell => cell.IsTemporary))),
+
+        new("library-no-video-hover",
+            "The pointer on \"No video\": the tooltip gives the reason, \"Screen capture didn't start\"",
+            LibraryWithTemporarySavedAndNoVideoAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => FootageCellOf(window, cell => cell.Platform == "No video"))),
+
+        // Capture that stopped or stalled mid-key (story 87): the video is kept up to there, the Footage reads "Recorded" with a warning mark.
+        new("library-partial-video",
+            "The Library with a Run whose video stops before the key does: Voidscar Arena reads \"Recorded\" with an amber warning mark after it, beside a Temporary Run with its hourglass",
+            LibraryWithPartialVideoAsync),
+
+        new("library-partial-video-hover",
+            "The pointer on the warning mark's Footage: the tooltip \"Video stops at 12:40 · capture stopped\"",
+            LibraryWithPartialVideoAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => FootageCellOf(window, cell => cell.IsPartial))),
+
+        // Story 53: the person column. Every recorded Run has the icon, and so has a Raider.IO Run with one of Your characters in its party.
+        new("library-your-runs",
+            "The Library with the person column: a muted person icon on both recorded Runs and on a Raider.IO Run that Pookiexo (a recorded Run's character) healed; none on the other three",
+            LibraryWithYourRunsAsync),
+
+        new("library-your-runs-hover",
+            "The pointer on a person icon: its tooltip reads \"You played · Pookiexo\"",
+            LibraryWithYourRunsAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().Last(border => border.Name == "YouIcon" && border.IsEffectivelyVisible))),
+
+        // Variant F, "recording": the red dot replaces the status icon and the recording row tops the Library.
+        new("recorder-recording",
+            "A key is recording: the blinking red dot (still here) replaces the status icon, and the recording row tops the Library with \"● Recording\" and no Open or ⋯",
+            LibraryWhileRecordingAsync),
+
+        new("recorder-recording-tooltip",
+            "The pointer on the red dot: \"Recording · Voidscar Arena +16\" with the elapsed time under it",
+            LibraryWhileRecordingAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().First(border => border.Name == "RecordingIndicator" && border.IsEffectivelyVisible))),
+
+        // Capture that didn't start: during a key the error icon replaces the dot and the recording row reads "Log only".
+        new("recorder-log-only",
+            "A key is recorded with no video: the red error icon replaces the dot, and the recording row tops the Library with \"Log only\" and no dot",
+            LibraryWhileLogOnlyAsync),
+
+        new("recorder-log-only-tooltip",
+            "The pointer on the error icon during a key with no video: \"Not recording video · Voidscar Arena +16\" with the elapsed time under it",
+            LibraryWhileLogOnlyAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().First(border => border.Name == "LogOnlyIndicator" && border.IsEffectivelyVisible))),
+
+        // Capture that stopped mid-key: the Log goes on, so the key is still recorded, but the error icon replaces the dot.
+        new("recorder-video-stopped",
+            "A key's capture stopped mid-key: the red error icon replaces the dot, and the recording row still tops the Library with \"Recording\"",
+            LibraryWhileVideoStoppedAsync),
+
+        new("recorder-video-stopped-tooltip",
+            "The pointer on the error icon after capture stopped mid-key: \"Not recording video · Voidscar Arena +16\" with the elapsed time under it",
+            LibraryWhileVideoStoppedAsync,
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Border>().First(border => border.Name == "LogOnlyIndicator" && border.IsEffectivelyVisible))),
+
+        // Variant F, "close-confirm": × asks first while a key records.
+        new("recorder-close-confirm",
+            "The window closed while a key records: \"A key is recording. Stop it and quit?\" over the dimmed Library, with Cancel and Stop and quit",
+            async scene =>
+            {
+                await LibraryWhileRecordingAsync(scene);
+                scene.Shell.RequestQuit();
             }),
 
         new("library-filtered",
@@ -610,6 +835,23 @@ public sealed record SnapshotState(
             {
                 var replay = (ReplayViewModel)scene.Shell.CurrentScreen;
                 replay.NextZoomedOutLookCommand.Execute(null);
+                await replay.SaveTask;
+            }),
+
+        // Story 67: a recorded Run's Log holds no icon names, so they come from game data; the Replay draws them as it does a Run's of Warcraft Logs.
+        new("replay-recorded-icons",
+            "The Replay of a recorded Run (Voidscar Arena +16, from its combat log alone) at 10:47 zoomed in, with game data: the marks are spell icons, named by the game's own tables",
+            async scene =>
+            {
+                scene.HaveGameData(FixtureGameData.Db2Tables(), omniCd: FixtureGameData.OmniCd());
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenRecordedReplayAsync(FixtureRuns.Voidscar);
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 47_000));
+                while (replay.ViewSpan > TimelineZoom.Narrowest)
+                {
+                    replay.ZoomInCommand.Execute(null);
+                }
+
                 await replay.SaveTask;
             }),
 
@@ -1403,6 +1645,18 @@ public sealed record SnapshotState(
             },
             scene => HoverSyncIconAsync(scene, "SyncIcon")),
 
+        // The Sync status of Footage that was recorded: from the recording's clock, with no marking.
+        new("replay-sync-recorded-tooltip",
+            "The Sync status icon's tooltip on a Sync read from the recording's clock: the teal ✓ and what it is good to",
+            RecordedSyncReplayAsync,
+            scene => HoverSyncIconAsync(scene, "SyncIcon")),
+
+        // The Sync status menu on a recorded Sync: the status, Resync and Key start is here.
+        new("replay-sync-recorded-menu",
+            "The Sync status icon's menu on a Sync read from the recording's clock",
+            RecordedSyncReplayAsync,
+            scene => OpenFlyoutAsync(scene, "SyncIcon")),
+
         // The board's SyncIcons, "Synced by you".
         new("replay-sync-set-tooltip",
             "The Sync status icon's tooltip after Key start is here: the teal ✓ and what was paired",
@@ -1477,6 +1731,199 @@ public sealed record SnapshotState(
             "The grey broken link's tooltip during a Resync",
             async scene => await ResyncAsync(scene),
             scene => HoverSyncIconAsync(scene, "SyncUnlinked")),
+
+        // The Recorder group of the popover: first in it, listed only while Auto-record is on.
+        new("status-popover-recorder-no-folder",
+            "The status popover with Auto-record on and no WoW folder yet: an amber \"Not found · start WoW, or choose it\" with Choose folder…",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true);
+                await scene.Shell.StartAsync(CancellationToken.None);
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-following",
+            "The status popover with the combat log being followed: a green \"Following the combat log\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Following();
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-mid-key",
+            "The status popover when a key was already running as Runwind opened: an amber warning that it isn't recorded",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Following(RecordingWarning.KeyRunningWhenRunwindOpened);
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-codec-fallback",
+            "The status popover while capture records in H.264 for want of HEVC: an amber \"HEVC isn't available, recording in H.264\", the key still recorded",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs", Codec: nameof(VideoCodec.Hevc));
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Following();
+                scene.RecorderStatus.CodecFallbackFrom = VideoCodec.Hevc;
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-recording",
+            "The status popover while a key is being recorded: a green \"Recording Voidscar Arena +16\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-ready",
+            "The status popover with every Recorder check fixed: the six rows in fix order, all calm, and the status icon calm",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true)),
+            OpenStatus),
+
+        new("status-popover-recorder-not-ready",
+            "The status popover with the WoW folder found but the addon not installed (amber, with Install addon) and ffmpeg missing (red, with Change…): the status icon is red",
+            async scene =>
+            {
+                scene.Ffmpeg.Installed = new ToolState.Missing("ffmpeg is not on PATH.");
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.NotInstalled, []), null);
+            },
+            OpenStatus),
+
+        // The Screen capture row of the Recorder group, where KDE's window picker stands.
+        new("status-popover-recorder-picker-waiting",
+            "The status popover while KDE's window picker waits: an amber \"Choose the World of Warcraft window in the KDE dialog\" on the Screen capture row and the status icon amber",
+            async scene =>
+            {
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+                scene.Capture.ShowPicker();
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-picker-declined",
+            "The status popover after the KDE picker was cancelled: a red \"Screen capture was declined\" with Try again on the Screen capture row and the status icon red",
+            async scene =>
+            {
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+                scene.Capture.DeclinePicker();
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-capture-didnt-start",
+            "The status popover when capture didn't start after its one retry: a red \"Screen capture didn't start\" with Try again on the Screen capture row and the status icon red",
+            async scene =>
+            {
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+                scene.RecorderStatus.CaptureFailure = new CaptureFailure("gpu-screen-recorder showed no frame within 10 s");
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-capture-stopped",
+            "The status popover after capture stopped mid-key: a red \"Screen capture stopped\" with Try again on the Screen capture row and the status icon red",
+            async scene =>
+            {
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+                scene.RecorderStatus.CaptureFailure = new CaptureFailure("gpu-screen-recorder stopped during the key", CaptureFailure.Stopped);
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-no-portal",
+            "The status popover on a desktop with no window-capture portal: a red \"This desktop doesn't offer screen capture\" on the Screen capture row, with no button, and the status icon red",
+            async scene =>
+            {
+                scene.GpuScreenRecorder.Installed = new ToolState.Found("/usr/bin/gpu-screen-recorder", "6.1.7")
+                {
+                    RecorderInfo = new GpuScreenRecorderInfo(RecorderCodecs.H264, RecorderCaptureOptions.None),
+                };
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-capture-working",
+            "The status popover with capture working: a calm Screen capture row with a quiet \"Choose window again\"",
+            async scene =>
+            {
+                await ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true));
+                await scene.Capture.StartAsync(new CaptureSettings("gpu-screen-recorder", "/home/you/Videos/Runwind", "/home/you/.local/share/runwind/capture/portal-token", "/run/user/1000/runwind.sock", new CaptureFormat()), CancellationToken.None);
+            },
+            OpenStatus),
+
+        // Rolling storage in the Recorder group: the space line, and the amber warning when the floor can't be kept.
+        new("status-popover-recorder-space",
+            "The status popover with the combat log followed and the space line under it: \"Temporary recordings 63 of 100 GB · 412 GB free\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Following();
+                scene.RecorderStatus.Storage = new RecorderStorage(63_400_000_000, StorageLimits.Default, 412_300_000_000, FloorUnmet: false);
+            },
+            OpenStatus),
+
+        new("status-popover-recorder-floor-unmet",
+            "The status popover while a key records with under 10 GB free and no temporary recording left: the space line and the amber \"Under 10 GB free, no temporary recordings left to delete\"",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
+                scene.RecorderStatus.Storage = new RecorderStorage(0, StorageLimits.Default, 7_400_000_000, FloorUnmet: true);
+            },
+            OpenStatus),
+
+        new("status-popover-combat-logging-ok",
+            "The status popover with the Runwind addon installed and a log with advanced lines: a green Combat logging row",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", true)),
+            OpenStatus),
+
+        new("status-popover-combat-logging-not-installed",
+            "The status popover with the Runwind addon not installed: an amber row with \"Install addon\"",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.NotInstalled, []), null),
+            OpenStatus),
+
+        new("status-popover-combat-logging-conflict",
+            "The status popover with SimpleCombatLogger in the AddOns folder and Runwind's addon not installed: an amber row, no \"Install addon\"",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.NotInstalled, ["SimpleCombatLogger"]), null),
+            OpenStatus),
+
+        new("status-popover-combat-logging-conflict-after-install",
+            "The status popover with AutoCombatLogger and AutoInstanceLog turned up after Runwind's addon: an amber warning, the addon left in place",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, ["AutoCombatLogger", "AutoInstanceLog"]), new CombatLogFacts("12.1.7", true)),
+            OpenStatus),
+
+        new("status-popover-combat-logging-out-of-date",
+            "The status popover with a log from a game build newer than the addon's interface: \"Runwind's addon is out of date for 12.2.0, update Runwind\"",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.2.0", true)),
+            OpenStatus),
+
+        new("status-popover-combat-logging-no-advanced",
+            "The status popover with a log that has no advanced lines: an amber row naming System → Network → Advanced Combat Logging",
+            scene => ArrangeCombatLoggingAsync(scene, new AddonState(AddonInstall.Current, []), new CombatLogFacts("12.1.7", false)),
+            OpenStatus),
+
+        new("status-popover-combat-logging-restart",
+            "The status popover after the addon was updated while the game was running: the row says to restart WoW",
+            async scene =>
+            {
+                scene.Addon.State = new AddonState(AddonInstall.Older, []);
+                scene.Game.Running = true;
+                await ArrangeCombatLoggingAsync(scene, scene.Addon.State, new CombatLogFacts("12.1.7", true));
+            },
+            OpenStatus),
 
         new("status-popover",
             "The Library with the status popover open: Warcraft Logs is fine",
@@ -1647,6 +2094,30 @@ public sealed record SnapshotState(
                     window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is Runwind.ViewModels.Tools.ToolViewModel { State: StatusState.Missing }));
             }),
 
+        // The recorder's tools in Settings → Tools (the spec's "Tools" row): nothing on the boards, so the same line as any tool.
+        new("settings-tools-recorder-missing",
+            "Settings scrolled to Tools with gpu-screen-recorder and ffmpeg not found: a red cross each, the tooltip of gpu-screen-recorder open; the status icon stays calm",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.GpuScreenRecorder.Installed = new ToolState.Missing("gpu-screen-recorder is not on PATH.");
+                scene.Ffmpeg.Installed = new ToolState.Missing("ffmpeg is not on PATH.");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            ShowToolsHoveringProblem),
+
+        new("settings-tools-recorder-too-old",
+            "Settings scrolled to Tools with gpu-screen-recorder 6.1.6: a red cross, \"Too old: 6.1.7 or newer is needed\" in the tooltip; ffmpeg found",
+            async scene =>
+            {
+                scene.SaveValidClient();
+                scene.GpuScreenRecorder.Installed = new ToolState.TooOld("/usr/bin/gpu-screen-recorder", "6.1.6", "6.1.7");
+                await scene.Shell.StartAsync(CancellationToken.None);
+                scene.Shell.Library.OpenSettingsCommand.Execute(null);
+            },
+            ShowToolsHoveringProblem),
+
         // The board's Settings, scrolled to the end: the list of hidden spells and where the files are.
         new("settings-storage",
             "Settings scrolled to Storage: four hidden spells, the line of one of them hovered for its Show, the folders and \"Reset view settings…\"",
@@ -1707,8 +2178,29 @@ public sealed record SnapshotState(
                 await scene.Shell.StartAsync(CancellationToken.None);
                 scene.Shell.Library.OpenSettingsCommand.Execute(null);
             },
-            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => ToolTip.GetTip(icon) is not null))),
+            scene => SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.IsEffectivelyVisible && ToolTip.GetTip(icon) is not null))),
     ];
+
+    private static async Task ShowToolsHoveringProblem(SnapshotScene scene)
+    {
+        var tools = scene.Window.GetVisualDescendants().OfType<Button>().Single(button => button.Content as string == "Tools");
+        tools.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        SnapshotInput.Settle();
+        await SnapshotInput.HoverAsync(
+            scene.Window,
+            window => window.GetVisualDescendants().OfType<StatusIcon>().First(icon => icon.DataContext is Runwind.ViewModels.Tools.ToolViewModel { State: StatusState.Missing }));
+    }
+
+    private static async Task ArrangeCombatLoggingAsync(SnapshotScene scene, AddonState addon, CombatLogFacts? log)
+    {
+        scene.SaveValidClient();
+        scene.Addon.State = addon;
+        scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+        await scene.Shell.StartAsync(CancellationToken.None);
+        scene.RecorderStatus.Current = new RecorderStatus.Following();
+        scene.RecorderStatus.Log = log;
+        await scene.AddonSession.RefreshAsync(CancellationToken.None);
+    }
 
     private static Task OpenStatus(SnapshotScene scene)
     {
@@ -1762,10 +2254,165 @@ public sealed record SnapshotState(
         replay.ResyncCommand.Execute(null);
     }
 
+    // The design Run's Replay, its healer's Footage in a Sync read from the recording's clock. The design Run's Footage is Twitch,
+    // which the Recorder can't produce; the status UI is the same for any Footage, so the board shows it there.
+    private static async Task RecordedSyncReplayAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        scene.EnableFootage();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        var healer = new FootageLocator.Twitch(SnapshotScene.HealerVideo);
+        await scene.OpenDesignReplayAsync(beforeReplay: () => scene.RunLibrary.SetSyncAsync(
+            scene.RunLibrary.Runs.Single(run => run.Footage.Any(footage => footage.Locator == healer)).Id,
+            healer,
+            Sync.FromRecording(new FootageTime(93_300)),
+            CancellationToken.None));
+    }
+
     private static Task HoverSyncIconAsync(SnapshotScene scene, string name) =>
         SnapshotInput.HoverAsync(scene.Window, window => window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name));
 
     // The Library with three Runs, the top one with its Log.
+    // The three design Runs, and two more kept by an earlier session that ended otherwise.
+    private static async Task LibraryWithOtherOutcomesAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        await scene.OpenDesignRunsAsync();
+        var kept = scene.LibraryStore.Runs.First();
+        var others = new (string Id, Outcome Outcome, int Day)[]
+        {
+            ("01J0KEYAAAAAAAAAAAAAAAAAAB", new Outcome.Abandoned(), 7),
+            ("01J0KEYAAAAAAAAAAAAAAAAAAC", new Outcome.Unknown(UnknownReason.LogWentSilent), 8),
+        };
+        foreach (var (id, outcome, day) in others)
+        {
+            scene.LibraryStore.Seed(
+                kept with { Id = RunId.Parse(id), Summary = kept.Summary with { Outcome = outcome, CompletedAt = new DateTimeOffset(2026, 12, day, 21, 0, 0, TimeSpan.Zero) } });
+        }
+
+        await scene.Shell.Library.LoadAsync(CancellationToken.None);
+    }
+
+    private static async Task LibraryWithRecordedRunsAsync(SnapshotScene scene)
+    {
+        scene.SaveValidClient();
+        await scene.Shell.StartAsync(CancellationToken.None);
+        await scene.OpenDesignRunsAsync();
+        var kept = scene.LibraryStore.Runs.First();
+        var recorded = new (string Id, string Dungeon, int Level, Outcome Outcome, int Day, TimeSpan Clear, bool Saved)[]
+        {
+            ("01J0KEYAAAAAAAAAAAAAAAAAAD", "Voidscar Arena", 16, new Outcome.Timed(), 15, TimeSpan.FromMilliseconds(1_673_391), Saved: true),
+            ("01J0KEYAAAAAAAAAAAAAAAAAAE", "Murder Row", 18, new Outcome.Abandoned(), 16, TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(33), Saved: false),
+        };
+        foreach (var (id, dungeon, level, outcome, day, clear, saved) in recorded)
+        {
+            var runId = RunId.Parse(id);
+            scene.LibraryStore.Seed(new RunRecord(
+                runId,
+                new RunOrigin.Recorded(runId),
+                kept.Summary with
+                {
+                    Dungeon = dungeon,
+                    Level = level,
+                    Region = string.Empty,
+                    Outcome = outcome,
+                    CompletedAt = new DateTimeOffset(2026, 12, day, 23, 24, 14, TimeSpan.FromHours(1)),
+                    ClearTime = clear,
+                    Timer = null,
+                    HasLog = true,
+                    PlayedAs = "Pookiexo",
+                },
+                [new RunFootage(new FootageLocator.Local(id + ".mp4"), null, "Healer1", null)],
+                new LogLocator.Local())
+            {
+                Video = new VideoState.Recorded(),
+                Saved = saved,
+            });
+        }
+
+        await scene.Shell.Library.LoadAsync(CancellationToken.None);
+    }
+
+    // The recorded Runs, and a key that was only logged: its capture never started, so it has a Log and no video.
+    private static async Task LibraryWithTemporarySavedAndNoVideoAsync(SnapshotScene scene)
+    {
+        await LibraryWithRecordedRunsAsync(scene);
+        var recorded = scene.LibraryStore.Runs.First(run => run.Origin is RunOrigin.Recorded);
+        var id = RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAG");
+        scene.LibraryStore.Seed(recorded with
+        {
+            Id = id,
+            Origin = new RunOrigin.Recorded(id),
+            Summary = recorded.Summary with
+            {
+                Dungeon = "Den of Nalorakk",
+                Level = 17,
+                Outcome = new Outcome.Unknown(UnknownReason.LogWentSilent),
+                CompletedAt = new DateTimeOffset(2026, 12, 16, 21, 2, 40, TimeSpan.FromHours(1)),
+                ClearTime = TimeSpan.FromMinutes(34) + TimeSpan.FromSeconds(10),
+            },
+            Footage = [],
+            Video = new VideoState.NoVideo("Screen capture didn't start"),
+            Saved = false,
+        });
+        await scene.Shell.Library.LoadAsync(CancellationToken.None);
+    }
+
+    // The Footage text of the first row whose single cell matches: where its tooltip opens.
+    private static Control FootageCellOf(Window window, Func<FootageCell, bool> match) =>
+        window.GetVisualDescendants().OfType<TextBlock>().First(text =>
+            text.IsEffectivelyVisible && FootageCellsText.GetCells(text) is [var cell] && match(cell));
+
+    // The recorded Runs of the Library, and a key in the middle of being recorded for 12:04.
+    private static async Task LibraryWhileRecordingAsync(SnapshotScene scene)
+    {
+        scene.RecorderSettingsStore.Saved = new RecorderSettings(AutoRecord: true, WowLogsFolder: "/mnt/games/World of Warcraft/_retail_/Logs");
+        await LibraryWithYourRunsAsync(scene);
+        scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4));
+    }
+
+    // The recorded Runs, with Voidscar Arena's video stopping at 12:40 because capture stopped, and Murder Row still Temporary.
+    private static async Task LibraryWithPartialVideoAsync(SnapshotScene scene)
+    {
+        await LibraryWithRecordedRunsAsync(scene);
+        var voidscar = scene.LibraryStore.Runs.First(run => run.Summary.Dungeon == "Voidscar Arena" && run.Origin is RunOrigin.Recorded);
+        scene.LibraryStore.Seed(voidscar with { Video = new VideoState.Partial(FootageTime.FromSeconds(760), CaptureFailure.StoppedReason) });
+        await scene.Shell.Library.LoadAsync(CancellationToken.None);
+    }
+
+    // The same Library, with the key's Log followed and its video stopped by capture stopping.
+    private static async Task LibraryWhileVideoStoppedAsync(SnapshotScene scene)
+    {
+        await LibraryWhileRecordingAsync(scene);
+        scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4), VideoStopped: true);
+    }
+
+    // The same Library, with the key's Log followed and no video made for it.
+    private static async Task LibraryWhileLogOnlyAsync(SnapshotScene scene)
+    {
+        await LibraryWhileRecordingAsync(scene);
+        scene.RecorderStatus.Current = new RecorderStatus.Recording(new RecordingKey("Voidscar Arena", 2923, 16), DesignTimeProvider.Now - new TimeSpan(0, 12, 4), LogOnly: true);
+    }
+
+    // The recorded Runs as Pookiexo, and a Raider.IO Run of a key that Pookiexo healed: both carry the person icon, the three others don't.
+    private static async Task LibraryWithYourRunsAsync(SnapshotScene scene)
+    {
+        await LibraryWithRecordedRunsAsync(scene);
+        var kept = scene.LibraryStore.Runs.First(run => run.Origin is RunOrigin.RaiderIo);
+        scene.LibraryStore.Seed(kept with
+        {
+            Id = RunId.Parse("01J0KEYAAAAAAAAAAAAAAAAAAF"),
+            Origin = new RunOrigin.RaiderIo("season-design-1", 1004),
+            Summary = kept.Summary with
+            {
+                CompletedAt = new DateTimeOffset(2026, 12, 14, 20, 30, 0, TimeSpan.Zero),
+                Roster = [.. kept.Summary.Roster.Select(member => member.Role == PartyRole.Healer ? member with { Name = "Pookiexo" } : member)],
+            },
+        });
+        await scene.Shell.Library.LoadAsync(CancellationToken.None);
+    }
+
     private static async Task LibraryWithLogAsync(SnapshotScene scene)
     {
         scene.SaveValidClient();

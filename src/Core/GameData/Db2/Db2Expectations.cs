@@ -25,6 +25,7 @@ public sealed record Db2Expectations(IReadOnlyDictionary<string, int> MinimumRow
         ["SpellName"] = 200_000,
         ["SpellEffect"] = 300_000,
         ["SpellMisc"] = 200_000,
+        ["ManifestInterfaceData"] = 70_000,
         ["SpellCooldowns"] = 15_000,
         ["SpellCategories"] = 40_000,
         ["SpellCategory"] = 500,

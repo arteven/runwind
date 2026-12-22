@@ -11,7 +11,7 @@ namespace Runwind.Sources.WarcraftLogs;
 
 /// <summary>
 /// Fetches the raw responses of a Log from the Warcraft Logs API: one GraphQL POST per
-/// <see cref="LogRequest"/>, authorised with the session's access token. A 401/403 fetches a new
+/// <see cref="WarcraftLogsRequest"/>, authorised with the session's access token. A 401/403 fetches a new
 /// token and asks once more. Returns the raw body only; Core reads it.
 /// </summary>
 /// <remarks>
@@ -20,7 +20,7 @@ namespace Runwind.Sources.WarcraftLogs;
 /// token or the client. (A Log's code is public and the workflow logs it, but this adapter doesn't need to.)
 /// </remarks>
 public sealed class HttpWarcraftLogsLogSource(HttpClient httpClient, WarcraftLogsSession session, TimeProvider timeProvider, string userAgent, ILogger<HttpWarcraftLogsLogSource> logger)
-    : ILogSource
+    : IWarcraftLogsLogSource
 {
     private static readonly Uri ApiUri = new("https://www.warcraftlogs.com/api/v2/client");
     private const string Source = "WarcraftLogs";
@@ -34,7 +34,7 @@ public sealed class HttpWarcraftLogsLogSource(HttpClient httpClient, WarcraftLog
 
     public bool Handles(LogLocator locator) => locator is LogLocator.WarcraftLogs;
 
-    public async Task<LogResponse> FetchAsync(LogRequest request, CancellationToken cancellationToken)
+    public async Task<LogResponse> FetchAsync(WarcraftLogsRequest request, CancellationToken cancellationToken)
     {
         var payload = Encoding.UTF8.GetBytes(Payload(request));
         var label = Label(request);
@@ -104,20 +104,20 @@ public sealed class HttpWarcraftLogsLogSource(HttpClient httpClient, WarcraftLog
     }
 
     // The GraphQL request. Values go in as variables; only fixed words (the data type, hostility) are written into the query.
-    private static string Payload(LogRequest request)
+    private static string Payload(WarcraftLogsRequest request)
     {
         var (query, variables) = request switch
         {
-            LogRequest.ReportFights fights => (
+            WarcraftLogsRequest.ReportFights fights => (
                 $$"""query($code: String!) { {{Budget}} reportData { report(code: $code) { fights { id name difficulty keystoneLevel keystoneTime startTime endTime gameZone { id name } } } } }""",
                 new Dictionary<string, object> { ["code"] = fights.ReportCode }),
-            LogRequest.FightHeader header => (
+            WarcraftLogsRequest.FightHeader header => (
                 $$"""query($code: String!, $fight: Int!) { {{Budget}} reportData { report(code: $code) { code title startTime endTime fights(fightIDs: [$fight]) { id name difficulty keystoneLevel keystoneTime keystoneBonus startTime endTime gameZone { id name } dungeonPulls { id name encounterID startTime endTime x y boundingBox { minX maxX minY maxY } maps { id } enemyNPCs { id gameID minimumInstanceID maximumInstanceID } } } } } }""",
                 new Dictionary<string, object> { ["code"] = header.ReportCode, ["fight"] = header.Fight }),
-            LogRequest.Abilities abilities => (
+            WarcraftLogsRequest.Abilities abilities => (
                 $$"""query($code: String!) { {{Budget}} reportData { report(code: $code) { masterData { abilities { gameID name icon type } actors { id name type subType petOwner } } } } }""",
                 new Dictionary<string, object> { ["code"] = abilities.ReportCode }),
-            LogRequest.Events events => (
+            WarcraftLogsRequest.Events events => (
                 $$"""query($code: String!, $fight: Int!, $from: Float!, $to: Float!) { {{Budget}} reportData { report(code: $code) { events(fightIDs: [$fight], startTime: $from, endTime: $to, limit: {{PageSize}}, {{EventArguments(events.Stream)}}) { data nextPageTimestamp } } } }""",
                 new Dictionary<string, object> { ["code"] = events.ReportCode, ["fight"] = events.Fight, ["from"] = events.From, ["to"] = events.To }),
             _ => throw new InvalidOperationException($"Unhandled log request {request.GetType().Name}"),
@@ -142,12 +142,12 @@ public sealed class HttpWarcraftLogsLogSource(HttpClient httpClient, WarcraftLog
     };
 
     // What the log says about a request: its kind and stream, never the report.
-    private static string Label(LogRequest request) => request switch
+    private static string Label(WarcraftLogsRequest request) => request switch
     {
-        LogRequest.ReportFights => "fights",
-        LogRequest.FightHeader => "fight header",
-        LogRequest.Abilities => "abilities",
-        LogRequest.Events events => $"events {events.Stream} from {events.From.ToString(CultureInfo.InvariantCulture)}",
+        WarcraftLogsRequest.ReportFights => "fights",
+        WarcraftLogsRequest.FightHeader => "fight header",
+        WarcraftLogsRequest.Abilities => "abilities",
+        WarcraftLogsRequest.Events events => $"events {events.Stream} from {events.From.ToString(CultureInfo.InvariantCulture)}",
         _ => throw new InvalidOperationException($"Unhandled log request {request.GetType().Name}"),
     };
 
