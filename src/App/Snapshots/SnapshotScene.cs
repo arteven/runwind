@@ -427,6 +427,22 @@ public sealed class SnapshotScene : IDisposable
     }
 
     /// <summary>
+    /// The Recorder keeps a sample recorded Run, and the user opens its Replay from its row. Returns it, built, with its icons in.
+    /// </summary>
+    public async Task<Runwind.ViewModels.Replay.ReplayViewModel> OpenRecordedReplayAsync(RecordedFixtureRun fixture)
+    {
+        var added = await _services.GetRequiredService<AddRecordedRunWorkflow>().AddAsync(
+            new RecordedRun(fixture.Id, FixtureRuns.ReadSlice(fixture), fixture.FootageFile, new VideoState.Recorded(), null, null),
+            CancellationToken.None);
+        _ = added as AddRecordedRunOutcome.Created ?? throw new InvalidOperationException("The sample recorded Run was not kept.");
+        Shell.Library.Runs.Single().OpenCommand.Execute(null);
+        var replay = (Runwind.ViewModels.Replay.ReplayViewModel)Shell.CurrentScreen;
+        await replay.LoadTask;
+        await replay.IconsTask;
+        return replay;
+    }
+
+    /// <summary>
     /// The user opens the design Runs without a Log, then the first one's Replay from its row, with its
     /// Twitch Footage on. Returns it, on its attach block.
     /// </summary>

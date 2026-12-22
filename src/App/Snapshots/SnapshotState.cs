@@ -838,6 +838,23 @@ public sealed record SnapshotState(
                 await replay.SaveTask;
             }),
 
+        // Story 67: a recorded Run's Log holds no icon names, so they come from game data; the Replay draws them as it does a Run's of Warcraft Logs.
+        new("replay-recorded-icons",
+            "The Replay of a recorded Run (Voidscar Arena +16, from its combat log alone) at 10:47 zoomed in, with game data: the marks are spell icons, named by the game's own tables",
+            async scene =>
+            {
+                scene.HaveGameData(FixtureGameData.Db2Tables(), omniCd: FixtureGameData.OmniCd());
+                await scene.Shell.StartAsync(CancellationToken.None);
+                var replay = await scene.OpenRecordedReplayAsync(FixtureRuns.Voidscar);
+                replay.SeekTo(new LogTime(LogTime.KeyStart.Milliseconds + (10 * 60 * 1000) + 47_000));
+                while (replay.ViewSpan > TimelineZoom.Narrowest)
+                {
+                    replay.ZoomInCommand.Execute(null);
+                }
+
+                await replay.SaveTask;
+            }),
+
         new("replay-icons-loading",
             "The Replay at 10:43 with its icons still on their way: every mark a generic glyph in its category's colour, the timeline otherwise whole",
             async scene =>

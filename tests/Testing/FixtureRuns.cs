@@ -28,7 +28,24 @@ public static class FixtureRuns
     public static IReadOnlyList<RecordedFixtureRun> Recorded { get; } = [MurderRow, Voidscar];
 
     /// <summary>The folder that holds the fixtures: <c>fixtures/</c> next to the test binaries.</summary>
-    public static string Root => Path.Combine(AppContext.BaseDirectory, "fixtures");
+    public static string Root { get; } = FindRoot();
+
+    // Test projects have the folder next to their binaries. A design-data state rendered by `runwind --snapshot` has none there: it
+    // reads the repository's own, found above the binaries.
+    private static string FindRoot()
+    {
+        var beside = Path.Combine(AppContext.BaseDirectory, "fixtures");
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); !Directory.Exists(beside) && folder is not null; folder = folder.Parent)
+        {
+            var repository = Path.Combine(folder.FullName, "tests", "fixtures");
+            if (Directory.Exists(repository))
+            {
+                return repository;
+            }
+        }
+
+        return beside;
+    }
 
     /// <summary>The committed 2 s clip (<c>footage/clip-30fps-2s.mp4</c>), which a test copies into a recordings folder as a sample Run's Recording.</summary>
     public static string Clip => Path.Combine(Root, "footage", "clip-30fps-2s.mp4");

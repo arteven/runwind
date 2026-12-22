@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Runwind.Core.Footage;
+using Runwind.Core.GameData;
 using Runwind.Core.Library;
 using Runwind.Core.Replay;
 using Runwind.Core.Runs;
@@ -22,7 +23,12 @@ public sealed class RecordedRunTests : IDisposable
     public RecordedRunTests()
     {
         var session = new WarcraftLogsSession(new InMemoryWarcraftLogsAuthSource(TimeProvider.System), new InMemoryCredentialsStore(), TimeProvider.System, NullLogger<WarcraftLogsSession>.Instance);
-        _harness = new Harness(session);
+        // Out of reach until a test downloads: most Replays here are built with no game data.
+        _harness = new Harness(session, gameData: true);
+        _harness.GameDataSource.Offline = "offline";
+        _harness.OmniCdSource.Offline = "offline";
+        _harness.BossModsSource.Offline = "offline";
+        _harness.MdtSource.Offline = "offline";
         _shell = new ShellViewModel(session, _harness.Library, _harness.NewSettings(session), new StatusBarViewModel(session, _harness.Budget, _harness.Time, new AppInfo("0.1.0"), _harness.GameDataView, _harness.ToolsView, _harness.RecorderView), _harness.Replays, _harness.ViewSettings, _harness.GameData, _harness.RunLibrary, _harness.ToolSession, _harness.Footage);
     }
 
@@ -124,6 +130,30 @@ public sealed class RecordedRunTests : IDisposable
         replay.Footage.Items.Single().Pov.ShouldBe("Healer1");
         replay.Footage.Items.Single().Platform.ShouldBe("Recorded");
         replay.Footage.Items.Single().IsUnavailable.ShouldBeTrue();
+    }
+
+    // A recorded Run's Log is a combat log, which names no icons: game data does, and the Replay asks for them.
+    [Fact]
+    public async Task A_recorded_Run_draws_the_spell_icons_game_data_names_and_asks_for_them()
+    {
+        await KeepAsync(FixtureRuns.Voidscar);
+        await _shell.StartAsync(Cancel);
+        _harness.Library.Runs.Single().OpenCommand.Execute(null);
+        var replay = _shell.CurrentScreen.ShouldBeOfType<ReplayViewModel>();
+        await replay.LoadTask;
+        replay.Model.ShouldNotBeNull().Icons.ShouldBeEmpty("no game data yet");
+        _harness.IconSource.Requests.ShouldBeEmpty();
+
+        _harness.GameDataSource.Offline = null;
+        _harness.GameDataSource.Files = FixtureGameData.Db2Tables();
+        await _harness.GameData.UpdateAsync(Cancel);
+        await replay.LoadTask;
+        await replay.IconsTask;
+
+        var flameShock = IconName.Of("spell_fire_flameshock").ShouldNotBeNull();
+        replay.Model.ShouldNotBeNull().Icons[188389].ShouldBe(flameShock);
+        _harness.IconSource.Requests.ShouldContain(flameShock);
+        _harness.GameDataStore.Icons.ShouldContainKey(flameShock);
     }
 
     [Fact]

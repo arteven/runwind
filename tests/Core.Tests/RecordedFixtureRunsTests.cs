@@ -1,3 +1,5 @@
+using Runwind.Core.GameData;
+using Runwind.Core.GameData.Db2;
 using Runwind.Core.Library;
 using Runwind.Core.Logs;
 using Runwind.Core.Replay;
@@ -20,6 +22,43 @@ public class RecordedFixtureRunsTests
         var parsed = Read(run);
         return RunModel.Build(parsed.Facts, parsed.Events.ShouldNotBeNull(), catalog: null);
     }
+
+    // A Log of Runwind's own holds no icon names, so the game data's give them: the same files Warcraft Logs names.
+    private static GameDataCatalog CatalogWithIcons()
+    {
+        var reader = new Db2GameDataReader(Db2Expectations.None);
+        var copy = reader.Read(FixtureGameData.Db2()).ShouldBeOfType<GameDataRead.Copy>();
+        return new GameDataCatalog([reader.Load(copy.Content)]);
+    }
+
+    [Fact]
+    public void A_recorded_Run_has_the_icons_game_data_gives_the_spells_in_it()
+    {
+        var parsed = Read(FixtureRuns.Voidscar);
+        parsed.Events.ShouldNotBeNull().Icons.ShouldBeEmpty("a combat log line carries no icon");
+
+        var icons = RunModel.Build(parsed.Facts, parsed.Events, CatalogWithIcons()).Icons;
+
+        icons[188389].ShouldBe(IconName.Of("Spell_Fire_FlameShock.blp"));
+        icons[61295].ShouldBe(IconName.Of("Spell_Nature_Riptide.blp"));
+        icons[57994].ShouldBe(IconName.Of("Spell_Nature_Cyclone.blp"));
+    }
+
+    [Fact]
+    public void An_icon_the_Log_names_wins_over_game_datas()
+    {
+        var parsed = Read(FixtureRuns.Voidscar);
+        var named = parsed.Events.ShouldNotBeNull() with { Icons = parsed.Events.Icons.Add(188389, IconName.Of("spell_fire_fireball02.jpg")!) };
+
+        var icons = RunModel.Build(parsed.Facts, named, CatalogWithIcons()).Icons;
+
+        icons[188389].ShouldBe(IconName.Of("spell_fire_fireball02"));
+        icons[61295].ShouldBe(IconName.Of("spell_nature_riptide"));
+    }
+
+    [Fact]
+    public void With_no_game_data_a_recorded_Run_has_no_icons() =>
+        Model(FixtureRuns.Voidscar).Icons.ShouldBeEmpty();
 
     [Fact]
     public void Murder_Row_is_an_abandoned_Run_with_no_timer_and_no_region()

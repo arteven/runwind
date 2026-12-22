@@ -88,6 +88,9 @@ public sealed record GameSpell(
     /// gaining from another.
     /// </summary>
     public bool LocksOutLust { get; init; }
+
+    /// <summary>The icon the game gives it; null when its tables name none.</summary>
+    public IconName? Icon { get; init; }
 }
 
 /// <summary>What one source gives the catalog. Immutable, and safe to ask from any thread.</summary>
@@ -135,6 +138,9 @@ public sealed class GameDataCatalog(IEnumerable<GameDataPart> parts)
 
     /// <summary>The spell, as the first source that knows it says.</summary>
     public GameSpell? Spell(int id) => _parts.Select(part => part.Spell(id)).FirstOrDefault(spell => spell is not null);
+
+    /// <summary>The icon the game gives the spell, as the first source that names one says; null for none.</summary>
+    public IconName? IconOf(int spellId) => _parts.Select(part => part.Spell(spellId)?.Icon).FirstOrDefault(icon => icon is not null);
 
     /// <summary>The player ability with this cast or aura id, as the first source that knows it says; null for none.</summary>
     public PlayerAbility? Ability(int id) => _parts.Select(part => part.Ability(id)).FirstOrDefault(ability => ability is not null);

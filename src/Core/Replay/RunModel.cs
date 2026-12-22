@@ -132,7 +132,8 @@ public sealed record RunModel(
         }
 
         var dangers = new DangerousAbilities(dangerRules ?? [], new DangerContext(events, party, catalog) { MapId = facts.MapId });
-        var spells = SpellsIn(events, catalog);
+        var abilityIds = AbilityIdsIn(events, catalog);
+        var spells = SpellsIn(abilityIds, catalog);
         var cooldowns = catalog is not null && catalog.Provides.HasFlag(GameDataKinds.CooldownCategories) ? new CooldownRules(catalog, cooldownThreshold, events) : null;
         party = WithDetails(party, events, dangers, spells, cooldowns);
         var casts = events.EnemyCasts
@@ -147,26 +148,17 @@ public sealed record RunModel(
             CooldownFrom = cooldownThreshold,
             GameData = catalog?.Provides ?? GameDataKinds.None,
             Spells = spells,
-            Icons = events.Icons,
+            Icons = IconsOf(events, abilityIds, catalog),
         };
     }
 
     // What the catalog knows of the abilities the Run has in it: the model keeps that much of it and no more.
-    private static ImmutableDictionary<int, GameSpell> SpellsIn(CombatEvents events, GameDataCatalog? catalog)
+    private static ImmutableDictionary<int, GameSpell> SpellsIn(HashSet<int> ids, GameDataCatalog? catalog)
     {
         if (catalog is null)
         {
             return ImmutableDictionary<int, GameSpell>.Empty;
         }
-
-        var ids = new HashSet<int>(events.EnemyCasts.Select(cast => cast.AbilityId));
-        ids.UnionWith(events.PlayerCasts.Select(cast => cast.AbilityId));
-        ids.UnionWith(events.Debuffs.Select(debuff => debuff.AbilityId));
-        ids.UnionWith(events.Deaths.Select(death => death.AbilityId));
-        ids.UnionWith(events.Hits.Select(hit => hit.AbilityId));
-
-        // The buffs of cooldowns are the ones a lane draws, so the ones game data lists as such: the rest are too many to keep.
-        ids.UnionWith(events.Buffs.Select(buff => buff.AbilityId).Where(id => catalog.Ability(id)?.Category.CanBeCooldown() == true));
 
         var known = ImmutableDictionary.CreateBuilder<int, GameSpell>();
         foreach (var id in ids)
@@ -178,6 +170,45 @@ public sealed record RunModel(
         }
 
         return known.ToImmutable();
+    }
+
+    // The Log's icons, and the game data's for the abilities it names none for: a Log of Runwind's own, a combat log, holds
+    // no icon names. The Log's wins where both name one.
+    private static ImmutableDictionary<int, IconName> IconsOf(CombatEvents events, HashSet<int> ids, GameDataCatalog? catalog)
+    {
+        if (catalog is null)
+        {
+            return events.Icons;
+        }
+
+        var icons = events.Icons.ToBuilder();
+        foreach (var id in ids.Where(id => id > 0 && !icons.ContainsKey(id)))
+        {
+            if (catalog.IconOf(id) is { } icon)
+            {
+                icons[id] = icon;
+            }
+        }
+
+        return icons.ToImmutable();
+    }
+
+    // The abilities the Run shows: what is cast, what hurts and kills, and the buffs of cooldowns.
+    private static HashSet<int> AbilityIdsIn(CombatEvents events, GameDataCatalog? catalog)
+    {
+        var ids = new HashSet<int>(events.EnemyCasts.Select(cast => cast.AbilityId));
+        ids.UnionWith(events.PlayerCasts.Select(cast => cast.AbilityId));
+        ids.UnionWith(events.Debuffs.Select(debuff => debuff.AbilityId));
+        ids.UnionWith(events.Deaths.Select(death => death.AbilityId));
+        ids.UnionWith(events.Hits.Select(hit => hit.AbilityId));
+
+        // The buffs of cooldowns are the ones a lane draws, so the ones game data lists as such: the rest are too many to keep.
+        if (catalog is not null)
+        {
+            ids.UnionWith(events.Buffs.Select(buff => buff.AbilityId).Where(id => catalog.Ability(id)?.Category.CanBeCooldown() == true));
+        }
+
+        return ids;
     }
 
     // What the catalog's enemies say of a cast's spell, under every id it goes by: catalogues list some spells by the id of

@@ -36,6 +36,7 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
     private const JournalFlags Warnings = JournalFlags.Healer | JournalFlags.Deadly | JournalFlags.Important;
 
     private const string Names = "SpellName";
+    private const string IconFiles = "ManifestInterfaceData";
 
     public int Format => SpellTableCodec.Format;
 
@@ -51,6 +52,8 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
         new("SpellCategories", 3_000_000),
         new("SpellCategory", 60_000),
         new("SpellAuraOptions", 1_100_000),
+        // Only for the icons: a download without it is still whole.
+        new(IconFiles, 9_400_000, Optional: true),
         new("SpellCastTimes", 4_000),
         new("SpellDuration", 9_000),
         new("SpellRadius", 6_000),
@@ -120,9 +123,16 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
         var durations = Lookup(files, "SpellDuration", "Duration");
         var radii = Radii(files);
 
+        var iconFiles = IconFileNames(files);
+        var icons = new Dictionary<int, IconName>();
         var casts = new Dictionary<int, int>();
-        foreach (var (spell, (cast, duration)) in ByDifficulty(files, "SpellMisc", ["CastingTimeIndex", "DurationIndex"], (table, columns) => (table.Integer(columns[0]), table.Integer(columns[1]))))
+        foreach (var (spell, (cast, duration, icon)) in ByDifficulty(files, "SpellMisc", ["CastingTimeIndex", "DurationIndex", "SpellIconFileDataID"], (table, columns) => (table.Integer(columns[0]), table.Integer(columns[1]), table.Integer(columns[2]))))
         {
+            if (iconFiles.GetValueOrDefault(icon) is { } iconName)
+            {
+                icons[spell] = iconName;
+            }
+
             if (castTimes.TryGetValue(cast, out var milliseconds) && milliseconds > 0)
             {
                 casts[spell] = milliseconds;
@@ -172,6 +182,7 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
                 Enum.IsDefined((DispelType)category.Dispel) ? (DispelType)category.Dispel : DispelType.None)
             {
                 LocksOutLust = lockouts.Contains(id),
+                Icon = icons.GetValueOrDefault(id),
             }));
         }
 
@@ -278,6 +289,32 @@ public sealed partial class Db2GameDataReader(Db2Expectations expected) : IGameD
             }
         });
         return true;
+    }
+
+    // The icon each file id of the game's interface is, empty when the download has no table of them.
+    private Dictionary<int, IconName> IconFileNames(IGameDataFiles files)
+    {
+        var names = new Dictionary<int, IconName>();
+        using (var found = files.Open(IconFiles))
+        {
+            if (found is null)
+            {
+                return names;
+            }
+        }
+
+        Table(files, IconFiles, table =>
+        {
+            var (id, name) = (table.Column("ID"), table.Column("FileName"));
+            while (table.Read())
+            {
+                if (IconName.Of(table.Text(name)) is { } icon)
+                {
+                    names[table.Integer(id)] = icon;
+                }
+            }
+        });
+        return names;
     }
 
     private static void Keep(Dictionary<int, string> texts, int spell, ReadOnlySpan<char> text)

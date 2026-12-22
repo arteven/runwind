@@ -7,6 +7,9 @@ namespace Runwind.Core.GameData;
 public sealed record IconName
 {
     private const string Extension = ".jpg";
+
+    // The game's own file names end in .blp: the same names, in lowercase, are the host's.
+    private const string GameExtension = ".blp";
     private const int Longest = 128;
 
     private IconName(string value) => Value = value;
@@ -17,13 +20,13 @@ public sealed record IconName
     public string FileName => Value + Extension;
 
     /// <summary>
-    /// The icon a Log's file name stands for ("Spell_Holy_FlashHeal.jpg"), or null for one that names none. The host's
+    /// The icon a Log's file name ("Spell_Holy_FlashHeal.jpg") or the game's ("Spell_Holy_FlashHeal.blp") stands for, or null for one that names none. The host's
     /// names are lowercase only.
     /// </summary>
     public static IconName? Of(string? fileName)
     {
         var name = fileName?.ToLowerInvariant();
-        if (name is not null && name.EndsWith(Extension, StringComparison.Ordinal))
+        if (name is not null && (name.EndsWith(Extension, StringComparison.Ordinal) || name.EndsWith(GameExtension, StringComparison.Ordinal)))
         {
             name = name[..^Extension.Length];
         }

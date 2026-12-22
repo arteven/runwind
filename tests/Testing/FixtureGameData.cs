@@ -9,7 +9,11 @@ public static class FixtureGameData
     /// <summary>The DB2 tables as wago.tools serves them, cut down to a few spells.</summary>
     public static string Db2Folder => Path.Combine(FixtureRuns.Root, "gamedata", "db2");
 
-    public static InMemoryGameDataFiles Db2() => InMemoryGameDataFiles.Folder(Db2Folder);
+    public static InMemoryGameDataFiles Db2() => new(Db2Tables());
+
+    /// <summary>The same tables as text, for a test that changes one.</summary>
+    public static Dictionary<string, string> Db2Tables() =>
+        Directory.GetFiles(Db2Folder, "*.csv").ToDictionary(file => Path.GetFileNameWithoutExtension(file), File.ReadAllText);
 
     /// <summary>
     /// OmniCD's spell list, cut down to a dozen spells (<c>tests/fixtures/gamedata/omnicd</c>). It is embedded in this assembly, since
